@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Animated</title>
+    <style>
+        body { margin: 0; }
+        div { width: 100px; height: 100px; }
+        #finite { background: red; animation: finite 60s linear forwards; }
+        @keyframes finite { to { background: blue; } }
+        #infinite { background: lime; animation: infinite 60s linear infinite; }
+        @keyframes infinite { from { background: yellow; } to { background: black; } }
+    </style>
+</head>
+<body>
+    <div id="finite"></div>
+    <div id="infinite"></div>
+</body>
+</html>

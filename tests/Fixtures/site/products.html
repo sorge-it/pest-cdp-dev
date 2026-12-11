@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Products</title>
+</head>
+<body>
+    <ul id="products"></ul>
+    <button id="more">Load more</button>
+    <script>
+        // The page of the example without Laravel: three products, three more for each click.
+        let shown = 0;
+        const more = () => {
+            for (const end = shown + 3; shown < end; shown++) {
+                const item = document.createElement('li');
+                item.textContent = `Product ${shown + 1}`;
+                document.getElementById('products').append(item);
+            }
+            console.log(`${shown} products shown`);
+        };
+        document.getElementById('more').addEventListener('click', () => setTimeout(more, 100));
+        more();
+    </script>
+</body>
+</html>

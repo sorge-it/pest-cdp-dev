@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Error and redirect</title>
+</head>
+<body>
+    <p>A page with an error that then leaves for the second page</p>
+    <script>throw new Error('broken before the redirect');</script>
+    <script>location.replace('/second.html');</script>
+</body>
+</html>

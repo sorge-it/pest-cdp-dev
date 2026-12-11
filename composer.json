@@ -1,0 +1,102 @@
+{
+    "name": "sorge-it/pest-plugin-browser-cdp",
+    "description": "Runs Pest browser tests without Node or Playwright: PHP drives Chrome or Chromium over the Chrome DevTools Protocol. Replaces pest-plugin-browser 4.x and 5.x below 5.4, on PHP 8.4 or later, for the methods built so far; select() and check(), among others, are not built yet.",
+    "type": "library",
+    "license": "(MIT AND Apache-2.0)",
+    "keywords": ["pest", "pest-plugin", "pest-plugin-browser", "browser-testing", "e2e-testing", "ai-agents", "testing", "cdp", "chrome-devtools-protocol", "headless-chrome", "chrome-headless-shell", "chromium", "playwright", "laravel", "php", "pestphp", "chrome-for-testing"],
+    "homepage": "https://github.com/sorge-it/pest-plugin-browser-cdp",
+    "authors": [
+        {
+            "name": "Stefan Sorge",
+            "homepage": "https://github.com/sorge-it"
+        }
+    ],
+    "support": {
+        "source": "https://github.com/sorge-it/pest-plugin-browser-cdp",
+        "docs": "https://github.com/sorge-it/pest-plugin-browser-cdp#readme",
+        "security": "https://github.com/sorge-it/pest-plugin-browser-cdp/security/policy"
+    },
+    "require": {
+        "php": "^8.4",
+        "ext-posix": "*",
+        "chrome-php/chrome": "~1.17.1",
+        "pestphp/pest": "^4.4|^5.0",
+        "pestphp/pest-plugin": "^4.0|^5.0",
+        "sorge-it/cdp-browser-installer": "^2.0",
+        "sorge-it/http-server": "^1.0"
+    },
+    "require-dev": {
+        "ext-gd": "*",
+        "laravel/pint": "^1.29",
+        "orchestra/testbench": "^10.0|^11.0",
+        "paragonie/random_compat": "^9.99",
+        "pestphp/pest-plugin-type-coverage": "^4.0|^5.0.1",
+        "phpstan/phpstan": "^2.3.5",
+        "phpunit/php-code-coverage": "^12.5.3|^14.2.3",
+        "rector/rector": "^2.8.5",
+        "symfony/translation": "^6.4.12|^7.1.6|^8.0"
+    },
+    "replace": {
+        "pestphp/pest-plugin-browser": "^4.0 || >=5.0 <5.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "SorgeIt\\PestPluginBrowserCdp\\": "src/"
+        },
+        "files": [
+            "src/Autoload.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "SorgeIt\\PestPluginBrowserCdp\\Tests\\": "tests/",
+            "App\\": "tests/Example/app/",
+            "Database\\Factories\\": "tests/Example/database/factories/"
+        }
+    },
+    "extra": {
+        "pest": {
+            "plugins": [
+                "SorgeIt\\PestPluginBrowserCdp\\Plugin"
+            ]
+        }
+    },
+    "scripts": {
+        "test": [
+            "@test:static",
+            "@test:unit"
+        ],
+        "test:static": [
+            "@test:lint",
+            "@test:types",
+            "@test:type-coverage"
+        ],
+        "test:unit": "pest",
+        "test:types": "phpstan --memory-limit=1G",
+        "test:type-coverage": "@php -d memory_limit=1G vendor/bin/pest --type-coverage --min=100 --no-cache --configuration=type-coverage.xml",
+        "test:coverage": "@php -d memory_limit=1G vendor/bin/pest --coverage --min=100",
+        "test:mutation": "@php -d memory_limit=1G vendor/bin/pest --mutate --everything --covered-only --min=99",
+        "test:lint": [
+            "pint --test",
+            "rector --dry-run"
+        ],
+        "lint": [
+            "rector",
+            "pint"
+        ]
+    },
+    "config": {
+        "sort-packages": true,
+        "preferred-install": "dist",
+        "platform": {
+            "php": "8.4.1"
+        },
+        "process-timeout": 0,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        },
+        "lock": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

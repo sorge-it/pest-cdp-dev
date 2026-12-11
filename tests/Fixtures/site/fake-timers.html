@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Fake timers</title>
+</head>
+<body>
+    <p>A page with fake timers and its own query</p>
+    <button id="go" onclick="window.clicks = (window.clicks || 0) + 1">Go on</button>
+    <script>
+        // As the fake timers of a test library: a frame never comes.
+        window.requestAnimationFrame = () => 0;
+        // A page that changes how elements are queried.
+        Element.prototype.querySelectorAll = () => [];
+        Document.prototype.querySelectorAll = () => { throw new Error('no query'); };
+        document.querySelectorAll = () => { throw new Error('no query'); };
+    </script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+name: pest-plugin-browser API
+
+# Fails when a lock in tests/Fixtures differs from its tag, or weekly from the newest release of its
+# major, or when a major has no lock. That is the signal to update the locks and the package.
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tests/Fixtures/pest-plugin-browser-*.lock
+      - tests/Tools/api.php
+      - .github/workflows/pest-plugin-browser.yml
+  pull_request:
+    paths:
+      - tests/Fixtures/pest-plugin-browser-*.lock
+      - tests/Tools/api.php
+      - .github/workflows/pest-plugin-browser.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # A new major, such as 6.x, has no lock and no job below.
+  majors:
+    name: A lock for each major of pest-plugin-browser
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the majors of the releases with the locks
+        run: |
+          released=$(git ls-remote --tags --refs https://github.com/pestphp/pest-plugin-browser.git | awk -F/ '$3 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ { sub(/^v/, "", $3); split($3, version, "."); print version[1] }' | sort -un)
+          locked=$(find tests/Fixtures -name 'pest-plugin-browser-*.lock' | sed 's/.*-\([0-9]*\)\.lock$/\1/' | sort -un)
+          diff --unified=0 --label 'releases of pest-plugin-browser' --label 'locks in tests/Fixtures' <(echo "$released") <(echo "$locked")
+
+  api:
+    name: API of pest-plugin-browser ${{ matrix.major }}.x
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        major: [4, 5]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: none
+
+      - name: Clone pest-plugin-browser
+        run: git clone --quiet --filter=blob:none https://github.com/pestphp/pest-plugin-browser.git "$RUNNER_TEMP/original"
+
+      - name: Compare the lock with its tag
+        env:
+          MAJOR: ${{ matrix.major }}
+        run: |
+          lock="tests/Fixtures/pest-plugin-browser-$MAJOR.lock"
+          tag=$(sed -n '1s/^# pest-plugin-browser \(v[0-9.]*\) at .*/\1/p' "$lock")
+          sha=$(sed -n '1s/^# pest-plugin-browser v[0-9.]* at \([0-9a-f]\{40\}\) .*/\1/p' "$lock")
+          test -n "$tag" || { echo "$lock names no tag in its first line"; exit 1; }
+          test -n "$sha" || { echo "$lock names no commit in its first line"; exit 1; }
+          git -C "$RUNNER_TEMP/original" checkout --quiet "$tag"
+          # A tag can move; the lock holds the API of its commit.
+          head=$(git -C "$RUNNER_TEMP/original" rev-parse HEAD)
+          test "$head" = "$sha" || { echo "pest-plugin-browser $tag is at $head, but $lock was made at $sha"; exit 1; }
+          php tests/Tools/api.php "$RUNNER_TEMP/original" > "$RUNNER_TEMP/tag"
+          diff --unified=0 --label "$lock" --label "pest-plugin-browser $tag" "$lock" "$RUNNER_TEMP/tag"
+
+      # Not on a pull request: a release of the original must not turn each pull request red.
+      - name: Compare the lock with the newest release of its major
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          MAJOR: ${{ matrix.major }}
+        run: |
+          lock="tests/Fixtures/pest-plugin-browser-$MAJOR.lock"
+          newest=$(git -C "$RUNNER_TEMP/original" tag --list "v$MAJOR.*" --sort=v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ { tag = $0 } END { print tag }')
+          test -n "$newest" || { echo "pest-plugin-browser has no release $MAJOR.x"; exit 1; }
+          git -C "$RUNNER_TEMP/original" checkout --quiet "$newest"
+          php tests/Tools/api.php "$RUNNER_TEMP/original" > "$RUNNER_TEMP/newest"
+          diff --unified=0 --label "$lock" --label "pest-plugin-browser $newest" <(sed 1d "$lock") <(sed 1d "$RUNNER_TEMP/newest")

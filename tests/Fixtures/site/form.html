@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Form</title>
+    <style>
+        #target:hover { color: rgb(255, 0, 0); }
+        .box { position: relative; display: inline-block; }
+        #cover { position: absolute; inset: 0; background: white; }
+    </style>
+    <script>
+        window.events = [];
+        for (const type of ['keydown', 'input', 'change', 'click']) {
+            document.addEventListener(type, (event) => window.events.push(`${type} ${event.target.id || event.target.name}`), true);
+        }
+    </script>
+</head>
+<body>
+    <input id="name" value="Old name">
+    <textarea id="notes">Old notes</textarea>
+    <div id="editor" contenteditable="true">Old text</div>
+    <label>Email <input name="email"></label>
+    <input id="born" type="date">
+    <input id="age" type="number">
+    <input id="tick" type="checkbox">
+    <select id="pick"><option>One</option></select>
+    <input id="locked" readonly value="Locked">
+    <input id="off" disabled>
+    <input id="later" style="display: none">
+    <span id="target" onmouseover="window.hovered = (window.hovered || 0) + 1">Hover me</span>
+    <button id="idle" disabled>Idle</button>
+    <span class="box"><span id="under" onmouseover="window.underHovered = true">Under</span><span id="cover"></span></span>
+    <section id="news"><h2>News</h2><p>Fresh item</p><p style="display: none">Old item</p></section>
+    <section id="other"><p>Elsewhere</p></section>
+    <div class="nest"><div class="nest"><p>Nested item</p></div></div>
+    <p id="status">Saved</p>
+    <div class="alert">Profile <b>updated</b></div>
+    <input id="paint" type="color">
+    <input id="mail" type="email"><input id="secret" type="password"><input id="query" type="search"><input id="phone" type="tel"><input id="link" type="url"><input id="odd" type="datetime">
+    <form><input type="radio" name="size" value="small"><input type="radio" name="size" value="large"></form>
+    <form><input type="radio" name="size" value="large"></form>
+    <input name="twin"><input name="twin"><input data-testid="probe">
+    <label id="off-label">Off <input disabled></label><label id="fixed-label">Fixed <input readonly></label>
+    <div id="plain">Plain</div>
+    <div id="note" contenteditable="true" aria-readonly="true">Note</div>
+    <label><span role="switch" id="switch">Switch</span><input id="beside"></label>
+    <label><span role="button"><b id="inside">Go</b></span><input id="after"></label>
+    <div id="box" role="textbox" contenteditable="true" aria-readonly="true">Box</div>
+    <div id="host"></div>
+    <script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<p>Shadow text</p>';</script>
+    <div id="hidden" style="display: none">Hidden</div>
+</body>
+</html>

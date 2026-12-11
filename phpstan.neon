@@ -1,0 +1,64 @@
+parameters:
+    level: max
+    paths:
+        - src
+        - tests
+    reportUnmatchedIgnoredErrors: true
+    tmpDir: .tmp/phpstan
+    ignoreErrors:
+        # Livewire, Inertia and Ziggy are not installed. The test declares their classes through
+        # eval(), which PHPStan does not run. Ignored: errors that name these classes, and the
+        # template of and(), which a value of an unknown class leaves open.
+        -
+            identifiers:
+                - class.notFound
+                - argument.templateType
+            message: '#Livewire\\LivewireManager|Inertia\\ResponseFactory|Tighten\\Ziggy\\BladeRouteGenerator|template type TAndValue#'
+            path: tests/App/AppServerTest.php
+        # Livewire is not installed: the closure never runs, the test reads only its source.
+        -
+            identifier: class.notFound
+            message: '#unknown class Livewire\.$#'
+            path: tests/DropIn/FilterTest.php
+        # Each test calls a method that the API does not have, to show that it fails as undefined.
+        -
+            identifier: method.notFound
+            message: '#::(assertSeeEverything|inFirefoxNightly|visit)\(\)\.$#'
+            path: tests/DropIn/ApiTest.php
+        -
+            identifier: staticMethod.notFound
+            message: '#::(visit|setHeadless)\(\)\.$#'
+            path: tests/DropIn/ApiTest.php
+
+services:
+    # `$this` in a closure of Pest is the test case of Pest.php, with the properties of each `beforeEach`.
+    -
+        class: SorgeIt\PestPluginBrowserCdp\Tests\PHPStan\PestClosureThis
+        tags:
+            - phpstan.functionParameterClosureThisExtension
+            - phpstan.methodParameterClosureThisExtension
+    # A matcher returns the expectation.
+    -
+        class: SorgeIt\PestPluginBrowserCdp\Tests\PHPStan\PestMatcher
+        tags:
+            - phpstan.broker.dynamicMethodReturnTypeExtension
+    # A call of Webpage through AwaitableWebpage or PendingAwaitablePage returns the AwaitableWebpage.
+    -
+        class: SorgeIt\PestPluginBrowserCdp\Tests\PHPStan\WebpageChain
+        arguments:
+            class: SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage
+        tags:
+            - phpstan.broker.dynamicMethodReturnTypeExtension
+    -
+        class: SorgeIt\PestPluginBrowserCdp\Tests\PHPStan\WebpageChain
+        arguments:
+            class: SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage
+        tags:
+            - phpstan.broker.dynamicMethodReturnTypeExtension
+    # Pest's `visit()` returns the alias that Support\Aliases makes of PendingAwaitablePage.
+    -
+        class: SorgeIt\PestPluginBrowserCdp\Tests\PHPStan\WebpageChain
+        arguments:
+            class: Pest\Browser\Api\PendingAwaitablePage
+        tags:
+            - phpstan.broker.dynamicMethodReturnTypeExtension

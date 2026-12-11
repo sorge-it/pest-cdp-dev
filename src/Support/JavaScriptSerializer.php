@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: Microsoft Corporation
+// SPDX-FileCopyrightText: Pest and contributors
+// SPDX-FileCopyrightText: 2026 Stefan Sorge
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Changed: translated from TypeScript and shortened; sources in THIRD-PARTY-NOTICES.md.
+
+namespace SorgeIt\PestPluginBrowserCdp\Support;
+
+use DateTimeImmutable;
+
+/**
+ * The values of `script()` as pest-plugin-browser gives them: the page serializes a value as
+ * Playwright does, and `parse()` reads it as `JavaScriptSerializer::parseValue()` of 4.3.1.
+ *
+ * @internal
+ */
+final class JavaScriptSerializer
+{
+    /**
+     * A function of the page that gives a value as JSON in the format of `serializeAsCallArgument()`
+     * of Playwright 1.59: a window, document or node as a `ref:` string, an object without own keys
+     * through its `toJSON()`.
+     */
+    public const string SERIALIZE = <<<'JS_WRAP'
+    (() => {
+        const typedArrays = {
+            i8: Int8Array, ui8: Uint8Array, ui8c: Uint8ClampedArray, i16: Int16Array, ui16: Uint16Array,
+            i32: Int32Array, ui32: Uint32Array, f32: Float32Array, f64: Float64Array,
+            bi64: BigInt64Array, bui64: BigUint64Array,
+        };
+        const base64 = (array) => {
+            const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+            let binary = '';
+            for (const byte of bytes) binary += String.fromCharCode(byte);
+            return btoa(binary);
+        };
+        const serialize = (value, visited) => {
+            if (value && typeof value === 'object') {
+                if (value instanceof Window) return 'ref: <Window>';
+                if (value instanceof Document) return 'ref: <Document>';
+                if (value instanceof Node) return 'ref: <Node>';
+            }
+            return inner(value, visited);
+        };
+        const inner = (value, visited) => {
+            if (value === undefined) return { v: 'undefined' };
+            if (value === null) return { v: 'null' };
+            if (typeof value === 'number') {
+                if (Number.isNaN(value)) return { v: 'NaN' };
+                if (value === Infinity) return { v: 'Infinity' };
+                if (value === -Infinity) return { v: '-Infinity' };
+                if (Object.is(value, -0)) return { v: '-0' };
+                return { n: value };
+            }
+            if (typeof value === 'boolean') return { b: value };
+            if (typeof value === 'string') return { s: value };
+            if (typeof value === 'bigint') return { bi: value.toString() };
+            if (typeof value === 'function' || typeof value === 'symbol') return { v: 'undefined' };
+            if (value instanceof Error) return { e: { n: value.name, m: value.message, s: value.stack } };
+            if (value instanceof Date) return { d: value.toJSON() };
+            if (value instanceof URL) return { u: value.toJSON() };
+            if (value instanceof RegExp) return { r: { p: value.source, f: value.flags } };
+            for (const [k, type] of Object.entries(typedArrays)) {
+                if (value instanceof type) return { ta: { b: base64(value), k } };
+            }
+            if (visited.has(value)) return { ref: visited.get(value) };
+            const id = visited.size + 1;
+            visited.set(value, id);
+            if (Array.isArray(value)) return { a: value.map((item) => serialize(item, visited)), id };
+            const o = [];
+            for (const k of Object.keys(value)) {
+                let item;
+                try { item = value[k]; } catch { continue; }
+                o.push({ k, v: k === 'toJSON' && typeof item === 'function' ? { o: [], id: 0 } : serialize(item, visited) });
+            }
+            let json;
+            try {
+                if (o.length === 0 && typeof value.toJSON === 'function') json = { value: value.toJSON() };
+            } catch {}
+            return json ? inner(json.value, visited) : { o, id };
+        };
+        return (value) => JSON.stringify(serialize(value, new Map()));
+    })()
+    JS_WRAP;
+
+    /**
+     * As `parseValue()` of pest-plugin-browser 4.3.1, with its gaps: `-0` stays the string `-0`,
+     * and an error, a URL, a regular expression or a reference comes back as its raw array.
+     */
+    public static function parse(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (isset($value['v'])) {
+            return match ($value['v']) {
+                'null', 'undefined' => null,
+                'NaN' => NAN,
+                'Infinity' => INF,
+                '-Infinity' => -INF,
+                default => $value['v'],
+            };
+        }
+
+        foreach (['b', 'n', 's', 'bi'] as $key) {
+            if (isset($value[$key])) {
+                return $value[$key];
+            }
+        }
+
+        if (isset($value['d']) && is_string($value['d'])) {
+            return new DateTimeImmutable($value['d']);
+        }
+
+        if (isset($value['a']) && is_array($value['a'])) {
+            return array_map(self::parse(...), $value['a']);
+        }
+
+        if (isset($value['o']) && is_array($value['o'])) {
+            $result = [];
+
+            foreach ($value['o'] as $item) {
+                if (is_array($item) && (is_string($item['k'] ?? null) || is_int($item['k'] ?? null))) {
+                    $result[$item['k']] = self::parse($item['v'] ?? null);
+                }
+            }
+
+            return $result;
+        }
+
+        return $value;
+    }
+}

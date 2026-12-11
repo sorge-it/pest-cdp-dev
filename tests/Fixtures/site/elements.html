@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Elements</title>
+    <style>
+        /* On its own line: it moves over nothing that another test clicks. */
+        #moving { display: block; position: relative; }
+        .box { position: relative; display: inline-block; }
+        #cover { position: absolute; inset: 0; background: white; }
+    </style>
+</head>
+<body>
+    <h1>Welcome   to the
+        <em>Fixture</em></h1>
+    <p style="display: none">Hidden text</p>
+    <p style="visibility: hidden">Invisible text</p>
+    <button id="go" onclick="window.clicks = (window.clicks || 0) + 1">Go on</button>
+    <button disabled onclick="window.disabledClicked = true">Disabled</button>
+    <span class="box"><button id="covered" onclick="window.coveredClicked = true">Covered</button><span id="cover"></span></span>
+    <button id="moving" onclick="window.movingClicked = true">Moving</button>
+    <span class="twice" onclick="window.twice = 'first'">twice</span>
+    <span class="twice" onclick="window.twice = 'second'">twice</span>
+    <input name="title" readonly="readonly" value="Imprint">
+    <input name="free" value="Free">
+    <input id="first">
+    <input id="second">
+    <a href="/second.html">Next page</a>
+    <div style="height: 3000px"></div>
+    <button id="far" onclick="window.farClicked = true">Far below</button>
+    <script>
+        document.addEventListener('keydown', (event) => { window.keys = [...(window.keys || []), event.key]; });
+        // One pixel in each frame: under load, a CSS animation can show one position in two frames.
+        const moving = document.getElementById('moving');
+        const move = (left) => { moving.style.left = left + 'px'; requestAnimationFrame(() => move((left + 1) % 100)); };
+        move(0);
+        setTimeout(() => {
+            const late = document.createElement('p');
+            late.textContent = 'Arrived late';
+            document.body.prepend(late);
+        }, 300);
+    </script>
+</body>
+</html>

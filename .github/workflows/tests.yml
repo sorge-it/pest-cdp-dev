@@ -1,0 +1,304 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  # Weekly, as the stacks lowest and newest change with each release of a package, also without a
+  # commit here.
+  schedule:
+    - cron: '17 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+# Kept by hand, as Dependabot does not see it: the version of the image composer of docker/, with
+# the SHA-256 of its composer.phar, not the digest of the image.
+env:
+  SETUP_PHP_COMPOSER: composer:2.11.2@sha256:dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028
+
+jobs:
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Audit with zizmor
+        run: |
+          docker build --quiet --tag zizmor docker/zizmor
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src zizmor --offline .github
+
+      - name: Lint with actionlint
+        run: |
+          docker build --quiet --tag actionlint docker/actionlint
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src actionlint -no-color
+
+  javascript:
+    name: JavaScript
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint with ESLint
+        run: |
+          docker build --quiet --tag eslint docker/eslint
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src eslint src/Playwright
+
+  package:
+    name: Package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: gd, posix
+          coverage: none
+          tools: ${{ env.SETUP_PHP_COMPOSER }}
+
+      - name: Validate
+        run: composer validate --strict
+
+      - name: Audit
+        run: composer audit --locked
+
+  tests:
+    name: PHP ${{ matrix.php }} · ${{ matrix.stack }} · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The versions of composer.lock, with Pest 5.
+          - stack: locked
+            php: '8.4'
+            os: ubuntu-24.04
+          - stack: locked
+            php: '8.5'
+            os: ubuntu-24.04
+          - stack: locked
+            php: '8.5'
+            os: ubuntu-24.04-arm
+          - stack: locked
+            php: '8.5'
+            os: macos-15
+          # The newest versions that Pest 4 allows, with PHPStan 2.3.5: pest-plugin-type-coverage
+          # 4.0.4 calls a method that PHPStan 2.3.6 removed, fixed only in 5.x (its PR #75).
+          - stack: pest-4
+            php: '8.4'
+            os: ubuntu-24.04
+          - stack: pest-4
+            php: '8.5'
+            os: ubuntu-24.04
+          # The lowest versions that composer.json allows, also of each indirect package. Lint and
+          # types differ with each Rector and PHPStan, so composer.json asks for those of the lock; for
+          # PHPStan, that of the stack pest-4.
+          - stack: lowest-pest-4
+            php: '8.4'
+            os: ubuntu-24.04
+          # For both, composer.json asks for random_compat 9.99 and a newer symfony/translation: the
+          # lowest give random_bytes() no type, and t() a deprecation that a child process prints.
+          - stack: lowest-pest-5
+            php: '8.4'
+            os: ubuntu-24.04
+          # The newest versions. Also the coverage: a new php-code-coverage can break the helper
+          # `php()` of the tests.
+          - stack: newest
+            php: '8.5'
+            os: ubuntu-24.04
+            coverage: pcov
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, gd, mbstring, pcntl, posix, sockets
+          coverage: ${{ matrix.coverage || 'none' }}
+          tools: ${{ env.SETUP_PHP_COMPOSER }}
+
+      - name: Install dependencies
+        env:
+          STACK: ${{ matrix.stack }}
+        # pest-4 and newest take the newest versions for the PHP of the job: without the platform of
+        # composer.json, which is PHP 8.4.1 for the lock.
+        run: |
+          case "$STACK" in
+            locked) composer install --no-interaction --prefer-dist ;;
+            pest-4) composer config --unset platform.php && composer update -W --no-interaction --prefer-dist --with pestphp/pest:^4.4 --with pestphp/pest-plugin:^4.0 --with pestphp/pest-plugin-type-coverage:^4.0 --with phpstan/phpstan:2.3.5 ;;
+            lowest-pest-4) composer update --no-interaction --prefer-dist --prefer-lowest ;;
+            # pest-plugin-type-coverage 5.0.0 writes its cache from parallel processes without a
+            # lock and can break the file; 5.0.1 fixed that (its commit ca80eb3).
+            lowest-pest-5) composer update --no-interaction --prefer-dist --prefer-lowest --with pestphp/pest:^5.0 --with pestphp/pest-plugin:^5.0 --with pestphp/pest-plugin-type-coverage:^5.0.1 ;;
+            newest) composer config --unset platform.php && composer update --no-interaction --prefer-dist ;;
+            *) echo "No install for the stack $STACK." && exit 1 ;;
+          esac
+
+      # The job package audits composer.lock; the other stacks install other versions.
+      - name: Audit the installed packages
+        if: matrix.stack != 'locked'
+        run: composer audit
+
+      # zizmor sees cache poisoning since a tag runs this workflow. It publishes nothing and reads
+      # only contents.
+      - name: Cache the browser # zizmor: ignore[cache-poisoning]
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/cdp-browser
+          key: cdp-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.chrome-version') }}
+
+      - name: Install the libraries of the browser
+        if: runner.os == 'Linux'
+        run: sudo "$(command -v php)" vendor/bin/cdp-browser deps
+
+      - name: Install the browser
+        run: vendor/bin/cdp-browser install
+
+      - name: Test
+        if: matrix.coverage != 'pcov'
+        env:
+          # pest-plugin-type-coverage 4.x writes its cache without the lock after a fork waited
+          # 100 ms for it, and can break the file; 5.0.1 fixed that (its commit ca80eb3). 1 TiB per
+          # process leaves pokio one process, so no fork waits.
+          FORK_MEM_PER_PROC: ${{ contains(matrix.stack, 'pest-4') && '1099511627776' || '' }}
+        run: composer test
+
+      # The suite runs once: its coverage takes the place of test:unit.
+      - name: Test with coverage
+        if: matrix.coverage == 'pcov'
+        run: |
+          composer test:static
+          composer test:coverage
+
+  # musl: Chrome for Testing does not start there, so the suite drives the chromium of Alpine,
+  # which `deps` installs. Not as root, as a user runs it.
+  alpine:
+    name: Alpine · ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker build --quiet --tag tests docker/alpine
+
+      - name: Test
+        run: |
+          docker run --rm --init --volume "$PWD:/src:ro" --entrypoint sh tests -euc '
+            cp -a /src /work
+            chown -R tester /work
+            cd /work
+            runuser -u tester -- env HOME=/home/tester COMPOSER_HOME=/tmp/composer composer install --no-interaction --no-progress --prefer-dist
+            php vendor/bin/cdp-browser deps
+            export CDP_BROWSER_CHROME=/usr/bin/chromium CDP_BROWSER_CHROMEDRIVER=/usr/bin/chromedriver
+            runuser -u tester -- env HOME=/home/tester CDP_BROWSER_CHROME="$CDP_BROWSER_CHROME" CDP_BROWSER_CHROMEDRIVER="$CDP_BROWSER_CHROMEDRIVER" php vendor/bin/cdp-browser install
+            runuser -u tester -- env HOME=/home/tester CDP_BROWSER_CHROME="$CDP_BROWSER_CHROME" CDP_BROWSER_CHROMEDRIVER="$CDP_BROWSER_CHROMEDRIVER" composer test --no-interaction
+          '
+
+  # Debian 13, with PHP 8.4: `deps` installs the libraries of the browser through apt-get. Not as
+  # root, as a user runs it.
+  debian:
+    name: Debian · PHP 8.4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker build --quiet --tag tests docker/debian
+
+      - name: Test
+        run: |
+          docker run --rm --init --volume "$PWD:/src:ro" --entrypoint sh tests -euc '
+            cp -a /src /work
+            chown -R tester /work
+            cd /work
+            runuser -u tester -- env HOME=/home/tester COMPOSER_HOME=/tmp/composer composer install --no-interaction --no-progress --prefer-dist
+            php vendor/bin/cdp-browser deps
+            runuser -u tester -- env HOME=/home/tester php vendor/bin/cdp-browser install
+            runuser -u tester -- env HOME=/home/tester COMPOSER_HOME=/tmp/composer composer test --no-interaction
+          '
+
+  # Each line of src/ under test. pcov from the php.ini, so that `php()` of the tests collects the
+  # lines of a child process, such as the watchdog.
+  coverage:
+    name: Coverage · PHP 8.5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: curl, gd, mbstring, pcntl, posix, sockets
+          coverage: pcov
+          tools: ${{ env.SETUP_PHP_COMPOSER }}
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      # zizmor sees cache poisoning since a tag runs this workflow. It publishes nothing and reads
+      # only contents.
+      - name: Cache the browser # zizmor: ignore[cache-poisoning]
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/cdp-browser
+          key: cdp-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.chrome-version') }}
+
+      - name: Install the libraries of the browser
+        run: sudo "$(command -v php)" vendor/bin/cdp-browser deps
+
+      - name: Install the browser
+        run: vendor/bin/cdp-browser install
+
+      - name: Coverage
+        run: composer test:coverage

@@ -1,0 +1,52 @@
+version: 2
+
+updates:
+  # Each action is pinned to a commit. Dependabot moves the commit and the version comment
+  # together. Composer is not here: the lock serves only the tests, and the stack newest takes the
+  # new versions on each run.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ['*']
+  # The images of the jobs and of the demo, none under .github: GitHub refuses a pull request of this
+  # ecosystem there. A new composer image needs SETUP_PHP_COMPOSER of tests.yml and mutation.yml in
+  # the same pull request: its version and the SHA-256 of composer.phar.
+  - package-ecosystem: docker
+    directories:
+      - /demo
+      - /docker/actionlint
+      - /docker/alpine
+      - /docker/debian
+      - /docker/eslint
+      - /docker/zizmor
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      images:
+        patterns: ['*']
+    # Debian runs the lowest PHP the package requires, Alpine the PHP its job names; only their
+    # patches are updates.
+    ignore:
+      - dependency-name: php
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      # ESLint runs on an LTS of Node. Dependabot cannot tell an LTS from an odd major such as 25,
+      # so a new LTS comes by hand.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+  # ESLint of the CI job JavaScript, with the lock that `npm ci` installs.
+  - package-ecosystem: npm
+    directory: /docker/eslint
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      eslint:
+        patterns: ['*']

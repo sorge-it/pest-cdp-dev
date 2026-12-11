@@ -1,0 +1,609 @@
+# pest-plugin-browser v4.3.1 at b6e76d3e4a2f81da9f050ec54be2a29b402287c4 (2026-04-08)
+class Api\ArrayablePendingAwaitablePage
+class Api\AwaitableWebpage
+trait Api\Concerns\HasWaitCapabilities
+trait Api\Concerns\InteractsWithElements
+trait Api\Concerns\InteractsWithFrames
+trait Api\Concerns\InteractsWithScreen
+trait Api\Concerns\InteractsWithTab
+trait Api\Concerns\InteractsWithToolbar
+trait Api\Concerns\InteractsWithViewPort
+trait Api\Concerns\MakesConsoleAssertions
+trait Api\Concerns\MakesElementAssertions
+trait Api\Concerns\MakesScreenshotAssertions
+trait Api\Concerns\MakesUrlAssertions
+class Api\From
+class Api\Livewire
+class Api\On
+class Api\PendingAwaitablePage
+class Api\TestableLivewire
+class Api\Webpage
+trait Browsable
+class Cleanables\Inertia
+class Cleanables\Livewire
+class Cleanables\Ziggy
+class Configuration
+interface Contracts\Cleanable
+interface Contracts\HttpServer
+interface Contracts\PlaywrightServer
+class Drivers\LaravelHttpServer
+class Drivers\NullableHttpServer
+enum Enums\AccessibilityIssueLevel
+enum Enums\BrowserType
+enum Enums\City
+enum Enums\ColorScheme
+enum Enums\Device
+class Exceptions\BrowserAlreadyClosedException
+class Exceptions\BrowserExpectationFailedException
+class Exceptions\BrowserNotSupportedException
+class Exceptions\OptionNotSupportedInParallelException
+class Exceptions\PlaywrightNotInstalledException
+class Exceptions\PlaywrightOutdatedException
+class Exceptions\PortNotFoundException
+class Exceptions\ServerNotFoundException
+class Execution
+class Filters\UsesBrowserTestCaseMethodFilter
+class GlobalState
+class Playwright\Browser
+class Playwright\BrowserFactory
+class Playwright\Client
+trait Playwright\Concerns\InteractsWithPlaywright
+class Playwright\Context
+class Playwright\Element
+class Playwright\InitScript
+class Playwright\JSHandle
+class Playwright\Locator
+class Playwright\Page
+class Playwright\Playwright
+class Playwright\Servers\AlreadyStartedPlaywrightServer
+class Playwright\Servers\PlaywrightNpmServer
+class Plugin
+class ServerManager
+class Support\AccessibilityFormatter
+class Support\BrowserTestIdentifier
+class Support\ComputeUrl
+class Support\GuessLocator
+class Support\ImageDiffView
+class Support\JavaScriptSerializer
+class Support\PackageJsonDirectory
+class Support\Port
+class Support\Screenshot
+class Support\Selector
+class Support\Shell
+class Support\Str
+method Api\ArrayablePendingAwaitablePage count
+method Api\ArrayablePendingAwaitablePage getIterator
+method Api\ArrayablePendingAwaitablePage offsetExists
+method Api\ArrayablePendingAwaitablePage offsetGet
+method Api\ArrayablePendingAwaitablePage offsetSet
+method Api\ArrayablePendingAwaitablePage offsetUnset
+method Api\AwaitableWebpage page
+method Api\Concerns\HasWaitCapabilities waitForEvent
+method Api\Concerns\InteractsWithElements append
+method Api\Concerns\InteractsWithElements attach
+method Api\Concerns\InteractsWithElements attribute
+method Api\Concerns\InteractsWithElements check
+method Api\Concerns\InteractsWithElements clear
+method Api\Concerns\InteractsWithElements click
+method Api\Concerns\InteractsWithElements drag
+method Api\Concerns\InteractsWithElements fill
+method Api\Concerns\InteractsWithElements hover
+method Api\Concerns\InteractsWithElements keys
+method Api\Concerns\InteractsWithElements press
+method Api\Concerns\InteractsWithElements pressAndWaitFor
+method Api\Concerns\InteractsWithElements radio
+method Api\Concerns\InteractsWithElements rightClick
+method Api\Concerns\InteractsWithElements select
+method Api\Concerns\InteractsWithElements text
+method Api\Concerns\InteractsWithElements type
+method Api\Concerns\InteractsWithElements typeSlowly
+method Api\Concerns\InteractsWithElements uncheck
+method Api\Concerns\InteractsWithElements withKeyDown
+method Api\Concerns\InteractsWithFrames withinFrame
+method Api\Concerns\InteractsWithScreen screenshot
+method Api\Concerns\InteractsWithScreen screenshotElement
+method Api\Concerns\InteractsWithTab shell
+method Api\Concerns\InteractsWithTab tinker
+method Api\Concerns\InteractsWithTab wait
+method Api\Concerns\InteractsWithTab waitForKey
+method Api\Concerns\InteractsWithToolbar back
+method Api\Concerns\InteractsWithToolbar forward
+method Api\Concerns\InteractsWithToolbar navigate
+method Api\Concerns\InteractsWithToolbar refresh
+method Api\Concerns\InteractsWithViewPort resize
+method Api\Concerns\MakesConsoleAssertions assertNoAccessibilityIssues
+method Api\Concerns\MakesConsoleAssertions assertNoBrokenImages
+method Api\Concerns\MakesConsoleAssertions assertNoConsoleLogs
+method Api\Concerns\MakesConsoleAssertions assertNoJavaScriptErrors
+method Api\Concerns\MakesConsoleAssertions assertNoMissingImages
+method Api\Concerns\MakesConsoleAssertions assertNoSmoke
+method Api\Concerns\MakesElementAssertions assertAriaAttribute
+method Api\Concerns\MakesElementAssertions assertAttribute
+method Api\Concerns\MakesElementAssertions assertAttributeContains
+method Api\Concerns\MakesElementAssertions assertAttributeDoesntContain
+method Api\Concerns\MakesElementAssertions assertAttributeMissing
+method Api\Concerns\MakesElementAssertions assertButtonDisabled
+method Api\Concerns\MakesElementAssertions assertButtonEnabled
+method Api\Concerns\MakesElementAssertions assertChecked
+method Api\Concerns\MakesElementAssertions assertCount
+method Api\Concerns\MakesElementAssertions assertDataAttribute
+method Api\Concerns\MakesElementAssertions assertDisabled
+method Api\Concerns\MakesElementAssertions assertDontSee
+method Api\Concerns\MakesElementAssertions assertDontSeeIn
+method Api\Concerns\MakesElementAssertions assertDontSeeLink
+method Api\Concerns\MakesElementAssertions assertEnabled
+method Api\Concerns\MakesElementAssertions assertIndeterminate
+method Api\Concerns\MakesElementAssertions assertMissing
+method Api\Concerns\MakesElementAssertions assertNotChecked
+method Api\Concerns\MakesElementAssertions assertNotPresent
+method Api\Concerns\MakesElementAssertions assertNotSelected
+method Api\Concerns\MakesElementAssertions assertPresent
+method Api\Concerns\MakesElementAssertions assertRadioNotSelected
+method Api\Concerns\MakesElementAssertions assertRadioSelected
+method Api\Concerns\MakesElementAssertions assertScript
+method Api\Concerns\MakesElementAssertions assertSee
+method Api\Concerns\MakesElementAssertions assertSeeAnythingIn
+method Api\Concerns\MakesElementAssertions assertSeeIn
+method Api\Concerns\MakesElementAssertions assertSeeLink
+method Api\Concerns\MakesElementAssertions assertSeeNothingIn
+method Api\Concerns\MakesElementAssertions assertSelected
+method Api\Concerns\MakesElementAssertions assertSourceHas
+method Api\Concerns\MakesElementAssertions assertSourceInHas
+method Api\Concerns\MakesElementAssertions assertSourceInMissing
+method Api\Concerns\MakesElementAssertions assertSourceMissing
+method Api\Concerns\MakesElementAssertions assertTitle
+method Api\Concerns\MakesElementAssertions assertTitleContains
+method Api\Concerns\MakesElementAssertions assertValue
+method Api\Concerns\MakesElementAssertions assertValueIsNot
+method Api\Concerns\MakesElementAssertions assertVisible
+method Api\Concerns\MakesElementAssertions waitForText
+method Api\Concerns\MakesScreenshotAssertions assertScreenshotMatches
+method Api\Concerns\MakesUrlAssertions assertFragmentBeginsWith
+method Api\Concerns\MakesUrlAssertions assertFragmentIs
+method Api\Concerns\MakesUrlAssertions assertFragmentIsNot
+method Api\Concerns\MakesUrlAssertions assertHostIs
+method Api\Concerns\MakesUrlAssertions assertHostIsNot
+method Api\Concerns\MakesUrlAssertions assertPathBeginsWith
+method Api\Concerns\MakesUrlAssertions assertPathContains
+method Api\Concerns\MakesUrlAssertions assertPathEndsWith
+method Api\Concerns\MakesUrlAssertions assertPathIs
+method Api\Concerns\MakesUrlAssertions assertPathIsNot
+method Api\Concerns\MakesUrlAssertions assertPortIs
+method Api\Concerns\MakesUrlAssertions assertPortIsNot
+method Api\Concerns\MakesUrlAssertions assertQueryStringHas
+method Api\Concerns\MakesUrlAssertions assertQueryStringMissing
+method Api\Concerns\MakesUrlAssertions assertRoute
+method Api\Concerns\MakesUrlAssertions assertSchemeIs
+method Api\Concerns\MakesUrlAssertions assertSchemeIsNot
+method Api\Concerns\MakesUrlAssertions assertUrlIs
+method Api\From amsterdam
+method Api\From berlin
+method Api\From chicago
+method Api\From houston
+method Api\From london
+method Api\From losAngeles
+method Api\From miami
+method Api\From newYork
+method Api\From paris
+method Api\From sanFrancisco
+method Api\From sydney
+method Api\From tokyo
+method Api\From toronto
+method Api\Livewire static test
+method Api\On desktop
+method Api\On galaxyNote20
+method Api\On galaxyS22
+method Api\On galaxyS23
+method Api\On galaxyS24Ultra
+method Api\On galaxyTabS8
+method Api\On huaweiP50
+method Api\On iPadMini
+method Api\On iPadPro
+method Api\On iPhone14Pro
+method Api\On iPhone15
+method Api\On iPhone15Pro
+method Api\On iPhoneSE
+method Api\On macbook14
+method Api\On macbook16
+method Api\On macbookAir
+method Api\On mobile
+method Api\On oneplus11
+method Api\On pixel6a
+method Api\On pixel7
+method Api\On pixel8
+method Api\On surfaceLaptop5
+method Api\On surfacePro9
+method Api\On xiaomi13
+method Api\PendingAwaitablePage from
+method Api\PendingAwaitablePage geolocation
+method Api\PendingAwaitablePage inDarkMode
+method Api\PendingAwaitablePage inLightMode
+method Api\PendingAwaitablePage on
+method Api\PendingAwaitablePage withHost
+method Api\PendingAwaitablePage withLocale
+method Api\PendingAwaitablePage withTimezone
+method Api\PendingAwaitablePage withUserAgent
+method Api\TestableLivewire assertNotSet
+method Api\TestableLivewire assertNotSetStrict
+method Api\TestableLivewire assertSet
+method Api\TestableLivewire assertSetStrict
+method Api\Webpage append
+method Api\Webpage assertAriaAttribute
+method Api\Webpage assertAttribute
+method Api\Webpage assertAttributeContains
+method Api\Webpage assertAttributeDoesntContain
+method Api\Webpage assertAttributeMissing
+method Api\Webpage assertButtonDisabled
+method Api\Webpage assertButtonEnabled
+method Api\Webpage assertChecked
+method Api\Webpage assertCount
+method Api\Webpage assertDataAttribute
+method Api\Webpage assertDisabled
+method Api\Webpage assertDontSee
+method Api\Webpage assertDontSeeIn
+method Api\Webpage assertDontSeeLink
+method Api\Webpage assertEnabled
+method Api\Webpage assertFragmentBeginsWith
+method Api\Webpage assertFragmentIs
+method Api\Webpage assertFragmentIsNot
+method Api\Webpage assertHostIs
+method Api\Webpage assertHostIsNot
+method Api\Webpage assertIndeterminate
+method Api\Webpage assertMissing
+method Api\Webpage assertNoAccessibilityIssues
+method Api\Webpage assertNoBrokenImages
+method Api\Webpage assertNoConsoleLogs
+method Api\Webpage assertNoJavaScriptErrors
+method Api\Webpage assertNoMissingImages
+method Api\Webpage assertNoSmoke
+method Api\Webpage assertNotChecked
+method Api\Webpage assertNotPresent
+method Api\Webpage assertNotSelected
+method Api\Webpage assertPathBeginsWith
+method Api\Webpage assertPathContains
+method Api\Webpage assertPathEndsWith
+method Api\Webpage assertPathIs
+method Api\Webpage assertPathIsNot
+method Api\Webpage assertPortIs
+method Api\Webpage assertPortIsNot
+method Api\Webpage assertPresent
+method Api\Webpage assertQueryStringHas
+method Api\Webpage assertQueryStringMissing
+method Api\Webpage assertRadioNotSelected
+method Api\Webpage assertRadioSelected
+method Api\Webpage assertRoute
+method Api\Webpage assertSchemeIs
+method Api\Webpage assertSchemeIsNot
+method Api\Webpage assertScreenshotMatches
+method Api\Webpage assertScript
+method Api\Webpage assertSee
+method Api\Webpage assertSeeAnythingIn
+method Api\Webpage assertSeeIn
+method Api\Webpage assertSeeLink
+method Api\Webpage assertSeeNothingIn
+method Api\Webpage assertSelected
+method Api\Webpage assertSourceHas
+method Api\Webpage assertSourceInHas
+method Api\Webpage assertSourceInMissing
+method Api\Webpage assertSourceMissing
+method Api\Webpage assertTitle
+method Api\Webpage assertTitleContains
+method Api\Webpage assertUrlIs
+method Api\Webpage assertValue
+method Api\Webpage assertValueIsNot
+method Api\Webpage assertVisible
+method Api\Webpage attach
+method Api\Webpage attribute
+method Api\Webpage back
+method Api\Webpage check
+method Api\Webpage clear
+method Api\Webpage click
+method Api\Webpage content
+method Api\Webpage dd
+method Api\Webpage debug
+method Api\Webpage drag
+method Api\Webpage fill
+method Api\Webpage forward
+method Api\Webpage hover
+method Api\Webpage keys
+method Api\Webpage navigate
+method Api\Webpage press
+method Api\Webpage pressAndWaitFor
+method Api\Webpage radio
+method Api\Webpage refresh
+method Api\Webpage resize
+method Api\Webpage rightClick
+method Api\Webpage screenshot
+method Api\Webpage screenshotElement
+method Api\Webpage script
+method Api\Webpage select
+method Api\Webpage shell
+method Api\Webpage submit
+method Api\Webpage text
+method Api\Webpage tinker
+method Api\Webpage type
+method Api\Webpage typeSlowly
+method Api\Webpage uncheck
+method Api\Webpage url
+method Api\Webpage value
+method Api\Webpage wait
+method Api\Webpage waitForEvent
+method Api\Webpage waitForKey
+method Api\Webpage waitForText
+method Api\Webpage withKeyDown
+method Api\Webpage withinFrame
+method Browsable visit
+method Cleanables\Inertia applicable
+method Cleanables\Inertia clean
+method Cleanables\Livewire applicable
+method Cleanables\Livewire clean
+method Cleanables\Ziggy applicable
+method Cleanables\Ziggy clean
+method Configuration debug
+method Configuration diff
+method Configuration headed
+method Configuration inChrome
+method Configuration inDarkMode
+method Configuration inFirefox
+method Configuration inLightMode
+method Configuration inSafari
+method Configuration timeout
+method Configuration userAgent
+method Configuration withHost
+method Contracts\Cleanable applicable
+method Contracts\Cleanable clean
+method Contracts\HttpServer bootstrap
+method Contracts\HttpServer flush
+method Contracts\HttpServer lastThrowable
+method Contracts\HttpServer rewrite
+method Contracts\HttpServer start
+method Contracts\HttpServer stop
+method Contracts\HttpServer throwLastThrowableIfNeeded
+method Contracts\PlaywrightServer start
+method Contracts\PlaywrightServer stop
+method Contracts\PlaywrightServer url
+method Drivers\LaravelHttpServer bootstrap
+method Drivers\LaravelHttpServer flush
+method Drivers\LaravelHttpServer lastThrowable
+method Drivers\LaravelHttpServer rewrite
+method Drivers\LaravelHttpServer start
+method Drivers\LaravelHttpServer stop
+method Drivers\LaravelHttpServer throwLastThrowableIfNeeded
+method Drivers\NullableHttpServer bootstrap
+method Drivers\NullableHttpServer flush
+method Drivers\NullableHttpServer lastThrowable
+method Drivers\NullableHttpServer rewrite
+method Drivers\NullableHttpServer start
+method Drivers\NullableHttpServer stop
+method Drivers\NullableHttpServer throwLastThrowableIfNeeded
+method Enums\AccessibilityIssueLevel level
+method Enums\AccessibilityIssueLevel static tryFromLevel
+method Enums\BrowserType toPlaywrightName
+method Enums\City geolocation
+method Enums\City locale
+method Enums\City timezone
+method Enums\Device context
+method Exceptions\BrowserExpectationFailedException static from
+method Execution debug
+method Execution isWaiting
+method Execution static instance
+method Execution tick
+method Execution wait
+method Execution waitForExpectation
+method Execution waitForKey
+method Filters\UsesBrowserTestCaseMethodFilter accept
+method GlobalState static flush
+method Playwright\Browser close
+method Playwright\Browser isClosed
+method Playwright\Browser keyDown
+method Playwright\Browser keyUp
+method Playwright\Browser newContext
+method Playwright\Browser reset
+method Playwright\BrowserFactory close
+method Playwright\BrowserFactory launch
+method Playwright\BrowserFactory prelaunch
+method Playwright\BrowserFactory reset
+method Playwright\Client connectTo
+method Playwright\Client execute
+method Playwright\Client setTimeout
+method Playwright\Client static instance
+method Playwright\Client timeout
+method Playwright\Concerns\InteractsWithPlaywright keyDown
+method Playwright\Concerns\InteractsWithPlaywright keyUp
+method Playwright\Context addInitScript
+method Playwright\Context browser
+method Playwright\Context close
+method Playwright\Context isClosed
+method Playwright\Context keyDown
+method Playwright\Context keyUp
+method Playwright\Context newPage
+method Playwright\Element boundingBox
+method Playwright\Element contentFrame
+method Playwright\Element innerText
+method Playwright\Element keyDown
+method Playwright\Element keyUp
+method Playwright\Element ownerFrame
+method Playwright\Element screenshot
+method Playwright\Element scrollIntoViewIfNeeded
+method Playwright\Element selectText
+method Playwright\Element tap
+method Playwright\Element textContent
+method Playwright\Element waitForElementState
+method Playwright\InitScript static get
+method Playwright\JSHandle dispose
+method Playwright\JSHandle evaluate
+method Playwright\JSHandle guid
+method Playwright\JSHandle jsonValue
+method Playwright\JSHandle keyDown
+method Playwright\JSHandle keyUp
+method Playwright\JSHandle toString
+method Playwright\Locator all
+method Playwright\Locator allInnerTexts
+method Playwright\Locator allTextContents
+method Playwright\Locator and
+method Playwright\Locator boundingBox
+method Playwright\Locator check
+method Playwright\Locator clear
+method Playwright\Locator click
+method Playwright\Locator contentFrame
+method Playwright\Locator count
+method Playwright\Locator dblclick
+method Playwright\Locator dragTo
+method Playwright\Locator elementHandle
+method Playwright\Locator fill
+method Playwright\Locator filter
+method Playwright\Locator filterBySelector
+method Playwright\Locator first
+method Playwright\Locator focus
+method Playwright\Locator frameLocator
+method Playwright\Locator getAttribute
+method Playwright\Locator getByAltText
+method Playwright\Locator getByLabel
+method Playwright\Locator getByPlaceholder
+method Playwright\Locator getByRole
+method Playwright\Locator getByTestId
+method Playwright\Locator getByText
+method Playwright\Locator getByTitle
+method Playwright\Locator highlight
+method Playwright\Locator hover
+method Playwright\Locator innerHTML
+method Playwright\Locator innerText
+method Playwright\Locator inputValue
+method Playwright\Locator isChecked
+method Playwright\Locator isDisabled
+method Playwright\Locator isEditable
+method Playwright\Locator isEnabled
+method Playwright\Locator isHidden
+method Playwright\Locator isVisible
+method Playwright\Locator keyDown
+method Playwright\Locator keyUp
+method Playwright\Locator last
+method Playwright\Locator locator
+method Playwright\Locator nth
+method Playwright\Locator or
+method Playwright\Locator ownerFrame
+method Playwright\Locator page
+method Playwright\Locator press
+method Playwright\Locator screenshot
+method Playwright\Locator scrollIntoViewIfNeeded
+method Playwright\Locator selectOption
+method Playwright\Locator selectText
+method Playwright\Locator selector
+method Playwright\Locator setInputFiles
+method Playwright\Locator tap
+method Playwright\Locator textContent
+method Playwright\Locator type
+method Playwright\Locator uncheck
+method Playwright\Locator waitFor
+method Playwright\Locator waitForElementState
+method Playwright\Locator waitForState
+method Playwright\Page addStyleTag
+method Playwright\Page back
+method Playwright\Page brokenImages
+method Playwright\Page close
+method Playwright\Page consoleLogs
+method Playwright\Page content
+method Playwright\Page context
+method Playwright\Page evaluate
+method Playwright\Page evaluateHandle
+method Playwright\Page expectScreenshot
+method Playwright\Page forward
+method Playwright\Page getByAltText
+method Playwright\Page getByLabel
+method Playwright\Page getByPlaceholder
+method Playwright\Page getByRole
+method Playwright\Page getByTestId
+method Playwright\Page getByText
+method Playwright\Page getByTitle
+method Playwright\Page goto
+method Playwright\Page isClosed
+method Playwright\Page javaScriptErrors
+method Playwright\Page keyDown
+method Playwright\Page keyUp
+method Playwright\Page locator
+method Playwright\Page querySelector
+method Playwright\Page querySelectorAll
+method Playwright\Page reload
+method Playwright\Page screenshot
+method Playwright\Page screenshotElement
+method Playwright\Page setContent
+method Playwright\Page setViewportSize
+method Playwright\Page textContent
+method Playwright\Page title
+method Playwright\Page unstrict
+method Playwright\Page url
+method Playwright\Page viewportSize
+method Playwright\Page waitForFunction
+method Playwright\Page waitForLoadState
+method Playwright\Page waitForSelector
+method Playwright\Page waitForURL
+method Playwright\Playwright static browser
+method Playwright\Playwright static close
+method Playwright\Playwright static defaultBrowserType
+method Playwright\Playwright static defaultColorScheme
+method Playwright\Playwright static headed
+method Playwright\Playwright static host
+method Playwright\Playwright static isHeadless
+method Playwright\Playwright static reset
+method Playwright\Playwright static setColorScheme
+method Playwright\Playwright static setDefaultBrowserType
+method Playwright\Playwright static setHost
+method Playwright\Playwright static setShouldDebugAssertions
+method Playwright\Playwright static setShouldDiffOnScreenshotAssertions
+method Playwright\Playwright static setTimeout
+method Playwright\Playwright static setUserAgent
+method Playwright\Playwright static shouldDebugAssertions
+method Playwright\Playwright static shouldShowDiffOnScreenshotAssertions
+method Playwright\Playwright static timeout
+method Playwright\Playwright static usingTimeout
+method Playwright\Servers\AlreadyStartedPlaywrightServer flush
+method Playwright\Servers\AlreadyStartedPlaywrightServer start
+method Playwright\Servers\AlreadyStartedPlaywrightServer static fromPersisted
+method Playwright\Servers\AlreadyStartedPlaywrightServer static markAsStopped
+method Playwright\Servers\AlreadyStartedPlaywrightServer static persist
+method Playwright\Servers\AlreadyStartedPlaywrightServer stop
+method Playwright\Servers\AlreadyStartedPlaywrightServer url
+method Playwright\Servers\PlaywrightNpmServer flush
+method Playwright\Servers\PlaywrightNpmServer start
+method Playwright\Servers\PlaywrightNpmServer static create
+method Playwright\Servers\PlaywrightNpmServer stop
+method Playwright\Servers\PlaywrightNpmServer url
+uses Plugin Pest\Plugins\Concerns\HandleArguments
+method Plugin boot
+method Plugin handleArguments
+method Plugin terminate
+method ServerManager http
+method ServerManager playwright
+method ServerManager static instance
+method Support\AccessibilityFormatter static format
+method Support\BrowserTestIdentifier static isBrowserTest
+method Support\BrowserTestIdentifier static isDebugTest
+method Support\ComputeUrl static from
+method Support\GuessLocator for
+method Support\ImageDiffView static generate
+method Support\ImageDiffView static missingImage
+method Support\JavaScriptSerializer static parseValue
+method Support\JavaScriptSerializer static serializeArgument
+method Support\JavaScriptSerializer static serializeValue
+method Support\PackageJsonDirectory static find
+method Support\Port static find
+method Support\Screenshot static cleanup
+method Support\Screenshot static dir
+method Support\Screenshot static path
+method Support\Screenshot static save
+method Support\Selector static escapeForAttributeSelector
+method Support\Selector static escapeForAttributeSelectorOrRegex
+method Support\Selector static escapeForRegex
+method Support\Selector static escapeForTextSelector
+method Support\Selector static getByAltTextSelector
+method Support\Selector static getByAttributeTextSelector
+method Support\Selector static getByLabelSelector
+method Support\Selector static getByPlaceholderSelector
+method Support\Selector static getByRoleSelector
+method Support\Selector static getByTestIdSelector
+method Support\Selector static getByTextSelector
+method Support\Selector static getByTitleSelector
+method Support\Selector static isDataTest
+method Support\Selector static isExplicit
+method Support\Shell static open
+method Support\Str static isRegex

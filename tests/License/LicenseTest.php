@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+const PACKAGE = __DIR__.'/../..';
+
+/**
+ * The rows of the tables under a heading of THIRD-PARTY-NOTICES.md: the path of the first cell =>
+ * the last cell.
+ *
+ * @return array<string, string>
+ */
+function noticeRows(string $heading): array
+{
+    $sections = preg_split('/^## /m', (string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md')) ?: [];
+    $section = array_values(array_filter($sections, static fn (string $text): bool => str_starts_with($text, $heading."\n")))[0] ?? '';
+    preg_match_all('/^\| `([^`]+)` \| (?:.* \| )?(.+?) \|$/m', $section, $matches, PREG_SET_ORDER);
+    $rows = [];
+
+    foreach ($matches as [, $path, $last]) {
+        $rows[$path] = $last;
+    }
+
+    return $rows;
+}
+
+/**
+ * @return list<string>
+ */
+function pathsIn(string $cell): array
+{
+    preg_match_all('/`([^`]+)`/', $cell, $matches);
+
+    return $matches[1];
+}
+
+/**
+ * The comment lines at the top of the file, after `<?php` and `declare()`.
+ *
+ * @return list<string>
+ */
+function headComments(string $file): array
+{
+    $lines = [];
+
+    foreach (explode("\n", (string) file_get_contents(PACKAGE.'/'.$file)) as $line) {
+        if (str_starts_with($line, '//')) {
+            $lines[] = $line;
+        } elseif ($lines !== [] || ! in_array($line, ['<?php', '', 'declare(strict_types=1);'], true)) {
+            break;
+        }
+    }
+
+    return $lines;
+}
+
+/**
+ * The files of `src/` with an SPDX tag anywhere.
+ *
+ * @return list<string>
+ */
+function spdxFiles(): array
+{
+    $files = [];
+
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(PACKAGE.'/src', FilesystemIterator::SKIP_DOTS)) as $file) {
+        assert($file instanceof SplFileInfo);
+
+        if (str_contains((string) file_get_contents($file->getPathname()), 'SPDX-')) {
+            $files[] = 'src'.substr($file->getPathname(), strlen(PACKAGE.'/src'));
+        }
+    }
+
+    return $files;
+}
+
+it('reads each row of its tables', function (): void {
+    preg_match_all('/^\| `/m', (string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md'), $rows);
+
+    expect(count(noticeRows('pest-plugin-browser')) + count(noticeRows('Playwright')))->toBe(count($rows[0]));
+});
+
+it('names only files that exist', function (string $heading): void {
+    $files = array_values(array_filter(array_keys(noticeRows($heading)), static fn (string $path): bool => str_starts_with($path, 'src/')));
+
+    expect($files)->not->toBeEmpty()
+        ->and(array_values(array_filter($files, static fn (string $file): bool => ! is_file(PACKAGE.'/'.$file))))->toBe([]);
+})->with(['pest-plugin-browser', 'Playwright']);
+
+it('gives the copyright notice of pest-plugin-browser', function (): void {
+    expect((string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md'))
+        ->toContain("\n- Copyright notice, word for word: Copyright (c) Pest and contributors\n");
+});
+
+it('gives the copyright notice of each source of Playwright, and of no other', function (): void {
+    $rows = noticeRows('Playwright');
+    $files = array_filter($rows, static fn (string $path): bool => str_starts_with($path, 'src/'), ARRAY_FILTER_USE_KEY);
+    $notices = array_diff_key($rows, $files);
+    $sources = array_values(array_unique(array_merge(...array_map(pathsIn(...), array_values($files)))));
+
+    expect(array_keys($notices))->toEqualCanonicalizing($sources)
+        ->and(array_filter($notices, static fn (string $notice): bool => ! str_contains($notice, 'Copyright')))->toBe([]);
+});
+
+it('starts each file with code of Playwright with its holders, its license and what changed, and no other file', function (): void {
+    $rows = noticeRows('Playwright');
+    $pest = noticeRows('pest-plugin-browser');
+    $files = array_filter($rows, static fn (string $path): bool => str_starts_with($path, 'src/'), ARRAY_FILTER_USE_KEY);
+
+    expect(spdxFiles())->toEqualCanonicalizing(array_keys($files));
+
+    foreach ($files as $file => $sources) {
+        preg_match_all('/Copyright (\d{4}) Google Inc\./', implode(' ', array_map(static fn (string $source): string => $rows[$source] ?? '', pathsIn($sources))), $years);
+        $years = array_values(array_unique($years[1]));
+        sort($years);
+        $holders = [
+            ...$years === [] ? [] : ['// SPDX-FileCopyrightText: '.implode(', ', $years).' Google Inc.'],
+            '// SPDX-FileCopyrightText: Microsoft Corporation',
+            ...isset($pest[$file]) ? ['// SPDX-FileCopyrightText: Pest and contributors'] : [],
+            '// SPDX-FileCopyrightText: 2026 Stefan Sorge',
+            '// SPDX-License-Identifier: MIT AND Apache-2.0',
+        ];
+        $head = headComments($file);
+
+        expect(array_slice($head, 0, count($holders)))->toBe($holders, $file)
+            ->and($head[count($holders)] ?? '')->toStartWith('// Changed: ', $file)->toEndWith('THIRD-PARTY-NOTICES.md.');
+    }
+});
+
+it('has the text of each license it names, and of no other', function (): void {
+    $composer = composerJson();
+    assert(is_string($composer['license']));
+    preg_match_all('/[A-Za-z0-9.-]+/', str_replace(' AND ', ' ', $composer['license']), $named);
+    $texts = array_map(static fn (string $path): string => basename($path, '.txt'), glob(PACKAGE.'/LICENSES/*.txt') ?: []);
+
+    expect($named[0])->toEqualCanonicalizing(['MIT', 'Apache-2.0'])
+        ->and($texts)->toEqualCanonicalizing($named[0]);
+});

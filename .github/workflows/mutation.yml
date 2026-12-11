@@ -1,0 +1,58 @@
+name: mutation
+
+# A run of all of src/ took about 40 minutes on one core (Docker on arm64, 2026-11-24), so it runs
+# each week and on request, not on each push.
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A second run waits for the first instead of ending it.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# Kept by hand, as in tests.yml.
+env:
+  SETUP_PHP_COMPOSER: composer:2.11.2@sha256:dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028
+
+jobs:
+  mutation:
+    name: Mutation · PHP 8.5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: curl, gd, mbstring, pcntl, posix, sockets
+          coverage: pcov
+          tools: ${{ env.SETUP_PHP_COMPOSER }}
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Cache the browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/cdp-browser
+          key: cdp-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.chrome-version') }}
+
+      - name: Install the libraries of the browser
+        run: sudo "$(command -v php)" vendor/bin/cdp-browser deps
+
+      - name: Install the browser
+        run: vendor/bin/cdp-browser install
+
+      - name: Mutation
+        run: composer test:mutation

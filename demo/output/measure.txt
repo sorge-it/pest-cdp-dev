@@ -1,0 +1,40 @@
+# Measured on 2026-12-09 09:58 UTC
+
+System:      Debian GNU/Linux 13 (trixie), aarch64, /bin/sh is /usr/bin/dash, cpu.max 400000 100000
+PHP:         8.4.28
+original:    pestphp/pest v5.4.0, pestphp/pest-plugin-browser v5.3.0, playwright 1.63.0, Node v20.19.2
+             Google Chrome for Testing 153.0.8010.12
+cdp:         pestphp/pest v5.4.0, sorge-it/pest-plugin-browser-cdp at 0152b9815b63d7189394f3a7aed5d8361d24b0df
+             Google Chrome for Testing 158.0.8127.88
+
+Run 1 original, 1 process   load 7.00 4.41 3.66 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 29.1 s · 🔥 CPU sampled 23.5 s (Chrome 16.0 s, Node 6.5 s, PHP 0.9 s) · 🧠 Memory 454 MB (Chrome 252 MB, Node 169 MB, PHP 33 MB) · ✅ Left after the run: nothing · CPU of the container 25.1 s
+Run 1 cdp, 1 process        load 7.02 4.66 3.77 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 19.5 s · 🔥 CPU sampled 8.5 s (Chrome 7.9 s, PHP 0.6 s) · 🧠 Memory 246 MB (Chrome 204 MB, PHP 42 MB) · ✅ Left after the run: nothing · CPU of the container 10.0 s
+Run 1 original, 4 processes load 5.86 4.55 3.75 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 10.3 s · 🔥 CPU sampled 21.7 s (Chrome 14.7 s, Node 5.2 s, PHP 1.8 s) · 🧠 Memory 808 MB (Chrome 493 MB, Node 176 MB, PHP 138 MB) · ✅ Left after the run: nothing · CPU of the container 23.6 s
+Run 1 cdp, 4 processes      load 5.41 4.52 3.76 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 6.7 s · 🔥 CPU sampled 8.8 s (Chrome 7.5 s, PHP 1.3 s) · 🧠 Memory 596 MB (Chrome 423 MB, PHP 173 MB) · ✅ Left after the run: nothing · CPU of the container 10.8 s
+Run 2 original, 1 process   load 6.66 4.80 3.85 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 26.7 s · 🔥 CPU sampled 20.6 s (Chrome 13.9 s, Node 5.8 s, PHP 0.9 s) · 🧠 Memory 467 MB (Chrome 258 MB, Node 175 MB, PHP 33 MB) · ✅ Left after the run: nothing · CPU of the container 22.3 s
+Run 2 cdp, 1 process        load 5.98 4.79 3.88 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 19.2 s · 🔥 CPU sampled 8.3 s (Chrome 7.7 s, PHP 0.6 s) · 🧠 Memory 247 MB (Chrome 205 MB, PHP 42 MB) · ✅ Left after the run: nothing · CPU of the container 9.9 s
+Run 2 original, 4 processes load 5.46 4.76 3.88 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 9.5 s · 🔥 CPU sampled 20.4 s (Chrome 14.2 s, Node 4.7 s, PHP 1.5 s) · 🧠 Memory 807 MB (Chrome 495 MB, Node 173 MB, PHP 138 MB) · ✅ Left after the run: nothing · CPU of the container 22.4 s
+Run 2 cdp, 4 processes      load 5.74 4.85 3.92 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 6.6 s · 🔥 CPU sampled 8.4 s (Chrome 7.1 s, PHP 1.2 s) · 🧠 Memory 589 MB (Chrome 418 MB, PHP 171 MB) · ✅ Left after the run: nothing · CPU of the container 10.3 s
+Run 3 original, 1 process   load 5.61 4.85 3.93 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 25.3 s · 🔥 CPU sampled 19.2 s (Chrome 13.2 s, Node 5.2 s, PHP 0.8 s) · 🧠 Memory 469 MB (Chrome 253 MB, Node 183 MB, PHP 33 MB) · ✅ Left after the run: nothing · CPU of the container 20.9 s
+Run 3 cdp, 1 process        load 4.24 4.59 3.87 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 19.4 s · 🔥 CPU sampled 9.1 s (Chrome 8.4 s, PHP 0.7 s) · 🧠 Memory 248 MB (Chrome 206 MB, PHP 42 MB) · ✅ Left after the run: nothing · CPU of the container 10.7 s
+Run 3 original, 4 processes load 5.50 4.86 3.98 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 9.6 s · 🔥 CPU sampled 20.1 s (Chrome 13.7 s, Node 4.9 s, PHP 1.6 s) · 🧠 Memory 800 MB (Chrome 492 MB, Node 169 MB, PHP 139 MB) · ✅ Left after the run: nothing · CPU of the container 22.0 s
+Run 3 cdp, 4 processes      load 6.27 5.04 4.05 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 7.0 s · 🔥 CPU sampled 8.1 s (Chrome 6.8 s, PHP 1.3 s) · 🧠 Memory 589 MB (Chrome 416 MB, PHP 173 MB) · ✅ Left after the run: nothing · CPU of the container 10.2 s
+Run 4 original, 1 process   load 5.98 5.02 4.05 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 24.9 s · 🔥 CPU sampled 19.6 s (Chrome 13.4 s, Node 5.4 s, PHP 0.8 s) · 🧠 Memory 468 MB (Chrome 256 MB, Node 179 MB, PHP 33 MB) · ✅ Left after the run: nothing · CPU of the container 21.3 s
+Run 4 cdp, 1 process        load 5.14 4.91 4.04 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 18.6 s · 🔥 CPU sampled 7.6 s (Chrome 7.0 s, PHP 0.6 s) · 🧠 Memory 248 MB (Chrome 206 MB, PHP 42 MB) · ✅ Left after the run: nothing · CPU of the container 9.3 s
+Run 4 original, 4 processes load 4.81 4.85 4.03 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 9.5 s · 🔥 CPU sampled 20.2 s (Chrome 14.1 s, Node 4.6 s, PHP 1.6 s) · 🧠 Memory 818 MB (Chrome 495 MB, Node 185 MB, PHP 138 MB) · ✅ Left after the run: nothing · CPU of the container 22.1 s
+Run 4 cdp, 4 processes      load 5.09 4.90 4.06 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 7.4 s · 🔥 CPU sampled 8.9 s (Chrome 7.4 s, PHP 1.5 s) · 🧠 Memory 589 MB (Chrome 416 MB, PHP 173 MB) · ✅ Left after the run: nothing · CPU of the container 11.0 s
+Run 5 original, 1 process   load 5.07 4.90 4.07 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 25.2 s · 🔥 CPU sampled 19.4 s (Chrome 13.1 s, Node 5.5 s, PHP 0.8 s) · 🧠 Memory 461 MB (Chrome 252 MB, Node 175 MB, PHP 33 MB) · ✅ Left after the run: nothing · CPU of the container 21.0 s
+Run 5 cdp, 1 process        load 6.67 5.34 4.24 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 19.8 s · 🔥 CPU sampled 8.9 s (Chrome 8.1 s, PHP 0.8 s) · 🧠 Memory 252 MB (Chrome 210 MB, PHP 42 MB) · ✅ Left after the run: nothing · CPU of the container 10.6 s
+Run 5 original, 4 processes load 6.01 5.28 4.24 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 10.9 s · 🔥 CPU sampled 21.7 s (Chrome 14.8 s, Node 5.2 s, PHP 1.7 s) · 🧠 Memory 805 MB (Chrome 495 MB, Node 172 MB, PHP 138 MB) · ✅ Left after the run: nothing · CPU of the container 23.6 s
+Run 5 cdp, 4 processes      load 6.57 5.44 4.31 · ✅ Tests: 100 passed (660 assertions) · ⚡ Time 7.6 s · 🔥 CPU sampled 11.0 s (Chrome 9.4 s, PHP 1.6 s) · 🧠 Memory 588 MB (Chrome 415 MB, PHP 173 MB) · ✅ Left after the run: nothing · CPU of the container 13.1 s
+
+Median (range) of 5 runs:
+original, 1 process   time 25.3 s (24.9 to 29.1 s), CPU of the container 21.3 s (20.9 to 25.1 s), memory 467 MB (454 to 469 MB), Chrome sampled 13.4 s (13.1 to 16.0 s) and 253 MB (252 to 258 MB), Node sampled 5.5 s (5.2 to 6.5 s) and 175 MB (169 to 183 MB), PHP sampled 0.8 s (0.8 to 0.9 s) and 33 MB (33 to 33 MB)
+cdp, 1 process        time 19.4 s (18.6 to 19.8 s), CPU of the container 10.0 s (9.3 to 10.7 s), memory 248 MB (246 to 252 MB), Chrome sampled 7.9 s (7.0 to 8.4 s) and 206 MB (204 to 210 MB), PHP sampled 0.6 s (0.6 to 0.8 s) and 42 MB (42 to 42 MB)
+original, 4 processes time 9.6 s (9.5 to 10.9 s), CPU of the container 22.4 s (22.0 to 23.6 s), memory 807 MB (800 to 818 MB), Chrome sampled 14.2 s (13.7 to 14.8 s) and 495 MB (492 to 495 MB), Node sampled 4.9 s (4.6 to 5.2 s) and 173 MB (169 to 185 MB), PHP sampled 1.6 s (1.5 to 1.8 s) and 138 MB (138 to 139 MB)
+cdp, 4 processes      time 7.0 s (6.6 to 7.6 s), CPU of the container 10.8 s (10.2 to 13.1 s), memory 589 MB (588 to 596 MB), Chrome sampled 7.4 s (6.8 to 9.4 s) and 416 MB (415 to 423 MB), PHP sampled 1.3 s (1.2 to 1.6 s) and 173 MB (171 to 173 MB)
+
+The Node server after Pest has ended:
+  after  1 s: ended
+  after  5 s: ended
+  after 30 s: ended

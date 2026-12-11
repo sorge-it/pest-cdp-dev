@@ -1,0 +1,80 @@
+# Third-party notices
+
+This package is MIT ([`LICENSE`](LICENSE)). Parts of it come from two other projects. A file with
+code from Playwright starts with SPDX tags: its copyright holders, `MIT AND Apache-2.0`, and what
+changed. The texts of the licenses are in [`LICENSES/`](LICENSES).
+
+## pest-plugin-browser
+
+- Origin: [pestphp/pest-plugin-browser](https://github.com/pestphp/pest-plugin-browser) at tag
+  `v4.3.1` (commit `b6e76d3e4a2f81da9f050ec54be2a29b402287c4`), tag `v5.1.2` (commit
+  `3425026b6563ca936cbdfabb9ac979355fab74c1`), tag `v5.2.0` (commit
+  `2b5c7b51bceba3a04a5ca1c5e3f0bb236f544357`) and tag `v5.3.0` (commit
+  `af81ac37a6b5fc8abc7985b2ffc7425715bcaf47`).
+- License: MIT, see [`LICENSES/MIT.txt`](LICENSES/MIT.txt).
+- Copyright notice, word for word: Copyright (c) Pest and contributors
+
+| File | Part | Source |
+|---|---|---|
+| `src/Drivers/LaravelHttpServer.php` | The request to the app, its answer and its last error; from `v5.1.2`, the flush of the queued cookies before a request; from `v5.2.0`, the flush of the scoped instances after it | `src/Drivers/LaravelHttpServer.php` |
+| `src/Drivers/FormBody.php` | From `v5.1.2`, the fields and files of a multipart body | `src/Drivers/LaravelHttpServer.php` |
+| `src/Support/BrowserTestIdentifier.php` | Which test is a browser test | `src/Support/BrowserTestIdentifier.php` |
+| `src/Filters/UsesBrowserTestCaseMethodFilter.php` | The mark of a browser test | `src/Filters/UsesBrowserTestCaseMethodFilter.php` |
+| `src/GlobalState.php` | The list of cleanables and their call | `src/GlobalState.php` |
+| `src/Cleanables/Inertia.php` | All | `src/Cleanables/Inertia.php` |
+| `src/Cleanables/Livewire.php` | All | `src/Cleanables/Livewire.php` |
+| `src/Cleanables/Ziggy.php` | All | `src/Cleanables/Ziggy.php` |
+| `src/Support/Selector.php` | The selectors and their strings | `src/Support/Selector.php` |
+| `src/Enums/Device.php` | The context settings of each device | `src/Enums/Device.php` |
+| `src/Playwright/InitScript.php` | The script, without axe; from `v5.2.0`, the listener of rejected promises; from `v5.3.0`, the report of errors and logs through a binding | `src/Playwright/InitScript.php` |
+| `src/Support/JavaScriptSerializer.php` | `parse()` | `src/Support/JavaScriptSerializer.php` |
+| `src/Support/GuessLocator.php` | The order in which a selector is guessed, and its message | `src/Support/GuessLocator.php` |
+| `src/Support/Url.php` | The URL of `visit()` | `src/Support/ComputeUrl.php` |
+| `src/Support/Screenshot.php` | The directory and the names of the screenshots, and their cleanup | `src/Support/Screenshot.php` |
+| `src/Exceptions/BrowserExpectationFailedException.php` | The texts of the message | `src/Exceptions/BrowserExpectationFailedException.php` |
+| `src/Api/Webpage.php` | The assertions and their messages; the actions `click()`, `press()`, `fill()`, `type()`, `hover()` and `keys()` | `src/Api/Concerns/MakesElementAssertions.php`, `src/Api/Concerns/MakesConsoleAssertions.php`, `src/Api/Concerns/MakesUrlAssertions.php`, `src/Api/Concerns/InteractsWithElements.php` |
+| `src/Api/AwaitableWebpage.php` | The repetition of a failing call; from `v5.1.2` and `v5.2.0`, the calls it makes once | `src/Api/AwaitableWebpage.php`, `src/Execution.php` |
+| `src/Api/PendingAwaitablePage.php` | The settings of a new page | `src/Api/PendingAwaitablePage.php` |
+| `src/Playwright/Page.php` | `unstrict()` | `src/Playwright/Page.php` |
+
+## Playwright
+
+- Origin: [microsoft/playwright](https://github.com/microsoft/playwright) at tag `v1.60.0` (commit
+  `87bb9ddbd78f329df18c2b24847bc9409240cd07`).
+- License: Apache-2.0, see [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt), and the notice of
+  Playwright in [`NOTICE`](NOTICE).
+
+| File | Part | Source |
+|---|---|---|
+| `src/Playwright/locator.js` | The text of an element, the text matcher, the search inside a scope and its shadow root, the CSS engine across open shadow roots, the visibility check, the checks before a click or a hover, the hit target interceptor, and the checks, the selection and the messages of `fill()`, translated from TypeScript to JavaScript | `packages/injected/src/selectorUtils.ts`, `packages/injected/src/injectedScript.ts`, `packages/injected/src/selectorEvaluator.ts`, `packages/injected/src/domUtils.ts`, `packages/injected/src/roleUtils.ts`, `packages/isomorphic/stringUtils.ts`, `packages/isomorphic/cssParser.ts`, `packages/playwright-core/src/server/dom.ts` |
+| `src/Support/JavaScriptSerializer.php` | `SERIALIZE`, translated from TypeScript to JavaScript and shortened | `packages/isomorphic/utilityScriptSerializers.ts` |
+| `src/Playwright/Locator.php` | The value of `fill()` as one input, or a press of `Delete` when it is empty, translated from TypeScript | `packages/playwright-core/src/server/dom.ts` |
+| `src/Playwright/Context.php` | The media features of a page: `no-preference` for reduced motion unless set, and `no-override` for either feature, translated from TypeScript | `packages/playwright-core/src/server/page.ts`, `packages/playwright-core/src/server/chromium/crPage.ts` |
+| `src/Playwright/Page.php` | `CONTENT` and the call of `evaluate()`, translated from TypeScript | `packages/playwright-core/src/server/frames.ts`, `packages/playwright-core/src/server/javascript.ts`, `packages/injected/src/utilityScript.ts` |
+| `src/Playwright/Screenshotter.php` | The preparation of a screenshot and its clip, translated from TypeScript | `packages/playwright-core/src/server/screenshotter.ts`, `packages/playwright-core/src/server/chromium/crPage.ts` |
+| `src/Support/Selector.php` | The strings of the selectors, through pest-plugin-browser | `packages/isomorphic/locatorUtils.ts`, `packages/isomorphic/stringUtils.ts` |
+| `src/Playwright/Keyboard.php` | The named keys of the US layout | `packages/playwright-core/src/server/usKeyboardLayout.ts` |
+| `src/Profiles/Switches.php` | The value of `--blink-settings` | `packages/playwright-core/src/server/chromium/chromium.ts` |
+
+The copyright notices of the sources, word for word:
+
+| Source | Copyright notice |
+|---|---|
+| `packages/injected/src/selectorUtils.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/injected/src/injectedScript.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/injected/src/selectorEvaluator.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/injected/src/domUtils.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/injected/src/roleUtils.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/injected/src/utilityScript.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/isomorphic/stringUtils.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/isomorphic/cssParser.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/isomorphic/utilityScriptSerializers.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/isomorphic/locatorUtils.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/dom.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/javascript.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/frames.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/page.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/chromium/crPage.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/usKeyboardLayout.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/chromium/chromium.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/screenshotter.ts` | Copyright 2019 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |

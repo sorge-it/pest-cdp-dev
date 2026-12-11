@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Polling</title>
+</head>
+<body>
+    <script>
+        // A request every 100 ms, from the start: the page never has 500 ms without one, so it
+        // never reaches `networkidle`.
+        setInterval(() => fetch('/index.html'), 100);
+    </script>
+</body>
+</html>

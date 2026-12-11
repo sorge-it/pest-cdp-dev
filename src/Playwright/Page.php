@@ -1,0 +1,391 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2017 Google Inc.
+// SPDX-FileCopyrightText: Microsoft Corporation
+// SPDX-FileCopyrightText: Pest and contributors
+// SPDX-FileCopyrightText: 2026 Stefan Sorge
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Changed: ported for CDP; see THIRD-PARTY-NOTICES.md.
+
+namespace SorgeIt\PestPluginBrowserCdp\Playwright;
+
+use Closure;
+use HeadlessChromium\Page as CdpPage;
+use JsonException;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Memory;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Support\JavaScriptSerializer;
+use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
+use SorgeIt\PestPluginBrowserCdp\Support\Selector;
+
+/**
+ * One tab, driven over CDP the way Playwright drives a page: the navigations, the calls and the
+ * waits go to its main frame, as in Playwright. `goto()` and `reload()` wait for `load`, and each
+ * wait ends at the call timeout of `Playwright` and names the page.
+ *
+ * @internal
+ */
+final class Page
+{
+    /**
+     * The HTML of Playwright's `page.content()`: the doctype and the document element.
+     */
+    private const string CONTENT = <<<'JS'
+        (() => {
+            let html = '';
+            if (document.doctype) html = new XMLSerializer().serializeToString(document.doctype);
+            if (document.documentElement) html += document.documentElement.outerHTML;
+            return html;
+        })()
+        JS;
+
+    private bool $strictLocators = true;
+
+    /**
+     * The size of the viewport in CSS pixels, as `emulateViewport()` set it last.
+     *
+     * @var array{int, int}
+     */
+    private array $viewport = [1280, 720];
+
+    private readonly Frame $frame;
+
+    private readonly Screenshotter $screenshotter;
+
+    /**
+     * @var list<array{message: string}>
+     */
+    private array $javaScriptErrors = [];
+
+    /**
+     * @var list<array{message: string}>
+     */
+    private array $consoleLogs = [];
+
+    /**
+     * Needs `Inspector.enable` and the binding of `InitScript` on the page, which
+     * `Context::newPage()` sends, and `Runtime.enable`, which chrome-php sends.
+     */
+    public function __construct(
+        private readonly CdpPage $page,
+        private readonly Context $context,
+    ) {
+        $this->frame = new Frame($this->page);
+        // As Playwright: the crash is an event of the page, and ends each call of its frame.
+        $this->page->getSession()->on('method:Inspector.targetCrashed', function (): void {
+            $this->frame->markCrashed();
+        });
+        $this->page->getSession()->on('method:Runtime.bindingCalled', function (array $params): void {
+            $this->report($params);
+        });
+
+        $scale = $this->context->options()['deviceScaleFactor'] ?? 1;
+        $this->screenshotter = new Screenshotter($this->frame, (is_int($scale) || is_float($scale) ? (float) $scale : 0.0) ?: 1.0);
+    }
+
+    /**
+     * Runs the callback with locators that take the first of several matches, as Playwright.
+     *
+     * @template T
+     *
+     * @param  callable(self): T  $callback
+     * @return T
+     */
+    public function unstrict(callable $callback): mixed
+    {
+        try {
+            $this->strictLocators = false;
+
+            return $callback($this);
+        } finally {
+            $this->strictLocators = true;
+        }
+    }
+
+    /**
+     * @param  string  $selector  CSS, or the text selector of Playwright
+     */
+    public function locator(string $selector): Locator
+    {
+        return new Locator($this, $selector, $this->strictLocators);
+    }
+
+    public function getByText(string $text, bool $exact = false): Locator
+    {
+        return $this->locator(Selector::getByTextSelector($text, $exact));
+    }
+
+    /**
+     * The errors that reached `window` of the page since it opened, in each of its documents, as
+     * pest-plugin-browser records them.
+     *
+     * @return list<array{message: string}>
+     */
+    public function javaScriptErrors(): array
+    {
+        $this->readReports();
+
+        return $this->javaScriptErrors;
+    }
+
+    /**
+     * The `console.log()` calls of the page since it opened, in each of its documents, as
+     * pest-plugin-browser records them.
+     *
+     * @return list<array{message: string}>
+     */
+    public function consoleLogs(): array
+    {
+        $this->readReports();
+
+        return $this->consoleLogs;
+    }
+
+    /**
+     * Takes a PNG of the viewport or of the whole page, one pixel for each CSS pixel, and saves it
+     * through `Screenshot::save()`.
+     *
+     * @return string the name of the file
+     */
+    public function screenshot(bool $fullPage = true, ?string $filename = null): string
+    {
+        $picture = $this->screenshotter->capture($fullPage, $this->viewport);
+
+        // As the screenshot of a failure in pest-plugin-browser: the name comes after the capture.
+        return Screenshot::save($picture, $filename ?? Screenshot::name());
+    }
+
+    /**
+     * Waits the seconds while the test server answers the page.
+     */
+    public function wait(float $seconds): void
+    {
+        $deadline = hrtime(true) + (int) ($seconds * 1e9);
+        $timeout = (int) ($seconds * 1_000) + 1;
+
+        try {
+            $this->frame->waitUntil('The wait', static fn (): bool => false, $deadline, $timeout);
+        } catch (TimeoutException) {
+            // The time has passed.
+        }
+    }
+
+    /**
+     * Waits until `$done` holds, within the call timeout.
+     *
+     * @param  Closure(): bool  $done
+     */
+    public function waitFor(string $what, Closure $done): void
+    {
+        $timeout = Defaults::callTimeout();
+
+        $this->frame->waitUntil($what, $done, hrtime(true) + $timeout * 1_000_000, $timeout);
+    }
+
+    /**
+     * Calls the function in an isolated world of the page, as Playwright runs its own code; see
+     * `Frame::call()`. Gives the awaited value as JSON carries it.
+     *
+     * @param  list<mixed>  $arguments
+     */
+    public function call(string $function, array $arguments = []): mixed
+    {
+        return $this->frame->call($function, $arguments);
+    }
+
+    /**
+     * Clicks with the left button at the point of the viewport, in CSS pixels. Chrome holds a mouse
+     * move until its next frame, but a press after it makes Chrome run the move at once: as in
+     * Playwright, the three events go out together, then the click waits for the answer to each.
+     */
+    public function click(float $x, float $y): void
+    {
+        $this->frame->sendAll([
+            ['Input.dispatchMouseEvent', ['type' => 'mouseMoved', 'x' => $x, 'y' => $y, 'button' => 'none']],
+            ['Input.dispatchMouseEvent', ['type' => 'mousePressed', 'x' => $x, 'y' => $y, 'button' => 'left', 'buttons' => 1, 'clickCount' => 1]],
+            ['Input.dispatchMouseEvent', ['type' => 'mouseReleased', 'x' => $x, 'y' => $y, 'button' => 'left', 'buttons' => 0, 'clickCount' => 1]],
+        ]);
+    }
+
+    /**
+     * Moves the mouse to the point of the viewport, in CSS pixels, with no button pressed.
+     */
+    public function hover(float $x, float $y): void
+    {
+        $this->send('Input.dispatchMouseEvent', ['type' => 'mouseMoved', 'x' => $x, 'y' => $y, 'button' => 'none']);
+    }
+
+    /**
+     * Inserts the text into the element that has the focus, as `keyboard.insertText()` of
+     * Playwright: no key events, and one `input` event for a text of one line.
+     */
+    public function insertText(string $text): void
+    {
+        $this->send('Input.insertText', ['text' => $text]);
+    }
+
+    /**
+     * Presses and releases the key on the element that has the focus.
+     *
+     * @param  array{key: string, code: string, keyCode: int, text: string}  $key  of `Keyboard::definition()`
+     */
+    public function press(array $key): void
+    {
+        $event = ['key' => $key['key'], 'code' => $key['code'], 'windowsVirtualKeyCode' => $key['keyCode'], 'nativeVirtualKeyCode' => $key['keyCode']];
+
+        $this->send('Input.dispatchKeyEvent', [
+            'type' => $key['text'] === '' ? 'rawKeyDown' : 'keyDown',
+            ...$event,
+            ...($key['text'] === '' ? [] : ['text' => $key['text'], 'unmodifiedText' => $key['text']]),
+        ]);
+        $this->send('Input.dispatchKeyEvent', ['type' => 'keyUp', ...$event]);
+    }
+
+    /**
+     * Opens the URL and waits for `load` of the document the page ends on, also after a redirect
+     * by script. One timeout covers the navigation and the wait.
+     *
+     * @param  array<string, mixed>  $options  `waitUntil`, `timeout` and `referer` of Playwright
+     */
+    public function goto(string $url, array $options = []): self
+    {
+        $this->frame->goto($url, $options);
+
+        return $this;
+    }
+
+    public function reload(): self
+    {
+        $this->frame->reload();
+
+        return $this;
+    }
+
+    /**
+     * Returns at once when the page has reached the state, as in Playwright.
+     */
+    public function waitForLoadState(string $state = 'load'): void
+    {
+        $this->frame->waitForLoadState($state);
+    }
+
+    public function content(): string
+    {
+        $content = $this->frame->evaluateRaw(self::CONTENT, isolated: true);
+
+        return is_string($content) ? $content : '';
+    }
+
+    public function url(): string
+    {
+        $url = $this->frame->evaluateRaw('location.href', isolated: true);
+
+        return is_string($url) ? $url : $this->frame->url();
+    }
+
+    /**
+     * As Playwright: the code runs through `globalThis.eval`, so `const` stays inside it; a value
+     * that is a function is called, a promise is awaited, and the value comes back as the
+     * serializer of Playwright carries it.
+     */
+    public function evaluate(string $pageFunction): mixed
+    {
+        $code = trim($pageFunction);
+
+        if (preg_match('/^(async)?\s*function(\s|\()/', $code) === 1) {
+            $code = '('.$code.')';
+        }
+
+        $serialized = $this->frame->evaluateRaw(sprintf(
+            "(async () => {\nlet value = globalThis.eval(%s);\nif (typeof value === 'function') value = await value(null);\nreturn (%s)(await value);\n})()",
+            json_encode($code, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            JavaScriptSerializer::SERIALIZE,
+        ));
+
+        // The value comes as JSON in a string, where its objects cost what the answer did not.
+        $why = is_string($serialized) ? Memory::unfit($serialized) : null;
+
+        if ($why !== null) {
+            throw new LimitException(sprintf('The value of the script on %s %s', $this->frame->url(), $why));
+        }
+
+        try {
+            $value = is_string($serialized) ? json_decode(Json::wellFormed($serialized), true, 100_000, JSON_THROW_ON_ERROR) : null;
+        } catch (JsonException $jsonException) {
+            throw new BrowserException(sprintf('The value of the script on %s is not valid JSON: %s', $this->frame->url(), $jsonException->getMessage()), previous: $jsonException);
+        }
+
+        return JavaScriptSerializer::parse($value);
+    }
+
+    public function setViewportSize(int $width, int $height): void
+    {
+        $this->emulateViewport($width, $height);
+    }
+
+    public function emulateViewport(int $width, int $height): void
+    {
+        $options = $this->context->options();
+        $scale = $options['deviceScaleFactor'] ?? 1;
+
+        $this->send('Emulation.setDeviceMetricsOverride', [
+            'width' => $width,
+            'height' => $height,
+            'deviceScaleFactor' => is_int($scale) || is_float($scale) ? $scale : 1,
+            'mobile' => ($options['isMobile'] ?? false) === true,
+            'screenWidth' => $width,
+            'screenHeight' => $height,
+        ]);
+        $this->viewport = [$width, $height];
+    }
+
+    public function context(): Context
+    {
+        return $this->context;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<array-key, mixed>
+     */
+    public function send(string $method, array $params = [], ?int $timeout = null): array
+    {
+        return $this->frame->send($method, $params, $timeout);
+    }
+
+    /**
+     * As 5.3.0: a call to the page first, as each report that the page sent before it comes
+     * before its answer.
+     */
+    private function readReports(): void
+    {
+        $this->send('Runtime.evaluate', ['expression' => '0']);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $params  of `Runtime.bindingCalled`
+     */
+    private function report(array $params): void
+    {
+        $entry = json_decode(Json::wellFormed(Call::string($params, 'payload')), true);
+
+        // Page code can call the binding too: what is no report is dropped.
+        if (! is_array($entry)) {
+            return;
+        }
+
+        $message = ['message' => is_string($entry['message'] ?? null) ? $entry['message'] : ''];
+
+        match ($entry['kind'] ?? null) {
+            'error' => $this->javaScriptErrors[] = $message,
+            'log' => $this->consoleLogs[] = $message,
+            default => null,
+        };
+    }
+}

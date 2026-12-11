@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+use Pest\Factories\TestCaseMethodFactory;
+use Pest\TestSuite;
+use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
+use SorgeIt\PestPluginBrowserCdp\Support\BrowserTestIdentifier;
+
+it('takes a test that calls visit(), also of Livewire, as a browser test, as pest-plugin-browser does', function (): void {
+    $browserTest = static fn (Closure $closure): bool => BrowserTestIdentifier::isBrowserTest(new TestCaseMethodFactory(__FILE__, $closure));
+
+    // Each closure on a line of its own: the identifier reads the lines of the closure.
+    expect($browserTest(static fn (): mixed => visit('/')))->toBeTrue()
+        ->and($browserTest(static fn (): mixed => Livewire::visit('/')))->toBeTrue()
+        ->and($browserTest(fn (): mixed => $this->visit('/')))->toBeFalse()
+        ->and($browserTest(static fn (): int => 1))->toBeFalse()
+        // A function of PHP has no file to read.
+        ->and($browserTest(strlen(...)))->toBeFalse();
+});
+
+it('runs __markAsBrowserTest() before each browser test, and removes the screenshots of the run before once, not in a worker', function (): void {
+    $suite = TestSuite::getInstance();
+    $root = $suite->rootPath;
+    $cleaned = new ReflectionProperty(UsesBrowserTestCaseMethodFilter::class, 'cleaned');
+    // Under --parallel, this test runs in a worker itself.
+    $paratest = array_key_exists('PARATEST', $_SERVER) ? [$_SERVER['PARATEST']] : [];
+    $directory = userDataDirectories();
+    $screenshots = $directory.'/'.$suite->testPath.'/Browser/Screenshots';
+    mkdir($screenshots, 0o755, true);
+    touch($screenshots.'/before.png');
+    $browser = new TestCaseMethodFactory($directory.'/'.$suite->testPath.'/Browser/ExampleTest.php', static fn (): int => 1);
+    $other = new TestCaseMethodFactory(__FILE__, static fn (): int => 1);
+
+    try {
+        $suite->rootPath = $directory;
+        $cleaned->setValue(null, false);
+        $filter = new UsesBrowserTestCaseMethodFilter;
+
+        $_SERVER['PARATEST'] = '1';
+        $accepted = [$filter->accept($browser)];
+        $inWorker = entries($screenshots);
+
+        unset($_SERVER['PARATEST']);
+        $accepted[] = $filter->accept($other);
+        $accepted[] = $filter->accept($browser);
+        $first = file_exists($screenshots);
+        mkdir($screenshots, 0o755, true);
+        touch($screenshots.'/later.png');
+        $accepted[] = $filter->accept($browser);
+
+        expect($accepted)->toBe([true, true, true, true])
+            ->and($inWorker)->toBe(['before.png'])
+            ->and($first)->toBeFalse()
+            ->and(entries($screenshots))->toBe(['later.png'])
+            ->and($browser->proxies->count('__markAsBrowserTest'))->toBe(3)
+            ->and($other->proxies->count('__markAsBrowserTest'))->toBe(0);
+    } finally {
+        unset($_SERVER['PARATEST']);
+
+        if ($paratest !== []) {
+            $_SERVER['PARATEST'] = $paratest[0];
+        }
+
+        $suite->rootPath = $root;
+        $cleaned->setValue(null, true);
+        removeTree($directory.'/'.$suite->testPath);
+    }
+});

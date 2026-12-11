@@ -1,0 +1,12 @@
+/app/.cache/
+/app/original/vendor/
+/app/original/composer.lock
+/app/original/node_modules/
+/app/original/package-lock.json
+/app/original/tests/
+/app/cdp/vendor/
+/app/cdp/composer.lock
+/app/cdp/.chrome-version
+/app/cdp/tests/
+/output/pest-*.log
+/output/run-*.json

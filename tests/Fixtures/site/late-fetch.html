@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Late fetch</title>
+</head>
+<body>
+    <script>
+        // After the load event, one request that takes 800 ms: `networkidle` comes after it.
+        window.fetched = false;
+        addEventListener('load', () => fetch('/hang.php?ms=800').then(() => { window.fetched = true; }));
+    </script>
+</body>
+</html>

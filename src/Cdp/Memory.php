@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SorgeIt\PestPluginBrowserCdp\Cdp;
+
+/**
+ * Whether PHP can read a JSON text in the memory it has left. Read, JSON costs about twice its
+ * bytes and 600 bytes for each object: the value of a script with 20 000 rows, 1.2 MB, took 56 MB.
+ *
+ * @internal
+ */
+final class Memory
+{
+    /**
+     * Why the JSON would not fit, or null when it fits or PHP has no `memory_limit`. Only `{"`
+     * counts as an object: in a string a quote is `\"`, so data inside a string costs its bytes.
+     */
+    public static function unfit(string $json): ?string
+    {
+        if (strlen($json) < 1 << 16) {
+            return null;
+        }
+
+        $limit = self::bytes(ini_get('memory_limit'));
+        $need = 2 * strlen($json) + 600 * substr_count($json, '{"');
+
+        return $limit > 0 && $need > $limit - memory_get_usage()
+            ? sprintf('would take about %d MB of memory to read, more than the memory_limit of %d MB leaves.', $need >> 20, $limit >> 20)
+            : null;
+    }
+
+    /**
+     * The bytes of a value of `memory_limit`, such as `128M`; 0 for no limit.
+     */
+    private static function bytes(string $value): int
+    {
+        $number = (int) $value;
+
+        return match (strtoupper(substr(trim($value), -1))) {
+            'G' => $number << 30,
+            'M' => $number << 20,
+            'K' => $number << 10,
+            default => max($number, 0),
+        };
+    }
+}

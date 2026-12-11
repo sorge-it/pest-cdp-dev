@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\ExpectationFailedException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Defaults;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+
+beforeEach(function (): void {
+    $this->webpage = visit(site().'/index.html');
+});
+
+it('gives the value as the serializer of pest-plugin-browser parses it', function (string $script, mixed $value): void {
+    expect($this->webpage->script($script))->toEqual($value);
+})->with([
+    'string' => ['document.title', 'Fixture'],
+    'number' => ['1 + 1', 2],
+    'float' => ['0.5', 0.5],
+    'boolean' => ['false', false],
+    'null' => ['null', null],
+    'undefined' => ['undefined', null],
+    'array' => ['[1, "a", null]', [1, 'a', null]],
+    'object' => ['({a: {b: [1]}})', ['a' => ['b' => [1]]]],
+    'undefined in an object' => ['({a: undefined})', ['a' => null]],
+    'Infinity in an array' => ['[Infinity, -Infinity]', [INF, -INF]],
+    'date' => ['new Date(0)', new DateTimeImmutable('1970-01-01T00:00:00.000Z')],
+    'BigInt' => ['2n ** 70n', '1180591620717411303424'],
+    '-0' => ['-0', '-0'],
+    'function value' => ['({f: () => 1})', ['f' => null]],
+    'promise' => ['new Promise(resolve => setTimeout(() => resolve("later"), 50))', 'later'],
+    'function' => ['() => document.querySelector("h1").textContent', 'Hello'],
+    'function expression' => ['function () { return 3 }', 3],
+    'async function with a semicolon' => ['async () => 7;', 7],
+    'statements' => ['const a = 20; a + 1', 21],
+]);
+
+it('gives NaN as NaN', function (): void {
+    expect($this->webpage->script('NaN'))->toBeNan()
+        ->and(data_get($this->webpage->script('[NaN]'), 0))->toBeNan();
+});
+
+it('marks a value it has seen before by its id, as Playwright does', function (): void {
+    expect($this->webpage->script('(() => { const o = {}; o.self = o; return o; })()'))->toBe(['self' => ['ref' => 1]]);
+});
+
+it('gives a window, a document and a node as a reference string, as Playwright does', function (string $script, string $value): void {
+    expect($this->webpage->script($script))->toBe($value);
+})->with([
+    'window' => ['window', 'ref: <Window>'],
+    'document' => ['document', 'ref: <Document>'],
+    'node' => ['document.body', 'ref: <Node>'],
+]);
+
+it('gives an object without own keys through its toJSON(), as Playwright does', function (): void {
+    expect($this->webpage->script('document.querySelector("h1").getBoundingClientRect()'))->toHaveKeys(['x', 'y', 'width', 'height', 'top', 'right', 'bottom', 'left']);
+});
+
+it('leaves out a key whose getter throws, and gives a typed array in its raw form', function (): void {
+    expect($this->webpage->script('({a: 1, get b() { throw new Error("no") }})'))->toBe(['a' => 1])
+        ->and($this->webpage->script('new Uint8Array([7, 8])'))->toBe(['ta' => ['b' => 'Bwg=', 'k' => 'ui8']]);
+});
+
+it('calls a function with the argument null', function (): void {
+    expect($this->webpage->script('(x = 5) => x'))->toBeNull();
+});
+
+it('keeps a const of one call out of the next', function (): void {
+    expect($this->webpage->script('const a = 1; a'))->toBe(1)
+        ->and($this->webpage->script('const a = 2; a'))->toBe(2);
+});
+
+it('changes the page', function (): void {
+    $this->webpage->script('document.querySelector("h1").textContent = "Changed"');
+
+    expect($this->webpage->content())->toContain('<h1>Changed</h1>');
+});
+
+it('fails with the error of the page and names the page', function (string $script, string $message): void {
+    Playwright::setTimeout(1_000);
+
+    expect(fn (): mixed => $this->webpage->script($script))
+        ->toThrow(ExpectationFailedException::class, 'The script failed on '.site().'/index.html: '.$message);
+})->with([
+    'thrown' => ['(() => { throw new Error("boom") })()', 'Error: boom'],
+    'rejected' => ['Promise.reject(new TypeError("no"))', 'TypeError: no'],
+    'syntax' => ['function (', 'SyntaxError'],
+    'thrown string' => ['(() => { throw "x" })()', 'Uncaught "x"'],
+]);
+
+it('fails for a value of a page that replaced JSON.stringify, and names the page', function (): void {
+    expect(fn (): mixed => $this->webpage->page()->evaluate('JSON.stringify = () => "{"; 1'))
+        ->toThrow(BrowserException::class, 'The value of the script on '.site().'/index.html is not valid JSON: Syntax error');
+});
+
+it('keeps the error of the browser as the cause of the failure', function (): void {
+    Playwright::setTimeout(1_000);
+
+    try {
+        $this->webpage->script('nothing.here');
+        $this->fail('The script did not fail.');
+    } catch (ExpectationFailedException $expectationFailedException) {
+        expect($expectationFailedException->getPrevious())->toBeInstanceOf(BrowserException::class);
+    }
+});
+
+it('runs a script that takes longer than a second once, and gives its value', function (): void {
+    $script = 'new Promise((resolve) => { window.runs = (window.runs || 0) + 1; setTimeout(() => resolve(window.runs), 1500) })';
+
+    expect($this->webpage->script($script))->toBe(1)
+        ->and($this->webpage->script('window.runs'))->toBe(1);
+});
+
+it('fails a script that does not end within the timeout, and does not run it again', function (): void {
+    Playwright::setTimeout(1_500);
+
+    expect(fn (): mixed => $this->webpage->script('new Promise(() => { window.runs = (window.runs || 0) + 1 })'))
+        ->toThrow(ExpectationFailedException::class, 'did not respond to Runtime.evaluate within')
+        ->and($this->webpage->script('window.runs'))->toBe(1);
+});
+
+it('takes the timeout 0 as a day, so that each call still has an end', function (): void {
+    Playwright::setTimeout(0);
+
+    expect(visit(site().'/index.html')->script('new Promise((resolve) => setTimeout(() => resolve(2), 200))'))->toBe(2)
+        ->and(Defaults::callTimeout())->toBe(86_400_000);
+});
+
+it('repeats a call until it succeeds within the timeout, as pest-plugin-browser does', function (): void {
+    $page = visit(site().'/late-ready.html');
+
+    expect($page->script('window.ready.ok'))->toBeTrue();
+});

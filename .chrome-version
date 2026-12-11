@@ -1,0 +1,15 @@
+{
+    "version": "160.0.8195.19",
+    "chrome-headless-shell": {
+        "linux64": "0809928b7d89fff5fbb0f135afd93b950be8d4260631eda83f9ab7bda23e5e2b",
+        "linux-arm64": "ed459b696ed0f854e19facbd7f231b2282f1d707fe0c48d153e8ba4e872c846b",
+        "mac-x64": "629f2a6151218b408261348f195c113d604ef6483b8f0d687b725c8f998b14fb",
+        "mac-arm64": "b3d3f679305164de15141ae6d47ee77684aeaf27df18385e0e511601e38ca3da"
+    },
+    "chromedriver": {
+        "linux64": "24e701febae1e3cc0d1987c8e0c1c61d96c5c37649facd472e4a6bf18eb8933d",
+        "linux-arm64": "05baeba2d725c88445751bfddd4701e216319b33d8941c9f4416489f7f80d2cb",
+        "mac-x64": "7b3ee24dabd6cdb281b8fd67c8e60e14826206e624a2f80868def1625b65cb7b",
+        "mac-arm64": "31e42fa78d61596507aebd514da530f17d7c00bcf3360fcb3715fd14d45193b1"
+    }
+}

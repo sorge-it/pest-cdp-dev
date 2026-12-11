@@ -1,0 +1,14 @@
+{
+    "name": "demo/original",
+    "description": "The demo of sorge-it/pest-plugin-browser-cdp: the shop tests with pestphp/pest-plugin-browser.",
+    "license": "MIT",
+    "require-dev": {
+        "pestphp/pest": "^5.2.1",
+        "pestphp/pest-plugin-browser": "5.3.0"
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    }
+}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         failOnWarning="true"
+         failOnNotice="true"
+         failOnDeprecation="true"
+         failOnRisky="true"
+         cacheDirectory=".tmp/phpunit">
+    <testsuites>
+        <testsuite name="DropIn">
+            <directory>tests/DropIn</directory>
+        </testsuite>
+        <testsuite name="Browser">
+            <directory>tests/Browser</directory>
+        </testsuite>
+        <testsuite name="Page">
+            <directory>tests/Page</directory>
+        </testsuite>
+        <testsuite name="Resilience">
+            <directory>tests/Resilience</directory>
+        </testsuite>
+        <testsuite name="App">
+            <directory>tests/App</directory>
+        </testsuite>
+        <testsuite name="License">
+            <directory>tests/License</directory>
+        </testsuite>
+        <testsuite name="Scope">
+            <directory>tests/Scope</directory>
+        </testsuite>
+        <testsuite name="Example">
+            <directory>tests/Example</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+</phpunit>

@@ -9,10 +9,8 @@
 **No Node in the test image, and less than half the CPU time in the demo.** `pest-plugin-browser-cdp` drives
 Chrome or Chromium from PHP, by default `chrome-headless-shell`, over the Chrome DevTools Protocol
 (CDP). It replaces [pest-plugin-browser](https://github.com/pestphp/pest-plugin-browser) 4.x and
-5.x below 5.4, on PHP 8.4 or later, for the methods built so far. `select()` and `check()`, among
-others, are not built yet. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser) lists
-each method with its state, and [what it does not do yet](#what-it-does-not-do-yet) gives the
-limits of the built ones.
+5.x below 5.4, on PHP 8.4 or later. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser)
+lists each method with its state.
 
 ![The same 100 Pest browser tests in 4 processes, first with pest-plugin-browser 5.3.0 and Playwright, then with pest-plugin-browser-cdp, then the medians of both side by side, played at twice the speed](https://raw.githubusercontent.com/sorge-it/pest-plugin-browser-cdp/main/demo/output/demo.gif)
 
@@ -24,8 +22,8 @@ time, 22.4 s of CPU time and 807 MB of memory; this package with Chrome 158 need
 server runs on Node and is here called the Node server. 5.3.0 ends that server after each run;
 before 5.3.0, it stayed on Debian and Ubuntu, where `/bin/sh` is dash ([B5](#the-browser-process)).
 
-**Built for coding agents and CI.** A method that is not built, a wait that times out and a path
-without the app each fail with a message that names the cause ([error messages](#error-messages)).
+**Built for coding agents and CI.** A wait that times out and a path without the app each fail
+with a message that names the cause ([error messages](#error-messages)).
 No process is left running after the run ([B1 and B5](#the-browser-process) and step 4 of
 [installation](#installation)), and the next browser start removes a user data directory that a
 killed run left behind ([B2](#the-browser-process)).
@@ -35,10 +33,8 @@ image has Node only for Playwright. After the switch, the test image needs no No
 `playwright` and no `npx playwright install`. Your asset build, for example with Vite, may still
 need Node; run it in a separate stage or job.
 
-- **Testing a Laravel app?** Replace pest-plugin-browser with this package unless your tests need
-  [what it does not do yet](#what-it-does-not-do-yet), and each of those fails with a message
-  that names it. `visit('/')`
-  opens one of your app's routes, and the page sees the test's `RefreshDatabase` transaction, its
+- **Testing a Laravel app?** Replace pest-plugin-browser with this package. `visit('/')` opens one
+  of your app's routes, and the page sees the test's `RefreshDatabase` transaction, its
   `actingAs()` user and its fakes; see [a test with Laravel](#a-test-with-laravel).
 - **Testing another app with Pest?** `visit()` takes the full URL of your running app; see
   [a test without Laravel](#a-test-without-laravel).
@@ -421,7 +417,7 @@ Search for a part of the message:
 | `Expected element […] to be present in the DOM` | No element matches the selector. A tag such as `main` is read as an `id`, a `name` or a text. | Check the selector and the page. Write `:root main` for a tag. |
 | `Expected to see text […] within element […]` | No visible element inside the element of the selector holds the text, or no element matches the selector, as in the row above. | Check the text and the selector. |
 | `… matches … elements on …; a strict locator needs one` | A CSS selector matches more than one element, in a method other than `assertPresent()` and `assertSeeIn()`. | Narrow the selector, or add `>> nth=0`. |
-| `The fill of … on … failed: …` | `fill()` or `type()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. The call is retried until the timeout, as in the original. | Give the selector of a text field, a textarea or an element with `contenteditable`, or a value in the format of the field, such as `2026-11-28` for a date. For a radio, write `click('[name="size"][value="large"] >> nth=0')`. For a select or a checkbox, `select()` and `check()` are not built yet: mark the test with `->todo()`. |
+| `The fill of … on … failed: …` | `fill()` or `type()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. The call is retried until the timeout, as in the original. | Give the selector of a text field, a textarea or an element with `contenteditable`, or a value in the format of the field, such as `2026-11-28` for a date. For a radio, write `click('[name="size"][value="large"] >> nth=0')`. For a select, use `select()`, and for a checkbox, `check()`. |
 | ``The option `…` of `visit()` takes …`` | The option `colorScheme` or `reducedMotion` of `visit()` has a value that Playwright's protocol refuses, such as `null`. | Give one of the values that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. | On Linux, do step 2 of [installation](#installation). Start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
 | `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase`; see step 5 of [installation](#installation). Without Laravel, give a full URL. |
@@ -572,7 +568,7 @@ documentation and source; the demo numbers come from [measurements](#measurement
 | Node and npm | needed: `npm install playwright@latest` and `npx playwright install` | not needed | not needed | [Pest docs](https://pestphp.com/docs/browser-testing), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
 | Serves the app of the test | from the test process, with amphp | a server in another process, such as `php artisan serve` | from the test process, with `sorge-it/http-server` | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [How it works](#how-it-works) |
 | The page sees `RefreshDatabase` | yes | no: "your Dusk tests should never use the `RefreshDatabase` trait" | yes | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [A test with Laravel](#a-test-with-laravel) |
-| API | pest-plugin-browser's | Dusk's | pest-plugin-browser's, for the methods built so far | [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser), [Dusk docs](https://laravel.com/docs/13.x/dusk) |
+| API | pest-plugin-browser's | Dusk's | pest-plugin-browser's | [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser), [Dusk docs](https://laravel.com/docs/13.x/dusk) |
 | Browsers | Chrome, Firefox, Safari | Chrome; another one through a Selenium server | Chrome and Chromium | [Pest docs](https://pestphp.com/docs/browser-testing), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Scope](#scope) |
 | Demo memory | 467 MB in 1 Pest process and 807 MB in 4, with Playwright 1.63.0 | not measured | 248 MB in 1 Pest process and 589 MB in 4 | [Measurements](#measurements) |
 | Left after the demo on Debian | nothing; 5.3.0 starts the Node server with `exec` through the shell | not measured | nothing | [Measurements](#measurements), [PlaywrightNpmServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Servers/PlaywrightNpmServer.php) |
@@ -1139,7 +1135,7 @@ pest-plugin-browser, a call that fails is retried until the timeout has passed; 
 
 | # | What the package does | Peer | Original |
 |---|---|---|---|
-| R1 | `click()`, `press()` and `keys()` run once, as in 5.1.0, and `navigate()` and `refresh()`, as in 5.2.0: an action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. `fill()`, `type()` and `hover()` are retried, as in 4.3.1 and 5.3.0. #302 and #227, which would take `fill()` and `type()` out of the retries, are open. In this package, an attempt that timed out is not retried. So each check in the wait of `fill()`, `type()` and `hover()` guesses the `id`, the `name` or the text again, as each attempt of the original does. Each attempt of `fill()` replaces the text. `withKeyDown()`, `withinFrame()` and `submit()`, which 5.3.0 takes out of the retries (#249, #322, #276), are not built yet. | pest-plugin-browser | [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
+| R1 | `click()`, `press()` and `keys()` run once, as in 5.1.0, and `navigate()` and `refresh()`, as in 5.2.0: an action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. `fill()`, `type()` and `hover()` are retried, as in 4.3.1 and 5.3.0. #302 and #227, which would take `fill()` and `type()` out of the retries, are open. In this package, an attempt that timed out is not retried. So each check in the wait of `fill()`, `type()` and `hover()` guesses the `id`, the `name` or the text again, as each attempt of the original does. Each attempt of `fill()` replaces the text. `withKeyDown()`, `withinFrame()` and `submit()` run once, as in 5.3.0 (#249, #322, #276). | pest-plugin-browser | [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
 | R2 | Each attempt of a retry has the time that is left, but at least one second and twice the time of the slowest attempt before it, so a call that takes more than a second still ends. 5.3.0 gives each attempt the time that is left, at least 1 ms (#276); 5.2.0 cuts each attempt at one second. | pest-plugin-browser | [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276) |
 | R3 | An attempt that fails resets the assertion count without a deprecation, as in 5.3.0. | pest-plugin-browser | [pest-plugin-browser #253](https://github.com/pestphp/pest-plugin-browser/pull/253) |
 | R4 | A call that fails counts one assertion, as a PHPUnit assertion does, so Pest does not also report the test as risky, as in 5.3.0 (#298, #341). 5.2.0 counts none for a check that fails without `expect()`, such as `assertSee()`. | pest-plugin-browser | [pest-plugin-browser #298](https://github.com/pestphp/pest-plugin-browser/pull/298), [pest-plugin-browser #341](https://github.com/pestphp/pest-plugin-browser/pull/341) |

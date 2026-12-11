@@ -145,14 +145,14 @@ the pull request.
 
 ### A feature
 
-A feature is welcome when it is in the [Scope](#scope). For a method of pest-plugin-browser that is
-not built yet, open a pull request with the method, its test and its row in [the API
-table](../README.md#the-api-of-pest-plugin-browser) set to `built`. Add it to the list of built
-methods in [what it does not do yet](../README.md#what-it-does-not-do-yet), and raise the count in the CHANGELOG. Name the code it
-takes from pest-plugin-browser or Playwright in `THIRD-PARTY-NOTICES.md`, with the copyright notice
-of each new source. Take the method out of each text that names it as not built yet:
+A feature is welcome when it is in the [Scope](#scope). For a method of pest-plugin-browser whose
+row in [the API table](../README.md#the-api-of-pest-plugin-browser) says `not yet`, open a pull
+request with the method, its test and its row set to `built`. Add it to the list of built methods
+in [what it does not do yet](../README.md#what-it-does-not-do-yet), and name it in the CHANGELOG.
+Name the code it takes from pest-plugin-browser or Playwright in `THIRD-PARTY-NOTICES.md`, with the
+copyright notice of each new source. Take the method out of each text of the README that names it
+as missing:
 
-- the first paragraph of the README;
 - [the rules for tests](../README.md#rules-for-tests) and [the error
   messages](../README.md#error-messages);
 - the list of methods not built yet and the options in [what it does not do
@@ -161,9 +161,7 @@ of each new source. Take the method out of each text that names it as not built 
 - the rows of [calls and retries](../README.md#calls-and-retries) and [the connection to the
   browser](../README.md#the-connection-to-the-browser);
 - the row of `inFirefox()` and `inSafari()` in [scope](../README.md#scope), which names
-  `--browser` and `Playwright::setDefaultBrowserType()`;
-- the CHANGELOG;
-- the `description` in `composer.json`, and the GitHub repository description.
+  `--browser` and `Playwright::setDefaultBrowserType()`.
 
 The method keeps the signature and behavior of pest-plugin-browser; a difference needs its reason in
 the README.

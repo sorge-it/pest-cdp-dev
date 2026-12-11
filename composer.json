@@ -1,6 +1,6 @@
 {
     "name": "sorge-it/pest-plugin-browser-cdp",
-    "description": "Runs Pest browser tests without Node or Playwright: PHP drives Chrome or Chromium over the Chrome DevTools Protocol. Replaces pest-plugin-browser 4.x and 5.x below 5.4, on PHP 8.4 or later, for the methods built so far; select() and check(), among others, are not built yet.",
+    "description": "Runs Pest browser tests without Node or Playwright: PHP drives Chrome or Chromium over the Chrome DevTools Protocol. Replaces pest-plugin-browser 4.x and 5.x below 5.4, on PHP 8.4 or later.",
     "type": "library",
     "license": "(MIT AND Apache-2.0)",
     "keywords": ["pest", "pest-plugin", "pest-plugin-browser", "browser-testing", "e2e-testing", "ai-agents", "testing", "cdp", "chrome-devtools-protocol", "headless-chrome", "chrome-headless-shell", "chromium", "playwright", "laravel", "php", "pestphp", "chrome-for-testing"],

@@ -40,11 +40,13 @@ final readonly class AwaitableWebpage
      * changed the page in an attempt that ended without an answer.
      */
     private const array READ_ONLY = [
-        'assertAttribute', 'assertAttributeMissing', 'assertButtonDisabled', 'assertButtonEnabled', 'assertChecked', 'assertDisabled',
-        'assertDontSee', 'assertEnabled', 'assertFocused', 'assertIndeterminate', 'assertMissing', 'assertNoJavaScriptErrors', 'assertNotChecked',
-        'assertNotFocused', 'assertNotSelected', 'assertPathIs', 'assertPresent', 'assertRadioNotSelected', 'assertRadioSelected', 'assertSee',
-        'assertSeeIn', 'assertSelected', 'assertValue', 'assertValueIsNot', 'assertVisible', 'attribute', 'content', 'text', 'url', 'value',
-        'waitForText',
+        'assertAriaAttribute', 'assertAttribute', 'assertAttributeContains', 'assertAttributeDoesntContain', 'assertAttributeMissing',
+        'assertButtonDisabled', 'assertButtonEnabled', 'assertChecked', 'assertCount', 'assertDataAttribute', 'assertDisabled', 'assertDontSee',
+        'assertDontSeeIn', 'assertDontSeeLink', 'assertEnabled', 'assertFocused', 'assertIndeterminate', 'assertMissing',
+        'assertNoJavaScriptErrors', 'assertNotChecked', 'assertNotFocused', 'assertNotPresent', 'assertNotSelected', 'assertPathIs',
+        'assertPresent', 'assertRadioNotSelected', 'assertRadioSelected', 'assertSee', 'assertSeeAnythingIn', 'assertSeeIn', 'assertSeeLink',
+        'assertSeeNothingIn', 'assertSelected', 'assertSourceHas', 'assertSourceInHas', 'assertSourceInMissing', 'assertSourceMissing',
+        'assertValue', 'assertValueIsNot', 'assertVisible', 'attribute', 'content', 'text', 'url', 'value', 'waitForText',
     ];
 
     /**

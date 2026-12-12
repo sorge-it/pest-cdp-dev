@@ -389,7 +389,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Use only the methods that [the API of pest-plugin-browser](#the-api-of-pest-plugin-browser) marks `built`, with the arguments that [what it does not do yet](#what-it-does-not-do-yet) allows | The method throws a `NotImplementedException` that names it. |
 | Let Pest run `tests/Browser`, as step 5 of [installation](#installation) says | `vendor/bin/pest` passes and runs no browser test. |
 | With Laravel, let each browser test extend your `TestCase`, as step 5 says | The test fails before `visit('/dashboard')` or at the first call after it: the path needs the Laravel app of the test. |
-| Give `click()` and each other method with a selector the whole text of an element, `@name`, an `id` or a `name`, or a CSS selector that matches one element, with `>> nth=N` to take one of several; `assertPresent()` counts every match, and `assertSeeIn()` looks inside every match | A CSS selector that matches two elements fails, and a part of an element's text matches nothing. |
+| Give `click()` and each other method with a selector the whole text of an element, `@name`, an `id` or a `name`, or a CSS selector that matches one element, with `>> nth=N` to take one of several; the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()`, are named in [Selectors, actions and screenshots](#selectors-actions-and-screenshots) | A CSS selector that matches two elements fails, and a part of an element's text matches nothing. |
 | Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector is CSS when it starts with `#`, `.` or `[`; otherwise when it holds one of `[ ] # > + ~ : * \| ^ , = ( )` or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does | `button` or `nav a` is read as an `id`, a `name` or the text of an element: `click()` waits until the timeout and, for a single word such as `button`, names `:root button` when the tag matches a visible element, `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as CSS. |
 | Build your assets before the run, such as with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
 | Fill a field with `fill()` or `type()`, a select with `select()`, a checkbox with `check()` or `uncheck()`, a radio with `radio()` and a file input with `attach()`, not with `script()` | A value set with `script()` fires no `input` event, so a component that listens for it does not see the value. `fill()` refuses a select, a checkbox, a radio and a file input. |
@@ -416,7 +416,7 @@ Search for a part of the message:
 | `… did not happen within … ms on …` | The page did not reach the state, or answer its last check, in time. The text after the URL says what the last check found, such as `no element matches` or `no element has this id, name or whole text`. For a single word such as `main` that matches only as the tag of a visible element, it names `:root main`, or `:root main >> nth=0` for several. | Check the selector and the page. Raise the timeout with `pest()->browser()->timeout()` only for a slow page. |
 | `Expected element […] to be present in the DOM` | No element matches the selector. A tag such as `main` is read as an `id`, a `name` or a text. | Check the selector and the page. Write `:root main` for a tag. |
 | `Expected to see text […] within element […]` | No visible element inside the element of the selector holds the text, or no element matches the selector, as in the row above. | Check the text and the selector. |
-| `… matches … elements on …; a strict locator needs one` | A CSS selector matches more than one element, in a method other than `assertPresent()` and `assertSeeIn()`. | Narrow the selector, or add `>> nth=0`. |
+| `… matches … elements on …; a strict locator needs one` | A CSS selector matches more than one element, in a method that needs one, as [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
 | `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. |
 | ``The option `…` of `visit()` takes …`` | The option `colorScheme` or `reducedMotion` of `visit()` has a value that Playwright's protocol refuses, such as `null`. | Give one of the values that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. | On Linux, do step 2 of [installation](#installation). Start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
@@ -454,18 +454,22 @@ Do not use it for:
 ### What it does not do yet
 
 - **[The API of pest-plugin-browser](#the-api-of-pest-plugin-browser)** gives each method its state.
-  On `Webpage`, which takes each call on the page, these are built: `append()`, `assertAttribute()`,
-  `assertAttributeMissing()`, `assertButtonDisabled()`, `assertButtonEnabled()`, `assertChecked()`,
-  `assertDisabled()`, `assertDontSee()`, `assertEnabled()`, `assertFocused()`,
-  `assertIndeterminate()`, `assertMissing()`, `assertNoJavaScriptErrors()`, `assertNotChecked()`,
-  `assertNotFocused()`, `assertNotSelected()`, `assertPathIs()`, `assertPresent()`,
-  `assertRadioNotSelected()`, `assertRadioSelected()`, `assertSee()`, `assertSeeIn()`,
-  `assertSelected()`, `assertValue()`, `assertValueIsNot()`, `assertVisible()`, `attach()`,
-  `attribute()`, `check()`, `clear()`, `click()`, `content()`, `fill()`, `hover()`, `keys()`,
-  `navigate()`, `press()`, `radio()`, `refresh()`, `resize()`, `screenshot()`, `script()`,
-  `select()`, `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`, `value()`,
-  `wait()`, `waitForEvent()` and `waitForText()`. Every other method throws a
-  `NotImplementedException` that names it, at run time.
+  On `Webpage`, which takes each call on the page, these are built: `append()`,
+  `assertAriaAttribute()`, `assertAttribute()`, `assertAttributeContains()`,
+  `assertAttributeDoesntContain()`, `assertAttributeMissing()`, `assertButtonDisabled()`,
+  `assertButtonEnabled()`, `assertChecked()`, `assertCount()`, `assertDataAttribute()`,
+  `assertDisabled()`, `assertDontSee()`, `assertDontSeeIn()`, `assertDontSeeLink()`,
+  `assertEnabled()`, `assertFocused()`, `assertIndeterminate()`, `assertMissing()`,
+  `assertNoJavaScriptErrors()`, `assertNotChecked()`, `assertNotFocused()`, `assertNotPresent()`,
+  `assertNotSelected()`, `assertPathIs()`, `assertPresent()`, `assertRadioNotSelected()`,
+  `assertRadioSelected()`, `assertScript()`, `assertSee()`, `assertSeeAnythingIn()`,
+  `assertSeeIn()`, `assertSeeLink()`, `assertSeeNothingIn()`, `assertSelected()`,
+  `assertSourceHas()`, `assertSourceInHas()`, `assertSourceInMissing()`, `assertSourceMissing()`,
+  `assertValue()`, `assertValueIsNot()`, `assertVisible()`, `attach()`, `attribute()`, `check()`,
+  `clear()`, `click()`, `content()`, `fill()`, `hover()`, `keys()`, `navigate()`, `press()`,
+  `radio()`, `refresh()`, `resize()`, `screenshot()`, `script()`, `select()`, `submit()`, `text()`,
+  `type()`, `typeSlowly()`, `uncheck()`, `url()`, `value()`, `wait()`, `waitForEvent()` and
+  `waitForText()`. Every other method throws a `NotImplementedException` that names it, at run time.
   `press()` is `click()`, as in the original.
 - **`keys()`** presses one key for each item of the array, such as `keys('#name', ['Tab',
   'Enter'])`. It knows each key of the US layout of Playwright, by its character, such as `a`, `A`,
@@ -742,20 +746,20 @@ classes of the package.
 | `TestableLivewire::assertSet()` | not yet |
 | `TestableLivewire::assertSetStrict()` | not yet |
 | `Webpage::append()` | built |
-| `Webpage::assertAriaAttribute()` | not yet |
+| `Webpage::assertAriaAttribute()` | built |
 | `Webpage::assertAttribute()` | built |
-| `Webpage::assertAttributeContains()` | not yet |
-| `Webpage::assertAttributeDoesntContain()` | not yet |
+| `Webpage::assertAttributeContains()` | built |
+| `Webpage::assertAttributeDoesntContain()` | built |
 | `Webpage::assertAttributeMissing()` | built |
 | `Webpage::assertButtonDisabled()` | built |
 | `Webpage::assertButtonEnabled()` | built |
 | `Webpage::assertChecked()` | built |
-| `Webpage::assertCount()` | not yet |
-| `Webpage::assertDataAttribute()` | not yet |
+| `Webpage::assertCount()` | built |
+| `Webpage::assertDataAttribute()` | built |
 | `Webpage::assertDisabled()` | built |
 | `Webpage::assertDontSee()` | built |
-| `Webpage::assertDontSeeIn()` | not yet |
-| `Webpage::assertDontSeeLink()` | not yet |
+| `Webpage::assertDontSeeIn()` | built |
+| `Webpage::assertDontSeeLink()` | built |
 | `Webpage::assertEnabled()` | built |
 | `Webpage::assertFocused()` | built |
 | `Webpage::assertFragmentBeginsWith()` | not yet |
@@ -773,7 +777,7 @@ classes of the package.
 | `Webpage::assertNoSmoke()` | not yet |
 | `Webpage::assertNotChecked()` | built |
 | `Webpage::assertNotFocused()` | built |
-| `Webpage::assertNotPresent()` | not yet |
+| `Webpage::assertNotPresent()` | built |
 | `Webpage::assertNotSelected()` | built |
 | `Webpage::assertPathBeginsWith()` | not yet |
 | `Webpage::assertPathContains()` | not yet |
@@ -791,17 +795,17 @@ classes of the package.
 | `Webpage::assertSchemeIs()` | not yet |
 | `Webpage::assertSchemeIsNot()` | not yet |
 | `Webpage::assertScreenshotMatches()` | not yet |
-| `Webpage::assertScript()` | not yet |
+| `Webpage::assertScript()` | built |
 | `Webpage::assertSee()` | built |
-| `Webpage::assertSeeAnythingIn()` | not yet |
+| `Webpage::assertSeeAnythingIn()` | built |
 | `Webpage::assertSeeIn()` | built |
-| `Webpage::assertSeeLink()` | not yet |
-| `Webpage::assertSeeNothingIn()` | not yet |
+| `Webpage::assertSeeLink()` | built |
+| `Webpage::assertSeeNothingIn()` | built |
 | `Webpage::assertSelected()` | built |
-| `Webpage::assertSourceHas()` | not yet |
-| `Webpage::assertSourceInHas()` | not yet |
-| `Webpage::assertSourceInMissing()` | not yet |
-| `Webpage::assertSourceMissing()` | not yet |
+| `Webpage::assertSourceHas()` | built |
+| `Webpage::assertSourceInHas()` | built |
+| `Webpage::assertSourceInMissing()` | built |
+| `Webpage::assertSourceMissing()` | built |
 | `Webpage::assertTitle()` | not yet |
 | `Webpage::assertTitleContains()` | not yet |
 | `Webpage::assertUrlIs()` | not yet |
@@ -1045,19 +1049,21 @@ the fix. The original hands the path to the browser, which reports only an inval
 of a wait that times out names the setting that gives a slow page more time,
 `pest()->browser()->timeout()`.
 
-`script()` does not retry a script the browser did not respond to in time. In 4.3.1 an attempt
-has no limit: Playwright drops the `timeout` of an evaluation, so a longer script is never cut
-short. 5.2.0 cuts each attempt at one second and runs the script again; 5.3.0 gives each attempt
-the time that is left. Here each attempt has the time that [R2](#calls-and-retries) gives, and a
-script that throws gets one last attempt after a timeout over 1000 ms, as in 4.3.1 and 5.3.0. A script with a side effect, such as a `fetch()`
-that posts, does not run twice for one slow response.
+`script()` and `assertScript()` do not retry a script the browser did not respond to in time. In
+4.3.1 an attempt has no limit: Playwright drops the `timeout` of an evaluation, so a longer script
+is never cut short. 5.2.0 cuts each attempt at one second and runs the script again; 5.3.0 gives
+each attempt the time that is left. Here each attempt has the time that
+[R2](#calls-and-retries) gives, and a script that throws gets one last attempt after a timeout
+over 1000 ms, as in 4.3.1 and 5.3.0. A script with a side effect, such as a `fetch()` that posts,
+does not run twice for one slow response. A value of `assertScript()` that differs from the
+expected one runs the script again at each attempt until the timeout, as in 5.3.0.
 
 `pest()->browser()->timeout(0)` gives each call to the browser and each wait a timeout of one day;
 in Playwright, 0 is no timeout. So each call still has an end: a browser that hangs fails the test
 after a day and does not hold the run forever.
 
-An assertion only reads the page: when its last attempt gets no response, the failure reports the
-message of the attempt before, not the timeout.
+An assertion other than `assertScript()` only reads the page: when its last attempt gets no
+response, the failure reports the message of the attempt before, not the timeout.
 
 `assertIndeterminate()` reads the property `indeterminate` of the element whose state
 `assertNotChecked()` read before it: the element of the selector, or the field of its label, also
@@ -1065,10 +1071,12 @@ one found by its text, such as `assertIndeterminate('Partly')` for the checkbox 
 `Partly`. 4.3.1 and 5.3.0 look the selector up again with `document.querySelector()`, which throws
 for a text selector and, for a selector of the label, finds the label instead of its checkbox
 ([`assertIndeterminate()` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Api/Concerns/MakesElementAssertions.php)).
-`assertRadioNotSelected()` without a value reads every radio of the group; 4.3.1 and 5.3.0 read
-the first 100, where their `Locator::count()` stops
-([`count()` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Locator.php)).
-Both fix a fault in the code of 4.3.1 and 5.3.0.
+`assertRadioNotSelected()` without a value reads every radio of the group, and `assertCount()`
+counts every match; 4.3.1 and 5.3.0 read the first 100, where their `Locator::count()` stops
+([`count()` of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/src/Playwright/Locator.php),
+[`count()` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Locator.php)).
+So `assertCount('ul > li', 150)` passes here for 150 items and fails there with `found 100`. Each
+fixes a fault in the code of 4.3.1 and 5.3.0.
 
 A page stays in its test. In 4.3.1 and 5.3.0 the server runs for the whole worker, so a request from a
 page that closed, still waiting in a socket, gets its response from the app of the next test, with
@@ -1143,7 +1151,7 @@ pest-plugin-browser, a call that fails is retried until the timeout has passed; 
 
 | # | What the package does | Peer | Original |
 |---|---|---|---|
-| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. The other calls of that list, `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()`, run once as well. `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `radio()`, `attach()` and `hover()` are retried, as in 4.3.1 and 5.3.0, also after the action fails, such as `check()` of an element that is not a checkbox. #302 and #227, which would take `fill()` and `type()` out of the retries, are open. In this package, an attempt that timed out is not retried. So each check in the wait of `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()`, and of `value()`, `text()`, `attribute()`, `assertAttribute()`, `assertAttributeMissing()` and the assertions of a value or a state that wait, guesses the `id`, the `name` or the text again, as each attempt of the original does. Each attempt of `fill()` replaces the text. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
+| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. The other calls of that list, `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()`, run once as well. `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `radio()`, `attach()` and `hover()` are retried, as in 4.3.1 and 5.3.0, also after the action fails, such as `check()` of an element that is not a checkbox. #302 and #227, which would take `fill()` and `type()` out of the retries, are open. In this package, an attempt that timed out is not retried. So each check in the wait of `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()`, and of `value()`, `text()`, `attribute()` and the assertions of a value, a state, a text, the HTML or an attribute of an element that wait, guesses the `id`, the `name` or the text again, as each attempt of the original does. Each attempt of `fill()` replaces the text. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
 | R2 | Each attempt of a retry has the time that is left, but at least one second and twice the time of the slowest attempt before it, so a call that takes more than a second still ends. 5.3.0 gives each attempt the time that is left, at least 1 ms (#276); 5.2.0 cuts each attempt at one second. | pest-plugin-browser | [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276) |
 | R3 | An attempt that fails resets the assertion count without a deprecation, as in 5.3.0. | pest-plugin-browser | [pest-plugin-browser #253](https://github.com/pestphp/pest-plugin-browser/pull/253) |
 | R4 | A call that fails counts one assertion, as a PHPUnit assertion does, so Pest does not also report the test as risky, as in 5.3.0 (#298, #341). 5.2.0 counts none for a check that fails without `expect()`, such as `assertSee()`. | pest-plugin-browser | [pest-plugin-browser #298](https://github.com/pestphp/pest-plugin-browser/pull/298), [pest-plugin-browser #341](https://github.com/pestphp/pest-plugin-browser/pull/341) |
@@ -1201,17 +1209,19 @@ package does not have, because it speaks CDP over a pipe without Node.
 A selector is read as in 4.3.1 and 5.3.0: CSS when it looks like CSS, `@name` as `data-testid` or
 `data-test`, then an `id` or a `name`, and otherwise the whole text of an element. `fill()`,
 `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()` guess again at
-each check of their wait, and so do `value()`, `text()`, `attribute()`, `assertAttribute()`,
-`assertAttributeMissing()` and the assertions of a value or a state that wait. With a value,
+each check of their wait, and so do `value()`, `text()`, `attribute()` and the assertions of a
+value, a state, a text, the HTML or an attribute of an element that wait. With a value,
 `check()`, `uncheck()` and `radio()` take an element of the `id` or the `name` with that value, and
 the call is retried until one matches, as in the original. Only a CSS selector is strict: two
-matches fail it, except in `assertPresent()`, which counts every match, `assertSeeIn()`, which
-looks inside every match, `assertFocused()` and `assertNotFocused()`, which look at every match as
+matches fail it, except in `assertPresent()`, `assertNotPresent()`, `assertCount()` and
+`assertDontSeeLink()`, which count every match, `assertSeeIn()` and `assertDontSeeIn()`, which
+look inside every match, `assertFocused()` and `assertNotFocused()`, which look at every match as
 `evaluateAll()` of the original does, and `assertRadioNotSelected()` without a value, which reads
 each radio of the group. `assertSeeIn()` passes when one element with the text is visible, as in
 5.3.0; 4.3.1 fails when two elements of which neither holds the other have it. The text matches
-as in Playwright, with whitespace normalized, case-insensitively and in part for `assertSee()` and
-`assertSeeIn()`, and as the whole text for a selector, such as that of `click()`. A text and a CSS selector also match in open shadow
+as in Playwright, with whitespace normalized, case-insensitively and in part for `assertSee()`,
+`assertSeeIn()` and `assertDontSeeIn()`, and as the whole text for a selector, such as that of
+`click()`. A text and a CSS selector also match in open shadow
 roots, such as those of Web Components (shadow DOM), as in
 [Playwright 1.65.1](https://github.com/microsoft/playwright/blob/v1.65.1/docs/src/locators.md#locate-in-shadow-dom).
 A combinator goes from a host into its shadow root, also inside `:has()`, `:is()`, `:where()` and
@@ -1274,6 +1284,32 @@ it or on an ancestor, also across a shadow root; an element without such a role,
 is not. `assertFocused()` and `assertNotFocused()` read at once whether an element has the focus of
 its document or of its shadow root. A selector without a match has no element with the focus:
 `assertFocused()` fails and `assertNotFocused()` passes.
+
+`assertDontSeeIn()` counts the elements with the text in each element of the selector, as the
+original does: a hidden text is found. `assertSeeAnythingIn()` and `assertSeeNothingIn()` read the
+text as `text()` does, so a hidden text and a space are text. `assertSeeLink()` asserts that the
+element of the selector, or with the whole text, is visible, and `assertDontSeeLink()` that no such
+element is in the document, visible or not; as in the original, any element counts, not only a
+link. `assertCount()` and `assertNotPresent()` count the elements in the document, visible or not.
+`assertSourceHas()` and `assertSourceMissing()` read the HTML that `content()` gives: the document
+as it is now, with its doctype, as the browser writes it, such as `<p hidden="">`.
+`assertSourceInHas()` and `assertSourceInMissing()` read the HTML inside the element, without the
+element itself; their message names the page source, as in the original.
+`assertAttributeContains()` and `assertAttributeDoesntContain()` look for the value in the
+attribute, case-sensitively. Without the attribute, `assertAttributeContains()` fails, and
+`assertAttributeDoesntContain()` passes and counts no assertion, as in the original.
+`assertAriaAttribute()` and `assertDataAttribute()` are `assertAttribute()` with `aria-` or `data-`
+before the name. `assertSeeAnythingIn()`, `assertSeeNothingIn()`, `assertSourceInHas()`,
+`assertSourceInMissing()`, `assertAttributeContains()`, `assertAttributeDoesntContain()`,
+`assertAriaAttribute()` and `assertDataAttribute()` wait until an element matches; the other
+assertions of this paragraph read at once.
+
+`assertScript()` runs the expression as `script()` does and compares its value with `toBe()`, so
+the types must match: `42` is not `'42'`. As in the original, an expression that contains none of
+`===`, `!==`, `==`, `!=`, `>`, `<`, `>=`, `<=`, `&&` and `||`, and that starts neither with
+`return ` nor with `function`, becomes the body of a function, and the message names that
+function. An expression that starts with `return ` fails with the syntax error of the browser, as
+in the original.
 
 `typeSlowly()` focuses the element and presses the key of each character, with the delay between
 its down and up, as `type()` of Playwright with `delay`: an input that does not have the focus gets

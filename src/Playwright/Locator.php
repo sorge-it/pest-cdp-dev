@@ -133,6 +133,17 @@ final class Locator
     }
 
     /**
+     * As `locator.innerHTML()` of Playwright: the HTML inside the element, once the element is in
+     * the page.
+     */
+    public function innerHTML(): string
+    {
+        $value = $this->act('Reading the HTML of', 'inner html')['value'] ?? null;
+
+        return is_string($value) ? $value : '';
+    }
+
+    /**
      * As `locator.isChecked()` of Playwright: whether the checkbox or the radio, or the field of
      * its label, is checked, once the element is in the page.
      */

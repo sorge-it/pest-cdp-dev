@@ -27,6 +27,16 @@
   or the button around an element, is enabled.
 - `assertAttribute()` and `assertAttributeMissing()` guess the `id`, the `name` or the text again
   at each check of their wait, as `value()` does.
+- `assertDontSeeIn()`, `assertSeeAnythingIn()`, `assertSeeNothingIn()`, `assertSeeLink()`,
+  `assertDontSeeLink()`, `assertCount()`, `assertNotPresent()`, `assertSourceHas()`,
+  `assertSourceMissing()`, `assertSourceInHas()`, `assertSourceInMissing()`,
+  `assertAttributeContains()`, `assertAttributeDoesntContain()`, `assertAriaAttribute()`,
+  `assertDataAttribute()` and `assertScript()` assert the content of the page or of an element, as
+  in pest-plugin-browser 5.3.0, with its messages and Playwright's semantics.
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes each, and
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names where `assertCount()` and `assertScript()` differ from 5.3.0.
 
 ## 0.1.1 - 2026-12-11
 

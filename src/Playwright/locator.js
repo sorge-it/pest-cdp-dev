@@ -1071,6 +1071,8 @@ async (selector, nth, operation, argument, scopes, strict) => {
             return { ...answer, value: element.getAttribute(argument) };
         case 'text':
             return { ...answer, value: element.textContent };
+        case 'inner html':
+            return { ...answer, value: element.innerHTML };
         case 'enabled':
             return { ...answer, disabled: disabled(retarget()) };
         case 'focused':

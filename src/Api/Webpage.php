@@ -355,11 +355,132 @@ final readonly class Webpage
     }
 
     /**
+     * Asserts that no element of the selector, nor an element inside it, holds the text, matched
+     * case-insensitively and in part, visible or not, as pest-plugin-browser counts them.
+     */
+    public function assertDontSeeIn(string $selector, string|int|float $text): self
+    {
+        $text = (string) $text;
+
+        expect($this->guessLocator($selector)->getByText($text)->count())->toBe(0, sprintf('Expected not to see text [%s] within element [%s] on the page initially with the url [%s], but it was found.', $text, $selector, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the element holds some text, as `textContent` gives it, hidden or not.
+     */
+    public function assertSeeAnythingIn(string $selector): self
+    {
+        $text = $this->waitingLocator($selector)->textContent();
+
+        expect($text)->not->toBeEmpty(sprintf('Expected element [%s] to contain some text on the page initially with the url [%s], but it was empty.', $selector, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the element holds no text, as `textContent` gives it, hidden or not: a space
+     * is text.
+     */
+    public function assertSeeNothingIn(string $selector): self
+    {
+        $text = $this->waitingLocator($selector)->textContent();
+
+        expect($text)->toBeEmpty(sprintf('Expected element [%s] to be empty on the page initially with the url [%s], but it contained text: [%s].', $selector, $this->initialUrl, $text));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the element of the selector, or with the whole text, is visible, as
+     * pest-plugin-browser guesses it: any element, not only a link.
+     */
+    public function assertSeeLink(string $link): self
+    {
+        expect($this->guessLocator($link)->isVisible())->toBeTrue(sprintf('Expected to see link with text [%s] on the page initially with the url [%s], but it was not found or not visible.', $link, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that no element of the selector, or with the whole text, is in the document,
+     * visible or not.
+     */
+    public function assertDontSeeLink(string $link): self
+    {
+        expect($this->guessLocator($link)->count())->toBe(0, sprintf('Expected not to see link with text [%s] on the page initially with the url [%s], but it was found.', $link, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
      * Asserts that an element of the selector is in the document, visible or not.
      */
     public function assertPresent(string $selector): self
     {
         expect($this->guessLocator($selector)->count())->toBeGreaterThan(0, sprintf('Expected element [%s] to be present in the DOM on the page initially with the url [%s], but it was not found.', $selector, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that no element of the selector is in the document, visible or not.
+     */
+    public function assertNotPresent(string $selector): self
+    {
+        expect($this->guessLocator($selector)->count())->toBe(0, sprintf('Expected element [%s] not to be present in the DOM on the page initially with the url [%s], but it was found.', $selector, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts the number of elements of the selector in the document, visible or not.
+     */
+    public function assertCount(string $selector, int $expected): self
+    {
+        $count = $this->guessLocator($selector)->count();
+
+        expect($count)->toBe($expected, sprintf('Expected to find %d elements matching [%s] on the page initially with the url [%s], but found %d.', $expected, $selector, $this->initialUrl, $count));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the HTML of the page, as `content()` gives it, holds the code.
+     */
+    public function assertSourceHas(string $code): self
+    {
+        expect(str_contains($this->page->content(), $code))->toBeTrue(sprintf('Expected page source to contain [%s] on the page initially with the url [%s], but it was not found.', $code, $this->initialUrl));
+
+        return $this;
+    }
+
+    public function assertSourceMissing(string $code): self
+    {
+        expect(str_contains($this->page->content(), $code))->toBeFalse(sprintf('Expected page source not to contain [%s] on the page initially with the url [%s], but it was found.', $code, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the HTML inside the element holds the code. The message names the page source,
+     * as in pest-plugin-browser.
+     */
+    public function assertSourceInHas(string $selector, string $code): self
+    {
+        $html = $this->waitingLocator($selector)->innerHTML();
+
+        expect(str_contains($html, $code))->toBeTrue(sprintf('Expected page source to contain [%s] on the page initially with the url [%s], but it was not found.', $code, $this->initialUrl));
+
+        return $this;
+    }
+
+    public function assertSourceInMissing(string $selector, string $code): self
+    {
+        $html = $this->waitingLocator($selector)->innerHTML();
+
+        expect(str_contains($html, $code))->toBeFalse(sprintf('Expected page source not to contain [%s] on the page initially with the url [%s], but it was found.', $code, $this->initialUrl));
 
         return $this;
     }
@@ -393,6 +514,74 @@ final readonly class Webpage
         $actual = $this->waitingLocator($selector)->getAttribute($attribute);
 
         expect($actual)->toBeNull(sprintf('Expected element [%s] not to have attribute [%s] on the page initially with the url [%s], but it had value [%s].', $selector, $attribute, $this->initialUrl, $actual));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the attribute holds the value as a part of it, case-sensitively.
+     */
+    public function assertAttributeContains(string $selector, string $attribute, string|int|float $value): self
+    {
+        $value = (string) $value;
+        $actual = $this->waitingLocator($selector)->getAttribute($attribute);
+
+        expect($actual)->not->toBeNull(sprintf('Expected element [%s] to have attribute [%s] on the page initially with the url [%s], but it was not found.', $selector, $attribute, $this->initialUrl));
+        expect(str_contains((string) $actual, $value))->toBeTrue(sprintf('Expected attribute [%s] of element [%s] to contain [%s] on the page initially with the url [%s], but found [%s].', $attribute, $selector, $value, $this->initialUrl, $actual));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the attribute does not hold the value as a part of it. Without the attribute,
+     * it asserts nothing, as pest-plugin-browser does.
+     */
+    public function assertAttributeDoesntContain(string $selector, string $attribute, string|int|float $value): self
+    {
+        $value = (string) $value;
+        $actual = $this->waitingLocator($selector)->getAttribute($attribute);
+
+        if ($actual === null) {
+            return $this;
+        }
+
+        expect(str_contains($actual, $value))->toBeFalse(sprintf('Expected attribute [%s] of element [%s] not to contain [%s] on the page initially with the url [%s], but found [%s].', $attribute, $selector, $value, $this->initialUrl, $actual));
+
+        return $this;
+    }
+
+    /**
+     * As `assertAttribute()` with `aria-` before the name.
+     */
+    public function assertAriaAttribute(string $selector, string $attribute, string|int|float $value): self
+    {
+        return $this->assertAttribute($selector, 'aria-'.$attribute, $value);
+    }
+
+    /**
+     * As `assertAttribute()` with `data-` before the name.
+     */
+    public function assertDataAttribute(string $selector, string $attribute, string|int|float $value): self
+    {
+        return $this->assertAttribute($selector, 'data-'.$attribute, $value);
+    }
+
+    /**
+     * Asserts the value of the script as `script()` gives it. As in pest-plugin-browser, an
+     * expression without a comparison, `return ` or `function` at its start becomes the body of
+     * a function, and the message names it so.
+     */
+    public function assertScript(string $expression, mixed $expected = true): self
+    {
+        $comparisons = ['===', '!==', '==', '!=', '>', '<', '>=', '<=', '&&', '||'];
+
+        if (! array_any($comparisons, static fn (string $comparison): bool => str_contains($expression, $comparison)) && ! str_starts_with($expression, 'return ') && ! str_starts_with($expression, 'function')) {
+            $expression = sprintf('function() { return %s; }', $expression);
+        }
+
+        $result = $this->page->evaluate($expression);
+
+        expect($result)->toBe($expected, sprintf('Expected JavaScript expression [%s] to evaluate to %s on the page initially with the url [%s], but got %s.', $expression, $this->scriptValue($expected), $this->initialUrl, $this->scriptValue($result)));
 
         return $this;
     }
@@ -604,6 +793,21 @@ final readonly class Webpage
     private function withValue(?string $value): string
     {
         return $value === null ? '' : sprintf(' with value [%s]', $value);
+    }
+
+    /**
+     * A value in the message of `assertScript()`, as pest-plugin-browser writes it: a string in
+     * quotes, a scalar as PHP casts it, null as nothing, and the type of anything else.
+     */
+    private function scriptValue(mixed $value): string
+    {
+        return match (true) {
+            is_bool($value) => $value ? 'true' : 'false',
+            is_string($value) => sprintf("'%s'", $value),
+            is_scalar($value) => (string) $value,
+            $value === null => '',
+            default => gettype($value),
+        };
     }
 
     /**

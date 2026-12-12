@@ -455,13 +455,17 @@ Do not use it for:
 
 - **[The API of pest-plugin-browser](#the-api-of-pest-plugin-browser)** gives each method its state.
   On `Webpage`, which takes each call on the page, these are built: `append()`, `assertAttribute()`,
-  `assertAttributeMissing()`, `assertDontSee()`, `assertMissing()`, `assertNoJavaScriptErrors()`,
-  `assertPathIs()`, `assertPresent()`, `assertSee()`, `assertSeeIn()`, `assertVisible()`,
-  `attach()`, `check()`, `clear()`, `click()`, `content()`, `fill()`, `hover()`, `keys()`,
+  `assertAttributeMissing()`, `assertButtonDisabled()`, `assertButtonEnabled()`, `assertChecked()`,
+  `assertDisabled()`, `assertDontSee()`, `assertEnabled()`, `assertFocused()`,
+  `assertIndeterminate()`, `assertMissing()`, `assertNoJavaScriptErrors()`, `assertNotChecked()`,
+  `assertNotFocused()`, `assertNotSelected()`, `assertPathIs()`, `assertPresent()`,
+  `assertRadioNotSelected()`, `assertRadioSelected()`, `assertSee()`, `assertSeeIn()`,
+  `assertSelected()`, `assertValue()`, `assertValueIsNot()`, `assertVisible()`, `attach()`,
+  `attribute()`, `check()`, `clear()`, `click()`, `content()`, `fill()`, `hover()`, `keys()`,
   `navigate()`, `press()`, `radio()`, `refresh()`, `resize()`, `screenshot()`, `script()`,
-  `select()`, `submit()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`, `wait()`,
-  `waitForEvent()` and `waitForText()`. Every other method throws a `NotImplementedException` that
-  names it, at run time.
+  `select()`, `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`, `value()`,
+  `wait()`, `waitForEvent()` and `waitForText()`. Every other method throws a
+  `NotImplementedException` that names it, at run time.
   `press()` is `click()`, as in the original.
 - **`keys()`** presses one key for each item of the array, such as `keys('#name', ['Tab',
   'Enter'])`. It knows each key of the US layout of Playwright, by its character, such as `a`, `A`,
@@ -477,9 +481,7 @@ Do not use it for:
   `week`, `color` or `range` takes only a valid value, and each of these types except `number`
   gets `input` and `change` at once. As in Playwright, they refuse a select and an input of another
   type: a select takes `select()`, a checkbox `check()` or `uncheck()`, a radio `radio()`, and a
-  file input `attach()`. `assertAttribute('#name', 'value', …)` reads the attribute, which
-  `fill()` does not change. For the value of the field, and for `assertValue()`, write
-  `expect($page->script("document.querySelector('#name').value"))->toBe('Ada')`.
+  file input `attach()`.
 - **Four classes of the original are not built yet:** `Livewire`, `TestableLivewire`, `From` and
   `ArrayablePendingAwaitablePage`. Each of their methods throws a `NotImplementedException`.
   `Livewire::visit()` of [livewire/livewire 4.4.9](https://github.com/livewire/livewire/blob/v4.4.9/src/LivewireManager.php)
@@ -526,8 +528,8 @@ The table below decides each behavior it names. This question decides any other:
 > `Support\Selector` and its command-line options? Yes: in scope, as the original does it. No:
 > out of scope, not replicated. Either way, the package differs from the original only to save
 > memory or CPU, to gain speed, to simplify the build, to run without Node, to solve a known
-> problem of the original, to name the cause of a failure or to close a security hole, with its
-> reason in the README.
+> problem of the original or a fault in its code, to name the cause of a failure or to close a
+> security hole, with its reason in the README.
 
 | Behavior | Scope |
 |---|---|
@@ -745,23 +747,23 @@ classes of the package.
 | `Webpage::assertAttributeContains()` | not yet |
 | `Webpage::assertAttributeDoesntContain()` | not yet |
 | `Webpage::assertAttributeMissing()` | built |
-| `Webpage::assertButtonDisabled()` | not yet |
-| `Webpage::assertButtonEnabled()` | not yet |
-| `Webpage::assertChecked()` | not yet |
+| `Webpage::assertButtonDisabled()` | built |
+| `Webpage::assertButtonEnabled()` | built |
+| `Webpage::assertChecked()` | built |
 | `Webpage::assertCount()` | not yet |
 | `Webpage::assertDataAttribute()` | not yet |
-| `Webpage::assertDisabled()` | not yet |
+| `Webpage::assertDisabled()` | built |
 | `Webpage::assertDontSee()` | built |
 | `Webpage::assertDontSeeIn()` | not yet |
 | `Webpage::assertDontSeeLink()` | not yet |
-| `Webpage::assertEnabled()` | not yet |
-| `Webpage::assertFocused()` | not yet |
+| `Webpage::assertEnabled()` | built |
+| `Webpage::assertFocused()` | built |
 | `Webpage::assertFragmentBeginsWith()` | not yet |
 | `Webpage::assertFragmentIs()` | not yet |
 | `Webpage::assertFragmentIsNot()` | not yet |
 | `Webpage::assertHostIs()` | not yet |
 | `Webpage::assertHostIsNot()` | not yet |
-| `Webpage::assertIndeterminate()` | not yet |
+| `Webpage::assertIndeterminate()` | built |
 | `Webpage::assertMissing()` | built |
 | `Webpage::assertNoAccessibilityIssues()` | not yet |
 | `Webpage::assertNoBrokenImages()` | not yet |
@@ -769,10 +771,10 @@ classes of the package.
 | `Webpage::assertNoJavaScriptErrors()` | built |
 | `Webpage::assertNoMissingImages()` | not yet |
 | `Webpage::assertNoSmoke()` | not yet |
-| `Webpage::assertNotChecked()` | not yet |
-| `Webpage::assertNotFocused()` | not yet |
+| `Webpage::assertNotChecked()` | built |
+| `Webpage::assertNotFocused()` | built |
 | `Webpage::assertNotPresent()` | not yet |
-| `Webpage::assertNotSelected()` | not yet |
+| `Webpage::assertNotSelected()` | built |
 | `Webpage::assertPathBeginsWith()` | not yet |
 | `Webpage::assertPathContains()` | not yet |
 | `Webpage::assertPathEndsWith()` | not yet |
@@ -783,8 +785,8 @@ classes of the package.
 | `Webpage::assertPresent()` | built |
 | `Webpage::assertQueryStringHas()` | not yet |
 | `Webpage::assertQueryStringMissing()` | not yet |
-| `Webpage::assertRadioNotSelected()` | not yet |
-| `Webpage::assertRadioSelected()` | not yet |
+| `Webpage::assertRadioNotSelected()` | built |
+| `Webpage::assertRadioSelected()` | built |
 | `Webpage::assertRoute()` | not yet |
 | `Webpage::assertSchemeIs()` | not yet |
 | `Webpage::assertSchemeIsNot()` | not yet |
@@ -795,7 +797,7 @@ classes of the package.
 | `Webpage::assertSeeIn()` | built |
 | `Webpage::assertSeeLink()` | not yet |
 | `Webpage::assertSeeNothingIn()` | not yet |
-| `Webpage::assertSelected()` | not yet |
+| `Webpage::assertSelected()` | built |
 | `Webpage::assertSourceHas()` | not yet |
 | `Webpage::assertSourceInHas()` | not yet |
 | `Webpage::assertSourceInMissing()` | not yet |
@@ -803,11 +805,11 @@ classes of the package.
 | `Webpage::assertTitle()` | not yet |
 | `Webpage::assertTitleContains()` | not yet |
 | `Webpage::assertUrlIs()` | not yet |
-| `Webpage::assertValue()` | not yet |
-| `Webpage::assertValueIsNot()` | not yet |
+| `Webpage::assertValue()` | built |
+| `Webpage::assertValueIsNot()` | built |
 | `Webpage::assertVisible()` | built |
 | `Webpage::attach()` | built |
-| `Webpage::attribute()` | not yet |
+| `Webpage::attribute()` | built |
 | `Webpage::back()` | not yet |
 | `Webpage::check()` | built |
 | `Webpage::clear()` | built |
@@ -835,13 +837,13 @@ classes of the package.
 | `Webpage::select()` | built |
 | `Webpage::shell()` | not yet |
 | `Webpage::submit()` | built |
-| `Webpage::text()` | not yet |
+| `Webpage::text()` | built |
 | `Webpage::tinker()` | not yet |
 | `Webpage::type()` | built |
 | `Webpage::typeSlowly()` | built |
 | `Webpage::uncheck()` | built |
 | `Webpage::url()` | built |
-| `Webpage::value()` | not yet |
+| `Webpage::value()` | built |
 | `Webpage::wait()` | built |
 | `Webpage::waitForEvent()` | built |
 | `Webpage::waitForKey()` | not yet |
@@ -905,8 +907,8 @@ each row, a peer comes before the peer it builds on: Playwright drives Chrome, F
 Caddy, and Caddy on Go. In each row, the first peer with a rule for the case decides;
 pest-plugin-browser comes last. The package differs from that rule only to save memory or
 CPU, to gain speed, to simplify the build, to run without Node, to solve a known problem of the
-original, to name the cause of a failure or to close a security hole, and the row of the
-difference says so.
+original or a fault in its code, to name the cause of a failure or to close a security hole, and
+the row of the difference says so.
 
 | # | Layer | Who calls whom | Peers, from the outside in |
 |---|---|---|---|
@@ -1057,6 +1059,17 @@ after a day and does not hold the run forever.
 An assertion only reads the page: when its last attempt gets no response, the failure reports the
 message of the attempt before, not the timeout.
 
+`assertIndeterminate()` reads the property `indeterminate` of the element whose state
+`assertNotChecked()` read before it: the element of the selector, or the field of its label, also
+one found by its text, such as `assertIndeterminate('Partly')` for the checkbox in the label
+`Partly`. 4.3.1 and 5.3.0 look the selector up again with `document.querySelector()`, which throws
+for a text selector and, for a selector of the label, finds the label instead of its checkbox
+([`assertIndeterminate()` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Api/Concerns/MakesElementAssertions.php)).
+`assertRadioNotSelected()` without a value reads every radio of the group; 4.3.1 and 5.3.0 read
+the first 100, where their `Locator::count()` stops
+([`count()` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Locator.php)).
+Both fix a fault in the code of 4.3.1 and 5.3.0.
+
 A page stays in its test. In 4.3.1 and 5.3.0 the server runs for the whole worker, so a request from a
 page that closed, still waiting in a socket, gets its response from the app of the next test, with
 its routes and its database. Under `withoutExceptionHandling()`, its error fails the next test. Here
@@ -1130,7 +1143,7 @@ pest-plugin-browser, a call that fails is retried until the timeout has passed; 
 
 | # | What the package does | Peer | Original |
 |---|---|---|---|
-| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. The other calls of that list, `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()`, run once as well. `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `radio()`, `attach()` and `hover()` are retried, as in 4.3.1 and 5.3.0, also after the action fails, such as `check()` of an element that is not a checkbox. #302 and #227, which would take `fill()` and `type()` out of the retries, are open. In this package, an attempt that timed out is not retried. So each check in the wait of `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()` guesses the `id`, the `name` or the text again, as each attempt of the original does. Each attempt of `fill()` replaces the text. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
+| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. The other calls of that list, `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()`, run once as well. `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `radio()`, `attach()` and `hover()` are retried, as in 4.3.1 and 5.3.0, also after the action fails, such as `check()` of an element that is not a checkbox. #302 and #227, which would take `fill()` and `type()` out of the retries, are open. In this package, an attempt that timed out is not retried. So each check in the wait of `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()`, and of `value()`, `text()`, `attribute()`, `assertAttribute()`, `assertAttributeMissing()` and the assertions of a value or a state that wait, guesses the `id`, the `name` or the text again, as each attempt of the original does. Each attempt of `fill()` replaces the text. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
 | R2 | Each attempt of a retry has the time that is left, but at least one second and twice the time of the slowest attempt before it, so a call that takes more than a second still ends. 5.3.0 gives each attempt the time that is left, at least 1 ms (#276); 5.2.0 cuts each attempt at one second. | pest-plugin-browser | [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276) |
 | R3 | An attempt that fails resets the assertion count without a deprecation, as in 5.3.0. | pest-plugin-browser | [pest-plugin-browser #253](https://github.com/pestphp/pest-plugin-browser/pull/253) |
 | R4 | A call that fails counts one assertion, as a PHPUnit assertion does, so Pest does not also report the test as risky, as in 5.3.0 (#298, #341). 5.2.0 counts none for a check that fails without `expect()`, such as `assertSee()`. | pest-plugin-browser | [pest-plugin-browser #298](https://github.com/pestphp/pest-plugin-browser/pull/298), [pest-plugin-browser #341](https://github.com/pestphp/pest-plugin-browser/pull/341) |
@@ -1188,11 +1201,14 @@ package does not have, because it speaks CDP over a pipe without Node.
 A selector is read as in 4.3.1 and 5.3.0: CSS when it looks like CSS, `@name` as `data-testid` or
 `data-test`, then an `id` or a `name`, and otherwise the whole text of an element. `fill()`,
 `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()` guess again at
-each check of their wait. With a value, `check()`, `uncheck()` and `radio()` take an element of the
-`id` or the `name` with that value, and the call is retried until one matches, as in the original.
-Only a CSS selector is strict: two
-matches fail it, except in `assertPresent()`, which counts every match, and `assertSeeIn()`, which
-looks inside every match. `assertSeeIn()` passes when one element with the text is visible, as in
+each check of their wait, and so do `value()`, `text()`, `attribute()`, `assertAttribute()`,
+`assertAttributeMissing()` and the assertions of a value or a state that wait. With a value,
+`check()`, `uncheck()` and `radio()` take an element of the `id` or the `name` with that value, and
+the call is retried until one matches, as in the original. Only a CSS selector is strict: two
+matches fail it, except in `assertPresent()`, which counts every match, `assertSeeIn()`, which
+looks inside every match, `assertFocused()` and `assertNotFocused()`, which look at every match as
+`evaluateAll()` of the original does, and `assertRadioNotSelected()` without a value, which reads
+each radio of the group. `assertSeeIn()` passes when one element with the text is visible, as in
 5.3.0; 4.3.1 fails when two elements of which neither holds the other have it. The text matches
 as in Playwright, with whitespace normalized, case-insensitively and in part for `assertSee()` and
 `assertSeeIn()`, and as the whole text for a selector, such as that of `click()`. A text and a CSS selector also match in open shadow
@@ -1219,9 +1235,9 @@ page itself. `hover()` makes the same checks, except that the element need not b
 what receives the hover instead. `fill()` and `type()` fill the field, or the field of its label,
 once the element is visible and the field enabled and not read-only. An element with
 `contenteditable` is read-only by `aria-readonly` only with an explicit `role` that allows it;
-Playwright also reads the implicit role, such as that of a `th`, which this package does not
-compute. An input of the type `date`, `time`, `datetime-local`, `month`, `week`, `color` or `range`
-gets the value at once; any other field gets it as inserted text, without key events, and an empty
+Playwright also reads the implicit role, such as that of a `th`, which this package does not read
+for `aria-readonly`. An input of the type `date`, `time`, `datetime-local`, `month`, `week`,
+`color` or `range` gets the value at once; any other field gets it as inserted text, without key events, and an empty
 value as a press of `Delete`. `clear()` is such a fill with an empty value, and `append()` a fill
 with the value of the field and the text after it.
 
@@ -1239,6 +1255,25 @@ readable file, such as a directory, fails before the page is asked; the original
 as an empty file. `submit()` clicks the element that matches
 `[type="submit"]`, so the app receives the name and the value of the button; two matches fail, as
 the selector is CSS.
+
+`value()`, `text()` and `attribute()` read the element as `inputValue()`, `textContent()` and
+`getAttribute()` of Playwright: the value of the field or of the field of its label, the text of
+each node in the element, hidden or not, with its whitespace as it stands, and the attribute, or
+null without it. Each waits until an element matches, as do the assertions of a value or a state
+except `assertFocused()`, `assertNotFocused()` and `assertRadioNotSelected()` without a value.
+`value()` of an element that is neither an input, a textarea nor a select fails, as in Playwright.
+`assertValue()` and `assertValueIsNot()` compare the value of `value()`, and `assertSelected()` and
+`assertNotSelected()` the value of the select. `assertChecked()`, `assertNotChecked()`,
+`assertRadioSelected()` and `assertRadioNotSelected()` read the state that `check()` reads, and
+`assertIndeterminate()` also the property `indeterminate` of the input. `assertEnabled()`,
+`assertDisabled()`, `assertButtonEnabled()` and `assertButtonDisabled()` read the element, or the
+field of its label, as Playwright does: a form control is disabled by its attribute, by a disabled
+`optgroup`, or by a disabled `fieldset` outside its legend. An element whose role, explicit or
+implicit, takes `aria-disabled` is disabled by the nearest `aria-disabled` of `true` or `false`, on
+it or on an ancestor, also across a shadow root; an element without such a role, such as a `span`,
+is not. `assertFocused()` and `assertNotFocused()` read at once whether an element has the focus of
+its document or of its shadow root. A selector without a match has no element with the focus:
+`assertFocused()` fails and `assertNotFocused()` passes.
 
 `typeSlowly()` focuses the element and presses the key of each character, with the delay between
 its down and up, as `type()` of Playwright with `delay`: an input that does not have the focus gets

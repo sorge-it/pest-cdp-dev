@@ -23,7 +23,7 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  * A strict locator fails when more than one element matches; an action waits until an element
  * matches, and a click until it can take the click.
  *
- * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed}
+ * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, focused?: mixed}
  *
  * @internal
  */
@@ -100,7 +100,7 @@ final class Locator
      */
     public function isAnyVisible(): bool
     {
-        return ($this->query('visible')['visible'] ?? false) === true;
+        return ($this->query('visible', strict: false)['visible'] ?? false) === true;
     }
 
     /**
@@ -119,6 +119,76 @@ final class Locator
         $value = $this->act('Reading the attribute '.$name.' of', 'attribute', $name)['value'] ?? null;
 
         return is_string($value) ? $value : null;
+    }
+
+    /**
+     * As `locator.textContent()` of Playwright: the text of the element and of each node in it,
+     * hidden or not, once the element is in the page.
+     */
+    public function textContent(): ?string
+    {
+        $value = $this->act('Reading the text of', 'text')['value'] ?? null;
+
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * As `locator.isChecked()` of Playwright: whether the checkbox or the radio, or the field of
+     * its label, is checked, once the element is in the page.
+     */
+    public function isChecked(): bool
+    {
+        return ($this->act('Reading the checked state of', 'checked')['checked'] ?? null) === true;
+    }
+
+    /**
+     * Whether the checkbox or the radio, or the field of its label, is `indeterminate`, once the
+     * element is in the page; an element with `aria-checked` is not.
+     */
+    public function isIndeterminate(): bool
+    {
+        return ($this->act('Reading the checked state of', 'checked')['indeterminate'] ?? null) === true;
+    }
+
+    /**
+     * Whether one of the elements is checked, at once: `isChecked()` of each match in turn, as
+     * pest-plugin-browser asks them, without a strict check. With no match, none is checked.
+     */
+    public function isAnyChecked(): bool
+    {
+        $answer = $this->query('any checked', strict: false);
+
+        if (is_string($answer['error'] ?? null)) {
+            throw $this->failed('Reading the checked state of', $answer['error']);
+        }
+
+        return ($answer['checked'] ?? null) === true;
+    }
+
+    /**
+     * As `locator.isEnabled()` of Playwright, once the element is in the page.
+     */
+    public function isEnabled(): bool
+    {
+        return ! $this->isDisabled();
+    }
+
+    /**
+     * As `locator.isDisabled()` of Playwright: whether the element, or the field of its label, is
+     * disabled natively or by `aria-disabled`, once the element is in the page.
+     */
+    public function isDisabled(): bool
+    {
+        return ($this->act('Reading the enabled state of', 'enabled')['disabled'] ?? null) === true;
+    }
+
+    /**
+     * Whether one of the elements has the focus of its document or shadow root, at once and
+     * without a strict check, as `evaluateAll()` reads it in pest-plugin-browser.
+     */
+    public function isAnyFocused(): bool
+    {
+        return ($this->query('focused', strict: false)['focused'] ?? false) === true;
     }
 
     /**
@@ -448,7 +518,7 @@ final class Locator
             return '';
         }
 
-        $answer = $this->page->locator(':root '.$text)->query('visible');
+        $answer = $this->page->locator(':root '.$text)->query('visible', strict: false);
 
         return match (true) {
             ($answer['visible'] ?? false) !== true => '',
@@ -473,11 +543,12 @@ final class Locator
     }
 
     /**
+     * @param  bool  $strict  false for a read of every match, which more than one match does not fail
      * @return Answer
      */
-    private function query(string $operation, mixed $argument = null): array
+    private function query(string $operation, mixed $argument = null, bool $strict = true): array
     {
-        $arguments = [...$this->parts(), $operation, $argument, $this->scopes(), $this->strict];
+        $arguments = [...$this->parts(), $operation, $argument, $this->scopes(), $strict && $this->strict];
 
         self::$engine ??= (string) file_get_contents(__DIR__.'/locator.js');
         $answer = $this->page->call(self::$engine, $arguments);

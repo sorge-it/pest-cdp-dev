@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2017 Google Inc.
 // SPDX-FileCopyrightText: Microsoft Corporation
+// SPDX-FileCopyrightText: Pest and contributors
 // SPDX-FileCopyrightText: 2026 Stefan Sorge
 // SPDX-License-Identifier: MIT AND Apache-2.0
 // Changed: translated from TypeScript and shortened; sources in THIRD-PARTY-NOTICES.md.
@@ -7,8 +8,9 @@
 // The selector engine and action checks of Playwright that `Locator` needs, in an isolated world.
 // A selector is CSS or `internal:text="…"i` or `"…"s`, with `nth` of `>> nth=N`, or a list of them
 // for a guess. The scopes are the locators before `>>` of a chain, the outermost first. Each call
-// counts the matches and answers for the first; an action of a strict locator with more than one
-// match only counts them.
+// counts the matches and answers for the first, or for each match where a read asks for it
+// (`visible`, `focused`, `any checked`), which `Locator` sends without a strict check. A strict
+// locator with more than one match only counts them.
 async (selector, nth, operation, argument, scopes, strict) => {
     const normalize = (text) => text.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
     const skipped = (node) => ['SCRIPT', 'NOSCRIPT', 'STYLE'].includes(node.nodeName)
@@ -596,16 +598,156 @@ async (selector, nth, operation, argument, scopes, strict) => {
         window.__cdpHitTarget = state;
     };
 
-    const disabled = (node) => node.matches(':disabled') || node.closest('[aria-disabled="true"]') !== null;
+    // The upper-case tag; a field named `tagName` hides that property of its form.
+    const tagOf = (node) => (node instanceof HTMLFormElement ? 'FORM' : String(node.tagName).toUpperCase());
+
+    // As `isNativelyDisabled()` of Playwright: a form control with `disabled`, an option of a
+    // disabled `optgroup`, or a control in a disabled `fieldset` but outside its first legend.
+    const nativelyDisabled = (node) => {
+        if (!['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'OPTION', 'OPTGROUP'].includes(tagOf(node))) {
+            return false;
+        }
+
+        const fieldset = node.closest('fieldset[disabled]');
+        const legend = fieldset?.querySelector(':scope > legend');
+
+        return node.hasAttribute('disabled')
+            || (tagOf(node) === 'OPTION' && node.closest('optgroup[disabled]') !== null)
+            || (fieldset !== null && (!legend || !legend.contains(node)));
+    };
+
+    // The valid roles of Playwright, and those of them that take `aria-disabled`.
+    const validRoles = ['alert', 'alertdialog', 'application', 'article', 'banner', 'blockquote', 'button', 'caption', 'cell', 'checkbox', 'code', 'columnheader', 'combobox',
+        'complementary', 'contentinfo', 'definition', 'deletion', 'dialog', 'directory', 'document', 'emphasis', 'feed', 'figure', 'form', 'generic', 'grid',
+        'gridcell', 'group', 'heading', 'img', 'insertion', 'link', 'list', 'listbox', 'listitem', 'log', 'main', 'mark', 'marquee', 'math', 'meter', 'menu',
+        'menubar', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'navigation', 'none', 'note', 'option', 'paragraph', 'presentation', 'progressbar', 'radio', 'radiogroup',
+        'region', 'row', 'rowgroup', 'rowheader', 'scrollbar', 'search', 'searchbox', 'separator', 'slider',
+        'spinbutton', 'status', 'strong', 'subscript', 'superscript', 'switch', 'tab', 'table', 'tablist', 'tabpanel', 'term', 'textbox', 'time', 'timer',
+        'toolbar', 'tooltip', 'tree', 'treegrid', 'treeitem'];
+    const disabledRoles = ['application', 'button', 'composite', 'gridcell', 'group', 'input', 'link', 'menuitem', 'scrollbar', 'separator', 'tab', 'checkbox', 'columnheader',
+        'combobox', 'grid', 'listbox', 'menu', 'menubar', 'menuitemcheckbox', 'menuitemradio', 'option', 'radio', 'radiogroup', 'row', 'rowheader', 'searchbox', 'select',
+        'slider', 'spinbutton', 'switch', 'tablist', 'textbox', 'toolbar', 'tree', 'treegrid', 'treeitem'];
+    // As Playwright 1.65.1, the role is read in lower case, and so are `aria-checked` and
+    // `aria-readonly` in `checked()` and `fill()`.
+    const explicitRole = (node) => (node.getAttribute('role') ?? '').toLowerCase().split(' ').map((role) => role.trim()).find((role) => validRoles.includes(role)) ?? null;
+    const presentational = (role) => role === 'none' || role === 'presentation';
+    const closestTable = (node) => {
+        for (let each = node; each; each = each.getRootNode().host) {
+            const table = each.closest('table');
+
+            if (table !== null) {
+                return table;
+            }
+        }
+
+        return null;
+    };
+
+    // As `hasPresentationConflictResolution()` of Playwright: a focusable element, or one with a
+    // global ARIA attribute, keeps its implicit role under `none` or `presentation`.
+    const global = [['aria-atomic'], ['aria-busy'], ['aria-controls'], ['aria-current'], ['aria-describedby'], ['aria-details'], ['aria-dropeffect'], ['aria-flowto'],
+        ['aria-grabbed'], ['aria-hidden'], ['aria-keyshortcuts'],
+        ['aria-label', ['caption', 'code', 'deletion', 'emphasis', 'generic', 'insertion', 'paragraph', 'presentation', 'strong', 'subscript', 'superscript']],
+        ['aria-labelledby', ['caption', 'code', 'deletion', 'emphasis', 'generic', 'insertion', 'paragraph', 'presentation', 'strong', 'subscript', 'superscript']],
+        ['aria-live'], ['aria-owns'], ['aria-relevant'], ['aria-roledescription', ['generic']]];
+    const focusable = (node) => {
+        const tag = tagOf(node);
+        const native = ['BUTTON', 'DETAILS', 'SELECT', 'TEXTAREA'].includes(tag)
+            || (['A', 'AREA'].includes(tag) && node.hasAttribute('href'))
+            || (tag === 'INPUT' && !node.hidden);
+
+        return !nativelyDisabled(node) && (native || !Number.isNaN(Number(String(node.getAttribute('tabindex')))));
+    };
+    const resolvesConflict = (node, role) => focusable(node) || global.some(([name, prohibited]) => !(prohibited ?? []).includes(role ?? '') && node.hasAttribute(name));
+
+    // As `getImplicitAriaRole()` of Playwright, for the tags whose implicit role takes
+    // `aria-disabled`.
+    const tagTakes = (node) => {
+        const tag = tagOf(node);
+
+        if (['A', 'AREA'].includes(tag)) {
+            return node.hasAttribute('href');
+        }
+
+        if (tag === 'INPUT') {
+            return node.type.toLowerCase() !== 'hidden';
+        }
+
+        if (tag === 'TD') {
+            const table = closestTable(node);
+
+            return table !== null && ['grid', 'treegrid'].includes(explicitRole(table));
+        }
+
+        if (tag === 'TH') {
+            // A header without a scope that is the only cell of the only row heads nothing.
+            const row = node.parentElement !== null && tagOf(node.parentElement) === 'TR' ? node.parentElement : null;
+            const alone = !node.nextElementSibling && !node.previousElementSibling && row !== null && (closestTable(row)?.rows.length ?? 2) <= 1;
+
+            return ['col', 'colgroup', 'row', 'rowgroup'].includes(node.getAttribute('scope')) || !alone;
+        }
+
+        return ['BUTTON', 'DATALIST', 'DETAILS', 'FIELDSET', 'HR', 'OPTGROUP', 'OPTION', 'SELECT', 'TEXTAREA', 'TR'].includes(tag);
+    };
+
+    // The implicit role, unless a row, a cell or a header takes the role `none` or `presentation`
+    // of its table, as Playwright passes it on.
+    const inherits = { TD: ['TR'], TH: ['TR'], TR: ['THEAD', 'TBODY', 'TFOOT', 'TABLE'], THEAD: ['TABLE'], TBODY: ['TABLE'], TFOOT: ['TABLE'] };
+    const implicitTakes = (node) => {
+        if (!tagTakes(node)) {
+            return false;
+        }
+
+        for (let each = node, parent = parentOf(each); parent !== null && (inherits[tagOf(each)] ?? []).includes(tagOf(parent)); each = parent, parent = parentOf(each)) {
+            const role = explicitRole(parent);
+
+            if (presentational(role) && !resolvesConflict(parent, role)) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    // Whether the role of the element, as `getAriaRole()` of Playwright computes it, takes
+    // `aria-disabled`: its first valid explicit role, else its implicit role.
+    const takesAriaDisabled = (node) => {
+        const role = explicitRole(node);
+
+        if (role === null) {
+            return implicitTakes(node);
+        }
+
+        // An implicit role that takes `aria-disabled` is never one that prohibits a global attribute.
+        return presentational(role) ? implicitTakes(node) && resolvesConflict(node, null) : disabledRoles.includes(role);
+    };
+
+    // As `hasAriaDisabledInChain()` of Playwright: the nearest `aria-disabled` of `true` or
+    // `false`, up the ancestors and across shadow roots.
+    const ariaDisabled = (node) => {
+        const value = (node.getAttribute('aria-disabled') ?? '').toLowerCase();
+
+        if (value === 'true' || value === 'false') {
+            return value === 'true';
+        }
+
+        const parent = parentOf(node);
+
+        return parent !== null && ariaDisabled(parent);
+    };
+
+    // As `getAriaDisabled()` of Playwright.
+    const disabled = (node) => nativelyDisabled(node) || (takesAriaDisabled(node) && ariaDisabled(node));
 
     // Where a click or a hover would land, or why it cannot yet: the checks of Playwright before
-    // it. A hover, as in Playwright, does not wait for an enabled element.
+    // it. A click waits until the element, or the field of its label, is enabled; a hover, as in
+    // Playwright, does not.
     const point = async (hover) => {
         if (!visible(element)) {
             return { wait: 'the element is not visible' };
         }
 
-        if (!hover && disabled(element)) {
+        if (!hover && disabled(retarget())) {
             return { wait: 'the element is not enabled' };
         }
 
@@ -668,8 +810,8 @@ async (selector, nth, operation, argument, scopes, strict) => {
     };
 
     // As `retarget()` of Playwright with `follow-label`: the element, or the field of its label.
-    const retarget = () => {
-        let field = element;
+    const retarget = (node = element) => {
+        let field = node;
 
         if (!field.matches('input, textarea, select') && !field.isContentEditable) {
             field = field.closest('button, [role=button], [role=checkbox], [role=radio]') ?? field;
@@ -694,8 +836,8 @@ async (selector, nth, operation, argument, scopes, strict) => {
 
         if (field.matches('input, textarea, select')) {
             readonly = field.hasAttribute('readonly');
-        } else if (roles.includes(field.getAttribute('role'))) {
-            readonly = field.getAttribute('aria-readonly') === 'true';
+        } else if (roles.includes(explicitRole(field))) {
+            readonly = (field.getAttribute('aria-readonly') ?? '').toLowerCase() === 'true';
         } else if (field.isContentEditable) {
             readonly = false;
         }
@@ -817,16 +959,17 @@ async (selector, nth, operation, argument, scopes, strict) => {
     };
 
     // As the state `checked` of Playwright: an input of the type `checkbox` or `radio`, or an
-    // element with `aria-checked` and a role that allows it, here only an explicit one.
-    const checked = () => {
-        const field = retarget();
+    // element with `aria-checked` and a role that allows it, here only an explicit one. An input
+    // also tells whether it is `indeterminate`, which pest-plugin-browser reads apart from the state.
+    const checked = (node = element) => {
+        const field = retarget(node);
 
         if (field.nodeName === 'INPUT' && ['checkbox', 'radio'].includes(field.type)) {
-            return { checked: field.checked, radio: field.type === 'radio' };
+            return { checked: field.checked, radio: field.type === 'radio', indeterminate: field.indeterminate };
         }
 
-        if (['checkbox', 'menuitemcheckbox', 'option', 'radio', 'switch', 'menuitemradio', 'treeitem'].includes(field.getAttribute('role'))) {
-            return { checked: field.getAttribute('aria-checked') === 'true', radio: false };
+        if (['checkbox', 'menuitemcheckbox', 'option', 'radio', 'switch', 'menuitemradio', 'treeitem'].includes(explicitRole(field))) {
+            return { checked: (field.getAttribute('aria-checked') ?? '').toLowerCase() === 'true', radio: false };
         }
 
         return { error: 'Not a checkbox or radio button' };
@@ -897,11 +1040,25 @@ async (selector, nth, operation, argument, scopes, strict) => {
         return ['INPUT', 'TEXTAREA', 'SELECT'].includes(field.nodeName) ? { value: field.value } : { error: 'Node is not an <input>, <textarea> or <select> element' };
     };
 
+    // As `isChecked()` of each match in turn, as pest-plugin-browser asks them: the first that is
+    // checked, or that is not a checkbox or a radio, decides.
+    const anyChecked = () => {
+        for (const node of elements) {
+            const state = checked(node);
+
+            if (state.error !== undefined || state.checked) {
+                return state;
+            }
+        }
+
+        return { checked: false };
+    };
+
     const answer = { count: elements.length };
 
-    // A strict locator with more than one match fails at once, as in Playwright: only a read
-    // answers, and no action, such as a scroll into view, happens before.
-    if (element === undefined || (strict && elements.length > 1 && !['count', 'visible', 'first visible', 'attribute', 'checked', 'input value'].includes(operation))) {
+    // A strict locator with more than one match fails at once, as in Playwright: no action, such
+    // as a scroll into view, happens before.
+    if (element === undefined || (strict && elements.length > 1)) {
         return answer;
     }
 
@@ -912,6 +1069,12 @@ async (selector, nth, operation, argument, scopes, strict) => {
             return { ...answer, visible: visible(element) };
         case 'attribute':
             return { ...answer, value: element.getAttribute(argument) };
+        case 'text':
+            return { ...answer, value: element.textContent };
+        case 'enabled':
+            return { ...answer, disabled: disabled(retarget()) };
+        case 'focused':
+            return { ...answer, focused: elements.some((node) => node.getRootNode().activeElement === node) };
         case 'point':
         case 'hover point':
             return { ...answer, ...(await point(operation === 'hover point')) };
@@ -921,6 +1084,8 @@ async (selector, nth, operation, argument, scopes, strict) => {
             return { ...answer, ...selectOptions(argument) };
         case 'checked':
             return { ...answer, ...checked() };
+        case 'any checked':
+            return { ...answer, ...anyChecked() };
         case 'focus':
             return { ...answer, ...focus() };
         case 'file input':

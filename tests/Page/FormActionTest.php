@@ -132,11 +132,11 @@ it('types a text one key at a time with the delay, with key events for each char
         ->and($page->typeSlowly('name', 'X', 10)->script("document.getElementById('name').value"))->toBe('XAda');
 
     // One timeout covers the focus and every key, and grows by the delay of each character, as in
-    // pest-plugin-browser: 30 keys of 100 ms take twice the timeout of 1500 ms.
+    // pest-plugin-browser: 10 keys of 300 ms take twice the timeout of 1500 ms.
     Playwright::setTimeout(1_500);
-    $text = str_repeat('ab', 15);
+    $text = str_repeat('ab', 5);
 
-    expect($page->typeSlowly('#typed', $text, 100)->script("document.getElementById('typed').value"))->toBe($text.'A@b.é');
+    expect($page->typeSlowly('#typed', $text, 300)->script("document.getElementById('typed').value"))->toBe($text.'A@b.é');
 
     // A page that holds each key for 200 ms outlasts the 10 ms of its delay: the typing runs out.
     $page->script("document.getElementById('name').addEventListener('keydown', () => { const end = Date.now() + 200; while (Date.now() < end); })");

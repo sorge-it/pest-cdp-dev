@@ -98,12 +98,31 @@ it('waits for a button in an element with aria-disabled, as Playwright does', fu
         ->toBe(sprintf('The click on `#aria-off` did not happen within 500 ms on %s/elements.html: the element is not enabled. %s', site(), TimeoutException::RAISE))
         ->and($page->script('window.ariaClicked ?? false'))->toBeFalse();
 
+    // As Playwright, a click checks the button around a span and the field of a label.
+    $page->script("document.body.insertAdjacentHTML('beforeend', '<button disabled><span id=\"in-disabled\">In</span></button><label id=\"off-label\">Off <input disabled></label>')");
+
+    foreach (['#in-disabled', '#off-label'] as $selector) {
+        expect(withoutPicture(failure(fn (): mixed => $page->click($selector))))
+            ->toBe(sprintf('The click on `%s` did not happen within 500 ms on %s/elements.html: the element is not enabled. %s', $selector, site(), TimeoutException::RAISE));
+    }
+
     // Once the attribute goes, the waiting click happens.
     Playwright::setTimeout(2000);
     $page->script("setTimeout(() => document.querySelector('[aria-disabled]').removeAttribute('aria-disabled'), 200)");
     $page->click('#aria-off');
 
     expect($page->script('window.ariaClicked ?? false'))->toBeTrue();
+});
+
+it('clicks, fills and selects under aria-disabled where the role does not take it or a nearer one is false, as Playwright does', function (): void {
+    $page = opened(site().'/elements.html');
+    $page->script(<<<'JS'
+        document.body.insertAdjacentHTML('beforeend', '<div aria-disabled="true"><span id="aria-span" onclick="window.spanClicked = true">Span</span>'
+            + '<div aria-disabled="false"><input id="aria-field"><select id="aria-select"><option>a</option><option>b</option></select></div></div>');
+        JS);
+
+    expect($page->click('#aria-span')->fill('#aria-field', 'on')->select('#aria-select', 'b')->script("[window.spanClicked ?? false, document.getElementById('aria-field').value, document.getElementById('aria-select').value]"))
+        ->toBe([true, 'on', 'b']);
 });
 
 it('names the whole text that no element has when a click by text waits until the timeout', function (): void {
@@ -295,13 +314,20 @@ it('fails for another path, and names both', function (): void {
         ->toStartWith('Actual path [/elements.html] does not equal expected path [/second.html].');
 });
 
-it('reads an attribute by CSS, by name and by id', function (): void {
-    visit(site().'/elements.html')
+it('reads an attribute by CSS, by name and by id, also of an element that the page adds later', function (): void {
+    $page = visit(site().'/elements.html')
         ->assertAttribute('input[name="title"]', 'readonly', 'readonly')
         ->assertAttribute('title', 'value', 'Imprint')
         ->assertAttribute('second', 'id', 'second')
         ->assertAttributeMissing('input[name="free"]', 'readonly')
         ->assertAttributeMissing('free', 'readonly');
+
+    // Found by its id or name at a later check of the wait, as the original guesses again.
+    $page->script("setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<input id=\"late-title\" title=\"Late\">'), 300)");
+    $page->assertAttribute('late-title', 'title', 'Late');
+
+    $page->script("setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<input name=\"later-free\">'), 300)");
+    $page->assertAttributeMissing('later-free', 'readonly');
 });
 
 it('fails for an attribute of another value or a missing one, and names it', function (): void {
@@ -313,7 +339,9 @@ it('fails for an attribute of another value or a missing one, and names it', fun
         ->and(failure(fn (): mixed => $page->assertAttributeMissing('title', 'readonly')))
         ->toStartWith('Expected element [title] not to have attribute [readonly] on the page initially with the url ['.site().'/elements.html], but it had value [readonly].')
         ->and(withoutPicture(failure(fn (): mixed => $page->assertAttribute('#missing', 'id', 'missing'))))
-        ->toBe('Reading the attribute id of `#missing` did not happen within 500 ms on '.site().'/elements.html: no element matches. '.TimeoutException::RAISE);
+        ->toBe('Reading the attribute id of `#missing` did not happen within 500 ms on '.site().'/elements.html: no element matches. '.TimeoutException::RAISE)
+        ->and(withoutPicture(failure(fn (): mixed => $page->assertAttribute('nowhere', 'id', 'nowhere'))))
+        ->toBe('Reading the attribute id of `[id="nowhere"] or [name="nowhere"] or internal:text="nowhere"s` did not happen within 500 ms on '.site().'/elements.html: no element has this id, name or whole text. '.TimeoutException::RAISE);
 });
 
 it('asserts that an element is visible or missing, at once, and counts no match as missing', function (): void {

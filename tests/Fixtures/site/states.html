@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>States</title>
+</head>
+<body>
+    <input id="name" name="name" value="Ada">
+    <textarea id="notes">Old notes</textarea>
+    <input id="count" type="number" value="3">
+    <label>Nickname <input id="nickname" value="Grace"></label>
+    <p id="intro" title="Greeting">Hello <b>world</b><span hidden>!</span></p>
+
+    <input type="checkbox" id="terms" name="terms" value="yes" checked>
+    <input type="checkbox" id="news" name="news" value="yes">
+    <input type="checkbox" name="topics[]" value="news"><input type="checkbox" name="topics[]" value="sports" checked>
+    <label><input type="checkbox" id="partial"> Partly</label>
+    <input type="checkbox" name="parts[]" value="whole"><input type="checkbox" id="half" name="parts[]" value="half">
+    <span role="switch" id="toggle" aria-checked="true">Toggle</span>
+    <span role="Switch" id="upper-toggle" aria-checked="TRUE">Upper toggle</span>
+    <div id="plain">Plain</div>
+
+    <select id="size" name="size"><option value="s">Small</option><option value="m" selected>Medium</option></select>
+
+    <input type="radio" name="plan" value="free"><input type="radio" name="plan" value="pro" checked>
+    <input type="radio" name="color" value="red"><input type="radio" name="color" value="blue">
+    <input name="mixed"><input type="radio" name="mixed" value="a">
+
+    <input id="active">
+    <label>Off field <input id="off" disabled></label>
+    <fieldset disabled><legend><input id="in-legend"></legend><input id="fenced"></fieldset>
+    <select id="ages"><optgroup label="Old" disabled><option id="retired">Retired</option></optgroup></select>
+    <div aria-disabled="true">
+        <input id="aria-off">
+        <div aria-disabled="false"><input id="aria-on"></div>
+        <span role="button" id="aria-button">Act</span>
+        <span role="Button" id="upper-button">Upper</span>
+        <span id="aria-text">Text</span>
+    </div>
+    <button id="send">Send</button>
+    <button id="wait" disabled>Wait</button>
+
+    <input id="first" class="field"><input id="second" class="field">
+
+    <script>document.getElementById('partial').indeterminate = true; document.getElementById('half').indeterminate = true;</script>
+</body>
+</html>

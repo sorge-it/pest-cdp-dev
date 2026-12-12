@@ -381,7 +381,7 @@ final readonly class Webpage
     public function assertAttribute(string $selector, string $attribute, string|int|float $value): self
     {
         $value = (string) $value;
-        $actual = $this->guessLocator($selector)->getAttribute($attribute);
+        $actual = $this->waitingLocator($selector)->getAttribute($attribute);
 
         expect($actual)->toBe($value, sprintf('Expected element [%s] to have attribute [%s] with value [%s] on the page initially with the url [%s], but found [%s].', $selector, $attribute, $value, $this->initialUrl, $actual));
 
@@ -390,7 +390,7 @@ final readonly class Webpage
 
     public function assertAttributeMissing(string $selector, string $attribute): self
     {
-        $actual = $this->guessLocator($selector)->getAttribute($attribute);
+        $actual = $this->waitingLocator($selector)->getAttribute($attribute);
 
         expect($actual)->toBeNull(sprintf('Expected element [%s] not to have attribute [%s] on the page initially with the url [%s], but it had value [%s].', $selector, $attribute, $this->initialUrl, $actual));
 
@@ -411,6 +411,183 @@ final readonly class Webpage
     }
 
     /**
+     * The value of the field, or of the field of its label, as pest-plugin-browser reads it.
+     */
+    public function value(string $selector): string
+    {
+        return $this->waitingLocator($selector)->inputValue();
+    }
+
+    /**
+     * The text of the element and of each node in it, hidden or not, as `textContent` gives it.
+     */
+    public function text(string $selector): ?string
+    {
+        return $this->waitingLocator($selector)->textContent();
+    }
+
+    /**
+     * The attribute of the element, or null without it.
+     */
+    public function attribute(string $selector, string $attribute): ?string
+    {
+        return $this->waitingLocator($selector)->getAttribute($attribute);
+    }
+
+    public function assertValue(string $field, string|int|float $value): self
+    {
+        $value = (string) $value;
+        $actual = $this->waitingLocator($field)->inputValue();
+
+        expect($actual)->toBe($value, sprintf('Expected element [%s] to have value [%s] on the page initially with the url [%s], but found [%s].', $field, $value, $this->initialUrl, $actual));
+
+        return $this;
+    }
+
+    public function assertValueIsNot(string $selector, string|int|float $value): self
+    {
+        $value = (string) $value;
+        $actual = $this->waitingLocator($selector)->inputValue();
+
+        expect($actual)->not->toBe($value, sprintf('Expected element [%s] not to have value [%s] on the page initially with the url [%s], but it did.', $selector, $value, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the checkbox, of the value if one is given, is checked.
+     */
+    public function assertChecked(string $field, string|int|float|null $value = null): self
+    {
+        $value = $value === null ? null : (string) $value;
+
+        expect($this->waitingLocator($field, $value)->isChecked())->toBeTrue(sprintf('Expected checkbox [%s]%s to be checked on the page initially with the url [%s], but it was not.', $field, $this->withValue($value), $this->initialUrl));
+
+        return $this;
+    }
+
+    public function assertNotChecked(string $field, string|int|float|null $value = null): self
+    {
+        $value = $value === null ? null : (string) $value;
+
+        expect($this->waitingLocator($field, $value)->isChecked())->toBeFalse(sprintf('Expected checkbox [%s]%s not to be checked on the page initially with the url [%s], but it was.', $field, $this->withValue($value), $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the checkbox is not checked, then that it is `indeterminate`, as
+     * pest-plugin-browser does.
+     */
+    public function assertIndeterminate(string $field, string|int|float|null $value = null): self
+    {
+        $value = $value === null ? null : (string) $value;
+
+        $this->assertNotChecked($field, $value);
+
+        expect($this->waitingLocator($field, $value)->isIndeterminate())->toBeTrue(sprintf('Expected checkbox [%s]%s to be in indeterminate state on the page initially with the url [%s], but it was not.', $field, $this->withValue($value), $this->initialUrl));
+
+        return $this;
+    }
+
+    public function assertRadioSelected(string $field, string|int|float $value): self
+    {
+        $value = (string) $value;
+
+        expect($this->waitingLocator($field, $value)->isChecked())->toBeTrue(sprintf('Expected radio button [%s] with value [%s] to be selected on the page initially with the url [%s], but it was not.', $field, $value, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the radio of the value is not selected, or without a value, that no radio of
+     * the group is.
+     */
+    public function assertRadioNotSelected(string $field, string|int|float|null $value = null): self
+    {
+        if ($value !== null) {
+            $value = (string) $value;
+
+            expect($this->waitingLocator($field, $value)->isChecked())->toBeFalse(sprintf('Expected radio button [%s] with value [%s] not to be selected on the page initially with the url [%s], but it was.', $field, $value, $this->initialUrl));
+
+            return $this;
+        }
+
+        expect($this->guessLocator($field)->isAnyChecked())->toBeFalse(sprintf('Expected no radio buttons in group [%s] to be selected on the page initially with the url [%s], but at least one was selected.', $field, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts the value of the select, as `value()` reads it.
+     */
+    public function assertSelected(string $field, string|int|float $value): self
+    {
+        $value = (string) $value;
+        $actual = $this->waitingLocator($field)->inputValue();
+
+        expect($actual)->toBe($value, sprintf('Expected dropdown [%s] to have value [%s] selected on the page initially with the url [%s], but found [%s].', $field, $value, $this->initialUrl, $actual));
+
+        return $this;
+    }
+
+    public function assertNotSelected(string $field, string|int|float $value): self
+    {
+        $value = (string) $value;
+        $actual = $this->waitingLocator($field)->inputValue();
+
+        expect($actual)->not->toBe($value, sprintf('Expected dropdown [%s] not to have value [%s] selected on the page initially with the url [%s], but it was.', $field, $value, $this->initialUrl));
+
+        return $this;
+    }
+
+    public function assertEnabled(string $field): self
+    {
+        expect($this->waitingLocator($field)->isEnabled())->toBeTrue(sprintf('Expected field [%s] to be enabled on the page initially with the url [%s], but it was disabled.', $field, $this->initialUrl));
+
+        return $this;
+    }
+
+    public function assertDisabled(string $field): self
+    {
+        expect($this->waitingLocator($field)->isDisabled())->toBeTrue(sprintf('Expected field [%s] to be disabled on the page initially with the url [%s], but it was enabled.', $field, $this->initialUrl));
+
+        return $this;
+    }
+
+    public function assertButtonEnabled(string $button): self
+    {
+        expect($this->waitingLocator($button)->isEnabled())->toBeTrue(sprintf('Expected button [%s] to be enabled on the page initially with the url [%s], but it was disabled.', $button, $this->initialUrl));
+
+        return $this;
+    }
+
+    public function assertButtonDisabled(string $button): self
+    {
+        expect($this->waitingLocator($button)->isDisabled())->toBeTrue(sprintf('Expected button [%s] to be disabled on the page initially with the url [%s], but it was enabled.', $button, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that an element of the selector has the focus of its document or shadow root, at
+     * once.
+     */
+    public function assertFocused(string $selector): self
+    {
+        expect($this->guessLocator($selector)->isAnyFocused())->toBeTrue(sprintf('Expected element [%s] to be focused on the page [%s], but it was not.', $selector, $this->initialUrl));
+
+        return $this;
+    }
+
+    public function assertNotFocused(string $selector): self
+    {
+        expect(! $this->guessLocator($selector)->isAnyFocused())->toBeTrue(sprintf('Expected element [%s] not to be focused on the page [%s], but it was.', $selector, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
      * Saves a PNG of the page under `tests/Browser/Screenshots`, named after the test if no name is given.
      */
     public function screenshot(bool $fullPage = true, ?string $filename = null): self
@@ -422,9 +599,17 @@ final readonly class Webpage
     }
 
     /**
+     * The part of a message that names the value of a checkbox, as pest-plugin-browser writes it.
+     */
+    private function withValue(?string $value): string
+    {
+        return $value === null ? '' : sprintf(' with value [%s]', $value);
+    }
+
+    /**
      * The guess of pest-plugin-browser, made once: for a call that `AwaitableWebpage` makes once,
-     * such as `click()`, `keys()` or `typeSlowly()`, and for an assertion, which it repeats with a
-     * guess of its own.
+     * such as `click()`, `keys()` or `typeSlowly()`, and for an assertion that reads at once, which
+     * it repeats with a guess of its own.
      */
     private function guessLocator(string $selector): Locator
     {
@@ -433,7 +618,8 @@ final readonly class Webpage
 
     /**
      * The guess of pest-plugin-browser, made again at each check of the wait: for an action that
-     * `AwaitableWebpage` repeats, such as `fill()`, `check()` or `attach()`, as each attempt of the
+     * `AwaitableWebpage` repeats, such as `fill()`, `check()` or `attach()`, and for a read of a
+     * value or a state that waits, such as `value()` or `assertChecked()`, as each attempt of the
      * original guesses again.
      */
     private function waitingLocator(string $selector, ?string $value = null): Locator

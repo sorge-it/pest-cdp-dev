@@ -11,6 +11,22 @@
   [what it does not do yet](https://github.com/sorge-it/pest-plugin-browser-cdp#what-it-does-not-do-yet)
   says. `typeSlowly()` types each character of the US layout with its key.
 - The package requires `ext-fileinfo`: `attach()` reads the MIME type of the file with it.
+- `value()`, `text()` and `attribute()` read an element, and `assertValue()`,
+  `assertValueIsNot()`, `assertChecked()`, `assertNotChecked()`, `assertIndeterminate()`,
+  `assertSelected()`, `assertNotSelected()`, `assertRadioSelected()`, `assertRadioNotSelected()`,
+  `assertEnabled()`, `assertDisabled()`, `assertButtonEnabled()`, `assertButtonDisabled()`,
+  `assertFocused()` and `assertNotFocused()` assert its value or its state, as in
+  pest-plugin-browser 5.3.0, with its messages and Playwright's semantics.
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes each, and
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names where `assertIndeterminate()` and `assertRadioNotSelected()` differ from 5.3.0.
+- An element is disabled as in Playwright: `aria-disabled` counts for an element whose role takes
+  it, and the nearest one of `true` or `false` decides, also across a shadow root. Each action
+  that waits for an enabled element uses this state, and a click waits until the field of a label,
+  or the button around an element, is enabled.
+- `assertAttribute()` and `assertAttributeMissing()` guess the `id`, the `name` or the text again
+  at each check of their wait, as `value()` does.
 
 ## 0.1.1 - 2026-12-11
 

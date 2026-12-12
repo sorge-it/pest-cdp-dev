@@ -40,8 +40,11 @@ final readonly class AwaitableWebpage
      * changed the page in an attempt that ended without an answer.
      */
     private const array READ_ONLY = [
-        'assertAttribute', 'assertAttributeMissing', 'assertDontSee', 'assertMissing', 'assertNoJavaScriptErrors',
-        'assertPathIs', 'assertPresent', 'assertSee', 'assertSeeIn', 'assertVisible', 'content', 'url', 'waitForText',
+        'assertAttribute', 'assertAttributeMissing', 'assertButtonDisabled', 'assertButtonEnabled', 'assertChecked', 'assertDisabled',
+        'assertDontSee', 'assertEnabled', 'assertFocused', 'assertIndeterminate', 'assertMissing', 'assertNoJavaScriptErrors', 'assertNotChecked',
+        'assertNotFocused', 'assertNotSelected', 'assertPathIs', 'assertPresent', 'assertRadioNotSelected', 'assertRadioSelected', 'assertSee',
+        'assertSeeIn', 'assertSelected', 'assertValue', 'assertValueIsNot', 'assertVisible', 'attribute', 'content', 'text', 'url', 'value',
+        'waitForText',
     ];
 
     /**

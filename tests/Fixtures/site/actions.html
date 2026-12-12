@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Actions</title>
+    <script>
+        window.events = [];
+        for (const type of ['keydown', 'input', 'change', 'click']) {
+            document.addEventListener(type, (event) => window.events.push(`${type} ${event.target.id || event.target.name}`), true);
+        }
+        window.keys = [];
+        for (const type of ['keydown', 'keyup', 'input']) {
+            document.addEventListener(type, (event) => {
+                if (event.target.id === 'typed') {
+                    window.keys.push([type, event.key ?? event.data, event.code ?? event.inputType, event.keyCode ?? 0, event.timeStamp]);
+                }
+            }, true);
+        }
+    </script>
+</head>
+<body>
+    <form action="form.php" method="post" enctype="multipart/form-data">
+        <input id="name" name="name" value="Ada">
+        <textarea id="notes" name="notes">Old notes</textarea>
+        <select id="size" name="size"><option value="s">Small</option><option value="m">Medium</option><option value="l" disabled>Large</option></select>
+        <select id="tags" name="tags[]" multiple><option value="a">Alpha</option><option value="b">Beta</option><option value="c">Gamma</option></select>
+        <input type="checkbox" id="terms" name="terms" value="yes">
+        <input type="checkbox" name="topics[]" value="news"><input type="checkbox" name="topics[]" value="sports">
+        <input type="checkbox" name="consent" data-testid="consent" value="yes">
+        <input type="radio" name="plan" value="free"><input type="radio" name="plan" value="pro">
+        <input type="file" id="cv" name="cv" style="display: none">
+        <button type="submit" name="action" value="send">Send</button>
+    </form>
+    <form><input type="radio" name="plan" value="pro"></form>
+    <input id="typed">
+    <div id="plain">Plain</div>
+    <input type="checkbox" id="stuck" onclick="window.clicks = (window.clicks || 0) + 1; return false">
+    <input type="radio" id="chosen" checked>
+    <span role="switch" id="toggle" aria-checked="false" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')">Toggle</span>
+</body>
+</html>

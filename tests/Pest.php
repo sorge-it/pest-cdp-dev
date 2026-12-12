@@ -161,7 +161,7 @@ function headingAnchors(string $markdown): array
 
 /**
  * Checks the README table of rules under the heading: ids of the letter from 1, each with one test;
- * a peer of the layers; an original that links PRs of pest-plugin-browser, issues of Pest or Playwright.
+ * a peer of the layers; an original that links PRs or commits of pest-plugin-browser, issues of Pest or Playwright.
  *
  * @param  list<int>  $layers  the numbers of the layers of the table of peers
  */
@@ -178,7 +178,7 @@ function expectRules(string $heading, string $letter, array $layers): void
         }
     }
 
-    $link = '(?:\[pest-plugin-browser #(\d+)\]\(https:\/\/github\.com\/pestphp\/pest-plugin-browser\/pull\/\1\)|\[Pest #(\d+)\]\(https:\/\/github\.com\/pestphp\/pest\/issues\/\2\)|\[Playwright #(\d+)\]\(https:\/\/github\.com\/microsoft\/playwright\/issues\/\3\))';
+    $link = '(?:\[pest-plugin-browser #(\d+)\]\(https:\/\/github\.com\/pestphp\/pest-plugin-browser\/pull\/\1\)|\[Pest #(\d+)\]\(https:\/\/github\.com\/pestphp\/pest\/issues\/\2\)|\[Playwright #(\d+)\]\(https:\/\/github\.com\/microsoft\/playwright\/issues\/\3\)|\[pest-plugin-browser ([0-9a-f]{7})\]\(https:\/\/github\.com\/pestphp\/pest-plugin-browser\/commit\/\4[0-9a-f]{33}\))';
 
     expect($rows)->each->toHaveCount(4)
         ->and(array_merge(...$rows))->each->not->toBe('')

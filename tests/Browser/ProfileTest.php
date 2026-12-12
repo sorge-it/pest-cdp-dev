@@ -214,7 +214,9 @@ it('ships only the profile Minimal, which gives only flags to the driver, and th
         ->and(array_column($rows, 2))->each->toMatch('/\d/')
         ->and($ids)->toBe(array_map(static fn (int $n): string => 'P'.$n, range(1, count($rows))))
         ->and($tests)->toBe($ids)
-        ->and($rows[(int) array_search('P2', $ids, true)][0])->toContain(sprintf('%.1f KB', filesize($src.'/Playwright/locator.js') / 1024));
+        // The script of Playwright that the row names is 300 KB.
+        ->and($rows[(int) array_search('P2', $ids, true)][0])->toContain('its own smaller code')
+        ->and(filesize($src.'/Playwright/locator.js'))->toBeLessThan(300 * 1024);
     expect(Minimal::class)->toOnlyBeUsedIn(Chromium::class);
     expect(Profile::class)->toOnlyBeUsedIn([Chromium::class, 'SorgeIt\PestPluginBrowserCdp\Profiles']);
 });

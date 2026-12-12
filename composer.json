@@ -18,6 +18,7 @@
     },
     "require": {
         "php": "^8.4",
+        "ext-fileinfo": "*",
         "ext-posix": "*",
         "chrome-php/chrome": "~1.17.1",
         "pestphp/pest": "^4.4|^5.0",

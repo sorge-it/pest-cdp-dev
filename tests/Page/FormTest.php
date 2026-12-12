@@ -49,12 +49,6 @@ it('takes one element of the selector of assertSeeIn() with >> nth=N, not one of
         ->toStartWith('Expected to see text [Fresh item] within element [:root section >> nth=1]');
 });
 
-it('checks the first radio of a name and a value with the click that the README gives for radio()', function (): void {
-    $page = visit(site().'/form.html')->click('[name="size"][value="large"] >> nth=0');
-
-    expect($page->script("[...document.querySelectorAll('[name=size]')].map((radio) => radio.checked)"))->toBe([false, true, false]);
-});
-
 it('empties a field with Delete, and sets a date and a colour at once with their input and change events', function (): void {
     $page = visit(site().'/form.html')->fill('#name', '')->fill('#born', ' 2026-11-28 ')->fill('#paint', '#FF0000');
 

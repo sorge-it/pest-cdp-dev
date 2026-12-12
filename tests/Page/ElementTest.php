@@ -371,18 +371,20 @@ it('waits for the match at the index of `>> nth=N`, and names the selector at th
 
 it('presses keys on the element it focuses, with the key code of each', function (): void {
     $page = visit(site().'/elements.html');
-    // The key code of a letter is the one of its capital, as on a US keyboard.
+    // The key code of a letter is the one of its capital, and `@` the key of `2`, as on a US keyboard.
     $page->script("document.addEventListener('keydown', (event) => { window.codes = [...(window.codes || []), event.keyCode]; })");
     $page->keys('#first', 'Tab')
-        ->keys('html > body', ['Escape', 'a', '7']);
+        ->keys('html > body', ['Escape', 'a', '7', '@', 'F1']);
 
-    expect($page->script('[document.activeElement.id, window.keys, window.codes]'))->toBe(['second', ['Tab', 'Escape', 'a', '7'], [9, 27, 65, 55]]);
+    expect($page->script('[document.activeElement.id, window.keys, window.codes]'))->toBe(['second', ['Tab', 'Escape', 'a', '7', '@', 'F1'], [9, 27, 65, 55, 50, 112]]);
 });
 
 it('types a text into a field with one key for each item of the array, such as from str_split()', function (): void {
     $page = visit(site().'/elements.html');
-
-    expect($page->keys('#first', str_split('Ada Lovelace 7'))->script("document.getElementById('first').value"))->toBe('Ada Lovelace 7');
+    // The field keeps the focus between the keys, so the caret stays after each key and does not go
+    // back to the start, also in a second call.
+    expect($page->keys('#first', str_split('Ada Lovelace 7'))->script("document.getElementById('first').value"))->toBe('Ada Lovelace 7')
+        ->and($page->keys('#first', ['x'])->script("document.getElementById('first').value"))->toBe('Ada Lovelace 7x');
 });
 
 it('submits the form of a field on Enter, as a typed carriage return does', function (): void {
@@ -421,15 +423,15 @@ it('names the wait of a click whose check got no answer before the timeout, as P
         ->and(failureScreenshot())->toBeNull();
 });
 
-it('throws for a key it does not know, and names it', function (string $key): void {
+it('throws for a modifier, alone or with a key, and names it', function (string $key): void {
     expect(fn (): mixed => visit(site().'/elements.html')->keys('#first', $key))
         ->toThrow(NotImplementedException::class, 'The key `'.$key.'`');
-})->with(['a modifier' => 'Shift+Tab', 'a character that is no letter A to Z or digit' => '@', 'a key of Playwright' => 'F1']);
+})->with(['a combination' => 'Shift+Tab', 'a modifier' => 'Shift', 'a code of a modifier' => 'ControlRight', 'the modifier of the platform' => 'ControlOrMeta']);
 
-it('refuses a word as no key, and names fill()', function (): void {
-    expect(fn (): mixed => visit(site().'/elements.html')->keys('#first', 'Ada'))
-        ->toThrow(InvalidArgumentException::class, "`Ada` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.");
-});
+it('refuses a word or a character without a key of the US layout as no key, and names fill()', function (string $key): void {
+    expect(fn (): mixed => visit(site().'/elements.html')->keys('#first', $key))
+        ->toThrow(InvalidArgumentException::class, "`{$key}` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.");
+})->with(['a word' => 'Ada', 'a character' => 'é']);
 
 it('sees a text with >> or :visible in it as text, not as a selector of Playwright', function (): void {
     $page = visit(site().'/elements.html');

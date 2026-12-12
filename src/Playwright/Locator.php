@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 // SPDX-FileCopyrightText: Microsoft Corporation
+// SPDX-FileCopyrightText: Pest and contributors
 // SPDX-FileCopyrightText: 2026 Stefan Sorge
 // SPDX-License-Identifier: MIT AND Apache-2.0
 // Changed: ported for CDP; see THIRD-PARTY-NOTICES.md.
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
+use Closure;
+use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
@@ -19,6 +22,8 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  * The elements of a selector on a page, found again at each call, as a locator of Playwright.
  * A strict locator fails when more than one element matches; an action waits until an element
  * matches, and a click until it can take the click.
+ *
+ * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed}
  *
  * @internal
  */
@@ -111,21 +116,9 @@ final class Locator
 
     public function getAttribute(string $name): ?string
     {
-        $value = null;
+        $value = $this->act('Reading the attribute '.$name.' of', 'attribute', $name)['value'] ?? null;
 
-        $this->until('Reading the attribute '.$name.' of', function () use ($name, &$value): bool {
-            $answer = $this->query('attribute', $name);
-
-            if (! $this->matched($answer['count'])) {
-                return false;
-            }
-
-            $value = is_string($answer['value'] ?? null) ? $answer['value'] : null;
-
-            return true;
-        });
-
-        return $value;
+        return is_string($value) ? $value : null;
     }
 
     /**
@@ -155,10 +148,167 @@ final class Locator
      */
     public function fill(string $value): void
     {
-        $input = false;
+        $this->fillAs('The fill of', $value);
+    }
 
-        $this->until('The fill of', function () use ($value, &$input): bool {
-            $answer = $this->query('fill', ['value' => $value, 'strict' => $this->strict]);
+    /**
+     * As `locator.clear()` of Playwright, a fill with an empty value.
+     */
+    public function clear(): void
+    {
+        $this->fillAs('The clear of', '');
+    }
+
+    /**
+     * As `locator.selectOption()` of Playwright with each value as a value or a label, as
+     * pest-plugin-browser gives it: once the element is visible and its field an enabled select,
+     * the options are selected, then the select gets `input` and `change`.
+     *
+     * @param  array<int, string|int>|string|int  $value
+     */
+    public function selectOption(array|string|int $value): void
+    {
+        $values = array_map(static fn (string|int $each): string => (string) $each, is_array($value) ? array_values($value) : [$value]);
+
+        $this->act('The select of', 'select', $values);
+    }
+
+    /**
+     * As `locator.check()` of Playwright: clicks a checkbox or a radio that is not checked.
+     */
+    public function check(): void
+    {
+        $this->setChecked('The check of', true);
+    }
+
+    /**
+     * As `locator.uncheck()` of Playwright: clicks a checkbox that is checked.
+     */
+    public function uncheck(): void
+    {
+        $this->setChecked('The uncheck of', false);
+    }
+
+    /**
+     * As `locator.type()` of Playwright: focuses the element once it is in the page, then types the
+     * text with the keyboard. One timeout covers the focus and every key.
+     */
+    public function type(string $text, int $delay = 0): void
+    {
+        $timeout = Defaults::callTimeout();
+        $deadline = hrtime(true) + $timeout * 1_000_000;
+
+        $this->act('The typing into', 'focus', deadline: $deadline);
+
+        if (! $this->page->keyboard()->type($text, $delay, $deadline)) {
+            throw TimeoutException::waiting(sprintf('The typing into `%s`', $this->name()), $this->page->url(), $timeout);
+        }
+    }
+
+    /**
+     * As `locator.setInputFiles()` of Playwright with one file, read as pest-plugin-browser reads
+     * it: once the element is in the page, its field gets the file, also when hidden.
+     */
+    public function setInputFiles(string $path): void
+    {
+        // A directory opens as a file and reads as empty.
+        $contents = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
+
+        if ($contents === false) {
+            throw new RuntimeException(sprintf('Unable to read file [%s].', $path));
+        }
+
+        $mimeType = mime_content_type($path);
+        $payloads = [[
+            'name' => basename($path),
+            'mimeType' => $mimeType === false ? 'application/octet-stream' : $mimeType,
+            'buffer' => base64_encode($contents),
+        ]];
+
+        // The wait checks the field without the file, so the file goes to the page once.
+        $this->act('The upload into', 'file input');
+        $this->act('The upload into', 'files', $payloads);
+    }
+
+    /**
+     * As `locator.inputValue()` of Playwright: the value of the field, or of the field of its
+     * label, once the element is in the page.
+     */
+    public function inputValue(): string
+    {
+        $value = $this->act('Reading the value of', 'input value')['value'] ?? null;
+
+        return is_string($value) ? $value : '';
+    }
+
+    /**
+     * Focuses the element and presses the key, as `locator.press()` of Playwright.
+     */
+    public function press(string $key): void
+    {
+        // A name that is no key fails before the wait.
+        Keyboard::definition($key);
+
+        $this->act('The press of '.$key.' on', 'focus');
+        $this->page->keyboard()->press($key);
+    }
+
+    /**
+     * The fill of `fill()`, named as the action that calls it.
+     */
+    private function fillAs(string $what, string $value): void
+    {
+        $answer = $this->act($what, 'fill', $value);
+
+        if (($answer['input'] ?? false) !== true) {
+            return;
+        }
+
+        if ($value === '') {
+            $this->page->keyboard()->press('Delete');
+        } else {
+            $this->page->keyboard()->insertText($value);
+        }
+    }
+
+    /**
+     * As `_setChecked()` of Playwright: a click when the state is another, then the state must be
+     * the wanted one. A radio is unchecked only by a click on another one of its group.
+     */
+    private function setChecked(string $what, bool $state): void
+    {
+        $answer = $this->act($what, 'checked');
+
+        if (($answer['checked'] ?? null) === $state) {
+            return;
+        }
+
+        if (! $state && ($answer['radio'] ?? null) === true) {
+            throw $this->failed($what, 'Cannot uncheck radio button. Radio buttons can only be unchecked by selecting another radio button in the same group');
+        }
+
+        $this->pointAt($what, 'point', $this->page->click(...));
+
+        if (($this->act($what, 'checked')['checked'] ?? null) !== $state) {
+            throw $this->failed($what, 'Clicking the checkbox did not change its state');
+        }
+    }
+
+    /**
+     * Waits until the operation can act on the element and `$then`, if given, takes its answer,
+     * and gives the answer. An error of the operation ends the wait with a `BrowserException`,
+     * which `AwaitableWebpage` repeats as pest-plugin-browser repeats each error of Playwright.
+     *
+     * @param  (Closure(Answer): bool)|null  $then  the step after an answer that can act, false to wait on
+     * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
+     * @return Answer
+     */
+    private function act(string $what, string $operation, mixed $argument = null, ?Closure $then = null, ?int $deadline = null): array
+    {
+        $answer = ['count' => 0];
+
+        $this->until($what, function () use ($what, $operation, $argument, $then, &$answer): bool {
+            $answer = $this->query($operation, $argument);
 
             if (! $this->matched($answer['count'])) {
                 return false;
@@ -171,35 +321,19 @@ final class Locator
             }
 
             if (is_string($answer['error'] ?? null)) {
-                throw new BrowserException(sprintf('The fill of `%s` on %s failed: %s.', $this->name(), $this->page->url(), $answer['error']));
+                throw $this->failed($what, $answer['error']);
             }
 
-            $input = ($answer['input'] ?? false) === true;
+            return ! $then instanceof Closure || $then($answer);
+        }, $deadline);
 
-            return true;
-        });
-
-        if (! $input) {
-            return;
-        }
-
-        if ($value === '') {
-            $this->page->press(Keyboard::definition('Delete'));
-        } else {
-            $this->page->insertText($value);
-        }
+        /** @var Answer $answer the answer of the check that ended the wait */
+        return $answer;
     }
 
-    /**
-     * Focuses the element and presses the key, as `locator.press()` of Playwright.
-     */
-    public function press(string $key): void
+    private function failed(string $what, string $reason): BrowserException
     {
-        $keyboard = Keyboard::definition($key);
-
-        $this->until('The press of '.$key.' on', fn (): bool => $this->matched($this->query('focus')['count']));
-
-        $this->page->press($keyboard);
+        return new BrowserException(sprintf('%s `%s` on %s failed: %s.', $what, $this->name(), $this->page->url(), $reason));
     }
 
     /**
@@ -211,19 +345,7 @@ final class Locator
     {
         $unanswered = null;
 
-        $this->until($what, function () use ($operation, $send, &$unanswered): bool {
-            $answer = $this->query($operation, $this->strict ? 'strict' : null);
-
-            if (! $this->matched($answer['count'])) {
-                return false;
-            }
-
-            if (is_string($answer['wait'] ?? null)) {
-                $this->reason = $answer['wait'];
-
-                return false;
-            }
-
+        $this->act($what, $operation, then: function (array $answer) use ($send, &$unanswered): bool {
             $x = $answer['x'] ?? null;
             $y = $answer['y'] ?? null;
 
@@ -338,10 +460,10 @@ final class Locator
     /**
      * @param  callable(): bool  $done
      */
-    private function until(string $what, callable $done): void
+    private function until(string $what, callable $done, ?int $deadline): void
     {
         try {
-            $this->page->waitFor(sprintf('%s `%s`', $what, $this->name()), $done(...));
+            $this->page->waitFor(sprintf('%s `%s`', $what, $this->name()), $done(...), $deadline);
         } catch (TimeoutException $timeoutException) {
             throw $this->reason === null ? $timeoutException : $timeoutException->because($this->reason);
         } finally {
@@ -351,11 +473,11 @@ final class Locator
     }
 
     /**
-     * @return array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed}
+     * @return Answer
      */
     private function query(string $operation, mixed $argument = null): array
     {
-        $arguments = [...$this->parts(), $operation, $argument, $this->scopes()];
+        $arguments = [...$this->parts(), $operation, $argument, $this->scopes(), $this->strict];
 
         self::$engine ??= (string) file_get_contents(__DIR__.'/locator.js');
         $answer = $this->page->call(self::$engine, $arguments);
@@ -364,7 +486,7 @@ final class Locator
             throw new BrowserException(sprintf('The page %s gave no response for the selector `%s`.', $this->page->url(), $this->name()));
         }
 
-        /** @var array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed} $answer */
+        /** @var Answer $answer */
         return $answer;
     }
 

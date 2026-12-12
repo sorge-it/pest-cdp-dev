@@ -459,18 +459,23 @@ Do not use it for:
   `assertAttributeDoesntContain()`, `assertAttributeMissing()`, `assertButtonDisabled()`,
   `assertButtonEnabled()`, `assertChecked()`, `assertCount()`, `assertDataAttribute()`,
   `assertDisabled()`, `assertDontSee()`, `assertDontSeeIn()`, `assertDontSeeLink()`,
-  `assertEnabled()`, `assertFocused()`, `assertIndeterminate()`, `assertMissing()`,
-  `assertNoJavaScriptErrors()`, `assertNotChecked()`, `assertNotFocused()`, `assertNotPresent()`,
-  `assertNotSelected()`, `assertPathIs()`, `assertPresent()`, `assertRadioNotSelected()`,
-  `assertRadioSelected()`, `assertScript()`, `assertSee()`, `assertSeeAnythingIn()`,
+  `assertEnabled()`, `assertFocused()`, `assertFragmentBeginsWith()`, `assertFragmentIs()`,
+  `assertFragmentIsNot()`, `assertHostIs()`, `assertHostIsNot()`, `assertIndeterminate()`,
+  `assertMissing()`, `assertNoJavaScriptErrors()`, `assertNotChecked()`, `assertNotFocused()`,
+  `assertNotPresent()`, `assertNotSelected()`, `assertPathBeginsWith()`, `assertPathContains()`,
+  `assertPathEndsWith()`, `assertPathIs()`, `assertPathIsNot()`, `assertPortIs()`,
+  `assertPortIsNot()`, `assertPresent()`, `assertQueryStringHas()`, `assertQueryStringMissing()`,
+  `assertRadioNotSelected()`, `assertRadioSelected()`, `assertRoute()`, `assertSchemeIs()`,
+  `assertSchemeIsNot()`, `assertScript()`, `assertSee()`, `assertSeeAnythingIn()`,
   `assertSeeIn()`, `assertSeeLink()`, `assertSeeNothingIn()`, `assertSelected()`,
   `assertSourceHas()`, `assertSourceInHas()`, `assertSourceInMissing()`, `assertSourceMissing()`,
-  `assertValue()`, `assertValueIsNot()`, `assertVisible()`, `attach()`, `attribute()`, `check()`,
-  `clear()`, `click()`, `content()`, `fill()`, `hover()`, `keys()`, `navigate()`, `press()`,
-  `radio()`, `refresh()`, `resize()`, `screenshot()`, `script()`, `select()`, `submit()`, `text()`,
-  `type()`, `typeSlowly()`, `uncheck()`, `url()`, `value()`, `wait()`, `waitForEvent()` and
-  `waitForText()`. Every other method throws a `NotImplementedException` that names it, at run time.
-  `press()` is `click()`, as in the original.
+  `assertTitle()`, `assertTitleContains()`, `assertUrlIs()`, `assertValue()`,
+  `assertValueIsNot()`, `assertVisible()`, `attach()`, `attribute()`, `back()`, `check()`,
+  `clear()`, `click()`, `content()`, `fill()`, `forward()`, `hover()`, `keys()`, `navigate()`,
+  `press()`, `radio()`, `refresh()`, `resize()`, `screenshot()`, `script()`, `select()`,
+  `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`, `value()`, `wait()`,
+  `waitForEvent()` and `waitForText()`. Every other method throws a `NotImplementedException` that
+  names it, at run time. `press()` is `click()`, as in the original.
 - **`keys()`** presses one key for each item of the array, such as `keys('#name', ['Tab',
   'Enter'])`. It knows each key of the US layout of Playwright, by its character, such as `a`, `A`,
   `@` or `.`, or by its name, such as `Enter`, `F1` or `ArrowLeft`. A modifier, alone or with a
@@ -762,11 +767,11 @@ classes of the package.
 | `Webpage::assertDontSeeLink()` | built |
 | `Webpage::assertEnabled()` | built |
 | `Webpage::assertFocused()` | built |
-| `Webpage::assertFragmentBeginsWith()` | not yet |
-| `Webpage::assertFragmentIs()` | not yet |
-| `Webpage::assertFragmentIsNot()` | not yet |
-| `Webpage::assertHostIs()` | not yet |
-| `Webpage::assertHostIsNot()` | not yet |
+| `Webpage::assertFragmentBeginsWith()` | built |
+| `Webpage::assertFragmentIs()` | built |
+| `Webpage::assertFragmentIsNot()` | built |
+| `Webpage::assertHostIs()` | built |
+| `Webpage::assertHostIsNot()` | built |
 | `Webpage::assertIndeterminate()` | built |
 | `Webpage::assertMissing()` | built |
 | `Webpage::assertNoAccessibilityIssues()` | not yet |
@@ -779,21 +784,21 @@ classes of the package.
 | `Webpage::assertNotFocused()` | built |
 | `Webpage::assertNotPresent()` | built |
 | `Webpage::assertNotSelected()` | built |
-| `Webpage::assertPathBeginsWith()` | not yet |
-| `Webpage::assertPathContains()` | not yet |
-| `Webpage::assertPathEndsWith()` | not yet |
+| `Webpage::assertPathBeginsWith()` | built |
+| `Webpage::assertPathContains()` | built |
+| `Webpage::assertPathEndsWith()` | built |
 | `Webpage::assertPathIs()` | built |
-| `Webpage::assertPathIsNot()` | not yet |
-| `Webpage::assertPortIs()` | not yet |
-| `Webpage::assertPortIsNot()` | not yet |
+| `Webpage::assertPathIsNot()` | built |
+| `Webpage::assertPortIs()` | built |
+| `Webpage::assertPortIsNot()` | built |
 | `Webpage::assertPresent()` | built |
-| `Webpage::assertQueryStringHas()` | not yet |
-| `Webpage::assertQueryStringMissing()` | not yet |
+| `Webpage::assertQueryStringHas()` | built |
+| `Webpage::assertQueryStringMissing()` | built |
 | `Webpage::assertRadioNotSelected()` | built |
 | `Webpage::assertRadioSelected()` | built |
-| `Webpage::assertRoute()` | not yet |
-| `Webpage::assertSchemeIs()` | not yet |
-| `Webpage::assertSchemeIsNot()` | not yet |
+| `Webpage::assertRoute()` | built |
+| `Webpage::assertSchemeIs()` | built |
+| `Webpage::assertSchemeIsNot()` | built |
 | `Webpage::assertScreenshotMatches()` | not yet |
 | `Webpage::assertScript()` | built |
 | `Webpage::assertSee()` | built |
@@ -806,15 +811,15 @@ classes of the package.
 | `Webpage::assertSourceInHas()` | built |
 | `Webpage::assertSourceInMissing()` | built |
 | `Webpage::assertSourceMissing()` | built |
-| `Webpage::assertTitle()` | not yet |
-| `Webpage::assertTitleContains()` | not yet |
-| `Webpage::assertUrlIs()` | not yet |
+| `Webpage::assertTitle()` | built |
+| `Webpage::assertTitleContains()` | built |
+| `Webpage::assertUrlIs()` | built |
 | `Webpage::assertValue()` | built |
 | `Webpage::assertValueIsNot()` | built |
 | `Webpage::assertVisible()` | built |
 | `Webpage::attach()` | built |
 | `Webpage::attribute()` | built |
-| `Webpage::back()` | not yet |
+| `Webpage::back()` | built |
 | `Webpage::check()` | built |
 | `Webpage::clear()` | built |
 | `Webpage::click()` | built |
@@ -823,7 +828,7 @@ classes of the package.
 | `Webpage::debug()` | not yet |
 | `Webpage::drag()` | not yet |
 | `Webpage::fill()` | built |
-| `Webpage::forward()` | not yet |
+| `Webpage::forward()` | built |
 | `Webpage::hover()` | built |
 | `Webpage::keys()` | built |
 | `Webpage::navigate()` | built |
@@ -956,9 +961,9 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Exceptions\LimitException` | A response is larger than `Limits::message()`. The call fails at once, names the limit and is not retried, so a script with a side effect runs once. |
 | `Playwright\Context` (dialogs) | Dismisses each `alert`, `confirm` and `prompt`, and accepts each `beforeunload`, as Playwright does without a handler. |
 | `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache. |
-| `Playwright\Page` | One tab. `goto()` and `reload()` wait for the `load` event of the document that the page ends on. Each wait ends at the timeout and names the page. |
+| `Playwright\Page` | One tab. `goto()` and `reload()` wait for the `load` event of the document that the page ends on. `back()` and `forward()` wait for the `load` event of another document; a step within the document waits only while the document has no `load` yet. Each wait ends at the timeout and names the page. |
 | `Playwright\Locator` | Finds the elements of a selector again at each call. It knows CSS and Playwright's text selector, each with `>> nth=N`, and matches text in the page as Playwright does. A click waits until the element is visible, enabled, stable and on top. Then it clicks with the CDP mouse. |
-| `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1. |
+| `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [differences on purpose](#differences-on-purpose). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds four things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets none of the first three, so the failure does not wait twice. |
 | `Support\JavaScriptSerializer` | Returns the value of `script()` as pest-plugin-browser does: a date as `DateTimeImmutable`, a BigInt as a string, `NaN` and `Infinity` as floats. |
@@ -1133,7 +1138,7 @@ the issue of Pest that describes the problem.
 |---|---|---|---|
 | A1 | A cookie that a request queues goes out with that response only. One that the test queues before the first request does not go out; a test that needs it uses `$this->withCookie()` of the Laravel test case. As in 5.1.0; 4.3.1 sends a queued cookie with each later response. | FrankenPHP | [pest-plugin-browser #257](https://github.com/pestphp/pest-plugin-browser/pull/257) |
 | A2 | A scoped instance that a request resolved is gone at the next request. One that the test bound or resolved before stays. As in 5.3.0. | FrankenPHP | [pest-plugin-browser #295](https://github.com/pestphp/pest-plugin-browser/pull/295) |
-| A3 | Under `withoutExceptionHandling()` an app error is thrown into the test once, as in 5.3.0 (#324); 5.2.0 throws it again at each later call. A new document, of `visit()`, `navigate()` or `refresh()`, drops an error that the document before left, so the message of a failure does not name it. | pest-plugin-browser | [Pest #2009](https://github.com/pestphp/pest/issues/2009), [pest-plugin-browser #324](https://github.com/pestphp/pest-plugin-browser/pull/324) |
+| A3 | Under `withoutExceptionHandling()` an app error is thrown into the test once, as in 5.3.0 (#324); 5.2.0 throws it again at each later call. At a new document, of `visit()`, `navigate()`, `refresh()`, or of `back()` or `forward()` to another document, an error that the document before left is dropped, so the message of a failure does not name it. A step within the document, or none at an end of the history, keeps the error. | pest-plugin-browser | [Pest #2009](https://github.com/pestphp/pest/issues/2009), [pest-plugin-browser #324](https://github.com/pestphp/pest-plugin-browser/pull/324) |
 | A4 | A file in `public/` goes out with its `Content-Length`, also a script whose asset URL the package rewrites. | FrankenPHP | [pest-plugin-browser #293](https://github.com/pestphp/pest-plugin-browser/pull/293) |
 | A5 | A streamed body goes out byte for byte, as in 5.3.0. | FrankenPHP | [pest-plugin-browser #267](https://github.com/pestphp/pest-plugin-browser/pull/267), [pest-plugin-browser #336](https://github.com/pestphp/pest-plugin-browser/pull/336) |
 | A6 | A file in `public/` over 8 KB goes out whole, as in 5.0.1; 4.3.1 cuts a script in `public/` over 8 KB at 8 KB. | FrankenPHP | [pest-plugin-browser #208](https://github.com/pestphp/pest-plugin-browser/pull/208) |
@@ -1318,6 +1323,38 @@ the US layout, such as `é`, is inserted as text after the delay. One timeout co
 every key, and, as in the original, it grows by the delay of each character. `keys()` takes each
 key of the US layout by its character or its name, such as `@`, `.` or `F1`, and refuses a
 modifier, as [what it does not do yet](#what-it-does-not-do-yet) says.
+
+`assertUrlIs()` compares the scheme, the host, the port and the path of the URL, as in the
+original: the query string and the fragment do not count, and a `/` at the end of the URL goes,
+but not one at the end of the value. A value that starts with `/` asserts the path alone. In
+`assertUrlIs()`, `assertPathIs()`, `assertSchemeIs()`, `assertHostIs()`, `assertPortIs()` and
+`assertFragmentIs()`, `*` stands for any text, such as `assertUrlIs('*/users/*')`. As in the
+original, the message of `assertSchemeIs()`, `assertHostIs()` and `assertPortIs()` names the
+pattern, such as `127\.0\.0\.1`, and a URL without a port has the port `80`, also with `https`.
+`assertQueryStringHas()` and `assertQueryStringMissing()` read the query string with PHP's
+`parse_str()`: a `.` or a space in a name becomes `_`, and `tags[]=a` is an array, which no value
+matches. `assertPathBeginsWith()`, `assertPathEndsWith()` and `assertFragmentBeginsWith()` refuse
+an empty value, as the original does: with an `AssertionError` when PHP runs `assert()`, else with
+the `EmptyStringException` of PHPUnit. `assertRoute()` asserts the path of Laravel's `route()`,
+without the scheme and the host. `assertTitle()` and `assertTitleContains()` read
+`document.title` and compare case-sensitively. Each of these assertions is repeated until it holds
+or the timeout has passed, as in the original, so it waits for a page that changes its URL or its
+title later. An error that is not a failed expectation, such as a route that Laravel does not
+know, ends the call at once.
+
+`back()` and `forward()` go to the entry before or after the current one in the history of the
+page, as Playwright does. To another document, they wait for its `load` event within the timeout,
+and the message names the wait and the URL, such as ``The event `load` after back() did not happen
+within 5000 ms on http://127.0.0.1:8000/users``. A step within the document, to another fragment or
+to an entry of `pushState()`, waits only while the document has no `load` yet. A step of a frame
+inside the page, such as an `iframe` that went to another URL, ends when that frame has navigated,
+without a wait for its `load`. At the start or the
+end of the history, they stay on the page. The first entry is the `about:blank` that the page opens
+with, so `back()` on the page of `visit()` goes there, as in the original. Each step loads the page
+again instead of from memory, because `Minimal` sets `--disable-back-forward-cache`; an answer with
+`Cache-Control: no-store` comes from the app each time. `chrome-headless-shell` never restores a
+page from memory. Chrome does without that flag, and then the step ends when the page is back, as
+it had its `load` before.
 
 `screenshot()` takes one pixel for each CSS pixel, as Playwright does with `scale: 'css'`. Before
 the capture it ends each finite animation and starts each infinite one again; after it, the infinite

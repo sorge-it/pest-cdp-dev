@@ -10,6 +10,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Http\Middleware\ValidatePostSize;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +24,7 @@ use Inertia\ResponseFactory;
 use Livewire\LivewireManager;
 use Pest\TestSuite;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\HttpServer\Server;
 use SorgeIt\PestPluginBrowserCdp\Drivers\FormBody;
 use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
@@ -952,6 +954,50 @@ it('throws an error of the app once, and a new document drops the one of the doc
 
         expect(askServer('/fail'))->toStartWith('HTTP/1.1 500')
             ->and(failure(static fn (): mixed => $page->refresh()->assertSee('Missing')))->not->toContain('Thrown by /fail.');
+    }],
+    'not thrown, then back()' => [true, static function (): void {
+        $page = visit('/page')->navigate('/page?next')->assertSee('Hello');
+
+        expect(askServer('/fail'))->toStartWith('HTTP/1.1 500')
+            ->and(failure(static fn (): mixed => $page->back()->assertSee('Missing')))->toStartWith('Expected to see text [Missing]')->not->toContain('Thrown by /fail.')
+            ->and($page->url())->toEndWith('/page');
+    }],
+    'not thrown, then forward()' => [true, static function (): void {
+        $page = visit('/page')->navigate('/page?next')->back()->assertSee('Hello');
+
+        expect(askServer('/fail'))->toStartWith('HTTP/1.1 500')
+            ->and(failure(static fn (): mixed => $page->forward()->assertSee('Missing')))->toStartWith('Expected to see text [Missing]')->not->toContain('Thrown by /fail.')
+            ->and($page->url())->toContain('/page?next');
+    }],
+    'thrown, and a back() to another document that runs out of time names the timeout' => [false, static function (): void {
+        // The app answers the page slowly from its second request on, and the browser keeps no copy.
+        $requests = 0;
+        Route::get('/slow', static function () use (&$requests): HttpResponse {
+            if ($requests++ > 0) {
+                usleep(1_500_000);
+            }
+
+            return response('<!DOCTYPE html><title>slow</title><p>Slow</p>')->header('Cache-Control', 'no-store');
+        });
+        $page = visit('/slow')->navigate('/page')->assertSee('Hello');
+
+        expect(askServer('/fail'))->toStartWith('HTTP/1.1 500')
+            ->and(fn (): mixed => $page->back())->toThrow(ExpectationFailedException::class, 'The event `load` after back() did not happen within 1000 ms on ');
+    }],
+    'not thrown, and forward() at the end of the history keeps it' => [true, static function (): void {
+        $page = visit('/page')->assertSee('Hello');
+
+        expect(askServer('/fail'))->toStartWith('HTTP/1.1 500')
+            ->and(failure(static fn (): mixed => $page->forward()->assertSee('Missing')))->toContain('Thrown by /fail.');
+    }],
+    'not thrown, and back() to a fragment keeps it' => [true, static function (): void {
+        // The URL of `navigate()` keeps no fragment, as in the original: the page sets it.
+        $page = visit('/page')->assertSee('Hello');
+        $page->script("location.hash = 'part'");
+
+        expect(askServer('/fail'))->toStartWith('HTTP/1.1 500')
+            ->and(failure(static fn (): mixed => $page->back()->assertSee('Missing')))->toContain('Thrown by /fail.')
+            ->and($page->url())->toEndWith('/page');
     }],
     'not thrown, and navigate() keeps the error of its own document' => [true, static function (): void {
         $page = visit('/page')->assertSee('Hello');

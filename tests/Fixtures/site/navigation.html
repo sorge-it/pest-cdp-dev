@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Navigation | First</title>
+</head>
+<body>
+    <a id="anchor" href="#part-two">To part two</a>
+    <button id="push" type="button" onclick="history.pushState({}, '', '?pushed=1')">Push</button>
+    <button id="later" type="button" onclick="setTimeout(() => { document.title = 'Navigation | Later' }, 300); setTimeout(() => { location.href = '/second.html?later=1' }, 600)">Later</button>
+    <h2 id="part-two">Part two</h2>
+</body>
+</html>

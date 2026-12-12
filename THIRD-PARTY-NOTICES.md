@@ -32,8 +32,10 @@ changed. The texts of the licenses are in [`LICENSES/`](LICENSES).
 | `src/Support/Url.php` | The URL of `visit()` | `src/Support/ComputeUrl.php` |
 | `src/Support/Screenshot.php` | The directory and the names of the screenshots, and their cleanup | `src/Support/Screenshot.php` |
 | `src/Exceptions/BrowserExpectationFailedException.php` | The texts of the message | `src/Exceptions/BrowserExpectationFailedException.php` |
-| `src/Api/Webpage.php` | The assertions and their messages; the actions `click()`, `press()`, `fill()`, `type()`, `hover()` and `keys()` | `src/Api/Concerns/MakesElementAssertions.php`, `src/Api/Concerns/MakesConsoleAssertions.php`, `src/Api/Concerns/MakesUrlAssertions.php`, `src/Api/Concerns/InteractsWithElements.php` |
-| `src/Api/AwaitableWebpage.php` | The repetition of a failing call; from `v5.1.2` and `v5.2.0`, the calls it makes once | `src/Api/AwaitableWebpage.php`, `src/Execution.php` |
+| `src/Api/Webpage.php` | The assertions and their messages; the actions `click()`, `press()`, `fill()`, `type()`, `typeSlowly()` and the growth of its timeout, `append()`, `clear()`, `select()`, `radio()`, `check()`, `uncheck()`, `attach()`, `submit()`, `hover()` and `keys()` | `src/Api/Concerns/MakesElementAssertions.php`, `src/Api/Concerns/MakesConsoleAssertions.php`, `src/Api/Concerns/MakesUrlAssertions.php`, `src/Api/Concerns/InteractsWithElements.php`, `src/Api/Webpage.php` |
+| `src/Api/AwaitableWebpage.php` | The repetition of a failing call | `src/Api/AwaitableWebpage.php`, `src/Execution.php` |
+| `src/Support/PestPluginBrowser.php` | From `v5.3.0`, the calls that `AwaitableWebpage` makes once | `src/Api/AwaitableWebpage.php` |
+| `src/Playwright/Locator.php` | From `v5.3.0`, each option of `selectOption()` as a value or a label, and the file of `setInputFiles()` as its content, name and MIME type, with the message of a file it cannot read | `src/Playwright/Locator.php` |
 | `src/Api/PendingAwaitablePage.php` | The settings of a new page | `src/Api/PendingAwaitablePage.php` |
 | `src/Playwright/Page.php` | `unstrict()` | `src/Playwright/Page.php` |
 
@@ -46,14 +48,14 @@ changed. The texts of the licenses are in [`LICENSES/`](LICENSES).
 
 | File | Part | Source |
 |---|---|---|
-| `src/Playwright/locator.js` | The text of an element, the text matcher, the search inside a scope and its shadow root, the CSS engine across open shadow roots, the visibility check, the checks before a click or a hover, the hit target interceptor, and the checks, the selection and the messages of `fill()`, translated from TypeScript to JavaScript | `packages/injected/src/selectorUtils.ts`, `packages/injected/src/injectedScript.ts`, `packages/injected/src/selectorEvaluator.ts`, `packages/injected/src/domUtils.ts`, `packages/injected/src/roleUtils.ts`, `packages/isomorphic/stringUtils.ts`, `packages/isomorphic/cssParser.ts`, `packages/playwright-core/src/server/dom.ts` |
+| `src/Playwright/locator.js` | The text of an element, the text matcher, the search inside a scope and its shadow root, the CSS engine across open shadow roots, the visibility check, the checks before a click or a hover, the hit target interceptor, the field of a label, the checks, the selection and the messages of `fill()`, the checks, the choice and the messages of `selectOption()`, the state `checked`, the focus before a press or the keys of a text, the checks of `setInputFiles()` and the files it sets with their events, and `inputValue()`, translated from TypeScript to JavaScript | `packages/injected/src/selectorUtils.ts`, `packages/injected/src/injectedScript.ts`, `packages/injected/src/selectorEvaluator.ts`, `packages/injected/src/domUtils.ts`, `packages/injected/src/roleUtils.ts`, `packages/isomorphic/stringUtils.ts`, `packages/isomorphic/cssParser.ts`, `packages/playwright-core/src/server/dom.ts`, `packages/playwright-core/src/server/frames.ts` |
 | `src/Support/JavaScriptSerializer.php` | `SERIALIZE`, translated from TypeScript to JavaScript and shortened | `packages/isomorphic/utilityScriptSerializers.ts` |
-| `src/Playwright/Locator.php` | The value of `fill()` as one input, or a press of `Delete` when it is empty, translated from TypeScript | `packages/playwright-core/src/server/dom.ts` |
-| `src/Playwright/Context.php` | The media features of a page: `no-preference` for reduced motion unless set, and `no-override` for either feature, translated from TypeScript | `packages/playwright-core/src/server/page.ts`, `packages/playwright-core/src/server/chromium/crPage.ts` |
+| `src/Playwright/Locator.php` | The value of `fill()` as one input, or a press of `Delete` when it is empty; `clear()` as an empty fill; the click of `check()` and `uncheck()` and the check of the state after it; the focus before the keys of `type()`, translated from TypeScript | `packages/playwright-core/src/server/dom.ts` |
+| `src/Playwright/Context.php` | The media features of a page: `no-preference` for reduced motion unless set, and `no-override` for either feature; the emulated focus of each page, translated from TypeScript | `packages/playwright-core/src/server/page.ts`, `packages/playwright-core/src/server/chromium/crPage.ts` |
 | `src/Playwright/Page.php` | `CONTENT` and the call of `evaluate()`, translated from TypeScript | `packages/playwright-core/src/server/frames.ts`, `packages/playwright-core/src/server/javascript.ts`, `packages/injected/src/utilityScript.ts` |
 | `src/Playwright/Screenshotter.php` | The preparation of a screenshot and its clip, translated from TypeScript | `packages/playwright-core/src/server/screenshotter.ts`, `packages/playwright-core/src/server/chromium/crPage.ts` |
 | `src/Support/Selector.php` | The strings of the selectors, through pest-plugin-browser | `packages/isomorphic/locatorUtils.ts`, `packages/isomorphic/stringUtils.ts` |
-| `src/Playwright/Keyboard.php` | The named keys of the US layout | `packages/playwright-core/src/server/usKeyboardLayout.ts` |
+| `src/Playwright/Keyboard.php` | The US layout, the names of its keys and the modifiers among them, and the events of `press()`, of `type()` with its delay and of `insertText()`, translated from TypeScript | `packages/playwright-core/src/server/usKeyboardLayout.ts`, `packages/playwright-core/src/server/input.ts`, `packages/playwright-core/src/server/chromium/crInput.ts` |
 | `src/Profiles/Switches.php` | The value of `--blink-settings` | `packages/playwright-core/src/server/chromium/chromium.ts` |
 
 The copyright notices of the sources, word for word:
@@ -75,6 +77,8 @@ The copyright notices of the sources, word for word:
 | `packages/playwright-core/src/server/frames.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
 | `packages/playwright-core/src/server/page.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
 | `packages/playwright-core/src/server/chromium/crPage.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/chromium/crInput.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/input.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/playwright-core/src/server/usKeyboardLayout.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
 | `packages/playwright-core/src/server/chromium/chromium.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
 | `packages/playwright-core/src/server/screenshotter.ts` | Copyright 2019 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |

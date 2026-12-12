@@ -58,6 +58,8 @@ final class Page
 
     private readonly Screenshotter $screenshotter;
 
+    private readonly Keyboard $keyboard;
+
     /**
      * @var list<array{message: string}>
      */
@@ -87,6 +89,7 @@ final class Page
 
         $scale = $this->context->options()['deviceScaleFactor'] ?? 1;
         $this->screenshotter = new Screenshotter($this->frame, (is_int($scale) || is_float($scale) ? (float) $scale : 0.0) ?: 1.0);
+        $this->keyboard = new Keyboard($this);
     }
 
     /**
@@ -180,12 +183,13 @@ final class Page
      * Waits until `$done` holds, within the call timeout.
      *
      * @param  Closure(): bool  $done
+     * @param  int|null  $deadline  of `hrtime(true)`, for a wait that is the first step of an action with one timeout
      */
-    public function waitFor(string $what, Closure $done): void
+    public function waitFor(string $what, Closure $done, ?int $deadline = null): void
     {
         $timeout = Defaults::callTimeout();
 
-        $this->frame->waitUntil($what, $done, hrtime(true) + $timeout * 1_000_000, $timeout);
+        $this->frame->waitUntil($what, $done, $deadline ?? hrtime(true) + $timeout * 1_000_000, $timeout);
     }
 
     /**
@@ -222,29 +226,12 @@ final class Page
     }
 
     /**
-     * Inserts the text into the element that has the focus, as `keyboard.insertText()` of
-     * Playwright: no key events, and one `input` event for a text of one line.
+     * The keyboard of the page, as `page.keyboard` of Playwright: its keys go to the element that
+     * has the focus.
      */
-    public function insertText(string $text): void
+    public function keyboard(): Keyboard
     {
-        $this->send('Input.insertText', ['text' => $text]);
-    }
-
-    /**
-     * Presses and releases the key on the element that has the focus.
-     *
-     * @param  array{key: string, code: string, keyCode: int, text: string}  $key  of `Keyboard::definition()`
-     */
-    public function press(array $key): void
-    {
-        $event = ['key' => $key['key'], 'code' => $key['code'], 'windowsVirtualKeyCode' => $key['keyCode'], 'nativeVirtualKeyCode' => $key['keyCode']];
-
-        $this->send('Input.dispatchKeyEvent', [
-            'type' => $key['text'] === '' ? 'rawKeyDown' : 'keyDown',
-            ...$event,
-            ...($key['text'] === '' ? [] : ['text' => $key['text'], 'unmodifiedText' => $key['text']]),
-        ]);
-        $this->send('Input.dispatchKeyEvent', ['type' => 'keyUp', ...$event]);
+        return $this->keyboard;
     }
 
     /**

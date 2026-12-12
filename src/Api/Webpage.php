@@ -9,6 +9,7 @@ use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\GuessLocator;
 use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
@@ -150,7 +151,7 @@ final readonly class Webpage
      */
     public function fill(string $field, string $value): self
     {
-        new GuessLocator($this->page)->forRepeated($field)->fill($value);
+        $this->waitingLocator($field)->fill($value);
 
         return $this;
     }
@@ -164,11 +165,110 @@ final readonly class Webpage
     }
 
     /**
+     * Types the value into the field one key at a time, with the milliseconds of the delay at each
+     * key, as pest-plugin-browser does. The text of the field stays.
+     */
+    public function typeSlowly(string $field, string $value, int $delay = 100): self
+    {
+        // As in pest-plugin-browser: the one timeout of the focus and the keys grows by the delay of
+        // each character, so the typing does not run out of it midway.
+        Playwright::usingTimeout(Playwright::timeout() + $delay * mb_strlen($value), function () use ($field, $value, $delay): void {
+            $this->guessLocator($field)->type($value, $delay);
+        });
+
+        return $this;
+    }
+
+    /**
+     * Fills the field with its value and the text after it, as pest-plugin-browser does.
+     */
+    public function append(string $field, string $value): self
+    {
+        $locator = $this->guessLocator($field);
+
+        $locator->fill($locator->inputValue().$value);
+
+        return $this;
+    }
+
+    /**
+     * Empties the field, as `fill()` with an empty value.
+     */
+    public function clear(string $field): self
+    {
+        $this->waitingLocator($field)->clear();
+
+        return $this;
+    }
+
+    /**
+     * Selects the options of each value or label in the select, as pest-plugin-browser does.
+     *
+     * @param  array<int, string|int>|string|int  $option
+     */
+    public function select(string $field, array|string|int $option): self
+    {
+        $this->waitingLocator($field)->selectOption($option);
+
+        return $this;
+    }
+
+    /**
+     * Clicks the radio of the name or `id` and the value, as pest-plugin-browser does.
+     */
+    public function radio(string $field, string $value): self
+    {
+        $this->waitingLocator($field, $value)->click();
+
+        return $this;
+    }
+
+    /**
+     * Checks the checkbox, of the value if one is given, as pest-plugin-browser does.
+     */
+    public function check(string $field, ?string $value = null): self
+    {
+        $this->waitingLocator($field, $value)->check();
+
+        return $this;
+    }
+
+    /**
+     * Unchecks the checkbox, of the value if one is given, as pest-plugin-browser does.
+     */
+    public function uncheck(string $field, ?string $value = null): self
+    {
+        $this->waitingLocator($field, $value)->uncheck();
+
+        return $this;
+    }
+
+    /**
+     * Gives the file input the file of the path, as pest-plugin-browser does.
+     */
+    public function attach(string $field, string $path): self
+    {
+        $this->waitingLocator($field)->setInputFiles($path);
+
+        return $this;
+    }
+
+    /**
+     * Clicks the submit button, `[type="submit"]`, as pest-plugin-browser does.
+     */
+    public function submit(): self
+    {
+        $this->guessLocator('[type="submit"]')->click();
+
+        return $this;
+    }
+
+    /**
      * Moves the mouse over the element, as pest-plugin-browser does.
      */
     public function hover(string $selector): self
     {
-        new GuessLocator($this->page)->forRepeated($selector)->hover();
+        $this->waitingLocator($selector)->hover();
 
         return $this;
     }
@@ -321,8 +421,23 @@ final readonly class Webpage
         return $this;
     }
 
+    /**
+     * The guess of pest-plugin-browser, made once: for a call that `AwaitableWebpage` makes once,
+     * such as `click()`, `keys()` or `typeSlowly()`, and for an assertion, which it repeats with a
+     * guess of its own.
+     */
     private function guessLocator(string $selector): Locator
     {
         return new GuessLocator($this->page)->for($selector);
+    }
+
+    /**
+     * The guess of pest-plugin-browser, made again at each check of the wait: for an action that
+     * `AwaitableWebpage` repeats, such as `fill()`, `check()` or `attach()`, as each attempt of the
+     * original guesses again.
+     */
+    private function waitingLocator(string $selector, ?string $value = null): Locator
+    {
+        return new GuessLocator($this->page)->forRepeated($selector, $value);
     }
 }

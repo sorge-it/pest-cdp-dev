@@ -17,6 +17,7 @@ use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use SorgeIt\PestPluginBrowserCdp\Support\Failure;
+use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 use Throwable;
 
 /**
@@ -28,13 +29,6 @@ use Throwable;
  */
 final readonly class AwaitableWebpage
 {
-    /**
-     * The built calls that pest-plugin-browser makes once: `click`, `press` and `keys` since 5.1.0,
-     * `navigate` and `refresh` since 5.2.0. A repeat would run the action again: a second click
-     * closes a menu, a second navigation starts another load.
-     */
-    private const array NON_AWAITABLE = ['assertScreenshotMatches', 'assertNoAccessibilityIssues', 'click', 'press', 'keys', 'navigate', 'refresh'];
-
     /**
      * The calls that load a new document. An error of the app that the document before left
      * belongs to that document, as at `visit()`.
@@ -77,7 +71,7 @@ final readonly class AwaitableWebpage
         $count = Assert::getCount();
 
         try {
-            $result = in_array($name, self::NON_AWAITABLE, true) || Playwright::timeout() <= 1_000
+            $result = in_array($name, PestPluginBrowser::NON_AWAITABLE, true) || Playwright::timeout() <= 1_000
                 ? $call()
                 : $this->repeat($call, in_array($name, self::READ_ONLY, true));
         } catch (ExpectationFailedException $exception) {

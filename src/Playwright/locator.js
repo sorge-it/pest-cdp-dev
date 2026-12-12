@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2017 Google Inc.
 // SPDX-FileCopyrightText: Microsoft Corporation
 // SPDX-FileCopyrightText: 2026 Stefan Sorge
 // SPDX-License-Identifier: MIT AND Apache-2.0
@@ -6,8 +7,9 @@
 // The selector engine and action checks of Playwright that `Locator` needs, in an isolated world.
 // A selector is CSS or `internal:text="…"i` or `"…"s`, with `nth` of `>> nth=N`, or a list of them
 // for a guess. The scopes are the locators before `>>` of a chain, the outermost first. Each call
-// counts the matches and answers for the first.
-async (selector, nth, operation, argument, scopes = []) => {
+// counts the matches and answers for the first; an action of a strict locator with more than one
+// match only counts them.
+async (selector, nth, operation, argument, scopes, strict) => {
     const normalize = (text) => text.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
     const skipped = (node) => ['SCRIPT', 'NOSCRIPT', 'STYLE'].includes(node.nodeName)
         || (document.head !== null && document.head.contains(node));
@@ -665,10 +667,8 @@ async (selector, nth, operation, argument, scopes = []) => {
         return { wait: `${describe(hit)} receives the ${hover ? 'hover' : 'click'} instead` };
     };
 
-    // As `fill()` of Playwright: the field, or the field of its label, is filled once the element is
-    // visible and the field enabled and not read-only. An input of a type in `set` gets the value at
-    // once; any other field gets its text selected, for the inserted value to replace it.
-    const fill = (value) => {
+    // As `retarget()` of Playwright with `follow-label`: the element, or the field of its label.
+    const retarget = () => {
         let field = element;
 
         if (!field.matches('input, textarea, select') && !field.isContentEditable) {
@@ -678,6 +678,15 @@ async (selector, nth, operation, argument, scopes = []) => {
         if (!field.matches('a, input, textarea, button, select, [role=link], [role=button], [role=checkbox], [role=radio]') && !field.isContentEditable) {
             field = field.closest('label')?.control ?? field;
         }
+
+        return field;
+    };
+
+    // As `fill()` of Playwright: the field, or the field of its label, is filled once the element is
+    // visible and the field enabled and not read-only. An input of a type in `set` gets the value at
+    // once; any other field gets its text selected, for the inserted value to replace it.
+    const fill = (value) => {
+        const field = retarget();
 
         // As `getReadonly()` of Playwright, but only by an explicit `role`, not an implicit one.
         const roles = ['checkbox', 'combobox', 'grid', 'gridcell', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'textbox', 'columnheader', 'rowheader', 'searchbox', 'switch', 'treegrid'];
@@ -753,9 +762,146 @@ async (selector, nth, operation, argument, scopes = []) => {
         return { input: true };
     };
 
+    // As `selectOptions()` of Playwright, once the element is visible and the field enabled: each
+    // value picks the first option of that value or label, or each one in a `multiple` select.
+    const selectOptions = (values) => {
+        const field = retarget();
+
+        if (!visible(element)) {
+            return { wait: 'the element is not visible' };
+        }
+
+        if (disabled(field)) {
+            return { wait: 'the element is not enabled' };
+        }
+
+        if (field.nodeName !== 'SELECT') {
+            return { error: 'Element is not a <select> element' };
+        }
+
+        const chosen = [];
+        let remaining = values;
+
+        for (const option of field.options) {
+            const wanted = (value) => value === option.value || value === option.label;
+
+            if (!remaining.some(wanted)) {
+                continue;
+            }
+
+            if (disabled(option)) {
+                return { wait: 'the option being selected is not enabled' };
+            }
+
+            chosen.push(option);
+            remaining = field.multiple ? remaining.filter((value) => !wanted(value)) : [];
+
+            if (remaining.length === 0) {
+                break;
+            }
+        }
+
+        if (remaining.length > 0) {
+            return { wait: 'did not find some options' };
+        }
+
+        // As Playwright: no option is selected, then each chosen one.
+        field.value = undefined;
+        chosen.forEach((option) => {
+            option.selected = true;
+        });
+        field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+
+        return {};
+    };
+
+    // As the state `checked` of Playwright: an input of the type `checkbox` or `radio`, or an
+    // element with `aria-checked` and a role that allows it, here only an explicit one.
+    const checked = () => {
+        const field = retarget();
+
+        if (field.nodeName === 'INPUT' && ['checkbox', 'radio'].includes(field.type)) {
+            return { checked: field.checked, radio: field.type === 'radio' };
+        }
+
+        if (['checkbox', 'menuitemcheckbox', 'option', 'radio', 'switch', 'menuitemradio', 'treeitem'].includes(field.getAttribute('role'))) {
+            return { checked: field.getAttribute('aria-checked') === 'true', radio: false };
+        }
+
+        return { error: 'Not a checkbox or radio button' };
+    };
+
+    // As `focusNode()` of Playwright before a press or the keys of a text: an input that did not
+    // have the focus gets the caret at its start. The focus of its document or shadow root
+    // decides, as the page emulates the focus of the window.
+    const focus = () => {
+        const root = element.getRootNode();
+        const focused = root.activeElement === element;
+
+        if (element.isContentEditable && !focused) {
+            root.activeElement?.blur?.();
+        }
+
+        element.focus();
+
+        if (!focused && element.nodeName === 'INPUT') {
+            try {
+                element.setSelectionRange(0, 0);
+            } catch {
+                // An input of a type such as `email` has no selection.
+            }
+        }
+
+        return {};
+    };
+
+    // As `setInputFiles()` of Playwright with the payloads of files: the field of the element, which
+    // need not be visible, gets them, then `input` and `change`. Without payloads, only the checks.
+    const files = (payloads) => {
+        const field = retarget();
+
+        if (field.nodeName !== 'INPUT') {
+            return { error: 'Node is not an HTMLInputElement' };
+        }
+
+        if (field.webkitdirectory) {
+            return { error: '[webkitdirectory] input requires passing a path to a directory' };
+        }
+
+        if (field.type !== 'file') {
+            return { error: 'Not an input[type=file] element' };
+        }
+
+        if (payloads === null) {
+            return {};
+        }
+
+        const transfer = new DataTransfer();
+
+        for (const { name, mimeType, buffer } of payloads) {
+            transfer.items.add(new File([Uint8Array.from(atob(buffer), (character) => character.charCodeAt(0))], name, { type: mimeType }));
+        }
+
+        field.files = transfer.files;
+        field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+
+        return {};
+    };
+
+    // As `inputValue()` of Playwright: the value of the field, or of the field of its label.
+    const inputValue = () => {
+        const field = retarget();
+
+        return ['INPUT', 'TEXTAREA', 'SELECT'].includes(field.nodeName) ? { value: field.value } : { error: 'Node is not an <input>, <textarea> or <select> element' };
+    };
+
     const answer = { count: elements.length };
 
-    if (element === undefined) {
+    // A strict locator with more than one match fails at once, as in Playwright: only a read
+    // answers, and no action, such as a scroll into view, happens before.
+    if (element === undefined || (strict && elements.length > 1 && !['count', 'visible', 'first visible', 'attribute', 'checked', 'input value'].includes(operation))) {
         return answer;
     }
 
@@ -766,16 +912,23 @@ async (selector, nth, operation, argument, scopes = []) => {
             return { ...answer, visible: visible(element) };
         case 'attribute':
             return { ...answer, value: element.getAttribute(argument) };
-        case 'focus':
-            element.focus();
-
-            return answer;
         case 'point':
         case 'hover point':
-            // A strict locator with more than one match fails at once, as in Playwright: no scroll.
-            return argument === 'strict' && elements.length > 1 ? answer : { ...answer, ...(await point(operation === 'hover point')) };
+            return { ...answer, ...(await point(operation === 'hover point')) };
         case 'fill':
-            return argument.strict && elements.length > 1 ? answer : { ...answer, ...fill(argument.value) };
+            return { ...answer, ...fill(argument) };
+        case 'select':
+            return { ...answer, ...selectOptions(argument) };
+        case 'checked':
+            return { ...answer, ...checked() };
+        case 'focus':
+            return { ...answer, ...focus() };
+        case 'file input':
+            return { ...answer, ...files(null) };
+        case 'files':
+            return { ...answer, ...files(argument) };
+        case 'input value':
+            return { ...answer, ...inputValue() };
         default:
             return answer;
     }

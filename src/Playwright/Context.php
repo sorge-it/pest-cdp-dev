@@ -99,6 +99,9 @@ final class Context
         // As 5.3.0: the reports of `InitScript` come to PHP, so a navigation or page code cannot
         // take them away.
         $page->send('Runtime.addBinding', ['name' => InitScript::BINDING_NAME]);
+        // As Playwright: each page has the focus, also behind another tab, so a field keeps its
+        // caret between two calls and fires no extra `blur` or `focus`.
+        $page->send('Emulation.setFocusEmulationEnabled', ['enabled' => true]);
         $this->emulate($page);
 
         foreach ($this->initScripts as $script) {

@@ -6,7 +6,7 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: Microsoft Corporation
 // SPDX-FileCopyrightText: 2026 Stefan Sorge
 // SPDX-License-Identifier: MIT AND Apache-2.0
-// Changed: a part of the layout, as a PHP table; source in THIRD-PARTY-NOTICES.md.
+// Changed: ported for CDP, the layout as a PHP table, without holding a modifier down; sources in THIRD-PARTY-NOTICES.md.
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
@@ -14,66 +14,309 @@ use InvalidArgumentException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 
 /**
- * The keys of the US layout of Playwright that a page can get without a modifier: the named
- * keys of navigation and editing, and each letter A to Z, digit and space.
+ * The keyboard of a page, as in Playwright, with the US layout and the names of its keys: a code,
+ * such as `Digit2`, a key, such as `2`, or a shifted key, such as `@`. A modifier is refused
+ * (`NotImplementedException`).
  *
  * @internal
  */
 final class Keyboard
 {
     /**
-     * Name => key code, code, text.
+     * As `USKeyboardLayout` of Playwright, by code.
      *
-     * @var array<string, array{int, string, string}>
+     * @var array<string, array{keyCode: int, key: string, keyCodeWithoutLocation?: int, shiftKey?: string, shiftKeyCode?: int, text?: string, location?: int}>
      */
-    private const array NAMED = [
-        'Backspace' => [8, 'Backspace', ''],
-        'Tab' => [9, 'Tab', ''],
-        'Enter' => [13, 'Enter', "\r"],
-        'Escape' => [27, 'Escape', ''],
-        'PageUp' => [33, 'PageUp', ''],
-        'PageDown' => [34, 'PageDown', ''],
-        'End' => [35, 'End', ''],
-        'Home' => [36, 'Home', ''],
-        'ArrowLeft' => [37, 'ArrowLeft', ''],
-        'ArrowUp' => [38, 'ArrowUp', ''],
-        'ArrowRight' => [39, 'ArrowRight', ''],
-        'ArrowDown' => [40, 'ArrowDown', ''],
-        'Delete' => [46, 'Delete', ''],
-        ' ' => [32, 'Space', ' '],
-        'Space' => [32, 'Space', ' '],
+    private const array LAYOUT = [
+        // Functions row
+        'Escape' => ['keyCode' => 27, 'key' => 'Escape'],
+        'F1' => ['keyCode' => 112, 'key' => 'F1'],
+        'F2' => ['keyCode' => 113, 'key' => 'F2'],
+        'F3' => ['keyCode' => 114, 'key' => 'F3'],
+        'F4' => ['keyCode' => 115, 'key' => 'F4'],
+        'F5' => ['keyCode' => 116, 'key' => 'F5'],
+        'F6' => ['keyCode' => 117, 'key' => 'F6'],
+        'F7' => ['keyCode' => 118, 'key' => 'F7'],
+        'F8' => ['keyCode' => 119, 'key' => 'F8'],
+        'F9' => ['keyCode' => 120, 'key' => 'F9'],
+        'F10' => ['keyCode' => 121, 'key' => 'F10'],
+        'F11' => ['keyCode' => 122, 'key' => 'F11'],
+        'F12' => ['keyCode' => 123, 'key' => 'F12'],
+
+        // Numbers row
+        'Backquote' => ['keyCode' => 192, 'shiftKey' => '~', 'key' => '`'],
+        'Digit1' => ['keyCode' => 49, 'shiftKey' => '!', 'key' => '1'],
+        'Digit2' => ['keyCode' => 50, 'shiftKey' => '@', 'key' => '2'],
+        'Digit3' => ['keyCode' => 51, 'shiftKey' => '#', 'key' => '3'],
+        'Digit4' => ['keyCode' => 52, 'shiftKey' => '$', 'key' => '4'],
+        'Digit5' => ['keyCode' => 53, 'shiftKey' => '%', 'key' => '5'],
+        'Digit6' => ['keyCode' => 54, 'shiftKey' => '^', 'key' => '6'],
+        'Digit7' => ['keyCode' => 55, 'shiftKey' => '&', 'key' => '7'],
+        'Digit8' => ['keyCode' => 56, 'shiftKey' => '*', 'key' => '8'],
+        'Digit9' => ['keyCode' => 57, 'shiftKey' => '(', 'key' => '9'],
+        'Digit0' => ['keyCode' => 48, 'shiftKey' => ')', 'key' => '0'],
+        'Minus' => ['keyCode' => 189, 'shiftKey' => '_', 'key' => '-'],
+        'Equal' => ['keyCode' => 187, 'shiftKey' => '+', 'key' => '='],
+        'Backslash' => ['keyCode' => 220, 'shiftKey' => '|', 'key' => '\\'],
+        'Backspace' => ['keyCode' => 8, 'key' => 'Backspace'],
+
+        // First row
+        'Tab' => ['keyCode' => 9, 'key' => 'Tab'],
+        'KeyQ' => ['keyCode' => 81, 'shiftKey' => 'Q', 'key' => 'q'],
+        'KeyW' => ['keyCode' => 87, 'shiftKey' => 'W', 'key' => 'w'],
+        'KeyE' => ['keyCode' => 69, 'shiftKey' => 'E', 'key' => 'e'],
+        'KeyR' => ['keyCode' => 82, 'shiftKey' => 'R', 'key' => 'r'],
+        'KeyT' => ['keyCode' => 84, 'shiftKey' => 'T', 'key' => 't'],
+        'KeyY' => ['keyCode' => 89, 'shiftKey' => 'Y', 'key' => 'y'],
+        'KeyU' => ['keyCode' => 85, 'shiftKey' => 'U', 'key' => 'u'],
+        'KeyI' => ['keyCode' => 73, 'shiftKey' => 'I', 'key' => 'i'],
+        'KeyO' => ['keyCode' => 79, 'shiftKey' => 'O', 'key' => 'o'],
+        'KeyP' => ['keyCode' => 80, 'shiftKey' => 'P', 'key' => 'p'],
+        'BracketLeft' => ['keyCode' => 219, 'shiftKey' => '{', 'key' => '['],
+        'BracketRight' => ['keyCode' => 221, 'shiftKey' => '}', 'key' => ']'],
+
+        // Second row
+        'CapsLock' => ['keyCode' => 20, 'key' => 'CapsLock'],
+        'KeyA' => ['keyCode' => 65, 'shiftKey' => 'A', 'key' => 'a'],
+        'KeyS' => ['keyCode' => 83, 'shiftKey' => 'S', 'key' => 's'],
+        'KeyD' => ['keyCode' => 68, 'shiftKey' => 'D', 'key' => 'd'],
+        'KeyF' => ['keyCode' => 70, 'shiftKey' => 'F', 'key' => 'f'],
+        'KeyG' => ['keyCode' => 71, 'shiftKey' => 'G', 'key' => 'g'],
+        'KeyH' => ['keyCode' => 72, 'shiftKey' => 'H', 'key' => 'h'],
+        'KeyJ' => ['keyCode' => 74, 'shiftKey' => 'J', 'key' => 'j'],
+        'KeyK' => ['keyCode' => 75, 'shiftKey' => 'K', 'key' => 'k'],
+        'KeyL' => ['keyCode' => 76, 'shiftKey' => 'L', 'key' => 'l'],
+        'Semicolon' => ['keyCode' => 186, 'shiftKey' => ':', 'key' => ';'],
+        'Quote' => ['keyCode' => 222, 'shiftKey' => '"', 'key' => "'"],
+        'Enter' => ['keyCode' => 13, 'key' => 'Enter', 'text' => "\r"],
+
+        // Third row
+        'ShiftLeft' => ['keyCode' => 160, 'keyCodeWithoutLocation' => 16, 'key' => 'Shift', 'location' => 1],
+        'KeyZ' => ['keyCode' => 90, 'shiftKey' => 'Z', 'key' => 'z'],
+        'KeyX' => ['keyCode' => 88, 'shiftKey' => 'X', 'key' => 'x'],
+        'KeyC' => ['keyCode' => 67, 'shiftKey' => 'C', 'key' => 'c'],
+        'KeyV' => ['keyCode' => 86, 'shiftKey' => 'V', 'key' => 'v'],
+        'KeyB' => ['keyCode' => 66, 'shiftKey' => 'B', 'key' => 'b'],
+        'KeyN' => ['keyCode' => 78, 'shiftKey' => 'N', 'key' => 'n'],
+        'KeyM' => ['keyCode' => 77, 'shiftKey' => 'M', 'key' => 'm'],
+        'Comma' => ['keyCode' => 188, 'shiftKey' => '<', 'key' => ','],
+        'Period' => ['keyCode' => 190, 'shiftKey' => '>', 'key' => '.'],
+        'Slash' => ['keyCode' => 191, 'shiftKey' => '?', 'key' => '/'],
+        'ShiftRight' => ['keyCode' => 161, 'keyCodeWithoutLocation' => 16, 'key' => 'Shift', 'location' => 2],
+
+        // Last row
+        'ControlLeft' => ['keyCode' => 162, 'keyCodeWithoutLocation' => 17, 'key' => 'Control', 'location' => 1],
+        'MetaLeft' => ['keyCode' => 91, 'key' => 'Meta', 'location' => 1],
+        'AltLeft' => ['keyCode' => 164, 'keyCodeWithoutLocation' => 18, 'key' => 'Alt', 'location' => 1],
+        'Space' => ['keyCode' => 32, 'key' => ' '],
+        'AltRight' => ['keyCode' => 165, 'keyCodeWithoutLocation' => 18, 'key' => 'Alt', 'location' => 2],
+        'AltGraph' => ['keyCode' => 225, 'key' => 'AltGraph'],
+        'MetaRight' => ['keyCode' => 92, 'key' => 'Meta', 'location' => 2],
+        'ContextMenu' => ['keyCode' => 93, 'key' => 'ContextMenu'],
+        'ControlRight' => ['keyCode' => 163, 'keyCodeWithoutLocation' => 17, 'key' => 'Control', 'location' => 2],
+
+        // Center block
+        'PrintScreen' => ['keyCode' => 44, 'key' => 'PrintScreen'],
+        'ScrollLock' => ['keyCode' => 145, 'key' => 'ScrollLock'],
+        'Pause' => ['keyCode' => 19, 'key' => 'Pause'],
+
+        'PageUp' => ['keyCode' => 33, 'key' => 'PageUp'],
+        'PageDown' => ['keyCode' => 34, 'key' => 'PageDown'],
+        'Insert' => ['keyCode' => 45, 'key' => 'Insert'],
+        'Delete' => ['keyCode' => 46, 'key' => 'Delete'],
+        'Home' => ['keyCode' => 36, 'key' => 'Home'],
+        'End' => ['keyCode' => 35, 'key' => 'End'],
+
+        'ArrowLeft' => ['keyCode' => 37, 'key' => 'ArrowLeft'],
+        'ArrowUp' => ['keyCode' => 38, 'key' => 'ArrowUp'],
+        'ArrowRight' => ['keyCode' => 39, 'key' => 'ArrowRight'],
+        'ArrowDown' => ['keyCode' => 40, 'key' => 'ArrowDown'],
+
+        // Media keys
+        'AudioVolumeMute' => ['keyCode' => 173, 'key' => 'AudioVolumeMute'],
+        'AudioVolumeDown' => ['keyCode' => 174, 'key' => 'AudioVolumeDown'],
+        'AudioVolumeUp' => ['keyCode' => 175, 'key' => 'AudioVolumeUp'],
+        'MediaTrackNext' => ['keyCode' => 176, 'key' => 'MediaTrackNext'],
+        'MediaTrackPrevious' => ['keyCode' => 177, 'key' => 'MediaTrackPrevious'],
+        'MediaPlayPause' => ['keyCode' => 179, 'key' => 'MediaPlayPause'],
+
+        // Numpad
+        'NumLock' => ['keyCode' => 144, 'key' => 'NumLock'],
+        'NumpadDivide' => ['keyCode' => 111, 'key' => '/', 'location' => 3],
+        'NumpadMultiply' => ['keyCode' => 106, 'key' => '*', 'location' => 3],
+        'NumpadSubtract' => ['keyCode' => 109, 'key' => '-', 'location' => 3],
+        'Numpad7' => ['keyCode' => 36, 'shiftKeyCode' => 103, 'key' => 'Home', 'shiftKey' => '7', 'location' => 3],
+        'Numpad8' => ['keyCode' => 38, 'shiftKeyCode' => 104, 'key' => 'ArrowUp', 'shiftKey' => '8', 'location' => 3],
+        'Numpad9' => ['keyCode' => 33, 'shiftKeyCode' => 105, 'key' => 'PageUp', 'shiftKey' => '9', 'location' => 3],
+        'Numpad4' => ['keyCode' => 37, 'shiftKeyCode' => 100, 'key' => 'ArrowLeft', 'shiftKey' => '4', 'location' => 3],
+        'Numpad5' => ['keyCode' => 12, 'shiftKeyCode' => 101, 'key' => 'Clear', 'shiftKey' => '5', 'location' => 3],
+        'Numpad6' => ['keyCode' => 39, 'shiftKeyCode' => 102, 'key' => 'ArrowRight', 'shiftKey' => '6', 'location' => 3],
+        'NumpadAdd' => ['keyCode' => 107, 'key' => '+', 'location' => 3],
+        'Numpad1' => ['keyCode' => 35, 'shiftKeyCode' => 97, 'key' => 'End', 'shiftKey' => '1', 'location' => 3],
+        'Numpad2' => ['keyCode' => 40, 'shiftKeyCode' => 98, 'key' => 'ArrowDown', 'shiftKey' => '2', 'location' => 3],
+        'Numpad3' => ['keyCode' => 34, 'shiftKeyCode' => 99, 'key' => 'PageDown', 'shiftKey' => '3', 'location' => 3],
+        'Numpad0' => ['keyCode' => 45, 'shiftKeyCode' => 96, 'key' => 'Insert', 'shiftKey' => '0', 'location' => 3],
+        'NumpadDecimal' => ['keyCode' => 46, 'shiftKeyCode' => 110, 'key' => "\u{0000}", 'shiftKey' => '.', 'location' => 3],
+        'NumpadEnter' => ['keyCode' => 13, 'key' => 'Enter', 'text' => "\r", 'location' => 3],
     ];
 
     /**
-     * Each name of more than one character that Playwright presses: the codes of its US layout,
-     * `Shift`, `Control`, `Alt`, `Meta` and `ControlOrMeta`. Any other name is no key there.
+     * More names of a code, as in Playwright.
+     *
+     * @var array<string, list<string>>
      */
-    private const string LAYOUT = '/^(?:F(?:[1-9]|1[0-2])|Key[A-Z]|Digit\d|Numpad(?:\d|Divide|Multiply|Subtract|Add|Decimal|Enter)|Arrow(?:Left|Up|Right|Down)|(?:Shift|Control|Meta|Alt)(?:Left|Right)?|ControlOrMeta|AltGraph|AudioVolume(?:Mute|Down|Up)|Media(?:TrackNext|TrackPrevious|PlayPause)|Escape|Backquote|Minus|Equal|Backslash|Backspace|Tab|Bracket(?:Left|Right)|CapsLock|Semicolon|Quote|Enter|Comma|Period|Slash|Space|ContextMenu|PrintScreen|ScrollLock|Pause|Page(?:Up|Down)|Insert|Delete|Home|End|NumLock)$/';
+    private const array ALIASES = [
+        'ShiftLeft' => ['Shift'],
+        'ControlLeft' => ['Control'],
+        'AltLeft' => ['Alt'],
+        'MetaLeft' => ['Meta'],
+        'Enter' => ["\n", "\r"],
+    ];
 
     /**
-     * @return array{key: string, code: string, keyCode: int, text: string}
+     * The keys that a key press of Playwright holds down for the keys after it.
+     */
+    private const array MODIFIERS = ['Alt', 'Control', 'Meta', 'Shift'];
+
+    /**
+     * Each name of a key, as `buildLayoutClosure()` of Playwright reads the layout.
+     *
+     * @var array<array-key, array{key: string, code: string, keyCode: int, text: string, location: int}>|null
+     */
+    private static ?array $keys = null;
+
+    public function __construct(private readonly Page $page) {}
+
+    /**
+     * The key of the name, as Playwright presses it without a modifier.
+     *
+     * @return array{key: string, code: string, keyCode: int, text: string, location: int}
      */
     public static function definition(string $key): array
     {
-        if (isset(self::NAMED[$key])) {
-            [$keyCode, $code, $text] = self::NAMED[$key];
+        $definition = self::find($key);
 
-            return ['key' => $key === 'Space' ? ' ' : $key, 'code' => $code, 'keyCode' => $keyCode, 'text' => $text];
+        // A modifier would be held down for the keys after it; that is not built.
+        if ($key === 'ControlOrMeta' || (mb_strlen($key) > 1 && str_contains($key, '+')) || in_array($definition['key'] ?? null, self::MODIFIERS, true)) {
+            throw NotImplementedException::usage(sprintf('The key `%s`', $key));
         }
 
-        if (preg_match('/^[a-zA-Z]$/', $key) === 1) {
-            return ['key' => $key, 'code' => 'Key'.strtoupper($key), 'keyCode' => ord(strtoupper($key)), 'text' => $key];
+        // A word such as `Ada` is no key of Playwright either.
+        return $definition ?? throw new InvalidArgumentException(sprintf("`%s` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.", $key));
+    }
+
+    /**
+     * Presses and releases the key of the name on the element that has the focus, as
+     * `keyboard.press()` of Playwright.
+     */
+    public function press(string $key): void
+    {
+        $this->send(self::definition($key), 0);
+    }
+
+    /**
+     * Types the text one key at a time, as `keyboard.type()` of Playwright: the key of each
+     * character with the milliseconds of the delay between its down and up. A character without a
+     * key is inserted as text after the delay.
+     *
+     * @param  int  $deadline  of `hrtime(true)`, checked before each character
+     * @return bool whether each character came before the deadline
+     */
+    public function type(string $text, int $delay, int $deadline): bool
+    {
+        foreach (mb_str_split($text) as $character) {
+            if (hrtime(true) >= $deadline) {
+                return false;
+            }
+
+            $key = self::find($character);
+
+            if ($key !== null) {
+                $this->send($key, $delay);
+
+                continue;
+            }
+
+            if ($delay > 0) {
+                $this->page->wait($delay / 1_000);
+            }
+
+            $this->insertText($character);
         }
 
-        if (preg_match('/^\d$/', $key) === 1) {
-            return ['key' => $key, 'code' => 'Digit'.$key, 'keyCode' => ord($key), 'text' => $key];
+        return true;
+    }
+
+    /**
+     * Inserts the text into the element that has the focus, as `keyboard.insertText()` of
+     * Playwright: no key events, and one `input` event for a text of one line.
+     */
+    public function insertText(string $text): void
+    {
+        $this->page->send('Input.insertText', ['text' => $text]);
+    }
+
+    /**
+     * @return array{key: string, code: string, keyCode: int, text: string, location: int}|null
+     */
+    private static function find(string $name): ?array
+    {
+        if (self::$keys === null) {
+            self::$keys = [];
+
+            foreach (self::LAYOUT as $code => $definition) {
+                $description = [
+                    'key' => $definition['key'],
+                    'code' => $code,
+                    // Playwright sends the key code without the location.
+                    'keyCode' => $definition['keyCodeWithoutLocation'] ?? $definition['keyCode'],
+                    'text' => mb_strlen($definition['key']) === 1 ? $definition['key'] : $definition['text'] ?? '',
+                    'location' => $definition['location'] ?? 0,
+                ];
+                self::$keys[$code] = $description;
+
+                foreach (self::ALIASES[$code] ?? [] as $alias) {
+                    self::$keys[$alias] = $description;
+                }
+
+                // A key of the keypad has no name by its character.
+                if (isset($definition['location'])) {
+                    continue;
+                }
+
+                if (mb_strlen($definition['key']) === 1) {
+                    self::$keys[$definition['key']] = $description;
+                }
+
+                if (isset($definition['shiftKey'])) {
+                    self::$keys[$definition['shiftKey']] = ['key' => $definition['shiftKey'], 'text' => $definition['shiftKey']] + $description;
+                }
+            }
         }
 
-        // A word such as `Ada` is no key of Playwright either; a combination such as `Shift+Tab` is.
-        if (mb_strlen($key) > 1 && ! str_contains($key, '+') && preg_match(self::LAYOUT, $key) !== 1) {
-            throw new InvalidArgumentException(sprintf("`%s` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.", $key));
+        return self::$keys[$name] ?? null;
+    }
+
+    /**
+     * The down and the up of the key, with the milliseconds of the delay in between.
+     *
+     * @param  array{key: string, code: string, keyCode: int, text: string, location: int}  $key
+     */
+    private function send(array $key, int $delay): void
+    {
+        $event = ['key' => $key['key'], 'code' => $key['code'], 'windowsVirtualKeyCode' => $key['keyCode'], 'nativeVirtualKeyCode' => $key['keyCode'], 'location' => $key['location']];
+
+        $this->page->send('Input.dispatchKeyEvent', [
+            'type' => $key['text'] === '' ? 'rawKeyDown' : 'keyDown',
+            ...$event,
+            ...($key['text'] === '' ? [] : ['text' => $key['text'], 'unmodifiedText' => $key['text']]),
+            'isKeypad' => $key['location'] === 3,
+        ]);
+
+        if ($delay > 0) {
+            $this->page->wait($delay / 1_000);
         }
 
-        throw NotImplementedException::usage(sprintf('The key `%s`', $key));
+        $this->page->send('Input.dispatchKeyEvent', ['type' => 'keyUp', ...$event]);
     }
 }

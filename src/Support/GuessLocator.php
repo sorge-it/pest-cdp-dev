@@ -31,8 +31,9 @@ final readonly class GuessLocator
 
         if (Selector::isDataTest($selector)) {
             $id = Selector::escapeForAttributeSelector(str_replace('@', '', $selector), true);
+            $with = $value === null ? '' : sprintf('[value=%s]', Selector::escapeForAttributeSelector($value, true));
 
-            return $this->page->unstrict(fn (): Locator => $this->page->locator(sprintf('[data-testid=%s], [data-test=%s]', $id, $id)));
+            return $this->page->unstrict(fn (): Locator => $this->page->locator(sprintf('[data-testid=%s]%s, [data-test=%s]%s', $id, $with, $id, $with)));
         }
 
         foreach (['[id="%s"]', '[name="%s"]'] as $format) {
@@ -58,12 +59,13 @@ final readonly class GuessLocator
 
     /**
      * As `for()`, but each check of a wait guesses again: pest-plugin-browser guesses again at
-     * each attempt of a call it retries, and a wait here has the whole timeout.
+     * each attempt of a call it retries, and a wait here has the whole timeout. With a value, the
+     * guess fails at once when no element matches, and the repetition of the call guesses again.
      */
-    public function forRepeated(string $selector): Locator
+    public function forRepeated(string $selector, ?string $value = null): Locator
     {
-        if (Selector::isExplicit($selector) || Selector::isDataTest($selector)) {
-            return $this->for($selector);
+        if ($value !== null || Selector::isExplicit($selector) || Selector::isDataTest($selector)) {
+            return $this->for($selector, $value);
         }
 
         return $this->page->unstrict(fn (): Locator => $this->page->getByText($selector, true))

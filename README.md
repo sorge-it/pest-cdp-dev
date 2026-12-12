@@ -129,10 +129,10 @@ others. This package solves these problems on Pest 4 too.
 
 ## Installation
 
-You need PHP 8.4 or later with `ext-posix` and `ext-sockets`, macOS (tested on arm64) or Linux
-with glibc (on musl, with the system's Chromium), and [Pest](https://pestphp.com/docs/installation)
-4.4 or later, or Pest 5; see [requirements](#requirements) and, before the first run,
-[security](#security).
+You need PHP 8.4 or later with `ext-fileinfo`, `ext-posix` and `ext-sockets`, macOS (tested on
+arm64) or Linux with glibc (on musl, with the system's Chromium), and
+[Pest](https://pestphp.com/docs/installation) 4.4 or later, or Pest 5; see
+[requirements](#requirements) and, before the first run, [security](#security).
 
 1. Replace pest-plugin-browser. This package replaces it in Composer, so remove it first, if your
    project has it:
@@ -392,7 +392,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Give `click()` and each other method with a selector the whole text of an element, `@name`, an `id` or a `name`, or a CSS selector that matches one element, with `>> nth=N` to take one of several; `assertPresent()` counts every match, and `assertSeeIn()` looks inside every match | A CSS selector that matches two elements fails, and a part of an element's text matches nothing. |
 | Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector is CSS when it starts with `#`, `.` or `[`; otherwise when it holds one of `[ ] # > + ~ : * \| ^ , = ( )` or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does | `button` or `nav a` is read as an `id`, a `name` or the text of an element: `click()` waits until the timeout and, for a single word such as `button`, names `:root button` when the tag matches a visible element, `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as CSS. |
 | Build your assets before the run, such as with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
-| Fill a field with `fill()` or `type()`, not with `script()`. Write `click('[name="size"][value="large"] >> nth=0')` for `radio('size', 'large')`. Mark a test that needs `select()` or `check()` with `->todo()` until they are built | A value set with `script()` fires no `input` event, so a component that listens for it does not see the value. `fill()` refuses a select, a checkbox and a radio, and `select()`, `check()` and `radio()` throw a `NotImplementedException`. |
+| Fill a field with `fill()` or `type()`, a select with `select()`, a checkbox with `check()` or `uncheck()`, a radio with `radio()` and a file input with `attach()`, not with `script()` | A value set with `script()` fires no `input` event, so a component that listens for it does not see the value. `fill()` refuses a select, a checkbox, a radio and a file input. |
 | Commit `.chrome-version`, unless `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` are set, and run Pest in the directory that holds it | The first call after `visit()` fails and names the file. |
 | Run `vendor/bin/cdp-browser install` as a step of its own before a run with `--parallel` or under a time limit, as step 4 of [installation](#installation) says | The first browser start downloads the browser and prints nothing; a run that a time limit ends downloads again what it had not finished. |
 | Run `pin` and `install` as the test user; add `--allow-root` only where root installs the browser | `pin`, and `install` of the pinned browser, stop, because a file that root owns breaks the next run as a normal user. |
@@ -417,7 +417,7 @@ Search for a part of the message:
 | `Expected element […] to be present in the DOM` | No element matches the selector. A tag such as `main` is read as an `id`, a `name` or a text. | Check the selector and the page. Write `:root main` for a tag. |
 | `Expected to see text […] within element […]` | No visible element inside the element of the selector holds the text, or no element matches the selector, as in the row above. | Check the text and the selector. |
 | `… matches … elements on …; a strict locator needs one` | A CSS selector matches more than one element, in a method other than `assertPresent()` and `assertSeeIn()`. | Narrow the selector, or add `>> nth=0`. |
-| `The fill of … on … failed: …` | `fill()` or `type()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. The call is retried until the timeout, as in the original. | Give the selector of a text field, a textarea or an element with `contenteditable`, or a value in the format of the field, such as `2026-11-28` for a date. For a radio, write `click('[name="size"][value="large"] >> nth=0')`. For a select, use `select()`, and for a checkbox, `check()`. |
+| `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. |
 | ``The option `…` of `visit()` takes …`` | The option `colorScheme` or `reducedMotion` of `visit()` has a value that Playwright's protocol refuses, such as `null`. | Give one of the values that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. | On Linux, do step 2 of [installation](#installation). Start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
 | `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase`; see step 5 of [installation](#installation). Without Laravel, give a full URL. |
@@ -454,25 +454,19 @@ Do not use it for:
 ### What it does not do yet
 
 - **[The API of pest-plugin-browser](#the-api-of-pest-plugin-browser)** gives each method its state.
-  On `Webpage`, which takes each call on the page, these are built: `assertAttribute()`,
+  On `Webpage`, which takes each call on the page, these are built: `append()`, `assertAttribute()`,
   `assertAttributeMissing()`, `assertDontSee()`, `assertMissing()`, `assertNoJavaScriptErrors()`,
-  `assertPathIs()`, `assertPresent()`, `assertSee()`, `assertSeeIn()`, `assertVisible()`, `click()`,
-  `content()`, `fill()`, `hover()`, `keys()`, `navigate()`, `press()`, `refresh()`, `resize()`,
-  `screenshot()`, `script()`, `type()`, `url()`, `wait()`, `waitForEvent()` and
-  `waitForText()`. Every other method throws a `NotImplementedException` that names it, at run
-  time. Not built yet, among others: `select()`, `check()`, `radio()`, `clear()`, `typeSlowly()`,
-  `attach()`, `assertValue()`, `assertDontSeeIn()`, `assertNotPresent()`, `back()` and
-  `assertTitle()`. For `clear('name')`, write `fill('name', '')`, and for `radio('size', 'large')`,
-  write `click('[name="size"][value="large"] >> nth=0')`, as the original clicks the first such
-  element. For `attach()`, set the files of the input from `script()` with a `DataTransfer` of a
-  `File`, dispatch `input` and `change` with `bubbles: true`, as `attach()` does, then click the
-  submit button ([A9](#the-app-server)).
+  `assertPathIs()`, `assertPresent()`, `assertSee()`, `assertSeeIn()`, `assertVisible()`,
+  `attach()`, `check()`, `clear()`, `click()`, `content()`, `fill()`, `hover()`, `keys()`,
+  `navigate()`, `press()`, `radio()`, `refresh()`, `resize()`, `screenshot()`, `script()`,
+  `select()`, `submit()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`, `wait()`,
+  `waitForEvent()` and `waitForText()`. Every other method throws a `NotImplementedException` that
+  names it, at run time.
   `press()` is `click()`, as in the original.
 - **`keys()`** presses one key for each item of the array, such as `keys('#name', ['Tab',
-  'Enter'])`. It knows the letters A to Z, the digits 0 to 9, `Space`, `Backspace`, `Tab`, `Enter`,
-  `Escape`, `Delete`, `PageUp`, `PageDown`, `Home`, `End` and the four arrow keys, such as
-  `ArrowLeft`. Another key, such as `F1` or `Insert`, and another character, such as `@` or `.`,
-  throw a `NotImplementedException`. For a character, give the text to `fill()`.
+  'Enter'])`. It knows each key of the US layout of Playwright, by its character, such as `a`, `A`,
+  `@` or `.`, or by its name, such as `Enter`, `F1` or `ArrowLeft`. A modifier, alone or with a
+  key, such as `Shift` or `Shift+Tab`, throws a `NotImplementedException`.
 - **`fill()` and `type()`** take any text for a text field, a textarea or an element with
   `contenteditable`; `type()` is `fill()`, as in the original. A text field is an input without a
   type, of a type that the browser does not know, or of the type `text`, `email`, `password`,
@@ -481,8 +475,9 @@ Do not use it for:
   or a textarea fires `change` when the focus leaves it, as in Playwright; an empty value is a
   press of `Delete`. A field of the type `number`, `date`, `time`, `datetime-local`, `month`,
   `week`, `color` or `range` takes only a valid value, and each of these types except `number`
-  gets `input` and `change` at once. A select and an input of another type, such as `checkbox`,
-  `radio` or `file`, take no value. `assertAttribute('#name', 'value', …)` reads the attribute, which
+  gets `input` and `change` at once. As in Playwright, they refuse a select and an input of another
+  type: a select takes `select()`, a checkbox `check()` or `uncheck()`, a radio `radio()`, and a
+  file input `attach()`. `assertAttribute('#name', 'value', …)` reads the attribute, which
   `fill()` does not change. For the value of the field, and for `assertValue()`, write
   `expect($page->script("document.querySelector('#name').value"))->toBe('Ada')`.
 - **Four classes of the original are not built yet:** `Livewire`, `TestableLivewire`, `From` and
@@ -501,7 +496,7 @@ Do not use it for:
   `Class "Pest\Browser\Enums\BrowserType" not found`; a `catch` of one of these exceptions catches
   nothing.
 - **A built method can still refuse an argument:** `wait()` without seconds; `keys()` with a
-  modifier, such as `Shift+Tab`, or with a key that it does not know; a selector engine, such as
+  modifier, such as `Shift+Tab`; a selector engine, such as
   `xpath=` or `role=`; an option of `visit()` that is in neither `Context::OPTIONS` (`viewport`,
   `deviceScaleFactor`, `isMobile`, `hasTouch`, `locale`, `timezoneId`, `colorScheme`,
   `reducedMotion`, `userAgent`) nor `Frame::GOTO_OPTIONS` (`waitUntil`, `timeout`, `referer`); an
@@ -564,7 +559,7 @@ documentation and source; the demo numbers come from [measurements](#measurement
 | PHP | 8.4 or later; 8.3 or later with 4.3.1 | 8.2 or later | 8.4 or later | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
 | Test runner | 5.3.0 needs Pest 5.2.1 or later; 4.3.1 needs Pest 4.4.5 or later | PHPUnit or Pest, through `php artisan dusk` | Pest 4.4 or later, or Pest 5 | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
 | Platforms | those of Playwright, as its docs list them as of 2026-11-16: Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04 on x64 or arm64, Windows 11 or later, Windows Server 2019 or later, WSL, macOS 14 or later | those of ChromeDriver; the docs list no supported platform | macOS (tested on arm64), and Linux with glibc; Alpine Linux with the system's Chromium; no Windows | [Playwright docs](https://playwright.dev/docs/intro), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
-| Debugging | `--headed`, `--debug` and `--trace` | a screenshot of a failed test and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | none of these yet; a failure saves a screenshot and adds the console logs | [Pest docs](https://pestphp.com/docs/browser-testing), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [What it does not do yet](#what-it-does-not-do-yet) |
+| Debugging | `--headed`, `--debug` and `--trace` | a screenshot of a failed test and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | a failure saves a screenshot and adds the console logs | [Pest docs](https://pestphp.com/docs/browser-testing), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [What it does not do yet](#what-it-does-not-do-yet) |
 | Node and npm | needed: `npm install playwright@latest` and `npx playwright install` | not needed | not needed | [Pest docs](https://pestphp.com/docs/browser-testing), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
 | Serves the app of the test | from the test process, with amphp | a server in another process, such as `php artisan serve` | from the test process, with `sorge-it/http-server` | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [How it works](#how-it-works) |
 | The page sees `RefreshDatabase` | yes | no: "your Dusk tests should never use the `RefreshDatabase` trait" | yes | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [A test with Laravel](#a-test-with-laravel) |
@@ -744,7 +739,7 @@ classes of the package.
 | `TestableLivewire::assertNotSetStrict()` | not yet |
 | `TestableLivewire::assertSet()` | not yet |
 | `TestableLivewire::assertSetStrict()` | not yet |
-| `Webpage::append()` | not yet |
+| `Webpage::append()` | built |
 | `Webpage::assertAriaAttribute()` | not yet |
 | `Webpage::assertAttribute()` | built |
 | `Webpage::assertAttributeContains()` | not yet |
@@ -811,11 +806,11 @@ classes of the package.
 | `Webpage::assertValue()` | not yet |
 | `Webpage::assertValueIsNot()` | not yet |
 | `Webpage::assertVisible()` | built |
-| `Webpage::attach()` | not yet |
+| `Webpage::attach()` | built |
 | `Webpage::attribute()` | not yet |
 | `Webpage::back()` | not yet |
-| `Webpage::check()` | not yet |
-| `Webpage::clear()` | not yet |
+| `Webpage::check()` | built |
+| `Webpage::clear()` | built |
 | `Webpage::click()` | built |
 | `Webpage::content()` | built |
 | `Webpage::dd()` | not yet |
@@ -830,21 +825,21 @@ classes of the package.
 | `Webpage::online()` | not yet |
 | `Webpage::press()` | built |
 | `Webpage::pressAndWaitFor()` | not yet |
-| `Webpage::radio()` | not yet |
+| `Webpage::radio()` | built |
 | `Webpage::refresh()` | built |
 | `Webpage::resize()` | built |
 | `Webpage::rightClick()` | not yet |
 | `Webpage::screenshot()` | built |
 | `Webpage::screenshotElement()` | not yet |
 | `Webpage::script()` | built |
-| `Webpage::select()` | not yet |
+| `Webpage::select()` | built |
 | `Webpage::shell()` | not yet |
-| `Webpage::submit()` | not yet |
+| `Webpage::submit()` | built |
 | `Webpage::text()` | not yet |
 | `Webpage::tinker()` | not yet |
 | `Webpage::type()` | built |
-| `Webpage::typeSlowly()` | not yet |
-| `Webpage::uncheck()` | not yet |
+| `Webpage::typeSlowly()` | built |
+| `Webpage::uncheck()` | built |
 | `Webpage::url()` | built |
 | `Webpage::value()` | not yet |
 | `Webpage::wait()` | built |
@@ -998,7 +993,7 @@ from the private app that [measurements](#measurements) describes:
 | Difference | Why | Playwright's way costs |
 |---|---|---|
 | `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. | 34 s of browser CPU time and 40 s of PHP CPU time |
-| The locator runs in an isolated world, with its own code of 30.4 KB (P2) | Playwright puts a 300 KB script in each page. | 9 s of browser CPU time |
+| The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page. | 9 s of browser CPU time |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
 
@@ -1135,7 +1130,7 @@ pest-plugin-browser, a call that fails is retried until the timeout has passed; 
 
 | # | What the package does | Peer | Original |
 |---|---|---|---|
-| R1 | `click()`, `press()` and `keys()` run once, as in 5.1.0, and `navigate()` and `refresh()`, as in 5.2.0: an action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. `fill()`, `type()` and `hover()` are retried, as in 4.3.1 and 5.3.0. #302 and #227, which would take `fill()` and `type()` out of the retries, are open. In this package, an attempt that timed out is not retried. So each check in the wait of `fill()`, `type()` and `hover()` guesses the `id`, the `name` or the text again, as each attempt of the original does. Each attempt of `fill()` replaces the text. `withKeyDown()`, `withinFrame()` and `submit()` run once, as in 5.3.0 (#249, #322, #276). | pest-plugin-browser | [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
+| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. The other calls of that list, `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()`, run once as well. `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `radio()`, `attach()` and `hover()` are retried, as in 4.3.1 and 5.3.0, also after the action fails, such as `check()` of an element that is not a checkbox. #302 and #227, which would take `fill()` and `type()` out of the retries, are open. In this package, an attempt that timed out is not retried. So each check in the wait of `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()` guesses the `id`, the `name` or the text again, as each attempt of the original does. Each attempt of `fill()` replaces the text. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
 | R2 | Each attempt of a retry has the time that is left, but at least one second and twice the time of the slowest attempt before it, so a call that takes more than a second still ends. 5.3.0 gives each attempt the time that is left, at least 1 ms (#276); 5.2.0 cuts each attempt at one second. | pest-plugin-browser | [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276) |
 | R3 | An attempt that fails resets the assertion count without a deprecation, as in 5.3.0. | pest-plugin-browser | [pest-plugin-browser #253](https://github.com/pestphp/pest-plugin-browser/pull/253) |
 | R4 | A call that fails counts one assertion, as a PHPUnit assertion does, so Pest does not also report the test as risky, as in 5.3.0 (#298, #341). 5.2.0 counts none for a check that fails without `expect()`, such as `assertSee()`. | pest-plugin-browser | [pest-plugin-browser #298](https://github.com/pestphp/pest-plugin-browser/pull/298), [pest-plugin-browser #341](https://github.com/pestphp/pest-plugin-browser/pull/341) |
@@ -1192,7 +1187,10 @@ package does not have, because it speaks CDP over a pipe without Node.
 
 A selector is read as in 4.3.1 and 5.3.0: CSS when it looks like CSS, `@name` as `data-testid` or
 `data-test`, then an `id` or a `name`, and otherwise the whole text of an element. `fill()`,
-`type()` and `hover()` guess again at each check of their wait. Only a CSS selector is strict: two
+`type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()` guess again at
+each check of their wait. With a value, `check()`, `uncheck()` and `radio()` take an element of the
+`id` or the `name` with that value, and the call is retried until one matches, as in the original.
+Only a CSS selector is strict: two
 matches fail it, except in `assertPresent()`, which counts every match, and `assertSeeIn()`, which
 looks inside every match. `assertSeeIn()` passes when one element with the text is visible, as in
 5.3.0; 4.3.1 fails when two elements of which neither holds the other have it. The text matches
@@ -1224,8 +1222,31 @@ once the element is visible and the field enabled and not read-only. An element 
 Playwright also reads the implicit role, such as that of a `th`, which this package does not
 compute. An input of the type `date`, `time`, `datetime-local`, `month`, `week`, `color` or `range`
 gets the value at once; any other field gets it as inserted text, without key events, and an empty
-value as a press of `Delete`. `keys()` knows the keys that [what it does not do
-yet](#what-it-does-not-do-yet) lists, without a modifier.
+value as a press of `Delete`. `clear()` is such a fill with an empty value, and `append()` a fill
+with the value of the field and the text after it.
+
+`select()` makes the checks of `fill()` but the one for read-only, and then needs a select, as in
+Playwright. Each value picks the option of that value or label; a select with `multiple` takes
+one option for each value, any other select the first option that a value picks. It waits for an
+option that is missing or disabled, then fires `input` and `change`. `check()` and `uncheck()`
+read the state of a checkbox, a radio, or an element with `aria-checked` and an explicit `role`
+that allows it, such as `switch`. When the state differs, they click with the checks of
+`click()`, and fail when the click did not change it; `uncheck()` of a checked radio fails, as in
+Playwright. `radio()` clicks the radio, as in the original. `attach()` reads the file of the path
+in PHP, as the original does, and gives it to the file input, also a hidden one, with its name and
+its MIME type; then the input fires `input` and `change`, as in Playwright. A path that is not a
+readable file, such as a directory, fails before the page is asked; the original sends a directory
+as an empty file. `submit()` clicks the element that matches
+`[type="submit"]`, so the app receives the name and the value of the button; two matches fail, as
+the selector is CSS.
+
+`typeSlowly()` focuses the element and presses the key of each character, with the delay between
+its down and up, as `type()` of Playwright with `delay`: an input that does not have the focus gets
+the caret at its start, so the text goes before the text it holds. A character without a key of
+the US layout, such as `é`, is inserted as text after the delay. One timeout covers the focus and
+every key, and, as in the original, it grows by the delay of each character. `keys()` takes each
+key of the US layout by its character or its name, such as `@`, `.` or `F1`, and refuses a
+modifier, as [what it does not do yet](#what-it-does-not-do-yet) says.
 
 `screenshot()` takes one pixel for each CSS pixel, as Playwright does with `scale: 'css'`. Before
 the capture it ends each finite animation and starts each infinite one again; after it, the infinite
@@ -1262,7 +1283,7 @@ pages the tests visit. Report a vulnerability as [SECURITY.md](.github/SECURITY.
 
 ## Requirements
 
-- PHP 8.4 or later, with `ext-posix`, `ext-sockets` and `proc_open()`.
+- PHP 8.4 or later, with `ext-fileinfo`, `ext-posix`, `ext-sockets` and `proc_open()`.
 - Pest 4.4 or later, or Pest 5. The package replaces pest-plugin-browser
   `^4.0 || >=5.0 <5.4`. A project that requires pest-plugin-browser 5.4 or later gets a conflict
   from Composer.

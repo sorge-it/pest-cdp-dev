@@ -36,6 +36,17 @@ final class PestPluginBrowser
     ];
 
     /**
+     * The calls that `AwaitableWebpage` of the last 5.x makes once, in its order. A repeat would
+     * run the action again: a second click closes a menu, a second navigation starts another load.
+     *
+     * @var list<string>
+     */
+    public const array NON_AWAITABLE = [
+        'assertScreenshotMatches', 'assertNoAccessibilityIssues', 'typeSlowly', 'click', 'rightClick', 'press', 'pressAndWaitFor',
+        'keys', 'drag', 'append', 'withKeyDown', 'withinFrame', 'submit', 'navigate', 'refresh', 'back', 'forward',
+    ];
+
+    /**
      * The methods of `METHODS` that are out of scope for good, not built later; see the README
      * section Scope.
      *

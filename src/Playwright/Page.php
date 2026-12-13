@@ -26,8 +26,9 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
 
 /**
  * One tab, driven over CDP the way Playwright drives a page: the navigations, the calls and the
- * waits go to its main frame, as in Playwright. `goto()` and `reload()` wait for `load`, and each
- * wait ends at the call timeout of `Playwright` and names the page.
+ * waits go to its main frame, as in Playwright. `goto()`, `reload()`, `back()` and `forward()` wait
+ * for `load` of a new document, and each wait ends at the call timeout of `Playwright` and names
+ * the page.
  *
  * @internal
  */
@@ -255,6 +256,37 @@ final class Page
     }
 
     /**
+     * Goes back in the history and waits as `goBack()` of Playwright; at the start of the history
+     * it stays.
+     */
+    public function back(): self
+    {
+        $this->frame->back();
+
+        return $this;
+    }
+
+    /**
+     * Goes forward in the history and waits as `goForward()` of Playwright; at the end of the
+     * history it stays.
+     */
+    public function forward(): self
+    {
+        $this->frame->forward();
+
+        return $this;
+    }
+
+    /**
+     * The number of new documents that a navigation of the page has waited for, so a caller can
+     * tell whether its call, such as `back()`, brought one.
+     */
+    public function documents(): int
+    {
+        return $this->frame->documents();
+    }
+
+    /**
      * Returns at once when the page has reached the state, as in Playwright.
      */
     public function waitForLoadState(string $state = 'load'): void
@@ -267,6 +299,16 @@ final class Page
         $content = $this->frame->evaluateRaw(self::CONTENT, isolated: true);
 
         return is_string($content) ? $content : '';
+    }
+
+    /**
+     * As `title()` of Playwright: `document.title`, read in the isolated world.
+     */
+    public function title(): string
+    {
+        $title = $this->frame->evaluateRaw('document.title', isolated: true);
+
+        return is_string($title) ? $title : '';
     }
 
     public function url(): string

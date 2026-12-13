@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+// SPDX-FileCopyrightText: 2017 Google Inc.
+// SPDX-FileCopyrightText: Microsoft Corporation
+// SPDX-FileCopyrightText: 2026 Stefan Sorge
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Changed: ported for CDP; see THIRD-PARTY-NOTICES.md.
+
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
@@ -40,11 +46,17 @@ final class Frame
     ];
 
     /**
-     * The URL of the last `goto()`, which the messages name.
+     * The URL of the last navigation, which the messages name: of `goto()`, or of the entry of
+     * the history that `back()` or `forward()` goes to.
      */
     private string $url = 'about:blank';
 
     private bool $crashed = false;
+
+    /**
+     * See `documents()`.
+     */
+    private int $documents = 0;
 
     /**
      * The execution context of the isolated world in the current document; null until a call
@@ -117,12 +129,42 @@ final class Frame
         $referer = $options['referer'] ?? null;
         $this->url = $url;
 
-        $this->navigation(sprintf('The event `%s`', $waitUntil), $waitUntil === 'commit' ? null : self::LOAD_STATES[$waitUntil], $timeout, $url, is_string($referer) ? $referer : null);
+        $this->navigation(sprintf('The event `%s`', $waitUntil), $waitUntil === 'commit' ? null : self::LOAD_STATES[$waitUntil], $timeout, fn (int $timeout): ?string => $this->navigate($url, is_string($referer) ? $referer : null, $timeout));
     }
 
     public function reload(): void
     {
-        $this->navigation('The event `load` after the reload', 'load', Defaults::callTimeout());
+        $this->navigation('The event `load` after the reload', 'load', Defaults::callTimeout(), function (int $timeout): false {
+            $this->send('Page.reload', [], $timeout);
+
+            // The answer of a reload has no loader: the next new document is its own.
+            return false;
+        });
+    }
+
+    /**
+     * Goes to the entry before the current one in the history; see `go()`.
+     */
+    public function back(): void
+    {
+        $this->go(-1, 'back()');
+    }
+
+    /**
+     * Goes to the entry after the current one in the history; see `go()`.
+     */
+    public function forward(): void
+    {
+        $this->go(1, 'forward()');
+    }
+
+    /**
+     * The number of new documents that a navigation of this frame has waited for, so a caller
+     * can tell whether its call brought one.
+     */
+    public function documents(): int
+    {
+        return $this->documents;
     }
 
     /**
@@ -300,43 +342,159 @@ final class Frame
     }
 
     /**
-     * Opens the URL, or reloads without one, and waits for the event of the new document or of
-     * the one a script redirects to. Events of earlier documents do not count, also when late.
+     * Goes to the entry of the history at the offset from the current one, as `_go()` of
+     * Playwright: without the entry, it returns at once, as Playwright returns null. Then it waits
+     * as `goBack()` and `goForward()` of Playwright, for the first navigation of the frame: a new
+     * document waits for its `load`, and a step within the document, such as to another fragment
+     * or an entry of `pushState()`, waits only while the document has no `load` yet. A step of a
+     * frame inside the page, such as an `iframe` that went to another URL, ends when that frame
+     * has navigated. One timeout covers the read of the history, the step and the wait.
+     */
+    private function go(int $delta, string $call): void
+    {
+        $what = sprintf('The event `load` after %s', $call);
+        $timeout = Defaults::callTimeout();
+        $deadline = hrtime(true) + $timeout * 1_000_000;
+        $history = $this->sendWithin($what, 'Page.getNavigationHistory', [], $timeout, $deadline);
+        $index = $history['currentIndex'] ?? null;
+        $entries = $history['entries'] ?? null;
+        $entry = is_int($index) && is_array($entries) ? ($entries[$index + $delta] ?? null) : null;
+
+        if (! is_array($entry) || ! is_int($entry['id'] ?? null) || ! is_string($entry['url'] ?? null)) {
+            return;
+        }
+
+        $id = $entry['id'];
+        $this->url = $entry['url'];
+
+        $this->navigation($what, 'load', $timeout, function () use ($what, $id, $timeout, $deadline): false {
+            $this->sendWithin($what, 'Page.navigateToHistoryEntry', ['entryId' => $id], $timeout, $deadline);
+
+            // The answer names no loader: the next new document is its own.
+            return false;
+        }, $entry['url'], $deadline);
+    }
+
+    /**
+     * Sends the call with the time left until the deadline. A call without an answer in that time
+     * names the wait it belongs to, as the navigation of `goto()` does.
+     *
+     * @param  array<string, mixed>  $params
+     * @param  int  $timeout  milliseconds, for the message
+     * @param  int  $deadline  of `hrtime(true)`
+     * @return array<array-key, mixed>
+     */
+    private function sendWithin(string $what, string $method, array $params, int $timeout, int $deadline): array
+    {
+        try {
+            return $this->send($method, $params, max(1, (int) ceil(($deadline - hrtime(true)) / 1_000_000)));
+        } catch (TimeoutException $timeoutException) {
+            throw TimeoutException::waiting($what, $this->url, $timeout, $timeoutException);
+        }
+    }
+
+    /**
+     * Starts the navigation and waits for the event of the new document or of the one a script
+     * redirects to. Events of earlier documents do not count, also when late.
      *
      * @param  string|null  $event  a lifecycle event of Chrome; null waits for nothing
+     * @param  int  $timeout  milliseconds, for the message and for the deadline when none is given
+     * @param  Closure(int): (string|false|null)  $start  sends the navigation within the timeout, and gives the loader of its document, false for the next new document, or null for a navigation within the document
+     * @param  string|null  $entry  the URL of the entry, for a step in the history; see `go()`
+     * @param  int|null  $deadline  of `hrtime(true)`, when an earlier call took part of the timeout
      */
-    private function navigation(string $what, ?string $event, int $timeout, ?string $url = null, ?string $referer = null): void
+    private function navigation(string $what, ?string $event, int $timeout, Closure $start, ?string $entry = null, ?int $deadline = null): void
     {
-        $deadline = hrtime(true) + $timeout * 1_000_000;
+        $deadline ??= hrtime(true) + $timeout * 1_000_000;
         $session = $this->session($what);
-        $frameId = $this->main()->getFrameId();
+        $main = $this->main();
+        $frameId = $main->getFrameId();
         $events = [];
-        $listener = static function (array $params) use (&$events, $frameId): void {
+        // The listeners set these flags; the frames are those inside the page that the step moves.
+        /** @var bool $answered */
+        $answered = false;
+        /** @var bool $sameDocument */
+        $sameDocument = false;
+        /** @var bool $restored */
+        $restored = false;
+        /** @var array<string, true> $frames */
+        $frames = [];
+        /** @var bool $framed */
+        $framed = false;
+        $lifecycle = static function (array $params) use (&$events, $frameId): void {
             if (($params['frameId'] ?? null) === $frameId && is_string($params['name'] ?? null) && is_string($params['loaderId'] ?? null)) {
                 $events[] = [$params['name'], $params['loaderId']];
             }
         };
+        // As Playwright, the first navigation counts: one within the document after an `init`
+        // belongs to the new document. It counts only after the answer to the step and with the
+        // URL of the entry, so a `replaceState()` of the page before the step does not end the
+        // wait for a new document.
+        $within = static function (array $params) use (&$events, &$answered, &$sameDocument, &$frames, &$framed, $frameId, $entry): void {
+            $id = $params['frameId'] ?? null;
 
-        // Reads the events that have arrived, so the listener starts after them.
+            if ($id !== $frameId) {
+                $framed = $framed || (is_string($id) && isset($frames[$id]));
+
+                return;
+            }
+
+            if ($answered && ($params['url'] ?? null) === $entry && ! in_array('init', array_column($events, 0), true)) {
+                $sameDocument = true;
+            }
+        };
+        // A step that a frame inside the page takes: the main frame gets no event for it.
+        $starting = static function (array $params) use (&$frames, $frameId): void {
+            $id = $params['frameId'] ?? null;
+            $type = $params['navigationType'] ?? null;
+
+            if (is_string($id) && $id !== $frameId && is_string($type) && str_starts_with($type, 'history')) {
+                $frames[$id] = true;
+            }
+        };
+        // A document from the back-forward cache sends no lifecycle event: it had its `load`
+        // before. Puppeteer ends its wait on this event too. Chrome without
+        // `--disable-back-forward-cache` uses the cache; `chrome-headless-shell` never does.
+        $navigated = static function (array $params) use (&$restored, &$frames, &$framed, $frameId): void {
+            $frame = $params['frame'] ?? null;
+            $id = is_array($frame) ? ($frame['id'] ?? null) : null;
+
+            if ($id === $frameId && ($params['type'] ?? null) === 'BackForwardCacheRestore') {
+                $restored = true;
+            }
+
+            $framed = $framed || (is_string($id) && isset($frames[$id]));
+        };
+
+        // Reads the events that have arrived, so the listeners start after them.
         $this->waitUntil($what, static fn (): bool => true, $deadline, $timeout);
-        $session->on('method:Page.lifecycleEvent', $listener);
+        $session->on('method:Page.lifecycleEvent', $lifecycle);
+
+        if ($entry !== null) {
+            $session->on('method:Page.navigatedWithinDocument', $within);
+            $session->on('method:Page.frameStartedNavigating', $starting);
+            $session->on('method:Page.frameNavigated', $navigated);
+        }
 
         try {
-            if ($url === null) {
-                $this->send('Page.reload', [], $timeout);
-                // The answer of a reload has no loader: the next new document is its own.
-                $loader = false;
-            } else {
-                $loader = $this->navigate($url, $referer, $timeout);
-            }
+            $loader = $start($timeout);
+            $answered = true;
 
             if ($loader !== null && $event !== null) {
-                $this->waitUntil($what, static function () use (&$events, $loader, $event): bool {
-                    return self::reached($events, $loader, $event);
+                $newDocument = false;
+                $this->waitUntil($what, static function () use (&$events, &$sameDocument, &$restored, &$framed, &$newDocument, $loader, $event, $main): bool {
+                    $newDocument = $restored || self::reached($events, $loader, $event);
+
+                    return $newDocument || $framed || ($sameDocument && array_key_exists($event, $main->getLifeCycle()));
                 }, $deadline, $timeout);
+
+                $this->documents += $newDocument ? 1 : 0;
             }
         } finally {
-            $session->removeListener('method:Page.lifecycleEvent', $listener);
+            $session->removeListener('method:Page.lifecycleEvent', $lifecycle);
+            $session->removeListener('method:Page.navigatedWithinDocument', $within);
+            $session->removeListener('method:Page.frameStartedNavigating', $starting);
+            $session->removeListener('method:Page.frameNavigated', $navigated);
         }
     }
 

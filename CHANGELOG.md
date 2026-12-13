@@ -37,6 +37,20 @@
   describes each, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where `assertCount()` and `assertScript()` differ from 5.3.0.
+- `assertUrlIs()`, `assertPathBeginsWith()`, `assertPathContains()`, `assertPathEndsWith()`,
+  `assertPathIsNot()`, `assertSchemeIs()`, `assertSchemeIsNot()`, `assertHostIs()`,
+  `assertHostIsNot()`, `assertPortIs()`, `assertPortIsNot()`, `assertFragmentIs()`,
+  `assertFragmentIsNot()`, `assertFragmentBeginsWith()`, `assertQueryStringHas()`,
+  `assertQueryStringMissing()`, `assertRoute()`, `assertTitle()` and `assertTitleContains()` assert
+  the URL and the title of the page, as in pest-plugin-browser 5.3.0, with its messages, and each
+  is repeated until it holds.
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes each.
+- `back()` and `forward()` go through the history of the page as `goBack()` and `goForward()` of
+  Playwright: to another document they wait for its `load` event, and at the start or the end of
+  the history they stay on the page. After a step to another document, the error of the app that
+  the document before left is dropped, as [A3](https://github.com/sorge-it/pest-plugin-browser-cdp#the-app-server)
+  says.
 
 ## 0.1.1 - 2026-12-11
 

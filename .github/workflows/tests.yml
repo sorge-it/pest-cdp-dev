@@ -145,6 +145,9 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: curl, gd, mbstring, pcntl, posix, sockets
           coverage: ${{ matrix.coverage || 'none' }}
+          # The php.ini of setup-php turns assertions off; a line with `assert()` counts for the
+          # coverage only when it runs.
+          ini-values: ${{ matrix.coverage && 'zend.assertions=1' || '' }}
           tools: ${{ env.SETUP_PHP_COMPOSER }}
 
       - name: Install dependencies
@@ -281,6 +284,8 @@ jobs:
           php-version: '8.5'
           extensions: curl, gd, mbstring, pcntl, posix, sockets
           coverage: pcov
+          # As in the job of the newest versions: `assert()` runs only with assertions on.
+          ini-values: zend.assertions=1
           tools: ${{ env.SETUP_PHP_COMPOSER }}
 
       - name: Install dependencies

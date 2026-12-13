@@ -8,6 +8,7 @@ use Closure;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\ExpectationFailedException;
 use ReflectionProperty;
+use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
@@ -36,16 +37,25 @@ final readonly class AwaitableWebpage
     private const array NEW_DOCUMENT = ['navigate', 'refresh'];
 
     /**
+     * The steps in the history. Only a step to another document drops the error of the document
+     * before; a step within the document, or none at an end of the history, keeps it.
+     */
+    private const array HISTORY = ['back', 'forward'];
+
+    /**
      * The calls that only read the page. Another call, such as `script()` or `click()`, may have
      * changed the page in an attempt that ended without an answer.
      */
     private const array READ_ONLY = [
         'assertAriaAttribute', 'assertAttribute', 'assertAttributeContains', 'assertAttributeDoesntContain', 'assertAttributeMissing',
         'assertButtonDisabled', 'assertButtonEnabled', 'assertChecked', 'assertCount', 'assertDataAttribute', 'assertDisabled', 'assertDontSee',
-        'assertDontSeeIn', 'assertDontSeeLink', 'assertEnabled', 'assertFocused', 'assertIndeterminate', 'assertMissing',
-        'assertNoJavaScriptErrors', 'assertNotChecked', 'assertNotFocused', 'assertNotPresent', 'assertNotSelected', 'assertPathIs',
-        'assertPresent', 'assertRadioNotSelected', 'assertRadioSelected', 'assertSee', 'assertSeeAnythingIn', 'assertSeeIn', 'assertSeeLink',
-        'assertSeeNothingIn', 'assertSelected', 'assertSourceHas', 'assertSourceInHas', 'assertSourceInMissing', 'assertSourceMissing',
+        'assertDontSeeIn', 'assertDontSeeLink', 'assertEnabled', 'assertFocused', 'assertFragmentBeginsWith', 'assertFragmentIs',
+        'assertFragmentIsNot', 'assertHostIs', 'assertHostIsNot', 'assertIndeterminate', 'assertMissing', 'assertNoJavaScriptErrors',
+        'assertNotChecked', 'assertNotFocused', 'assertNotPresent', 'assertNotSelected', 'assertPathBeginsWith', 'assertPathContains',
+        'assertPathEndsWith', 'assertPathIs', 'assertPathIsNot', 'assertPortIs', 'assertPortIsNot', 'assertPresent', 'assertQueryStringHas',
+        'assertQueryStringMissing', 'assertRadioNotSelected', 'assertRadioSelected', 'assertRoute', 'assertSchemeIs', 'assertSchemeIsNot',
+        'assertSee', 'assertSeeAnythingIn', 'assertSeeIn', 'assertSeeLink', 'assertSeeNothingIn', 'assertSelected', 'assertSourceHas',
+        'assertSourceInHas', 'assertSourceInMissing', 'assertSourceMissing', 'assertTitle', 'assertTitleContains', 'assertUrlIs',
         'assertValue', 'assertValueIsNot', 'assertVisible', 'attribute', 'content', 'text', 'url', 'value', 'waitForText',
     ];
 
@@ -65,9 +75,10 @@ final readonly class AwaitableWebpage
     public function __call(string $name, array $arguments): mixed
     {
         $webpage = new Webpage($this->page, $this->initialUrl);
-        $call = static fn (): mixed => $webpage->{$name}(...$arguments);
-
         $server = ServerManager::instance()->http();
+        $call = in_array($name, self::HISTORY, true)
+            ? fn (): Webpage => $this->step($name, $webpage, $server)
+            : static fn (): mixed => $webpage->{$name}(...$arguments);
 
         if (in_array($name, self::NEW_DOCUMENT, true)) {
             $server->flush();
@@ -100,6 +111,33 @@ final readonly class AwaitableWebpage
     public function page(): Page
     {
         return $this->page;
+    }
+
+    /**
+     * Calls `back()` or `forward()` of the `Webpage`. A step that brought a new document, or ran
+     * out of time, drops the error that the document before left, unless the new document left
+     * one of its own: an old error must not hide the timeout.
+     */
+    private function step(string $name, Webpage $webpage, HttpServer $server): Webpage
+    {
+        $before = $server->lastThrowable();
+        $documents = $this->page->documents();
+
+        try {
+            $webpage->{$name}();
+        } catch (TimeoutException $timeoutException) {
+            if ($server->lastThrowable() === $before) {
+                $server->flush();
+            }
+
+            throw $timeoutException;
+        }
+
+        if ($this->page->documents() !== $documents && $server->lastThrowable() === $before) {
+            $server->flush();
+        }
+
+        return $webpage;
     }
 
     /**

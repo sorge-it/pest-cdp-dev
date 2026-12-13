@@ -6,6 +6,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Api;
 
 use BadMethodCallException;
 use PHPUnit\Framework\ExpectationFailedException;
+use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
@@ -101,6 +102,28 @@ final readonly class Webpage
     public function navigate(string $url, array $options = []): self
     {
         $this->page->goto(Url::from($url), $options);
+
+        return $this;
+    }
+
+    /**
+     * Goes back in the history: to another document, it waits for its `load` event. At the start
+     * of the history, it stays on the page, as Playwright does.
+     */
+    public function back(): self
+    {
+        $this->page->back();
+
+        return $this;
+    }
+
+    /**
+     * Goes forward in the history: to another document, it waits for its `load` event. At the
+     * end of the history, it stays on the page, as Playwright does.
+     */
+    public function forward(): self
+    {
+        $this->page->forward();
 
         return $this;
     }
@@ -591,10 +614,267 @@ final readonly class Webpage
      */
     public function assertPathIs(string $path): self
     {
-        $pattern = str_replace('\*', '.*', preg_quote($path, '/'));
-        $actual = parse_url($this->page->url(), PHP_URL_PATH) ?? '';
+        $actual = $this->urlPart(PHP_URL_PATH);
 
-        expect($actual)->toMatch('/^'.$pattern.'$/u', sprintf('Actual path [%s] does not equal expected path [%s].', $actual, $path));
+        expect($actual)->toMatch('/^'.$this->wildcard($path).'$/u', sprintf('Actual path [%s] does not equal expected path [%s].', $actual, $path));
+
+        return $this;
+    }
+
+    public function assertPathIsNot(string $path): self
+    {
+        expect($this->urlPart(PHP_URL_PATH))->not->toBe($path, sprintf('Path [%s] should not equal the actual value.', $path));
+
+        return $this;
+    }
+
+    /**
+     * As in pest-plugin-browser, an empty path fails the `assert()` of PHP when assertions run.
+     */
+    public function assertPathBeginsWith(string $path): self
+    {
+        $actual = $this->urlPart(PHP_URL_PATH);
+
+        assert($path !== '', 'Expected path to not be empty.');
+
+        expect($actual)->toStartWith($path, sprintf('Actual path [%s] does not begin with expected path [%s].', $actual, $path));
+
+        return $this;
+    }
+
+    /**
+     * As in pest-plugin-browser, an empty path fails the `assert()` of PHP when assertions run.
+     */
+    public function assertPathEndsWith(string $path): self
+    {
+        $actual = $this->urlPart(PHP_URL_PATH);
+
+        assert($path !== '', 'Expected path to not be empty.');
+
+        expect($actual)->toEndWith($path, sprintf('Actual path [%s] does not end with expected path [%s].', $actual, $path));
+
+        return $this;
+    }
+
+    public function assertPathContains(string $path): self
+    {
+        $actual = $this->urlPart(PHP_URL_PATH);
+
+        expect(str_contains($actual, $path))->toBeTrue(sprintf('Actual path [%s] does not contain the expected string [%s].', $actual, $path));
+
+        return $this;
+    }
+
+    /**
+     * Asserts the path of the named route with its parameters, as `assertPathIs()` does. Without
+     * the `route()` of Laravel, it throws as 5.3.0 does.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    public function assertRoute(string $route, array $parameters = []): self
+    {
+        $path = function_exists('route') ? route($route, $parameters, false) : throw new RuntimeException('The [route] function is not available. Ensure you are using a framework that provides this function.');
+
+        return $this->assertPathIs($path);
+    }
+
+    /**
+     * Asserts the URL without its query string and its fragment, and without `/` at its end. A
+     * value that starts with `/` asserts the path. `*` stands for any text.
+     */
+    public function assertUrlIs(string $url): self
+    {
+        $pattern = '/^'.$this->wildcard($url).'$/u';
+        $segments = parse_url($this->page->url()) ?: [];
+
+        if (str_starts_with($url, '/')) {
+            $actual = $segments['path'] ?? '';
+
+            expect($actual)->toMatch($pattern, sprintf('Actual path [%s] does not equal expected path [%s].', $actual, $url));
+
+            return $this;
+        }
+
+        $port = isset($segments['port']) ? ':'.$segments['port'] : '';
+        $actual = mb_rtrim(($segments['scheme'] ?? '').'://'.($segments['host'] ?? '').$port.($segments['path'] ?? ''), '/');
+
+        expect($actual)->toMatch($pattern, sprintf('Actual URL [%s] does not equal expected URL [%s].', $actual, $url));
+
+        return $this;
+    }
+
+    /**
+     * Asserts the scheme; `*` stands for any text. As in pest-plugin-browser, the message names
+     * the pattern.
+     */
+    public function assertSchemeIs(string $scheme): self
+    {
+        $pattern = $this->wildcard($scheme);
+        $actual = $this->urlPart(PHP_URL_SCHEME);
+
+        expect($actual)->toMatch('/^'.$pattern.'$/u', sprintf('Actual scheme [%s] does not equal expected scheme [%s].', $actual, $pattern));
+
+        return $this;
+    }
+
+    public function assertSchemeIsNot(string $scheme): self
+    {
+        expect($this->urlPart(PHP_URL_SCHEME))->not->toBe($scheme, sprintf('Scheme [%s] should not equal the actual value.', $scheme));
+
+        return $this;
+    }
+
+    /**
+     * Asserts the host; `*` stands for any text. As in pest-plugin-browser, the message names the
+     * pattern.
+     */
+    public function assertHostIs(string $host): self
+    {
+        $pattern = $this->wildcard($host);
+        $actual = $this->urlPart(PHP_URL_HOST);
+
+        expect($actual)->toMatch('/^'.$pattern.'$/u', sprintf('Actual host [%s] does not equal expected host [%s].', $actual, $pattern));
+
+        return $this;
+    }
+
+    public function assertHostIsNot(string $host): self
+    {
+        expect($this->urlPart(PHP_URL_HOST))->not->toBe($host, sprintf('Host [%s] should not equal the actual value.', $host));
+
+        return $this;
+    }
+
+    /**
+     * Asserts the port, which is `80` when the URL has none, also for `https`, as in
+     * pest-plugin-browser; `*` stands for any text, and the message names the pattern.
+     */
+    public function assertPortIs(string $port): self
+    {
+        $pattern = $this->wildcard($port);
+        $actual = $this->urlPart(PHP_URL_PORT, '80');
+
+        // As in pest-plugin-browser: one assertion counts, and a failure has no comparison.
+        expect(true)->toBeTrue();
+
+        if (preg_match('/^'.$pattern.'$/u', $actual) !== 1) {
+            throw new ExpectationFailedException(sprintf('Actual port [%s] does not equal expected port [%s].', $actual, $pattern));
+        }
+
+        return $this;
+    }
+
+    public function assertPortIsNot(string $port): self
+    {
+        expect($this->urlPart(PHP_URL_PORT, '80'))->not->toBe($port, sprintf('Port [%s] should not equal the actual value.', $port));
+
+        return $this;
+    }
+
+    /**
+     * Asserts the fragment; `*` stands for any text.
+     */
+    public function assertFragmentIs(string $fragment): self
+    {
+        $actual = $this->urlPart(PHP_URL_FRAGMENT);
+
+        expect($actual)->toMatch('/^'.$this->wildcard($fragment).'$/u', sprintf('Actual fragment [%s] does not equal expected fragment [%s].', $actual, $fragment));
+
+        return $this;
+    }
+
+    public function assertFragmentIsNot(string $fragment): self
+    {
+        expect($this->urlPart(PHP_URL_FRAGMENT))->not->toBe($fragment, sprintf('Fragment [%s] should not equal the actual value.', $fragment));
+
+        return $this;
+    }
+
+    /**
+     * As in pest-plugin-browser, an empty fragment fails the `assert()` of PHP when assertions
+     * run.
+     */
+    public function assertFragmentBeginsWith(string $fragment): self
+    {
+        $actual = $this->urlPart(PHP_URL_FRAGMENT);
+
+        assert($fragment !== '', 'Expected fragment to not be empty.');
+
+        expect($actual)->toStartWith($fragment, sprintf('Actual fragment [%s] does not begin with expected fragment [%s].', $actual, $fragment));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the query string has the parameter, and with a value, that it has this value.
+     * The names and values are read by `parse_str()`, as in pest-plugin-browser: `a[]=1` is an
+     * array, which no value matches, and `.` or a space in a name becomes `_`.
+     */
+    public function assertQueryStringHas(string $name, ?string $value = null): self
+    {
+        $url = $this->page->url();
+        $query = parse_url($url, PHP_URL_QUERY);
+
+        expect(is_string($query))->toBeTrue(sprintf('Did not see expected query string in [%s].', $url));
+        parse_str((string) $query, $parameters);
+        expect(isset($parameters[$name]))->toBeTrue(sprintf('Did not see expected query string parameter [%s] in [%s].', $name, $url));
+
+        if ($value === null) {
+            return $this;
+        }
+
+        $actual = $parameters[$name];
+        $shown = is_array($actual) ? implode(',', array_map(static fn (mixed $item): string => is_string($item) ? $item : 'Array', $actual)) : $actual;
+
+        expect($actual)->toBe($value, sprintf('Query string parameter [%s] had value [%s], but expected [%s].', $name, $shown, $value));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the query string lacks the parameter, as `parse_str()` reads it. A URL without
+     * a query string passes.
+     */
+    public function assertQueryStringMissing(string $name): self
+    {
+        $url = $this->page->url();
+        $query = parse_url($url, PHP_URL_QUERY);
+
+        if (! is_string($query)) {
+            expect(true)->toBeTrue();
+
+            return $this;
+        }
+
+        parse_str($query, $parameters);
+
+        expect(! isset($parameters[$name]))->toBeTrue(sprintf('Found unexpected query string parameter [%s] in [%s].', $name, $url));
+
+        return $this;
+    }
+
+    /**
+     * Asserts the title of the page, as `document.title` gives it.
+     */
+    public function assertTitle(string|int|float $title): self
+    {
+        $title = (string) $title;
+        $actual = $this->page->title();
+
+        expect($actual)->toBe($title, sprintf("Expected page title to be '[%s]' but found '[%s]' on the page initially with the url [%s].", $title, $actual, $this->initialUrl));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the title of the page holds the text, case-sensitively.
+     */
+    public function assertTitleContains(string|int|float $title): self
+    {
+        $title = (string) $title;
+        $actual = $this->page->title();
+
+        expect(str_contains($actual, $title))->toBeTrue(sprintf("Expected page title to contain '[%s]' but found '[%s]' on the page initially with the url [%s].", $title, $actual, $this->initialUrl));
 
         return $this;
     }
@@ -785,6 +1065,25 @@ final readonly class Webpage
         $this->page->screenshot($fullPage, $filename ?? Screenshot::name());
 
         return $this;
+    }
+
+    /**
+     * The part of the current URL as `parse_url()` gives it, or the default without it.
+     */
+    private function urlPart(int $component, string $default = ''): string
+    {
+        $part = parse_url($this->page->url(), $component);
+
+        return is_string($part) || is_int($part) ? (string) $part : $default;
+    }
+
+    /**
+     * The value as a pattern of a regular expression with `/` as delimiter, in which `*` stands
+     * for any text, as pest-plugin-browser builds it.
+     */
+    private function wildcard(string $value): string
+    {
+        return str_replace('\*', '.*', preg_quote($value, '/'));
     }
 
     /**

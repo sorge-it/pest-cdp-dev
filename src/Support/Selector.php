@@ -11,9 +11,8 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Support;
 
 /**
- * The selectors of pest-plugin-browser, ported with each public method and the same strings. The
- * locator here reads CSS and the text selector `internal:text="…"i` or `"…"s`; it names any other.
- * Public, as in pest-plugin-browser.
+ * The selectors of pest-plugin-browser, ported with each public method and the same strings, which
+ * the locator reads as Playwright does. Public, as in pest-plugin-browser.
  */
 final class Selector
 {

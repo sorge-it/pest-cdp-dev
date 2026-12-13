@@ -390,7 +390,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Use only the methods that [the API of pest-plugin-browser](#the-api-of-pest-plugin-browser) marks `built`, with the arguments that [what it does not do yet](#what-it-does-not-do-yet) allows | The method throws a `NotImplementedException` that names it. |
 | Let Pest run `tests/Browser`, as step 5 of [installation](#installation) says | `vendor/bin/pest` passes and runs no browser test. |
 | With Laravel, let each browser test extend your `TestCase`, as step 5 says | The test fails before `visit('/dashboard')` or at the first call after it: the path needs the Laravel app of the test. |
-| Give `click()` and each other method with a selector the whole text of an element, `@name`, an `id` or a `name`, or a CSS selector that matches one element, with `>> nth=N` to take one of several; the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()`, are named in [Selectors, actions and screenshots](#selectors-actions-and-screenshots) | A CSS selector that matches two elements fails, and a part of an element's text matches nothing. |
+| Give `click()` and each other method with a selector the whole text of an element, `@name`, an `id` or a `name`, or a selector of Playwright that matches one element, such as CSS or `role=button[name="Save"]`, with `>> nth=N` to take one of several; the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()`, are named in [Selectors, actions and screenshots](#selectors-actions-and-screenshots) | A selector of Playwright that matches two elements fails, and a part of an element's text matches nothing. |
 | Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector is CSS when it starts with `#`, `.` or `[`; otherwise when it holds one of `[ ] # > + ~ : * \| ^ , = ( )` or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does | `button` or `nav a` is read as an `id`, a `name` or the text of an element: `click()` waits until the timeout and, for a single word such as `button`, names `:root button` when the tag matches a visible element, `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as CSS. |
 | Give `withHost()` a name below `.localhost`, such as `app.localhost`, or a name that DNS or `/etc/hosts` resolves to `127.0.0.1` | The page does not open: the browser names `net::ERR_NAME_NOT_RESOLVED`. |
 | Build your assets before the run, such as with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
@@ -418,7 +418,8 @@ Search for a part of the message:
 | `… did not happen within … ms on …` | The page did not reach the state, or answer its last check, in time. The text after the URL says what the last check found, such as `no element matches` or `no element has this id, name or whole text`. For a single word such as `main` that matches only as the tag of a visible element, it names `:root main`, or `:root main >> nth=0` for several. | Check the selector and the page. Raise the timeout with `pest()->browser()->timeout()` only for a slow page. |
 | `Expected element […] to be present in the DOM` | No element matches the selector. A tag such as `main` is read as an `id`, a `name` or a text. | Check the selector and the page. Write `:root main` for a tag. |
 | `Expected to see text […] within element […]` | No visible element inside the element of the selector holds the text, or no element matches the selector, as in the row above. | Check the text and the selector. |
-| `… matches … elements on …; a strict locator needs one` | A CSS selector matches more than one element, in a method that needs one, as [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
+| `… matches … elements on …; a strict locator needs one` | A selector of Playwright, such as CSS, matches more than one element, in a method that needs one, as [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
+| ``The selector `…` on … is not valid`` | Playwright 1.65.1 does not parse the selector, or its engine refuses it, such as `Unknown engine "foo"` for `foo=bar` or `"level" attribute is only supported for roles` for `role=button[level=2]`. `page()->locator()` and a method that runs once, such as `click()`, fail at once; any other method of the page repeats the call until the timeout, as the original does. | Fix the selector as the text after `is not valid:` says. |
 | `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. |
 | ``The option `…` of `visit()` takes …`` | The option `colorScheme` or `reducedMotion` of `visit()` has a value that Playwright's protocol refuses, such as `null`. | Give one of the values that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. | On Linux, do step 2 of [installation](#installation). Start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
@@ -508,8 +509,9 @@ Do not use it for:
   nothing.
 - **`click()` does not wait for a navigation that it starts,** as Playwright does without
   `noWaitAfter`.
-- **A built method can still refuse an argument:** a selector engine, such as `xpath=` or
-  `role=`; an option of `visit()` other than `host` that is in neither `Context::OPTIONS`
+- **A built method can still refuse an argument:** a selector that enters a frame,
+  `internal:control=enter-frame`, or that searches every frame, `internal:control=any-frame`; an
+  option of `visit()` other than `host` that is in neither `Context::OPTIONS`
   (`viewport`, `deviceScaleFactor`, `isMobile`, `hasTouch`, `locale`, `timezoneId`, `colorScheme`,
   `reducedMotion`, `userAgent`, `geolocation`, `permissions`, `offline`) nor `Frame::GOTO_OPTIONS`
   (`waitUntil`, `timeout`, `referer`); an option of `navigate()` outside `Frame::GOTO_OPTIONS`.
@@ -552,6 +554,7 @@ The table below decides each behavior it names. This question decides any other:
 | A driver for an app other than Laravel, such as Symfony | out |
 | The methods of the object that `AwaitableWebpage::page()` returns: the original marks its `Playwright\Page` `@internal`. A method of that class that is missing here fails with PHP's `Call to undefined method`. | out |
 | `Playwright\Client`: this package has no Node server and no client for its protocol. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
+| The engine `aria-template=`, which Playwright uses for `toMatchAriaSnapshot()`, a method that pest-plugin-browser does not have. A selector with it throws a `NotImplementedException` that names it. | out |
 | A pin file other than `.chrome-version` in the directory of the run. Run `vendor/bin/cdp-browser pin` and `install` there, without `--pin-file`. | out |
 | `Configuration::httpServer()`, which 5.x adds: an app other than Laravel needs a server of your own | out |
 | `Configuration::inFirefox()` and `Configuration::inSafari()`: the package drives Chrome and Chromium only. `--browser` and `Playwright::setDefaultBrowserType()` will take Chrome only, once they are built. | out |
@@ -630,8 +633,8 @@ Playwright at a time to this package:
 
 - the `Network` domain on each page, where this package sends `Network.disable`: 34 s more CPU for
   Chrome and 40 s more for PHP ([P1](#the-flags-of-the-browser))
-- the 300 KB script that Playwright puts in each page: 9 s, within the spread
-  ([P2](#the-flags-of-the-browser))
+- the 300 KB script that Playwright puts in each page, next to the smaller locator that this
+  package had at the time: 9 s, within the spread ([P2](#the-flags-of-the-browser))
 - Chromium 148 of [Playwright 1.60](https://github.com/microsoft/playwright/releases/tag/v1.60.0)
   in place of Chrome 155: 20 s
 - the 13 other flags of Playwright 1.60: 3 s, within the spread ([P4](#the-flags-of-the-browser))
@@ -962,7 +965,7 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Playwright\Context` (dialogs) | Dismisses each `alert`, `confirm` and `prompt`, and accepts each `beforeunload`, as Playwright does without a handler. |
 | `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache. It sets the cookies, the permissions, the position and the network of the page there, as [the context of a page](#the-context-of-a-page) describes. |
 | `Playwright\Page` | One tab. `goto()` and `reload()` wait for the `load` event of the document that the page ends on. `back()` and `forward()` wait for the `load` event of another document; a step within the document waits only while the document has no `load` yet. Each wait ends at the timeout and names the page. |
-| `Playwright\Locator` | Finds the elements of a selector again at each call. It knows CSS and Playwright's text selector, each with `>> nth=N`, and matches text in the page as Playwright does. A click waits until the element is visible, enabled, stable and on top. Then it clicks with the CDP mouse. |
+| `Playwright\Locator` | Finds the elements of a selector again at each call. It knows the selector engines of Playwright 1.65.1 and their chains with `>>`, and matches text, roles, labels and the layout of the page as Playwright does. A click waits until the element is visible, enabled, stable and on top. Then it clicks with the CDP mouse. |
 | `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [differences on purpose](#differences-on-purpose). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds four things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets none of the first three, so the failure does not wait twice. |
@@ -1045,7 +1048,7 @@ from the private app that [measurements](#measurements) describes:
 | Difference | Why | Playwright's way costs |
 |---|---|---|
 | `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline has the network on, as in Playwright, because Chrome stops a `fetch()` of the page only then; its requests end before the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
-| The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page. | 9 s of browser CPU time |
+| The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is about 110 KB. | 9 s of browser CPU time in the runs of 2026-10-28, against the smaller locator of that time |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
 
@@ -1260,14 +1263,15 @@ package does not have, because it speaks CDP over a pipe without Node.
 
 ### Selectors, actions and screenshots
 
-A selector is read as in 4.3.1 and 5.3.0: CSS when it looks like CSS, `@name` as `data-testid` or
-`data-test`, then an `id` or a `name`, and otherwise the whole text of an element. `fill()`,
-`type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()` guess again at
-each check of their wait, and so do `value()`, `text()`, `attribute()` and the assertions of a
-value, a state, a text, the HTML or an attribute of an element that wait. With a value,
+A selector is read as in 4.3.1 and 5.3.0: as a selector of Playwright when it looks like CSS or
+names an engine, such as `#save`, `role=button[name="Save"]` or `xpath=//li`, `@name` as
+`data-testid` or `data-test`, then an `id` or a `name`, and otherwise the whole text of an element.
+`fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()` guess
+again at each check of their wait, and so do `value()`, `text()`, `attribute()` and the assertions
+of a value, a state, a text, the HTML or an attribute of an element that wait. With a value,
 `check()`, `uncheck()` and `radio()` take an element of the `id` or the `name` with that value, and
-the call is retried until one matches, as in the original. Only a CSS selector is strict: two
-matches fail it, except in `assertPresent()`, `assertNotPresent()`, `assertCount()` and
+the call is retried until one matches, as in the original. Only a selector of Playwright is
+strict: two matches fail it, except in `assertPresent()`, `assertNotPresent()`, `assertCount()` and
 `assertDontSeeLink()`, which count every match, `assertSeeIn()` and `assertDontSeeIn()`, which
 look inside every match, `assertFocused()` and `assertNotFocused()`, which look at every match as
 `evaluateAll()` of the original does, and `assertRadioNotSelected()` without a value, which reads
@@ -1282,13 +1286,30 @@ A combinator goes from a host into its shadow root, also inside `:has()`, `:is()
 `:not()`. So `x-card > .title` finds a `.title` that is a direct child of the shadow root of
 `x-card`, and `x-card:has(> .title)` finds that `x-card`. `assertSeeIn()` finds the text in the
 element of the selector, in an element inside it, or in the shadow root of the element.
-`>> nth=N` at the end takes the match at that index, counted from 0, or from the end when it is
-negative, as in Playwright; it gives one element or none, so no strict check fails. A selector of
-Playwright beyond these throws a `NotImplementedException` at once and names it: another engine,
-such as `text=`, `xpath=`, `css=`, `id=`, `data-testid=`, `role=` or `internal:role=`, an XPath that
-starts with `..` or `(//`, any other chain with `>>`, and pseudo-classes such as `:has-text()`.
-`page()->locator()` also throws for a text in quotes and an XPath that starts with `//`, which are
-not CSS.
+A selector of Playwright works as in
+[Playwright 1.65.1](https://github.com/microsoft/playwright/blob/v1.65.1/docs/src/other-locators.md),
+with each engine that its server knows: CSS with the pseudo-classes of Playwright, such as
+`:has-text()`, `:text-is()`, `:visible`, `:nth-match()` and `:light()`, and the layout of
+`:left-of()`, `:right-of()`, `:above()`, `:below()` and `:near()`; `xpath=`, also as `//…`, `(//…`
+and `..`; `text=`, a text in quotes and `text=/regex/i`; `id=`, `data-testid=`, `data-test-id=` and
+`data-test=`, each also with `:light`; `role=` with the accessible name, the description and the
+states; and the engines that `Support\Selector` writes, such as `internal:role=`,
+`internal:label=`, `internal:attr=` and `internal:testid=`. `>>` chains them. `nth=N` takes the
+match at that index at any place of the chain, counted from 0, or from the end when it is
+negative. At the end of the chain it gives one element or none, so no strict check fails.
+`visible=`, `*`, `internal:has=`, `internal:has-not=`, `internal:has-text=`,
+`internal:has-not-text=`, `internal:and=`, `internal:or=` and `internal:chain=` combine selectors
+as in Playwright.
+`aria-ref=` finds nothing, as in Playwright without an ARIA snapshot; `aria-template=` is out of
+[scope](#scope). A selector that Playwright does not parse fails with the message of Playwright,
+such as `Unknown engine "left-of"` for `span >> left-of="#save"`: the server of Playwright 1.65.1
+knows the layout only as pseudo-classes. `page()->locator()` and a method that runs once, such as
+`click()`, fail at once; any other method of the page repeats the call until the timeout, as the
+original does. CSS that the browser does not parse
+fails with the `SyntaxError` of the browser, such as `'a >' is not a valid selector`.
+`page()->locator()` takes a text in quotes and an XPath that starts with `//` as Playwright does.
+A method of the page reads `//…` as an `id`, a `name` or a text; a text in quotes fails at the
+guess of an `id`, `[id=""…""]`, which is no valid CSS, as in the original.
 `Support\Selector` has each public method of the releases in the API locks and gives the same strings.
 
 `click()` checks what Playwright checks and names what it waited for at the timeout, such as `<span
@@ -1298,12 +1319,12 @@ tried again. Later events pass, such as the click a label hands to its input, as
 page itself. `hover()` makes the same checks, except that the element need not be enabled, and names
 what receives the hover instead. `fill()` and `type()` fill the field, or the field of its label,
 once the element is visible and the field enabled and not read-only. An element with
-`contenteditable` is read-only by `aria-readonly` only with an explicit `role` that allows it;
-Playwright also reads the implicit role, such as that of a `th`, which this package does not read
-for `aria-readonly`. An input of the type `date`, `time`, `datetime-local`, `month`, `week`,
-`color` or `range` gets the value at once; any other field gets it as inserted text, without key events, and an empty
-value as a press of `Delete`. `clear()` is such a fill with an empty value, and `append()` a fill
-with the value of the field and the text after it.
+`contenteditable` is read-only by `aria-readonly` only with a role that allows it, explicit or
+implicit, such as that of a `th` of a column, as in Playwright. An input of the type `date`,
+`time`, `datetime-local`, `month`, `week`, `color` or `range` gets the value at once; any other
+field gets it as inserted text, without key events, and an empty value as a press of `Delete`.
+`clear()` is such a fill with an empty value, and `append()` a fill with the value of the field and
+the text after it.
 
 `click()` and `press()` take Playwright's click options that 5.3.0 passes on: `button` (`left`,
 `right` or `middle`), `clickCount`, `delay` in milliseconds between the down and the up,
@@ -1338,8 +1359,8 @@ in the original. At the end of STDIN, such as `/dev/null`, the wait goes on at o
 Playwright. Each value picks the option of that value or label; a select with `multiple` takes
 one option for each value, any other select the first option that a value picks. It waits for an
 option that is missing or disabled, then fires `input` and `change`. `check()` and `uncheck()`
-read the state of a checkbox, a radio, or an element with `aria-checked` and an explicit `role`
-that allows it, such as `switch`. When the state differs, they click with the checks of
+read the state of a checkbox, a radio, or an element with `aria-checked` and a role that allows
+it, such as `switch`. When the state differs, they click with the checks of
 `click()`, and fail when the click did not change it; `uncheck()` of a checked radio fails, as in
 Playwright. `radio()` clicks the radio, as in the original. `attach()` reads the file of the path
 in PHP, as the original does, and gives it to the file input, also a hidden one, with its name and

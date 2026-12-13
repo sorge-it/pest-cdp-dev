@@ -6,13 +6,11 @@ use Illuminate\Support\Arr;
 use Pest\Browser\Support\GuessLocator;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
-use SorgeIt\PestPluginBrowserCdp\Support\Selector;
 
 it('sees a visible text case-insensitively and with its white space normalized, also across elements', function (): void {
     visit(site().'/elements.html')
@@ -547,44 +545,6 @@ it('fails for a selector with a combinator or a comma out of place, or an empty 
 
     expect(failure(fn (): mixed => $page->assertPresent($selector)))->toContain("SyntaxError: '{$selector}' is not a valid selector.");
 })->with(['#go >', '#go, , p', '#go > > p', 'p:has()', 'p:is(#go, > )', 'x-card::part(x)']);
-
-it('throws for a selector of Playwright beyond CSS and text, and names it', function (): void {
-    expect(fn (): mixed => visit(site().'/elements.html')->click('button:has-text("Go")'))
-        ->toThrow(NotImplementedException::class, 'The selector `button:has-text("Go")`');
-});
-
-it('throws at once for a selector of another engine of Playwright, and names it', function (string $selector): void {
-    $page = visit(site().'/elements.html');
-    $page->url();
-
-    $start = hrtime(true);
-
-    // An explicit selector goes to the locator from click(); a quoted text or a bare XPath only from page().
-    $click = Selector::isExplicit($selector) ? fn (): mixed => $page->click($selector) : function () use ($page, $selector): void {
-        $page->page()->locator($selector)->click();
-    };
-
-    expect($click)->toThrow(NotImplementedException::class, 'The selector `'.$selector.'`')
-        ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(2_500);
-})->with([
-    'text=' => 'text=Go on',
-    'xpath=' => 'xpath=//button',
-    'css=' => 'css=#go',
-    'id=' => 'id=go',
-    'data-testid=' => 'data-testid=go',
-    'role=' => 'role=button',
-    'nth=' => 'nth=0',
-    'a chain' => '.box >> #covered',
-    'nth= inside a chain' => '.twice >> nth=0 >> span',
-    'nth= without an integer' => '.twice >> nth=first',
-    'internal: other than text' => 'internal:role=button',
-    'a name with a space before =' => 'text =Go on',
-    'XPath' => '//button',
-    'XPath in brackets' => '(//button)[1]',
-    'XPath of the parent' => '..',
-    'a text in double quotes' => '"Go on"',
-    'a text in single quotes' => "'Go on'",
-]);
 
 it('finds, clicks and pictures elements on a page that replaces requestAnimationFrame and querySelectorAll (P2)', function (): void {
     $page = visit(site().'/fake-timers.html');

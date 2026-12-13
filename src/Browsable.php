@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp;
 
+use SorgeIt\PestPluginBrowserCdp\Api\ArrayablePendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 
 /**
  * `$this->visit()` in each Pest test, and through it Pest's own `visit()`.
@@ -23,19 +23,24 @@ trait Browsable
     }
 
     /**
-     * @param  array<int, string>|string  $url
+     * A list of URLs gives one page for each, under its key, each in a context of its own.
+     *
+     * @template TUrl of array<int, string>|string
+     *
+     * @param  TUrl  $url
      * @param  array<string, mixed>  $options  the context options and the goto() options of Playwright
+     * @return (TUrl is array<int, string> ? ArrayablePendingAwaitablePage : PendingAwaitablePage)
      */
-    public function visit(array|string $url, array $options = []): PendingAwaitablePage
+    public function visit(array|string $url, array $options = []): ArrayablePendingAwaitablePage|PendingAwaitablePage
     {
-        if (is_array($url)) {
-            throw NotImplementedException::usage('visit() with a list of URLs');
-        }
-
         // An error of the app that the document before left belongs to that document.
         ServerManager::instance()->http()->flush();
 
-        return new PendingAwaitablePage($url, $options);
+        if (is_string($url)) {
+            return new PendingAwaitablePage($url, $options);
+        }
+
+        return new ArrayablePendingAwaitablePage(array_map(static fn (string $each): PendingAwaitablePage => new PendingAwaitablePage($each, $options), $url));
     }
 
     /**

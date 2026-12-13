@@ -96,13 +96,35 @@ final readonly class Webpage
     }
 
     /**
-     * Opens the URL in this page and waits for its `load` event.
+     * Opens the URL in this page and waits for its `load` event. A path stays on the host of
+     * `withHost()`.
      *
      * @param  array<string, mixed>  $options  `waitUntil`, `timeout` and `referer` of Playwright
      */
     public function navigate(string $url, array $options = []): self
     {
-        $this->page->goto(Url::from($url), $options);
+        $this->page->goto(Url::from($url, $this->page->host()), $options);
+
+        return $this;
+    }
+
+    /**
+     * Takes each page of the context off the network: a request fails, `navigator.onLine` is
+     * false and the page gets the event `offline`.
+     */
+    public function offline(): self
+    {
+        $this->page->context()->setOffline(true);
+
+        return $this;
+    }
+
+    /**
+     * Puts each page of the context back on the network, and the page gets the event `online`.
+     */
+    public function online(): self
+    {
+        $this->page->context()->setOffline(false);
 
         return $this;
     }

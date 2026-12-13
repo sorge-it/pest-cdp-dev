@@ -19,13 +19,16 @@ use Throwable;
 final class NullableHttpServer implements HttpServer
 {
     #[Override]
-    public function rewrite(string $url): never
+    public function rewrite(string $url, ?string $host = null): never
     {
         throw new BrowserException(sprintf(
             'The path `%s` needs the Laravel app of the test, and no app serves this test. With Laravel, let the test extend your TestCase: pest()->extend(Tests\TestCase::class)->in(\'Browser\') in tests/Pest.php. Without Laravel, give a full URL.',
             $url,
         ));
     }
+
+    #[Override]
+    public function allowHost(string $host): void {}
 
     #[Override]
     public function start(): void {}

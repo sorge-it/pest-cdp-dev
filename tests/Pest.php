@@ -10,11 +10,13 @@ use Pest\Mutate\Support\StreamWrapper;
 use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Runner\CodeCoverage;
 use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
+use SorgeIt\HttpServer\Server;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 use SorgeIt\PestPluginBrowserCdp\Tests\App\TestCase as AppTestCase;
 use SorgeIt\PestPluginBrowserCdp\Tests\Example\TestCase as ExampleTestCase;
@@ -808,6 +810,46 @@ function site(): string
     }
 
     return $url = 'http://'.$address;
+}
+
+/**
+ * The answers of the running server to a GET of each target, sent past the browser, one after
+ * the other on one connection.
+ */
+function askServer(string ...$targets): string
+{
+    $server = ServerManager::instance()->served();
+    assert($server instanceof Server);
+
+    return askServerAs($server->address(), ...$targets);
+}
+
+/**
+ * The raw answer of the app server to a GET of each target on one connection, with this `Host`.
+ */
+function askServerAs(string $host, string ...$targets): string
+{
+    $server = ServerManager::instance()->served();
+    assert($server instanceof Server);
+    $client = stream_socket_client('tcp://'.$server->address());
+    assert(is_resource($client));
+    $last = array_key_last($targets);
+
+    foreach ($targets as $i => $target) {
+        fwrite($client, 'GET '.$target." HTTP/1.1\r\nHost: ".$host."\r\n".($i === $last ? "Connection: close\r\n" : '')."\r\n");
+    }
+
+    stream_set_blocking($client, false);
+    $answer = '';
+
+    for ($i = 0; $i < 200 && ! feof($client); $i++) {
+        $server->tick(0.01);
+        $answer .= (string) fread($client, 1 << 16);
+    }
+
+    fclose($client);
+
+    return $answer;
 }
 
 /**

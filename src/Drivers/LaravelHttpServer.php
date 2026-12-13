@@ -49,10 +49,17 @@ final class LaravelHttpServer implements HttpServer
 
     private ?Throwable $lastThrowable = null;
 
+    /**
+     * The hosts of `withHost()` in the running test, in lower case, as the browser sends them.
+     *
+     * @var array<string, true>
+     */
+    private array $hosts = [];
+
     public function __construct(public readonly string $host = '127.0.0.1') {}
 
     #[Override]
-    public function rewrite(string $url): string
+    public function rewrite(string $url, ?string $host = null): string
     {
         if (! str_starts_with($url, 'http://') && ! str_starts_with($url, 'https://')) {
             $url = '/'.ltrim($url, '/');
@@ -61,8 +68,16 @@ final class LaravelHttpServer implements HttpServer
         $parts = parse_url($url);
         $query = [];
         parse_str(is_array($parts) ? ($parts['query'] ?? '') : '', $query);
+        // As 5.3.0: the host as given, with the port of the server.
+        $base = $host === null ? $this->url() : 'http://'.$host.$this->port();
 
-        return (string) Uri::of($this->url())->withPath(is_array($parts) ? ($parts['path'] ?? '/') : '/')->withQuery($query);
+        return (string) Uri::of($base)->withPath(is_array($parts) ? ($parts['path'] ?? '/') : '/')->withQuery($query);
+    }
+
+    #[Override]
+    public function allowHost(string $host): void
+    {
+        $this->hosts[strtolower($host)] = true;
     }
 
     #[Override]
@@ -78,6 +93,7 @@ final class LaravelHttpServer implements HttpServer
     {
         $this->server?->close();
         $this->server = null;
+        $this->hosts = [];
     }
 
     #[Override]
@@ -91,20 +107,19 @@ final class LaravelHttpServer implements HttpServer
     {
         $this->start();
         $this->flush();
-        $url = $this->url();
 
-        config(['app.url' => $url, 'cors.paths' => ['*']]);
+        config(['cors.paths' => ['*']]);
 
         if (app()->bound('url')) {
             $generator = app('url');
 
             if ($generator instanceof UrlGenerator) {
                 $this->originalAssetUrl = rtrim($generator->asset(''), '/');
-                $generator->useOrigin($url);
-                $generator->useAssetOrigin($url);
                 $generator->forceScheme('http');
             }
         }
+
+        $this->useOrigin($this->url());
     }
 
     #[Override]
@@ -140,22 +155,67 @@ final class LaravelHttpServer implements HttpServer
         return $this->server instanceof Server ? $this->server->url() : '';
     }
 
+    /**
+     * The port of the server, after its colon.
+     */
+    private function port(): string
+    {
+        $url = $this->url();
+
+        return substr($url, (int) strrpos($url, ':'));
+    }
+
+    /**
+     * Points `app.url` and the URL generator at the origin, so `route()`, `url()` and `asset()`
+     * name the host the browser is on, as `syncGeneratedUrls()` of 5.3.0.
+     */
+    private function useOrigin(string $origin): void
+    {
+        config(['app.url' => $origin]);
+
+        if (app()->bound('url')) {
+            $generator = app('url');
+
+            if ($generator instanceof UrlGenerator) {
+                $generator->useOrigin($origin);
+                $generator->useAssetOrigin($origin);
+            }
+        }
+    }
+
+    /**
+     * Whether the `Host` of a request names the address of the server, or a host of `withHost()`
+     * in the running test with the port of the server.
+     */
+    private function serves(string $host): bool
+    {
+        $colon = strrpos($host, ':');
+
+        return 'http://'.$host === $this->url()
+            || ($colon !== false && substr($host, $colon) === $this->port() && isset($this->hosts[strtolower(substr($host, 0, $colon))]));
+    }
+
     private function handle(HttpRequest $request): Response
     {
-        // Each URL of the test names the address of the server. A page of another site that reaches
-        // the server through DNS rebinding sends the name of its own site.
-        if ($request->header('Host') !== $this->server?->address()) {
+        // Each URL of the test names the address of the server or a host of `withHost()`. A page of
+        // another site that reaches the server through DNS rebinding sends the name of its own site.
+        $host = (string) $request->header('Host');
+
+        if (! $this->serves($host)) {
             return new Response(421, ['Content-Type' => 'text/plain; charset=utf-8'], 'Misdirected Request');
         }
 
         GlobalState::flush();
+        // As 5.3.0 for each request: the app sees the host of the request (A10).
+        $origin = 'http://'.$host;
+        $this->useOrigin($origin);
 
         $path = $request->path();
         $query = $request->query();
         $file = $this->publicFile($path);
 
         if ($file !== null) {
-            return $this->asset($file);
+            return $this->asset($file, $origin);
         }
 
         $method = strtoupper($request->method);
@@ -163,7 +223,7 @@ final class LaravelHttpServer implements HttpServer
         [$parameters, $files, $uploads] = $method === 'GET' ? [[], [], []] : new FormBody()->read($request->method, (string) $request->header('Content-Type'), $body);
 
         $symfonyRequest = Request::create(
-            rtrim($this->url(), '/').$path.($query === '' ? '' : '?'.$query),
+            $origin.$path.($query === '' ? '' : '?'.$query),
             $method,
             $parameters,
             [...$this->cookies($request), ...$this->fromTest('prepareCookiesForRequest')],
@@ -360,14 +420,17 @@ final class LaravelHttpServer implements HttpServer
         return $decoded !== '/' && is_file($file) ? $file : null;
     }
 
-    private function asset(string $file): Response
+    /**
+     * @param  string  $origin  the origin of the request, which a built script names
+     */
+    private function asset(string $file, string $origin): Response
     {
         $types = class_exists(MimeTypes::class) ? (new MimeTypes)->getMimeTypes(pathinfo($file, PATHINFO_EXTENSION)) : [];
         $headers = ['Content-Type' => $types[0] ?? 'application/octet-stream'];
 
-        // A built script names the asset URL of the app; the browser fetches it from the server.
+        // A built script names the asset URL of the app; the browser fetches it from the origin it is on.
         if (str_ends_with($file, '.js') && $this->originalAssetUrl !== null && $this->originalAssetUrl !== '') {
-            $script = str_replace($this->originalAssetUrl, $this->url(), (string) file_get_contents($file));
+            $script = str_replace($this->originalAssetUrl, $origin, (string) file_get_contents($file));
 
             // Without a length a body over 2 KB goes in chunks, and the browser does not know how
             // much of the script is still to come (pest-plugin-browser #293).

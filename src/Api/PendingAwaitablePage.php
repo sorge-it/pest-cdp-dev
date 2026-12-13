@@ -19,6 +19,7 @@ use SorgeIt\PestPluginBrowserCdp\Playwright\Defaults;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\InitScript;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use SorgeIt\PestPluginBrowserCdp\Support\Failure;
 use SorgeIt\PestPluginBrowserCdp\Support\Url;
 
@@ -30,18 +31,18 @@ use SorgeIt\PestPluginBrowserCdp\Support\Url;
  */
 final class PendingAwaitablePage
 {
-    private const array NOT_BUILT = ['from', 'geolocation', 'withCookie', 'withCookies', 'withHost'];
-
     private ?AwaitableWebpage $page = null;
 
     /**
      * @param  array<string, mixed>  $options
      * @param  Device  $device  the desktop by default, as in pest-plugin-browser
+     * @param  array<array-key, array<string, mixed>>  $cookies  of `withCookie()` and `withCookies()`, in the order of the calls
      */
     public function __construct(
         private readonly string $url,
         private readonly array $options = [],
         private readonly Device $device = Device::DESKTOP,
+        private readonly array $cookies = [],
     ) {}
 
     /**
@@ -49,10 +50,6 @@ final class PendingAwaitablePage
      */
     public function __call(string $name, array $arguments): mixed
     {
-        if (in_array($name, self::NOT_BUILT, true)) {
-            throw NotImplementedException::method('PendingAwaitablePage', $name);
-        }
-
         $count = Assert::getCount();
 
         try {
@@ -68,7 +65,15 @@ final class PendingAwaitablePage
 
     public function on(): On
     {
-        return new On($this->url, $this->options, $this->device);
+        return new On($this->url, $this->options, $this->device, $this->cookies);
+    }
+
+    /**
+     * The city of the page: its position, timezone and locale.
+     */
+    public function from(): From
+    {
+        return new From($this->url, $this->options, $this->device, $this->cookies);
     }
 
     public function inDarkMode(): self
@@ -97,26 +102,71 @@ final class PendingAwaitablePage
     }
 
     /**
+     * The host of a path: the page opens it on this host and the port of the app server, and so
+     * does a path of `navigate()`. The browser resolves the name: Chrome gives each name below
+     * `.localhost` the loopback address.
+     */
+    public function withHost(string $host): self
+    {
+        return $this->with(['host' => $host]);
+    }
+
+    /**
+     * The position of the page, with the permission `geolocation`.
+     */
+    public function geolocation(float $latitude, float $longitude): self
+    {
+        return $this->with(['geolocation' => ['latitude' => $latitude, 'longitude' => $longitude], 'permissions' => ['geolocation']]);
+    }
+
+    /**
+     * A cookie of the context, set before the page opens. Without `url` and `domain`, it gets the
+     * URL of the page.
+     *
+     * @param  array<string, mixed>  $options  the other fields of a cookie of Playwright, such as `path`, `expires` or `sameSite`
+     */
+    public function withCookie(string $name, string $value, array $options = []): self
+    {
+        return $this->withCookies([['name' => $name, 'value' => $value] + $options]);
+    }
+
+    /**
+     * The cookies of the context, after those of the chain before.
+     *
+     * @param  array<int, array<string, mixed>>  $cookies  each with `name` and `value`, and the other fields of a cookie of Playwright
+     */
+    public function withCookies(array $cookies): self
+    {
+        return new self($this->url, $this->options, $this->device, [...$this->cookies, ...$cookies]);
+    }
+
+    /**
      * @param  array<string, mixed>  $options
      */
     private function with(array $options): self
     {
-        return new self($this->url, [...$options, ...$this->options], $this->device);
+        return new self($this->url, [...$options, ...$this->options], $this->device, $this->cookies);
     }
 
     /**
-     * As pest-plugin-browser, the options of `visit()` go to the context and to `goto()`.
+     * As pest-plugin-browser, the options of `visit()` go to the context and to `goto()`, and the
+     * option `host` to the URL. A `host` that is not a string counts for nothing, and so does a
+     * `host` for a full URL: the page and its later paths stay on the host of that URL.
      */
     private function open(): AwaitableWebpage
     {
-        foreach (array_keys($this->options) as $option) {
+        $options = $this->options;
+        $host = is_string($options['host'] ?? null) && str_starts_with($this->url, '/') ? $options['host'] : null;
+        unset($options['host']);
+
+        foreach (array_keys($options) as $option) {
             if (! in_array($option, [...Context::OPTIONS, ...Frame::GOTO_OPTIONS], true)) {
                 throw NotImplementedException::option($option, 'visit()');
             }
         }
 
         // As pest-plugin-browser, which sends the options as JSON: a backed enum is its value.
-        $options = array_map(static fn (mixed $value): mixed => $value instanceof BackedEnum ? $value->value : $value, $this->options);
+        $options = array_map(static fn (mixed $value): mixed => $value instanceof BackedEnum ? $value->value : $value, $options);
 
         // As in the protocol of Playwright, which refuses any other value for the context, null too.
         foreach (['colorScheme' => ['light', 'dark', 'no-preference', 'no-override'], 'reducedMotion' => ['reduce', 'no-preference', 'no-override']] as $option => $values) {
@@ -142,8 +192,34 @@ final class PendingAwaitablePage
         ], $goto));
         $context->addInitScript(InitScript::get());
 
-        $url = Url::from($this->url);
+        if ($host !== null) {
+            ServerManager::instance()->http()->allowHost($host);
+        }
 
-        return new AwaitableWebpage($context->newPage()->goto($url, array_intersect_key($options, $goto)), $url);
+        $url = Url::from($this->url, $host);
+
+        if ($this->cookies !== []) {
+            $context->addCookies($this->cookieUrls($this->cookies, $url));
+        }
+
+        return new AwaitableWebpage($context->newPage($host)->goto($url, array_intersect_key($options, $goto)), $url);
+    }
+
+    /**
+     * As `resolveCookieUrls()` of 5.3.0: a cookie without `url` and without `domain` gets the URL
+     * of the page, as Playwright needs one of them.
+     *
+     * @param  array<array-key, array<string, mixed>>  $cookies
+     * @return array<array-key, array<string, mixed>>
+     */
+    private function cookieUrls(array $cookies, string $url): array
+    {
+        return array_map(static function (array $cookie) use ($url): array {
+            if (! isset($cookie['url']) && ! isset($cookie['domain'])) {
+                $cookie['url'] = $url;
+            }
+
+            return $cookie;
+        }, $cookies);
     }
 }

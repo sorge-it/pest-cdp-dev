@@ -6,6 +6,7 @@ declare(strict_types=1);
 $headers = [
     'acceptLanguage' => $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null,
     'userAgent' => $_SERVER['HTTP_USER_AGENT'] ?? null,
+    'cookie' => $_SERVER['HTTP_COOKIE'] ?? null,
 ];
 ?>
 <!DOCTYPE html>

@@ -52,7 +52,7 @@ it('takes the device of each method of on() for the page', function (): void {
 
     foreach (new ReflectionClass(On::class)->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
         if (! str_starts_with($method->getName(), '__')) {
-            $on = new On(site().'/index.html', [], Device::DESKTOP)->{$method->getName()}();
+            $on = new On(site().'/index.html', [], Device::DESKTOP, [])->{$method->getName()}();
             assert($on instanceof On);
             $device = new ReflectionProperty(On::class, 'device')->getValue($on);
             assert($device instanceof Device);

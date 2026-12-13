@@ -14,12 +14,15 @@ use SorgeIt\PestPluginBrowserCdp\ServerManager;
  */
 final class Url
 {
-    public static function from(string $url): string
+    /**
+     * @param  string|null  $host  the host of `withHost()` for a path, with the port of the server
+     */
+    public static function from(string $url, ?string $host = null): string
     {
         return match (true) {
             str_starts_with($url, 'http://') || str_starts_with($url, 'https://') => $url,
             ! str_starts_with($url, '/') => 'https://'.$url,
-            default => ServerManager::instance()->http()->rewrite($url),
+            default => ServerManager::instance()->http()->rewrite($url, $host),
         };
     }
 }

@@ -18,7 +18,7 @@ it('gives each name of pest-plugin-browser that this package has to its class, b
     // Without autoload: a type check, such as the return type of Pest's visit(), loads nothing.
     expect(class_exists($original, false) || trait_exists($original, false) || enum_exists($original, false))->toBeTrue()
         ->and(new ReflectionClass($original)->getName())->toBe(Aliases::OURS.$short);
-})->with(['Api\AwaitableWebpage', 'Api\On', 'Api\PendingAwaitablePage', 'Api\Webpage', 'Browsable', 'Configuration', 'Enums\ColorScheme', 'Enums\Device', 'Exceptions\BrowserExpectationFailedException', 'Playwright\Context', 'Playwright\InitScript', 'Playwright\Locator', 'Playwright\Page', 'Playwright\Playwright', 'Plugin', 'Support\GuessLocator', 'Support\JavaScriptSerializer', 'Support\Screenshot', 'Support\Selector']);
+})->with(['Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\On', 'Api\PendingAwaitablePage', 'Api\Webpage', 'Browsable', 'Configuration', 'Enums\City', 'Enums\ColorScheme', 'Enums\Device', 'Exceptions\BrowserExpectationFailedException', 'Playwright\Context', 'Playwright\InitScript', 'Playwright\Locator', 'Playwright\Page', 'Playwright\Playwright', 'Plugin', 'Support\GuessLocator', 'Support\JavaScriptSerializer', 'Support\Screenshot', 'Support\Selector']);
 
 it('registers the names and Browsable for the test cases when Composer loads the package', function (): void {
     [$output] = php(<<<'CODE'
@@ -38,7 +38,7 @@ it('loads no class of the package when Composer loads the package in a mutant ru
         Pest\TestSuite::getInstance(getcwd(), 'tests');
         new SorgeIt\PestPluginBrowserCdp\Plugin()->boot();
         echo json_encode([$ours, $before, class_exists('Pest\Browser\Playwright\Playwright', false)]);
-        CODE, ['PEST_MUTATION_TESTING' => (string) realpath(__DIR__.'/../../src/Api/From.php')]);
+        CODE, ['PEST_MUTATION_TESTING' => (string) realpath(__DIR__.'/../../src/Api/TestableLivewire.php')]);
 
     expect($output)->toBe('[[],false,true]');
 });
@@ -57,12 +57,12 @@ it('fails a test on a mutant of a class of the package in a mutant run of Pest M
     // Pest Mutate starts its stream wrapper in its boot, after `tests/Pest.php`, from
     // `PEST_MUTATION_TESTING` and `PEST_MUTATION_FILE` in `getenv()`. Without them there, each
     // mutant runs as the original.
-    $original = (string) realpath(__DIR__.'/../../src/Api/From.php');
-    $mutant = sys_get_temp_dir().'/cdp-from-'.bin2hex(random_bytes(6)).'.php';
+    $original = (string) realpath(__DIR__.'/../../src/Api/TestableLivewire.php');
+    $mutant = sys_get_temp_dir().'/cdp-testable-livewire-'.bin2hex(random_bytes(6)).'.php';
     file_put_contents($mutant, str_replace('if (PestPluginBrowser::has(', 'if (! PestPluginBrowser::has(', (string) file_get_contents($original)));
     $parallel = array_filter(getenv(), static fn (string $name): bool => in_array($name, ['PARATEST', 'TEST_TOKEN', 'UNIQUE_TEST_TOKEN'], true) || str_starts_with($name, 'PEST_PARALLEL_GLOBAL_'), ARRAY_FILTER_USE_KEY);
     $run = static fn (string $file): Process => new Process(
-        [PHP_BINARY, 'vendor/bin/pest', '--colors=never', 'tests/DropIn/ApiTest.php', '--filter=From'],
+        [PHP_BINARY, 'vendor/bin/pest', '--colors=never', 'tests/DropIn/ApiTest.php', '--filter=TestableLivewire'],
         dirname(__DIR__, 2),
         [...array_map(static fn (): false => false, $parallel), 'PEST_MUTATION_TESTING' => $original, 'PEST_MUTATION_FILE' => $file],
         timeout: 60,

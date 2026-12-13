@@ -31,7 +31,30 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  */
 final class Locator
 {
+    /**
+     * The engine where the page runs: as the builtins of `UtilityScript` in Playwright, the state
+     * keeps the `requestAnimationFrame` of the page at the first call in its document.
+     */
+    private const string MAIN_WORLD = <<<'JS'
+        (() => {
+            const world = { requestAnimationFrame: globalThis.requestAnimationFrame.bind(globalThis) };
+            const engine = %s;
+
+            return Object.assign((...args) => engine(...args, world), { world });
+        })()
+        JS;
+
     private static ?string $engine = null;
+
+    private static ?string $mainWorldEngine = null;
+
+    /**
+     * The chains, with the selector engines of the context, that need the world where the page
+     * runs, so a later call goes there at once.
+     *
+     * @var array<string, true>
+     */
+    private static array $mainWorld = [];
 
     /**
      * The frame of the last answer, which holds the element of an action.
@@ -47,6 +70,12 @@ final class Locator
      * The hint of `tag()` in this wait, or null before the first miss.
      */
     private ?string $tag = null;
+
+    /**
+     * Whether the last answer came from the isolated world: a selector engine of the context
+     * without `contentScript` runs where the page runs, as in Playwright.
+     */
+    private bool $isolated = true;
 
     /**
      * @param  string  $selector  a selector of Playwright, with its engines and `>>`
@@ -110,7 +139,7 @@ final class Locator
             return true;
         });
 
-        return $this->frame()->contentFrames(1)[0] ?? null;
+        return $this->owners($this->frame(), 1)[0] ?? null;
     }
 
     /**
@@ -403,6 +432,16 @@ final class Locator
     }
 
     /**
+     * The function of the engine for the isolated world, or for the world where the page runs.
+     */
+    private function source(bool $isolated): string
+    {
+        self::$engine ??= (string) file_get_contents(__DIR__.'/locator.js');
+
+        return $isolated ? self::$engine : self::$mainWorldEngine ??= sprintf(self::MAIN_WORLD, self::$engine);
+    }
+
+    /**
      * The fill of `fill()`, named as the action that calls it.
      */
     private function fillAs(string $what, string $value): void
@@ -675,7 +714,7 @@ final class Locator
         $shown = static fn (int $index): bool => $visible && (is_array($answer['visible'] ?? null) ? $answer['visible'][$index] ?? null : null) === true;
 
         if (is_array($answer['enter'] ?? null)) {
-            foreach ($frame->contentFrames($answer['count']) as $index => $child) {
+            foreach ($this->owners($frame, $answer['count']) as $index => $child) {
                 if ($child instanceof Frame) {
                     return $this->inChild(fn (): array => $this->ask($child, $answer['enter'], $shown($index), $operation, $argument, $strict));
                 }
@@ -696,7 +735,7 @@ final class Locator
         $candidates = [[$frame, $any['here'], $visible]];
         /** @param Closure(int): bool $shown */
         $collect = function (Frame $parent, int $count, Closure $shown) use (&$collect, &$candidates, $rest): void {
-            foreach ($parent->contentFrames($count) as $index => $child) {
+            foreach ($this->owners($parent, $count) as $index => $child) {
                 if ($child instanceof Frame) {
                     $candidates[] = [$child, $rest, $shown($index)];
                     $owners = $this->inChild(fn (): array => $this->engine($child, [[['css=frame,iframe']], 'owners', null, false, $shown($index)]));
@@ -753,7 +792,7 @@ final class Locator
      */
     private function hit(): mixed
     {
-        return $this->engine($this->frame(), [[], 'hit', null, false, true])['blocked'] ?? null;
+        return $this->engine($this->frame(), [[], 'hit', null, false, true], $this->isolated)['blocked'] ?? null;
     }
 
     private function frame(): Frame
@@ -766,12 +805,23 @@ final class Locator
      * message of Playwright, as its server does not wait for such a selector.
      *
      * @param  list<mixed>  $arguments
+     * @param  bool|null  $isolated  false where the page runs, for a selector engine without `contentScript`; null for the world that the chain needs
      * @return Answer
      */
-    private function engine(Frame $frame, array $arguments): array
+    private function engine(Frame $frame, array $arguments, ?bool $isolated = null): array
     {
-        self::$engine ??= (string) file_get_contents(__DIR__.'/locator.js');
-        $answer = $frame->call(self::$engine, $arguments);
+        $engines = $this->page->context()->options()['selectorEngines'] ?? [];
+        $chain = json_encode([$arguments[0] ?? null, $engines], JSON_THROW_ON_ERROR);
+        $isolated ??= ! isset(self::$mainWorld[$chain]);
+        $answer = $frame->call($this->source($isolated), [...$arguments, $engines, $isolated], $isolated);
+
+        if (is_array($answer) && ($answer['main'] ?? null) === true) {
+            self::$mainWorld[$chain] = true;
+
+            return $this->engine($frame, $arguments, false);
+        }
+
+        $this->isolated = $isolated;
 
         if (! is_array($answer) || ! is_int($answer['count'] ?? null)) {
             throw new BrowserException(sprintf('The page %s gave no response for the selector `%s`.', $this->page->url(), $this->name()));
@@ -791,6 +841,16 @@ final class Locator
 
         /** @var Answer $answer */
         return $answer;
+    }
+
+    /**
+     * The frame of each element that the last answer in the frame kept, in the world of that answer.
+     *
+     * @return list<?Frame>
+     */
+    private function owners(Frame $frame, int $count): array
+    {
+        return $frame->contentFrames($count, $this->isolated ? null : $this->source(false));
     }
 
     /**

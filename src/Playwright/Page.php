@@ -433,7 +433,13 @@ final class Page
         $this->emulateViewport($width, $height);
     }
 
-    public function emulateViewport(int $width, int $height): void
+    /**
+     * As `_updateViewport()` of Playwright. The screen is the option `screen` when the page opens;
+     * after `setViewportSize()`, it is the viewport, as in Playwright.
+     *
+     * @param  array{width: int, height: int}|null  $screen  null for the size of the viewport
+     */
+    public function emulateViewport(int $width, int $height, ?array $screen = null): void
     {
         $options = $this->context->options();
         $scale = $options['deviceScaleFactor'] ?? 1;
@@ -444,8 +450,8 @@ final class Page
             'height' => $height,
             'deviceScaleFactor' => is_int($scale) || is_float($scale) ? $scale : 1,
             'mobile' => ($options['isMobile'] ?? false) === true,
-            'screenWidth' => $width,
-            'screenHeight' => $height,
+            'screenWidth' => $screen['width'] ?? $width,
+            'screenHeight' => $screen['height'] ?? $height,
         ]);
         $tab->viewport = [$width, $height];
     }

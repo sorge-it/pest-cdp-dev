@@ -59,6 +59,14 @@ final class Validator
         return is_string($value) ? $value : throw self::invalid(sprintf('%s: expected string, got %s', $path, self::type($value)));
     }
 
+    /**
+     * A buffer, which the protocol carries in base64.
+     */
+    public static function binary(mixed $value, string $path): string
+    {
+        return is_string($value) ? $value : throw self::invalid(sprintf('%s: expected base64-encoded buffer, got %s', $path, self::type($value)));
+    }
+
     public static function boolean(mixed $value, string $path): bool
     {
         return is_bool($value) ? $value : throw self::invalid(sprintf('%s: expected boolean, got %s', $path, self::type($value)));

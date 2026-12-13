@@ -55,16 +55,10 @@ it('takes the option reducedMotion of visit() beside the colour scheme, takes a 
     expect(visit(site().'/index.html', ['reducedMotion' => 'reduce'])->inDarkMode()->script("[{$reduced}, ".DARK.']'))->toBe([true, true])
         ->and(visit(site().'/index.html')->script("matchMedia('(prefers-reduced-motion: no-preference)').matches"))->toBeTrue()
         ->and(visit(site().'/index.html', ['colorScheme' => ColorScheme::DARK])->script(DARK))->toBeTrue()
-        ->and(fn (): mixed => visit(site().'/index.html', ['reducedMotion' => 'yes'])->url())
-        ->toThrow(ExpectationFailedException::class, 'The option `reducedMotion` of `visit()` takes `reduce`, `no-preference` or `no-override`, not `"yes"`.')
-        ->and(fn (): mixed => visit(site().'/index.html', ['reducedMotion' => null])->url())
-        ->toThrow(ExpectationFailedException::class, 'not `null`.')
-        ->and(fn (): mixed => visit(site().'/index.html', ['reducedMotion' => MotionWithoutValue::Reduce])->url())
-        ->toThrow(ExpectationFailedException::class, 'not `MotionWithoutValue`.')
-        ->and(fn (): mixed => visit(site().'/index.html', ['reducedMotion' => "\xB1"])->url())
-        ->toThrow(ExpectationFailedException::class, "not `\"\u{FFFD}\"`.")
-        ->and(fn (): mixed => visit(site().'/index.html', ['colorScheme' => 'purple'])->url())
-        ->toThrow(ExpectationFailedException::class, 'The option `colorScheme` of `visit()` takes `light`, `dark`, `no-preference` or `no-override`, not `"purple"`.');
+        ->and(array_map(static fn (mixed $value): string => failure(fn (): mixed => visit(site().'/index.html', ['reducedMotion' => $value])->url()), ['yes', null, MotionWithoutValue::Reduce, "\xB1"]))
+        ->toBe(array_fill(0, 4, 'reducedMotion: expected one of (reduce|no-preference|no-override)'))
+        ->and(failure(fn (): mixed => visit(site().'/index.html', ['colorScheme' => 'purple'])->url()))
+        ->toBe('colorScheme: expected one of (dark|light|no-preference|no-override)');
 });
 
 it('has no preference for reduced motion without the option, as Playwright, and the reduced motion of the host with no-override', function (): void {

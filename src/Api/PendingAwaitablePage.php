@@ -4,19 +4,14 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Api;
 
-use BackedEnum;
 use PHPUnit\Framework\Assert;
-use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Enums\Device;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
-use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Defaults;
-use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\InitScript;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
@@ -149,9 +144,9 @@ final class PendingAwaitablePage
     }
 
     /**
-     * As pest-plugin-browser, the options of `visit()` go to the context and to `goto()`, and the
-     * option `host` to the URL. A `host` that is not a string counts for nothing, and so does a
-     * `host` for a full URL: the page and its later paths stay on the host of that URL.
+     * As pest-plugin-browser, the options of `visit()` go to the context and to `goto()`, each of
+     * which drops a key it does not know, and the option `host` to the URL. A `host` that is not a
+     * string counts for nothing, and so does a `host` for a full URL.
      */
     private function open(): AwaitableWebpage
     {
@@ -159,37 +154,15 @@ final class PendingAwaitablePage
         $host = is_string($options['host'] ?? null) && str_starts_with($this->url, '/') ? $options['host'] : null;
         unset($options['host']);
 
-        foreach (array_keys($options) as $option) {
-            if (! in_array($option, [...Context::OPTIONS, ...Frame::GOTO_OPTIONS], true)) {
-                throw NotImplementedException::option($option, 'visit()');
-            }
-        }
-
-        // As pest-plugin-browser, which sends the options as JSON: a backed enum is its value.
-        $options = array_map(static fn (mixed $value): mixed => $value instanceof BackedEnum ? $value->value : $value, $options);
-
-        // As in the protocol of Playwright, which refuses any other value for the context, null too.
-        foreach (['colorScheme' => ['light', 'dark', 'no-preference', 'no-override'], 'reducedMotion' => ['reduce', 'no-preference', 'no-override']] as $option => $values) {
-            if (array_key_exists($option, $options) && ! in_array($options[$option], $values, true)) {
-                $value = $options[$option];
-                // Only a string or null is shown as JSON, with a broken byte replaced; any other value,
-                // such as an enum without a value, is named by its type.
-                $shown = is_string($value) || $value === null ? json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : get_debug_type($value);
-
-                throw new ExpectationFailedException(sprintf('The option `%s` of `visit()` takes `%s` or `%s`, not `%s`.', $option, implode('`, `', array_slice($values, 0, -1)), end($values), $shown));
-            }
-        }
-
-        $goto = array_flip(Frame::GOTO_OPTIONS);
         $userAgent = Defaults::userAgent();
-        $context = Worker::newContext(array_diff_key([
+        $context = Worker::newContext([
             'locale' => 'en-US',
             'timezoneId' => 'UTC',
             'colorScheme' => Playwright::defaultColorScheme()->value,
             ...($userAgent === null ? [] : ['userAgent' => $userAgent]),
             ...$this->device->context(),
             ...$options,
-        ], $goto));
+        ]);
         $context->addInitScript(InitScript::get());
 
         if ($host !== null) {
@@ -202,7 +175,7 @@ final class PendingAwaitablePage
             $context->addCookies($this->cookieUrls($this->cookies, $url));
         }
 
-        return new AwaitableWebpage($context->newPage($host)->goto($url, array_intersect_key($options, $goto)), $url);
+        return new AwaitableWebpage($context->newPage($host)->goto($url, $options), $url);
     }
 
     /**

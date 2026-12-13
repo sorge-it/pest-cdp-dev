@@ -5,10 +5,11 @@
 // SPDX-License-Identifier: MIT AND Apache-2.0
 // Changed: ported to JavaScript; see THIRD-PARTY-NOTICES.md.
 
-// The selector engines and action checks of Playwright for `Locator`, in an isolated world. The
-// chain lists levels, the outermost first; in each, the first selector with a match counts. A
-// strict locator with more than one match only counts them.
-async (chain, operation, argument, strict, frameVisible = true) => {
+// The selector engines and action checks of Playwright for `Locator`, in an isolated world, or
+// where the page runs for an engine of the context without `contentScript`. The chain lists levels,
+// the outermost first; in each, the first selector with a match counts. `world` keeps the state
+// between calls; where the page runs, it is no global of the page.
+async (chain, operation, argument, strict, frameVisible = true, custom = [], isolated = true, world = globalThis) => {
     // An error of a selector, with the message of Playwright. The locator reports it as a selector
     // that is not valid; any other error of the page fails the script.
     class SelectorError extends Error {}
@@ -2138,6 +2139,26 @@ async (chain, operation, argument, strict, frameVisible = true) => {
         ['aria-ref', () => []],
     ]);
 
+    // The engines of the option `selectorEngines`: each source gives an object with `queryAll()`,
+    // evaluated in parentheses at its first use, as Playwright does. As `_queryEngineAll()`, each
+    // match must be a node; a `NodeList` counts as its nodes.
+    for (const { name, source } of custom) {
+        let engine;
+
+        engines.set(name, (root, part) => {
+            engine ??= globalThis.eval(`(${source})`);
+            const found = [...engine.queryAll(root, part.body)];
+
+            for (const element of found) {
+                if (!('nodeName' in element)) {
+                    throw new Error(`Expected a Node but got ${Object.prototype.toString.call(element)}`);
+                }
+            }
+
+            return found;
+        });
+    }
+
     // As `querySelectorAll()` of Playwright: each part searches in the matches of the part before.
     // `nth=` takes one, `internal:and` and `internal:or` combine with the matches of their
     // selector, and a capture becomes `internal:has` for the parts after it.
@@ -2255,7 +2276,7 @@ async (chain, operation, argument, strict, frameVisible = true) => {
             return { count: 0, failed: `Selector "${stringify(chunk)}" resolved to ${describe(other)}, <iframe> was expected` };
         }
 
-        globalThis.__cdpFrameOwners = found;
+        world.__cdpFrameOwners = found;
 
         return { count: found.length, enter: rest, visible: found.map(shown) };
     };
@@ -2263,14 +2284,15 @@ async (chain, operation, argument, strict, frameVisible = true) => {
     // The end of the interceptor after a click: it needs no element, and the click may have left
     // the document of the selector.
     if (operation === 'hit') {
-        const state = window.__cdpHitTarget;
-        delete window.__cdpHitTarget;
+        const state = world.__cdpHitTarget;
+        delete world.__cdpHitTarget;
         state?.end();
 
         return { count: 0, blocked: state?.blocked ?? null };
     }
 
     let elements;
+    let main = false;
 
     try {
         const levels = chain.map((level) => level.map((selector) => {
@@ -2278,13 +2300,24 @@ async (chain, operation, argument, strict, frameVisible = true) => {
             const byFrame = splitByFrame(selector, parsed);
 
             eachPart(parsed, (part) => {
-                if (!builtins.includes(part.name)) {
+                const own = custom.find((engine) => engine.name === part.name);
+
+                if (!builtins.includes(part.name) && own === undefined) {
                     throw new SelectorError(`Unknown engine "${part.name}" while parsing selector ${stringify(parsed)}`);
                 }
+
+                main ||= own !== undefined && !own.contentScript;
             });
 
             return byFrame;
         }));
+
+        // As `parseSelector()` of Playwright: an engine without `contentScript` needs the world
+        // where the page runs, so PHP calls again there.
+        if (main && isolated) {
+            return { count: 0, main: true };
+        }
+
         let out = null;
 
         levels.flat().forEach(({ chunks }) => chunks.forEach((chunk) => eachPart(chunk, (part) => {
@@ -2311,7 +2344,7 @@ async (chain, operation, argument, strict, frameVisible = true) => {
                     // As `_anyFrameCandidates()` of Playwright: this frame, then the frame of each
                     // `iframe` and `frame` under the matches so far, at any depth.
                     const owners = [...new Set(roots.flatMap((root) => querySelectorAll(parseSelector('css=frame,iframe'), root)))];
-                    globalThis.__cdpFrameOwners = owners;
+                    world.__cdpFrameOwners = owners;
 
                     return { count: owners.length, any: { here: [...chain.slice(0, index), [join(chunks)], ...later], rest: [[join(chunks)], ...later] }, visible: owners.map(shown) };
                 }
@@ -2343,7 +2376,7 @@ async (chain, operation, argument, strict, frameVisible = true) => {
 
     const element = elements[0];
 
-    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const frame = () => new Promise((resolve) => world.requestAnimationFrame(resolve));
 
     // As the hit target interceptor of Playwright: the first trusted event of a click, or the
     // `mousemove` of a hover, decides. When it reaches another element, it and each later event are
@@ -2375,8 +2408,8 @@ async (chain, operation, argument, strict, frameVisible = true) => {
         }
 
         state.end = () => events.forEach((type) => window.removeEventListener(type, listener, { capture: true }));
-        window.__cdpHitTarget?.end();
-        window.__cdpHitTarget = state;
+        world.__cdpHitTarget?.end();
+        world.__cdpHitTarget = state;
     };
 
 
@@ -2791,7 +2824,7 @@ async (chain, operation, argument, strict, frameVisible = true) => {
             return { ...answer, visible: shown(element) };
         case 'owners':
             // For `contentFrames()` of the frame in PHP, which reads them in this world.
-            globalThis.__cdpFrameOwners = elements;
+            world.__cdpFrameOwners = elements;
 
             return { ...answer, visible: elements.map(shown) };
         case 'attribute':

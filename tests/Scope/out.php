@@ -13,6 +13,7 @@ use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
 use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Drivers\NullableHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\ContextOptions;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Plugin;
@@ -51,6 +52,24 @@ $refused = static function (string ...$methods): array {
     }
 
     return $found;
+};
+
+/**
+ * The option of `visit()` of this name with this value, if the checks of a context take it or do
+ * not fail with the message of an option out of scope.
+ *
+ * @return list<string>
+ */
+$refusedOption = static function (string $option, mixed $value): array {
+    try {
+        ContextOptions::context([$option => $value]);
+
+        return [$option.' is taken'];
+    } catch (NotImplementedException $notImplementedException) {
+        return $notImplementedException->getMessage() === 'The option `'.$option.'` of `visit()` is out of scope for pest-plugin-browser-cdp. Scope: '.NotImplementedException::SCOPE
+            ? []
+            : [$option.' fails with: '.$notImplementedException->getMessage()];
+    }
 };
 
 return [
@@ -134,6 +153,14 @@ return [
             ['SorgeIt\PestPluginBrowserCdp\Playwright\Client', 'Pest\Browser\Playwright\Client'],
             class_exists(...),
         )),
+    ],
+    [
+        'row' => 'The option `clientCertificates` of `visit()`',
+        'finds' => static fn (): array => $refusedOption('clientCertificates', [['origin' => 'https://example.test', 'cert' => 'Y2VydA==', 'key' => 'a2V5']]),
+    ],
+    [
+        'row' => 'The option `recordVideo` of `visit()`',
+        'finds' => static fn (): array => $refusedOption('recordVideo', ['dir' => '/videos']),
     ],
     [
         'row' => 'The engine `aria-template=`',

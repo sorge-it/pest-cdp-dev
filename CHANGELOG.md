@@ -105,6 +105,18 @@
   number.
   [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
   describes each.
+- The options of `visit()` go to the context and to the navigation as in pest-plugin-browser
+  5.3.0, through the validator of Playwright 1.65.1: a key that it does not know is dropped, also
+  in `navigate()`, and a wrong value fails with its message, such as
+  `colorScheme: expected one of (dark|light|no-preference|no-override)`. The message
+  ``The option `…` of `visit()` takes …`` is gone.
+- `screen`, `forcedColors`, `contrast`, `javaScriptEnabled`, `bypassCSP`, `ignoreHTTPSErrors`,
+  `serviceWorkers`, `acceptDownloads`, `selectorEngines`, `strictSelectors`,
+  `testIdAttributeName`, `baseURL` and `noDefaultViewport` act as in Playwright 1.65.1;
+  `bypassCSP` and `ignoreHTTPSErrors` also hold in a frame of another site.
+  [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
+  describes each. `clientCertificates` and `recordVideo` are out of
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 
 ## 0.1.1 - 2026-12-11
 

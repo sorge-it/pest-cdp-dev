@@ -29,12 +29,23 @@ final class Pipe implements SocketInterface, WaitForDataInterface
      */
     private const int KEPT = 256;
 
+    /**
+     * The bytes kept from its end: a request for credentials ends with its challenge, whose realm
+     * the server names.
+     */
+    private const int KEPT_END = 4096;
+
     private string $buffer = '';
 
     /**
      * The start of a message that is too long, while its rest arrives; null otherwise.
      */
     private ?string $dropping = null;
+
+    /**
+     * The last bytes of that message, as far as it arrived: an event names its session there.
+     */
+    private string $droppedEnd = '';
 
     private bool $open = true;
 
@@ -176,19 +187,36 @@ final class Pipe implements SocketInterface, WaitForDataInterface
     }
 
     /**
-     * What stands for a message that was too long: for an answer an error the call throws, for an
-     * event nothing. An answer begins with its id.
+     * What stands for a message that was too long: for an answer an error the call throws; for a
+     * paused request, or one that asks for credentials, the event with what its answer needs, so
+     * the request goes on; for any other event nothing. An answer begins with its id; an event ends
+     * with the challenge of the credentials and the session.
      */
-    private function tooLong(string $start, string $why): ?string
+    private function tooLong(string $start, string $end, string $why): ?string
     {
-        if (preg_match('/^\{"id":(\d+)/', $start, $match) !== 1) {
+        if (preg_match('/^\{"id":(\d+)/', $start, $match) === 1) {
+            return (string) json_encode(['id' => (int) $match[1], 'error' => [
+                'code' => self::TOO_LONG,
+                'message' => 'The response of the browser '.$why,
+            ]]);
+        }
+
+        if (preg_match('/^\{"method":"(Fetch\.requestPaused|Fetch\.authRequired)","params":\{"requestId":"([^"\\\\]+)"/', $start, $match) !== 1) {
             return null;
         }
 
-        return (string) json_encode(['id' => (int) $match[1], 'error' => [
-            'code' => self::TOO_LONG,
-            'message' => 'The response of the browser '.$why,
-        ]]);
+        $session = preg_match('/"sessionId":"([^"\\\\]+)"\}$/', $end, $id) === 1 ? ['sessionId' => $id[1]] : [];
+        $params = ['requestId' => $match[2]];
+
+        if ($match[1] === 'Fetch.authRequired') {
+            // The challenge names the origin that asks, which picks the credentials as the URL would.
+            // Without it, as for a realm longer than the end kept, the event names no source.
+            $challenge = preg_match('/"authChallenge":(\{(?:[^{}"]|"(?:[^"\\\\]|\\\\.)*")*\})\}(?:,"sessionId":"[^"]+")?\}$/', $end, $found) === 1 ? json_decode($found[1], true) : null;
+            $challenge = is_array($challenge) ? $challenge : [];
+            $params += ['request' => ['url' => is_string($challenge['origin'] ?? null) ? $challenge['origin'] : ''], 'authChallenge' => (object) $challenge];
+        }
+
+        return (string) json_encode(['method' => $match[1], 'params' => $params, ...$session]);
     }
 
     private function overLimit(): string
@@ -211,17 +239,20 @@ final class Pipe implements SocketInterface, WaitForDataInterface
             $end = strpos($chunk, "\0", $offset);
 
             if ($this->dropping !== null) {
+                $this->droppedEnd = substr($this->droppedEnd.substr($chunk, $offset, $end === false ? null : $end - $offset), -self::KEPT_END);
+
                 if ($end === false) {
                     return;
                 }
 
-                $answer = $this->tooLong($this->dropping, $this->overLimit());
+                $answer = $this->tooLong($this->dropping, $this->droppedEnd, $this->overLimit());
 
                 if ($answer !== null) {
                     $messages[] = $answer;
                 }
 
                 $this->dropping = null;
+                $this->droppedEnd = '';
                 $offset = $end + 1;
 
                 continue;
@@ -232,6 +263,7 @@ final class Pipe implements SocketInterface, WaitForDataInterface
 
                 if (strlen($this->buffer) > Limits::message()) {
                     $this->dropping = substr($this->buffer, 0, self::KEPT);
+                    $this->droppedEnd = substr($this->buffer, -self::KEPT_END);
                     $this->buffer = '';
                 }
 
@@ -241,10 +273,12 @@ final class Pipe implements SocketInterface, WaitForDataInterface
             // A message that ends in this chunk can still pass the limit by up to the size of a read.
             if (strlen($this->buffer) + $end - $offset > Limits::message()) {
                 $start = substr(substr($this->buffer, 0, self::KEPT).substr($chunk, $offset, self::KEPT), 0, self::KEPT);
+                $tail = max($offset, $end - self::KEPT_END);
+                $last = substr(substr($this->buffer, -self::KEPT_END).substr($chunk, $tail, $end - $tail), -self::KEPT_END);
                 $this->buffer = '';
                 $offset = $end + 1;
 
-                if (($answer = $this->tooLong($start, $this->overLimit())) !== null) {
+                if (($answer = $this->tooLong($start, $last, $this->overLimit())) !== null) {
                     $messages[] = $answer;
                 }
 
@@ -258,7 +292,7 @@ final class Pipe implements SocketInterface, WaitForDataInterface
 
             if ($why === null) {
                 $messages[] = $message;
-            } elseif (($answer = $this->tooLong(substr($message, 0, self::KEPT), $why)) !== null) {
+            } elseif (($answer = $this->tooLong(substr($message, 0, self::KEPT), substr($message, -self::KEPT_END), $why)) !== null) {
                 $messages[] = $answer;
             }
         }

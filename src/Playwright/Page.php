@@ -98,7 +98,7 @@ final class Page
         private readonly Context $context,
         private readonly ?string $host = null,
     ) {
-        $this->frames = new FrameManager($this->page, fn (): array => $this->context->frameSetup());
+        $this->frames = new FrameManager($this->page, $this->context->frameSetup(...), $this->context->workerSetup(...));
         $this->frame = $this->frames->main();
         $this->keyboard = new Keyboard($this);
         $this->mouse = new Mouse($this);

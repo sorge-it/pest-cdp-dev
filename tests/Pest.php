@@ -835,8 +835,21 @@ function site(): string
  */
 function untrustedSite(Closure $test): void
 {
+    fixtureServer('https.php', static function (string $address) use ($test): void {
+        $test('https://'.$address);
+    });
+}
+
+/**
+ * Runs the test with the address of a server of `tests/Fixtures`, which gets it and the arguments.
+ * The server stops when the test returns.
+ *
+ * @param  Closure(string): void  $test
+ */
+function fixtureServer(string $script, Closure $test, string ...$arguments): void
+{
     $address = closedAddress();
-    $process = new Process([PHP_BINARY, __DIR__.'/Fixtures/https.php', $address], timeout: null);
+    $process = new Process([PHP_BINARY, __DIR__.'/Fixtures/'.$script, $address, ...$arguments], timeout: null);
     $process->disableOutput();
     $process->start();
 
@@ -847,7 +860,7 @@ function untrustedSite(Closure $test): void
         try {
             while (stream_socket_client('tcp://'.$address) === false) {
                 if (microtime(true) > $deadline || ! $process->isRunning()) {
-                    throw new RuntimeException('The HTTPS fixture server did not start on '.$address);
+                    throw new RuntimeException(sprintf('The fixture server %s did not start on %s', $script, $address));
                 }
 
                 usleep(20_000);
@@ -856,7 +869,7 @@ function untrustedSite(Closure $test): void
             restore_error_handler();
         }
 
-        $test('https://'.$address);
+        $test($address);
     } finally {
         $process->stop(1);
     }

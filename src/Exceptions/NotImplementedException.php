@@ -22,8 +22,7 @@ final class NotImplementedException extends BadMethodCallException
     public const string SCOPE = 'https://github.com/sorge-it/pest-plugin-browser-cdp#scope';
 
     /**
-     * The section of the README that names the arguments and the command-line options that are not
-     * built.
+     * The section of the README that names the command-line options that are not built.
      */
     public const string OPTIONS = 'https://github.com/sorge-it/pest-plugin-browser-cdp#what-it-does-not-do-yet';
 
@@ -50,24 +49,11 @@ final class NotImplementedException extends BadMethodCallException
         return new self(sprintf('%s is out of scope for pest-plugin-browser-cdp. Scope: %s', $usage, self::SCOPE));
     }
 
-    public static function usage(string $usage): self
-    {
-        return new self(sprintf('%s is not built in pest-plugin-browser-cdp yet. What it does not do yet: %s', $usage, self::OPTIONS));
-    }
-
     /**
      * An option of the command line of pest-plugin-browser, such as `--headed`.
      */
     public static function commandOption(string $option): self
     {
         return new self(sprintf('The option `%s` is not built in pest-plugin-browser-cdp yet. What it does not do yet: %s', $option, self::OPTIONS));
-    }
-
-    /**
-     * @param  string  $of  the call, such as `goto()`
-     */
-    public static function option(int|string $option, string $of): self
-    {
-        return self::usage(sprintf('The option `%s` of %s', $option, $of));
     }
 }

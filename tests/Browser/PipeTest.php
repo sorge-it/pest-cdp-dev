@@ -69,6 +69,43 @@ it('drops a message over the limit as it arrives, and fails the call it answers'
     }
 });
 
+it('keeps what the answer of a paused request or a request for credentials over the limit needs, so the request goes on', function (): void {
+    [$pipe, $browserReads, $browserWrites] = socketPipe();
+    Limits::setMessage(1 << 20);
+    $paused = static fn (string $id, string $session): string => '{"method":"Fetch.requestPaused","params":{"requestId":"'.$id.'","request":{"postData":"'.str_repeat('x', 2 << 20).'"}}'.$session."}\0";
+    $realm = 'the \\"shop\\" '.str_repeat('r', 1000);
+    $asked = static fn (string $id, string $realm): string => '{"method":"Fetch.authRequired","params":{"requestId":"'.$id.'","request":{"postData":"'.str_repeat('x', 2 << 20).'"},"authChallenge":{"source":"Server","origin":"http://127.0.0.1:8000","scheme":"basic","realm":"'.$realm.'"}},"sessionId":"PAGE"}'."\0";
+    // A realm longer than the end kept leaves the challenge out, so no credentials answer it.
+    $bytes = $paused('job-1.0', ',"sessionId":"PAGE"').$paused('job-2.0', '').$asked('job-3.0', $realm).$asked('job-4.0', str_repeat('r', 5000));
+    stream_set_blocking($browserWrites, false);
+    $messages = [];
+
+    try {
+        for ($offset = 0; $offset < strlen($bytes);) {
+            $offset += (int) fwrite($browserWrites, substr($bytes, $offset, 1 << 16));
+            array_push($messages, ...$pipe->receiveData());
+        }
+
+        array_push($messages, ...$pipe->receiveData());
+
+        expect(array_map(static fn (string $message): mixed => json_decode($message, true), $messages))->toBe([
+            ['method' => 'Fetch.requestPaused', 'params' => ['requestId' => 'job-1.0'], 'sessionId' => 'PAGE'],
+            ['method' => 'Fetch.requestPaused', 'params' => ['requestId' => 'job-2.0']],
+            ['method' => 'Fetch.authRequired', 'params' => [
+                'requestId' => 'job-3.0',
+                'request' => ['url' => 'http://127.0.0.1:8000'],
+                'authChallenge' => ['source' => 'Server', 'origin' => 'http://127.0.0.1:8000', 'scheme' => 'basic', 'realm' => 'the "shop" '.str_repeat('r', 1000)],
+            ], 'sessionId' => 'PAGE'],
+            ['method' => 'Fetch.authRequired', 'params' => ['requestId' => 'job-4.0', 'request' => ['url' => ''], 'authChallenge' => []], 'sessionId' => 'PAGE'],
+        ]);
+    } finally {
+        Limits::setMessage(16 << 20);
+        $pipe->disconnect();
+        fclose($browserReads);
+        fclose($browserWrites);
+    }
+});
+
 it('drops a message one byte over the limit that ends in the same read, and keeps one at the limit', function (): void {
     [$pipe, $browserReads, $browserWrites] = socketPipe();
     // The smallest limit there is.

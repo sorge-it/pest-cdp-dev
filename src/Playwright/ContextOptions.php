@@ -73,6 +73,12 @@ final class ContextOptions
             $checked['viewport'] ??= ['width' => 1280, 'height' => 720];
         }
 
+        if (isset($checked['proxy'])) {
+            /** @var array{server: string, bypass: ?string, username: ?string, password: ?string} $proxy */
+            $proxy = $checked['proxy'];
+            $checked['proxy'] = self::normalizeProxy($proxy);
+        }
+
         /** @var array{fps: ?int}|null $video */
         $video = $checked['recordVideo'] ?? null;
         $fps = $video['fps'] ?? null;
@@ -130,8 +136,34 @@ final class ContextOptions
     }
 
     /**
-     * The scheme of `BrowserNewContextParams`, in its order. An option that is not built yet fails
-     * at its place in the order.
+     * A cookie as the type `SetNetworkCookie` of the protocol: the fields it knows, in its order;
+     * any other is dropped.
+     *
+     * @return array<string, string|float|bool>
+     */
+    public static function cookie(mixed $value, string $path): array
+    {
+        $cookie = Validator::object($value, $path);
+        $string = Validator::string(...);
+        $boolean = Validator::boolean(...);
+
+        return array_filter([
+            'name' => Validator::required($cookie, 'name', $path, 'string', $string),
+            'value' => Validator::required($cookie, 'value', $path, 'string', $string),
+            'url' => Validator::optional($cookie, 'url', $path, $string),
+            'domain' => Validator::optional($cookie, 'domain', $path, $string),
+            'path' => Validator::optional($cookie, 'path', $path, $string),
+            'expires' => Validator::optional($cookie, 'expires', $path, Validator::float(...)),
+            'httpOnly' => Validator::optional($cookie, 'httpOnly', $path, $boolean),
+            'secure' => Validator::optional($cookie, 'secure', $path, $boolean),
+            'sameSite' => Validator::optional($cookie, 'sameSite', $path, static fn (mixed $sameSite, string $at): string => Validator::enum($sameSite, $at, ['Strict', 'Lax', 'None'])),
+            'partitionKey' => Validator::optional($cookie, 'partitionKey', $path, $string),
+            '_crHasCrossSiteAncestor' => Validator::optional($cookie, '_crHasCrossSiteAncestor', $path, $boolean),
+        ], static fn (string|float|bool|null $field): bool => $field !== null);
+    }
+
+    /**
+     * The scheme of `BrowserNewContextParams`, in its order.
      *
      * @return array<string, Closure(mixed, string): mixed>
      */
@@ -141,7 +173,6 @@ final class ContextOptions
         $string = Validator::string(...);
         $size = self::size(...);
         $enum = static fn (string ...$values): Closure => static fn (mixed $value, string $path): string => Validator::enum($value, $path, array_values($values));
-        $notBuilt = static fn (string $option): Closure => static fn (): never => throw NotImplementedException::option($option, 'visit()');
 
         return [
             'noDefaultViewport' => $boolean,
@@ -156,9 +187,9 @@ final class ContextOptions
             'timezoneId' => $string,
             'geolocation' => self::geolocation(...),
             'permissions' => static fn (mixed $value, string $path): array => Validator::array($value, $path, $string),
-            'extraHTTPHeaders' => $notBuilt('extraHTTPHeaders'),
+            'extraHTTPHeaders' => static fn (mixed $value, string $path): array => Validator::array($value, $path, self::nameValue(...)),
             'offline' => $boolean,
-            'httpCredentials' => $notBuilt('httpCredentials'),
+            'httpCredentials' => static fn (mixed $value, string $path): array => Validator::array($value, $path, self::httpCredentials(...)),
             'deviceScaleFactor' => Validator::float(...),
             'isMobile' => $boolean,
             'hasTouch' => $boolean,
@@ -173,8 +204,8 @@ final class ContextOptions
             'serviceWorkers' => $enum('allow', 'block'),
             'selectorEngines' => static fn (mixed $value, string $path): array => Validator::array($value, $path, self::selectorEngine(...)),
             'testIdAttributeName' => $string,
-            'proxy' => $notBuilt('proxy'),
-            'storageState' => $notBuilt('storageState'),
+            'proxy' => self::proxy(...),
+            'storageState' => self::storageState(...),
         ];
     }
 
@@ -301,6 +332,207 @@ final class ContextOptions
             'name' => Validator::required($engine, 'name', $path, 'string', Validator::string(...)),
             'source' => Validator::required($engine, 'source', $path, 'string', Validator::string(...)),
             'contentScript' => Validator::optional($engine, 'contentScript', $path, Validator::boolean(...)) ?? false,
+        ];
+    }
+
+    /**
+     * @return array{name: string, value: string}
+     */
+    private static function nameValue(mixed $value, string $path): array
+    {
+        $pair = Validator::object($value, $path);
+
+        return [
+            'name' => Validator::required($pair, 'name', $path, 'string', Validator::string(...)),
+            'value' => Validator::required($pair, 'value', $path, 'string', Validator::string(...)),
+        ];
+    }
+
+    /**
+     * @return array{username: string, password: string, origin: ?string, send: ?string}
+     */
+    private static function httpCredentials(mixed $value, string $path): array
+    {
+        $credentials = Validator::object($value, $path);
+
+        return [
+            'username' => Validator::required($credentials, 'username', $path, 'string', Validator::string(...)),
+            'password' => Validator::required($credentials, 'password', $path, 'string', Validator::string(...)),
+            'origin' => Validator::optional($credentials, 'origin', $path, Validator::string(...)),
+            'send' => Validator::optional($credentials, 'send', $path, static fn (mixed $send, string $at): string => Validator::enum($send, $at, ['always', 'unauthorized'])),
+        ];
+    }
+
+    /**
+     * @return array{server: string, bypass: ?string, username: ?string, password: ?string}
+     */
+    private static function proxy(mixed $value, string $path): array
+    {
+        $proxy = Validator::object($value, $path);
+
+        return [
+            'server' => Validator::required($proxy, 'server', $path, 'string', Validator::string(...)),
+            'bypass' => Validator::optional($proxy, 'bypass', $path, Validator::string(...)),
+            'username' => Validator::optional($proxy, 'username', $path, Validator::string(...)),
+            'password' => Validator::optional($proxy, 'password', $path, Validator::string(...)),
+        ];
+    }
+
+    /**
+     * As `normalizeProxySettings()` of Playwright: a server without a scheme is `http`, the server is
+     * its scheme and its host, and each host of `bypass` loses its spaces. A proxy of SOCKS takes no
+     * credentials.
+     *
+     * @param  array{server: string, bypass: ?string, username: ?string, password: ?string}  $proxy
+     * @return array{server: string, bypass: ?string, username: ?string, password: ?string}
+     */
+    private static function normalizeProxy(array $proxy): array
+    {
+        $url = parse_url($proxy['server']);
+
+        // As `new URL()`, which reads `localhost:8080` as the scheme `localhost` without a host.
+        if (! is_array($url) || ! isset($url['scheme'], $url['host'])) {
+            $url = parse_url('http://'.$proxy['server']);
+        }
+
+        if (! is_array($url) || ! isset($url['scheme'], $url['host'])) {
+            throw new BrowserException('Invalid URL');
+        }
+
+        $scheme = strtolower($url['scheme']);
+        $credentials = ($proxy['username'] ?? '') !== '' || ($proxy['password'] ?? '') !== '';
+
+        match (true) {
+            $scheme === 'socks4' && $credentials => throw new BrowserException('Socks4 proxy protocol does not support authentication'),
+            $scheme === 'socks5' && $credentials => throw new BrowserException('Browser does not support socks5 proxy authentication'),
+            default => null,
+        };
+
+        // A special scheme drops its default port and writes its host in lower case, as `url.host`.
+        $special = ['http' => 80, 'https' => 443, 'ws' => 80, 'wss' => 443, 'ftp' => 21];
+        $host = isset($special[$scheme]) ? strtolower($url['host']) : $url['host'];
+        $port = isset($url['port']) && $url['port'] !== ($special[$scheme] ?? null) ? ':'.$url['port'] : '';
+        $bypass = $proxy['bypass'] ?? '';
+
+        return [
+            ...$proxy,
+            'server' => $scheme.'://'.$host.$port,
+            'bypass' => $bypass === '' ? $proxy['bypass'] : implode(',', array_map(trim(...), explode(',', $bypass))),
+        ];
+    }
+
+    /**
+     * As the type of `storageState` in the protocol: the cookies, the storage of each origin and the
+     * credentials of WebAuthn, each checked as in its order.
+     *
+     * @return array<string, list<mixed>>
+     */
+    private static function storageState(mixed $value, string $path): array
+    {
+        $state = Validator::object($value, $path);
+        $list = static fn (callable $item): Closure => static fn (mixed $entries, string $at): array => Validator::array($entries, $at, $item);
+
+        return array_filter([
+            'cookies' => Validator::optional($state, 'cookies', $path, $list(self::cookie(...))),
+            'origins' => Validator::optional($state, 'origins', $path, $list(self::originStorage(...))),
+            'credentials' => Validator::optional($state, 'credentials', $path, $list(self::virtualCredential(...))),
+        ], static fn (?array $field): bool => $field !== null);
+    }
+
+    /**
+     * As `SetOriginStorage`: the origin, its `localStorage`, its databases of IndexedDB and the
+     * entries of its OPFS.
+     *
+     * @return array<string, mixed>
+     */
+    private static function originStorage(mixed $value, string $path): array
+    {
+        $storage = Validator::object($value, $path);
+        $list = static fn (callable $item): Closure => static fn (mixed $entries, string $at): array => Validator::array($entries, $at, $item);
+
+        return array_filter([
+            'origin' => Validator::required($storage, 'origin', $path, 'string', Validator::string(...)),
+            'localStorage' => Validator::required($storage, 'localStorage', $path, 'array', $list(self::nameValue(...))),
+            'indexedDB' => Validator::optional($storage, 'indexedDB', $path, $list(self::database(...))),
+            'opfs' => Validator::optional($storage, 'opfs', $path, $list(self::opfsEntry(...))),
+        ], static fn (mixed $field): bool => $field !== null);
+    }
+
+    /**
+     * As `IndexedDBDatabase`: a record keeps each of its four fields that it has, of any value.
+     *
+     * @return array<string, mixed>
+     */
+    private static function database(mixed $value, string $path): array
+    {
+        $database = Validator::object($value, $path);
+        $string = Validator::string(...);
+        $boolean = Validator::boolean(...);
+        $strings = static fn (mixed $entries, string $at): array => Validator::array($entries, $at, $string);
+        $record = static fn (mixed $entry, string $at): array => array_intersect_key(Validator::object($entry, $at), array_flip(['key', 'keyEncoded', 'value', 'valueEncoded']));
+        $index = static function (mixed $entry, string $at) use ($string, $strings, $boolean): array {
+            $index = Validator::object($entry, $at);
+
+            return [
+                'name' => Validator::required($index, 'name', $at, 'string', $string),
+                'keyPath' => Validator::optional($index, 'keyPath', $at, $string),
+                'keyPathArray' => Validator::optional($index, 'keyPathArray', $at, $strings),
+                'multiEntry' => Validator::required($index, 'multiEntry', $at, 'boolean', $boolean),
+                'unique' => Validator::required($index, 'unique', $at, 'boolean', $boolean),
+            ];
+        };
+        $store = static function (mixed $entry, string $at) use ($string, $strings, $boolean, $record, $index): array {
+            $store = Validator::object($entry, $at);
+
+            return [
+                'name' => Validator::required($store, 'name', $at, 'string', $string),
+                'autoIncrement' => Validator::required($store, 'autoIncrement', $at, 'boolean', $boolean),
+                'keyPath' => Validator::optional($store, 'keyPath', $at, $string),
+                'keyPathArray' => Validator::optional($store, 'keyPathArray', $at, $strings),
+                'records' => Validator::required($store, 'records', $at, 'array', static fn (mixed $records, string $in): array => Validator::array($records, $in, $record)),
+                'indexes' => Validator::required($store, 'indexes', $at, 'array', static fn (mixed $indexes, string $in): array => Validator::array($indexes, $in, $index)),
+            ];
+        };
+
+        return [
+            'name' => Validator::required($database, 'name', $path, 'string', $string),
+            'version' => Validator::required($database, 'version', $path, 'integer', Validator::integer(...)),
+            'stores' => Validator::required($database, 'stores', $path, 'array', static fn (mixed $stores, string $at): array => Validator::array($stores, $at, $store)),
+        ];
+    }
+
+    /**
+     * @return array{path: string, type: string, base64: ?string}
+     */
+    private static function opfsEntry(mixed $value, string $path): array
+    {
+        $entry = Validator::object($value, $path);
+
+        return [
+            'path' => Validator::required($entry, 'path', $path, 'string', Validator::string(...)),
+            // An enum fails with the same message without its key.
+            'type' => Validator::enum($entry['type'] ?? null, $path.'.type', ['file', 'directory']),
+            'base64' => Validator::optional($entry, 'base64', $path, Validator::string(...)),
+        ];
+    }
+
+    /**
+     * As `SetVirtualCredential`: a credential of WebAuthn, its keys in base64url.
+     *
+     * @return array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: ?int}
+     */
+    private static function virtualCredential(mixed $value, string $path): array
+    {
+        $credential = Validator::object($value, $path);
+        $string = Validator::string(...);
+
+        return [
+            'id' => Validator::required($credential, 'id', $path, 'string', $string),
+            'rpId' => Validator::required($credential, 'rpId', $path, 'string', $string),
+            'userHandle' => Validator::required($credential, 'userHandle', $path, 'string', $string),
+            'privateKey' => Validator::required($credential, 'privateKey', $path, 'string', $string),
+            'publicKey' => Validator::required($credential, 'publicKey', $path, 'string', $string),
+            'signCount' => Validator::optional($credential, 'signCount', $path, Validator::integer(...)),
         ];
     }
 }

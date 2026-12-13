@@ -117,6 +117,26 @@
   [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
   describes each. `clientCertificates` and `recordVideo` are out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
+- `extraHTTPHeaders`, `httpCredentials`, `proxy` and `storageState` act as in Playwright 1.65.1,
+  with their checks and messages. The proxy takes the loopback only as `shouldProxyLoopback()`
+  does, and `storageState` sets the cookies, `localStorage`, IndexedDB, OPFS and the credentials
+  of WebAuthn. [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
+  describes each, and
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names how the credentials of WebAuthn differ from Playwright. With `httpCredentials` or the
+  credentials of `proxy`, a request of the page reaches the server when the test calls the
+  browser again; [rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests)
+  names the call to make before a check of the server.
+- A frame of another site, a dedicated worker and a service worker get the state of the context,
+  as in Playwright 1.65.1: the network, the extra headers and the credentials, and a frame also
+  the position.
+- A request for credentials that `httpCredentials` or `proxy` does not answer ends at its answer
+  401 or 407 with each build of Chrome.
+  [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names why.
+- No option of `visit()` throws ``… is not built`` any more: each option is built or out of
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). The message names a method or
+  a command-line option.
 
 ## 0.1.1 - 2026-12-11
 

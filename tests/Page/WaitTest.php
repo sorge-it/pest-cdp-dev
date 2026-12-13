@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -157,11 +156,6 @@ it('waits for the state of the option waitUntil', function (): void {
     expect($page->script('document.readyState'))->toBe('interactive')
         ->and(since($start))->toBeLessThan(2_500)
         ->and($page->navigate(site().'/hanging.html?again', ['waitUntil' => 'commit'])->url())->toBe(site().'/hanging.html?again');
-});
-
-it('names an option it does not know', function (): void {
-    expect(fn (): mixed => visit(site().'/index.html', ['extraHTTPHeaders' => ['X-A' => 'b']])->url())
-        ->toThrow(NotImplementedException::class, 'The option `extraHTTPHeaders` of visit() is not built');
 });
 
 it('changes only the timeout of each call inside usingTimeout(), as pest-plugin-browser does', function (): void {

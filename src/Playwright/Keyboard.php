@@ -6,17 +6,18 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: Microsoft Corporation
 // SPDX-FileCopyrightText: 2026 Stefan Sorge
 // SPDX-License-Identifier: MIT AND Apache-2.0
-// Changed: ported for CDP, the layout as a PHP table, without holding a modifier down; sources in THIRD-PARTY-NOTICES.md.
+// Changed: ported for CDP, the layout as a PHP table; see THIRD-PARTY-NOTICES.md.
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
-use InvalidArgumentException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 
 /**
  * The keyboard of a page, as in Playwright, with the US layout and the names of its keys: a code,
- * such as `Digit2`, a key, such as `2`, or a shifted key, such as `@`. A modifier is refused
- * (`NotImplementedException`).
+ * such as `Digit2`, a key, such as `2`, or a shifted key, such as `@`. It holds the keys and the
+ * modifiers that are down, for each event after them.
+ *
+ * @phpstan-type Key array{key: string, code: string, keyCode: int, text: string, location: int}
  *
  * @internal
  */
@@ -174,44 +175,124 @@ final class Keyboard
     ];
 
     /**
-     * The keys that a key press of Playwright holds down for the keys after it.
+     * The modifiers and the bit of each in the mask of an event of CDP.
      */
-    private const array MODIFIERS = ['Alt', 'Control', 'Meta', 'Shift'];
+    private const array MODIFIERS = ['Alt' => 1, 'Control' => 2, 'Meta' => 4, 'Shift' => 8];
 
     /**
-     * Each name of a key, as `buildLayoutClosure()` of Playwright reads the layout.
+     * Each name of a key, as `buildLayoutClosure()` of Playwright reads the layout. A code keeps its
+     * shifted key, which a held Shift presses.
      *
-     * @var array<array-key, array{key: string, code: string, keyCode: int, text: string, location: int}>|null
+     * @var array<array-key, array{key: string, code: string, keyCode: int, text: string, location: int, shifted?: Key}>|null
      */
     private static ?array $keys = null;
 
-    public function __construct(private readonly Page $page) {}
+    /**
+     * The codes of the keys that are down.
+     *
+     * @var array<string, true>
+     */
+    private array $pressed = [];
 
     /**
-     * The key of the name, as Playwright presses it without a modifier.
+     * The modifiers that are down, in the order of their press.
      *
-     * @return array{key: string, code: string, keyCode: int, text: string, location: int}
+     * @var list<string>
      */
-    public static function definition(string $key): array
+    private array $modifiers = [];
+
+    /**
+     * @param  bool  $mac  as `process.platform` of the server of Playwright: `ControlOrMeta` is `Meta`, and a key sends the editing commands of macOS
+     */
+    public function __construct(private readonly Page $page, private readonly bool $mac = PHP_OS_FAMILY === 'Darwin') {}
+
+    /**
+     * Whether each key of the combination, such as `Shift+Tab`, is a key of the layout.
+     */
+    public static function knows(string $combination): bool
     {
-        $definition = self::find($key);
-
-        // A modifier would be held down for the keys after it; that is not built.
-        if ($key === 'ControlOrMeta' || (mb_strlen($key) > 1 && str_contains($key, '+')) || in_array($definition['key'] ?? null, self::MODIFIERS, true)) {
-            throw NotImplementedException::usage(sprintf('The key `%s`', $key));
-        }
-
-        // A word such as `Ada` is no key of Playwright either.
-        return $definition ?? throw new InvalidArgumentException(sprintf("`%s` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.", $key));
+        return array_all(self::split($combination), static fn (string $key): bool => self::find($key === 'ControlOrMeta' ? 'Control' : $key) !== null);
     }
 
     /**
-     * Presses and releases the key of the name on the element that has the focus, as
-     * `keyboard.press()` of Playwright.
+     * Presses the key, as `keyboard.down()` of Playwright. A modifier stays down for each event
+     * after it; a key that is down already repeats.
      */
-    public function press(string $key): void
+    public function down(string $key): void
     {
-        $this->send(self::definition($key), 0);
+        $description = $this->describe($key);
+        $repeat = isset($this->pressed[$description['code']]);
+        $this->pressed[$description['code']] = true;
+
+        if (isset(self::MODIFIERS[$description['key']]) && ! in_array($description['key'], $this->modifiers, true)) {
+            $this->modifiers[] = $description['key'];
+        }
+
+        // As Playwright: Escape ends a drag of HTML instead.
+        if ($description['code'] === 'Escape' && $this->page->mouse()->cancelDrag()) {
+            return;
+        }
+
+        $this->page->send('Input.dispatchKeyEvent', [
+            'type' => $description['text'] === '' ? 'rawKeyDown' : 'keyDown',
+            'modifiers' => $this->mask(),
+            'windowsVirtualKeyCode' => $description['keyCode'],
+            'code' => $description['code'],
+            'commands' => $this->commands($description['code']),
+            'key' => $description['key'],
+            'text' => $description['text'],
+            'unmodifiedText' => $description['text'],
+            'autoRepeat' => $repeat,
+            'location' => $description['location'],
+            'isKeypad' => $description['location'] === 3,
+        ]);
+    }
+
+    /**
+     * Lets the key go, as `keyboard.up()` of Playwright.
+     */
+    public function up(string $key): void
+    {
+        $description = $this->describe($key);
+        $this->modifiers = array_values(array_diff($this->modifiers, [$description['key']]));
+        unset($this->pressed[$description['code']]);
+
+        $this->page->send('Input.dispatchKeyEvent', [
+            'type' => 'keyUp',
+            'modifiers' => $this->mask(),
+            'key' => $description['key'],
+            'windowsVirtualKeyCode' => $description['keyCode'],
+            'code' => $description['code'],
+            'location' => $description['location'],
+            'isKeypad' => $description['location'] === 3,
+        ]);
+    }
+
+    /**
+     * Presses and lets go the key, as `keyboard.press()` of Playwright: each key before a `+`, such
+     * as `Shift` in `Shift+Tab`, is held down around it, with the milliseconds of the delay between
+     * the down and the up of the last key.
+     */
+    public function press(string $combination, float $delay = 0.0): void
+    {
+        $keys = self::split($combination);
+        $key = array_pop($keys);
+
+        foreach ($keys as $each) {
+            $this->down($each);
+        }
+
+        $this->down($key);
+
+        if ($delay > 0) {
+            $this->page->wait($delay / 1_000);
+        }
+
+        $this->up($key);
+
+        foreach (array_reverse($keys) as $each) {
+            $this->up($each);
+        }
     }
 
     /**
@@ -229,10 +310,8 @@ final class Keyboard
                 return false;
             }
 
-            $key = self::find($character);
-
-            if ($key !== null) {
-                $this->send($key, $delay);
+            if (self::find($character) !== null) {
+                $this->press($character, $delay);
 
                 continue;
             }
@@ -257,7 +336,64 @@ final class Keyboard
     }
 
     /**
-     * @return array{key: string, code: string, keyCode: int, text: string, location: int}|null
+     * Holds down the modifiers and lets go the others, as `ensureModifiers()` of Playwright.
+     *
+     * @param  list<string>  $modifiers  each a modifier or `ControlOrMeta`
+     * @return list<string> the modifiers that were down before, for the call that restores them
+     */
+    public function ensureModifiers(array $modifiers): array
+    {
+        $wanted = array_map($this->resolve(...), $modifiers);
+        $restore = $this->modifiers;
+
+        foreach (array_keys(self::MODIFIERS) as $modifier) {
+            $down = in_array($modifier, $this->modifiers, true);
+
+            if (in_array($modifier, $wanted, true) && ! $down) {
+                $this->down($modifier);
+            } elseif (! in_array($modifier, $wanted, true) && $down) {
+                $this->up($modifier);
+            }
+        }
+
+        return $restore;
+    }
+
+    /**
+     * The modifiers that are down, as the mask of an event of CDP.
+     */
+    public function mask(): int
+    {
+        return array_sum(array_map(static fn (string $modifier): int => self::MODIFIERS[$modifier], $this->modifiers));
+    }
+
+    /**
+     * The keys of a combination, as `split()` of Playwright: a `+` after a key separates, so
+     * `Shift++` is `Shift` and `+`.
+     *
+     * @return non-empty-list<string>
+     */
+    private static function split(string $combination): array
+    {
+        $keys = [];
+        $building = '';
+
+        foreach (mb_str_split($combination) as $character) {
+            if ($character === '+' && $building !== '') {
+                $keys[] = $building;
+                $building = '';
+            } else {
+                $building .= $character;
+            }
+        }
+
+        $keys[] = $building;
+
+        return $keys;
+    }
+
+    /**
+     * @return array{key: string, code: string, keyCode: int, text: string, location: int, shifted?: Key}|null
      */
     private static function find(string $name): ?array
     {
@@ -273,7 +409,10 @@ final class Keyboard
                     'text' => mb_strlen($definition['key']) === 1 ? $definition['key'] : $definition['text'] ?? '',
                     'location' => $definition['location'] ?? 0,
                 ];
-                self::$keys[$code] = $description;
+                $shifted = isset($definition['shiftKey'])
+                    ? ['key' => $definition['shiftKey'], 'text' => $definition['shiftKey'], 'keyCode' => $definition['shiftKeyCode'] ?? $description['keyCode']] + $description
+                    : null;
+                self::$keys[$code] = $shifted === null ? $description : [...$description, 'shifted' => $shifted];
 
                 foreach (self::ALIASES[$code] ?? [] as $alias) {
                     self::$keys[$alias] = $description;
@@ -288,8 +427,8 @@ final class Keyboard
                     self::$keys[$definition['key']] = $description;
                 }
 
-                if (isset($definition['shiftKey'])) {
-                    self::$keys[$definition['shiftKey']] = ['key' => $definition['shiftKey'], 'text' => $definition['shiftKey']] + $description;
+                if ($shifted !== null) {
+                    self::$keys[$definition['shiftKey']] = $shifted;
                 }
             }
         }
@@ -298,25 +437,42 @@ final class Keyboard
     }
 
     /**
-     * The down and the up of the key, with the milliseconds of the delay in between.
+     * The key of the name as the keys that are down press it, as `_keyDescriptionForString()` of
+     * Playwright: a held Shift takes the shifted key of a code, and another modifier sends no text.
      *
-     * @param  array{key: string, code: string, keyCode: int, text: string, location: int}  $key
+     * @return Key
      */
-    private function send(array $key, int $delay): void
+    private function describe(string $name): array
     {
-        $event = ['key' => $key['key'], 'code' => $key['code'], 'windowsVirtualKeyCode' => $key['keyCode'], 'nativeVirtualKeyCode' => $key['keyCode'], 'location' => $key['location']];
+        $name = $this->resolve($name);
+        $description = self::find($name) ?? throw new BrowserException(sprintf('Unknown key: "%s"', $name));
+        $shift = in_array('Shift', $this->modifiers, true);
+        $key = $shift && isset($description['shifted']) ? $description['shifted'] : $description;
+        unset($key['shifted']);
 
-        $this->page->send('Input.dispatchKeyEvent', [
-            'type' => $key['text'] === '' ? 'rawKeyDown' : 'keyDown',
-            ...$event,
-            ...($key['text'] === '' ? [] : ['text' => $key['text'], 'unmodifiedText' => $key['text']]),
-            'isKeypad' => $key['location'] === 3,
-        ]);
+        return count($this->modifiers) > ($shift ? 1 : 0) ? ['text' => ''] + $key : $key;
+    }
 
-        if ($delay > 0) {
-            $this->page->wait($delay / 1_000);
+    private function resolve(string $key): string
+    {
+        return $key === 'ControlOrMeta' ? ($this->mac ? 'Meta' : 'Control') : $key;
+    }
+
+    /**
+     * The editing commands of the shortcut on macOS, as `_commandsForCode()` of Playwright, without
+     * those that insert text; none on another system.
+     *
+     * @return list<string>
+     */
+    private function commands(string $code): array
+    {
+        if (! $this->mac) {
+            return [];
         }
 
-        $this->page->send('Input.dispatchKeyEvent', ['type' => 'keyUp', ...$event]);
+        $shortcut = implode('+', [...array_values(array_intersect(['Shift', 'Control', 'Alt', 'Meta'], $this->modifiers)), $code]);
+        $commands = array_filter(MacEditingCommands::COMMANDS[$shortcut] ?? [], static fn (string $command): bool => ! str_starts_with($command, 'insert'));
+
+        return array_values(array_map(static fn (string $command): string => substr($command, 0, -1), $commands));
     }
 }

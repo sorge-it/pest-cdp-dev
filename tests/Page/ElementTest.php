@@ -451,11 +451,6 @@ it('names the wait of a click whose check got no answer before the timeout, as P
         ->and(failureScreenshot())->toBeNull();
 });
 
-it('throws for a modifier, alone or with a key, and names it', function (string $key): void {
-    expect(fn (): mixed => visit(site().'/elements.html')->keys('#first', $key))
-        ->toThrow(NotImplementedException::class, 'The key `'.$key.'`');
-})->with(['a combination' => 'Shift+Tab', 'a modifier' => 'Shift', 'a code of a modifier' => 'ControlRight', 'the modifier of the platform' => 'ControlOrMeta']);
-
 it('refuses a word or a character without a key of the US layout as no key, and names fill()', function (string $key): void {
     expect(fn (): mixed => visit(site().'/elements.html')->keys('#first', $key))
         ->toThrow(InvalidArgumentException::class, "`{$key}` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.");
@@ -636,20 +631,7 @@ it('waits the seconds it is given', function (): void {
     $page->wait(0.3);
 
     // A wait rounded up to the second would take 1000 ms.
-    expect((hrtime(true) - $start) / 1e6)->toBeGreaterThanOrEqual(300)->toBeLessThan(1_000)
-        ->and(fn (): mixed => $page->wait())->toThrow(NotImplementedException::class, 'wait() without seconds');
-});
-
-it('clicks with no option, as 5.3.0 does without options or with an empty list, and refuses an option of Playwright before it clicks', function (): void {
-    $page = opened(site().'/elements.html');
-    $page->script("document.body.insertAdjacentHTML('beforeend', '<button id=\"counted\" onclick=\"window.clicks = (window.clicks ?? 0) + 1\">Count</button>')");
-
-    $page->click('#counted')->click('#counted', [])->press('#counted', []);
-
-    expect($page->script('window.clicks'))->toBe(3)
-        ->and(fn (): mixed => $page->click('#counted', ['button' => 'right']))->toThrow(NotImplementedException::class, 'The option `button` of click() is not built')
-        ->and(fn (): mixed => $page->press('#counted', ['force' => true]))->toThrow(NotImplementedException::class, 'The option `force` of click() is not built')
-        ->and($page->script('window.clicks'))->toBe(3);
+    expect((hrtime(true) - $start) / 1e6)->toBeGreaterThanOrEqual(300)->toBeLessThan(1_000);
 });
 
 it('finds no JavaScript error on a clean page, and fails on an uncaught error or a rejected promise and names it (R5)', function (): void {

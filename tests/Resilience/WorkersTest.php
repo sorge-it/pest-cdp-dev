@@ -2,40 +2,6 @@
 
 declare(strict_types=1);
 
-use Symfony\Component\Process\Process;
-
-/**
- * Pest on the fixtures under `tests/Fixtures/workers`, as its own run: not a worker of this run,
- * if this one is parallel.
- *
- * @param  list<string>  $arguments
- * @param  array<string, string>  $env
- */
-function pestRun(array $arguments, array $env = []): Process
-{
-    $inherited = array_filter(
-        getenv(),
-        static fn (string $name): bool => in_array($name, ['PARATEST', 'TEST_TOKEN', 'UNIQUE_TEST_TOKEN'], true) || str_starts_with($name, 'PEST_PARALLEL_GLOBAL_'),
-        ARRAY_FILTER_USE_KEY,
-    );
-
-    return new Process(
-        [PHP_BINARY, 'vendor/bin/pest', '--colors=never', ...$arguments],
-        dirname(__DIR__, 2),
-        [...array_map(static fn (): false => false, $inherited), 'CDP_WORKER_FIXTURES' => '1', ...$env],
-        timeout: 120,
-    );
-}
-
-/**
- * The output and the error output of a run without their colours: Pest 4.4 colours the summary
- * of `--parallel` also under `--colors=never`.
- */
-function plainOutput(Process $run): string
-{
-    return (string) preg_replace('/\e\[[0-9;]*[A-Za-z]/', '', $run->getOutput().$run->getErrorOutput());
-}
-
 it('names each rule of the workers in the README with its peer, its source and one test that carries its id', function (): void {
     expectRules('Parallel workers', 'W', [1, 2, 3]);
 });

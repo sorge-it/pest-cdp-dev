@@ -8,6 +8,7 @@ use BadMethodCallException;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\ClickOptions;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -129,12 +130,13 @@ final readonly class Webpage
     }
 
     /**
-     * Waits the seconds while the app answers the page.
+     * Waits the seconds while the app answers the page; without seconds, it waits for a key, as
+     * `waitForKey()` does.
      */
     public function wait(int|float|null $seconds = null): self
     {
         if ($seconds === null) {
-            throw NotImplementedException::usage('wait() without seconds (it waits for a key)');
+            return $this->waitForKey();
         }
 
         $this->page->wait((float) $seconds);
@@ -143,18 +145,38 @@ final readonly class Webpage
     }
 
     /**
-     * Clicks the element of the selector or with the whole text, as pest-plugin-browser does. An
-     * option of the click of Playwright, which 5.3.0 passes on, is not built.
+     * Waits for the `load` event, then for a key on STDIN, as pest-plugin-browser does. Meanwhile
+     * the app answers the page, which a person can look at in the browser.
+     */
+    public function waitForKey(): self
+    {
+        $this->page->waitForLoadState();
+        $this->page->waitForKey();
+
+        return $this;
+    }
+
+    /**
+     * Clicks the element of the selector or with the whole text, as pest-plugin-browser does, with
+     * the options of the click of Playwright that 5.3.0 passes on, such as `['button' => 'right']`.
      *
      * @param  array<string, mixed>|null  $options
      */
     public function click(string $text, ?array $options = null): self
     {
-        if ($options !== null && $options !== []) {
-            throw NotImplementedException::option(array_key_first($options), 'click()');
-        }
+        $options = ClickOptions::from($options ?? []);
 
-        $this->guessLocator($text)->click();
+        $this->guessLocator($text)->with($options->selector, $options->strict)->click($options);
+
+        return $this;
+    }
+
+    /**
+     * Clicks the element with the right button, so the page gets `contextmenu`.
+     */
+    public function rightClick(string $text): self
+    {
+        $this->guessLocator($text)->click(new ClickOptions(button: 'right'));
 
         return $this;
     }
@@ -167,6 +189,44 @@ final readonly class Webpage
     public function press(string $button, ?array $options = null): self
     {
         return $this->click($button, $options);
+    }
+
+    /**
+     * Clicks the button, then waits the seconds while the app answers the page.
+     */
+    public function pressAndWaitFor(string $button, int|float $seconds = 1): self
+    {
+        return $this->press($button)->wait($seconds);
+    }
+
+    /**
+     * Drags the element of the first selector onto the element of the second, as `dragTo()` of
+     * Playwright: a drag of HTML gets its drag events, any other the events of the mouse.
+     */
+    public function drag(string $from, string $to): self
+    {
+        $this->guessLocator($from)->dragTo($this->guessLocator($to));
+
+        return $this;
+    }
+
+    /**
+     * Holds the key down while the callback runs with this page, and lets it go also after a
+     * failure. Each call in the callback runs once: a repetition would run the callback again.
+     *
+     * @param  callable(self): mixed  $callback
+     */
+    public function withKeyDown(string $key, callable $callback): self
+    {
+        $this->page->keyboard()->down($key);
+
+        try {
+            $callback($this);
+        } finally {
+            $this->page->keyboard()->up($key);
+        }
+
+        return $this;
     }
 
     /**
@@ -297,7 +357,8 @@ final readonly class Webpage
     }
 
     /**
-     * Focuses the element and presses each key.
+     * Focuses the element and presses each key, with the modifiers before a `+`, such as
+     * `Shift+Tab`.
      *
      * @param  array<int, string>|string  $keys
      */

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+// SPDX-FileCopyrightText: 2017 Google Inc.
 // SPDX-FileCopyrightText: Microsoft Corporation
 // SPDX-FileCopyrightText: Pest and contributors
 // SPDX-FileCopyrightText: 2026 Stefan Sorge
@@ -11,6 +12,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use InvalidArgumentException;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
@@ -79,6 +81,15 @@ final class Locator
     public function getByText(string $text): self
     {
         return new self($this->page, Selector::getByTextSelector($text, false), scope: $this);
+    }
+
+    /**
+     * This locator with the selector or the strictness of the options of a click, as 5.3.0 lays the
+     * options over the parameters of the locator.
+     */
+    public function with(?string $selector, ?bool $strict): self
+    {
+        return $selector === null && $strict === null ? $this : new self($this->page, $selector ?? $this->selector, $strict ?? $this->strict, $this->scope, $selector === null ? $this->guesses : []);
     }
 
     /**
@@ -203,13 +214,36 @@ final class Locator
     }
 
     /**
-     * Waits until the element is visible, enabled, stable and in front at its centre, then
-     * clicks there with the left button. A click whose events reached another element, as the
-     * page moved in between, was stopped in the page and is tried again.
+     * As `locator.click()` of Playwright: waits until the element is visible, enabled, stable and in
+     * front at its point, then clicks there with the options. A click whose first event reached
+     * another element, as the page moved in between, was stopped in the page and is tried again.
      */
-    public function click(): void
+    public function click(ClickOptions $options = new ClickOptions): void
     {
-        $this->pointAt('The click on', 'point', $this->page->click(...));
+        $click = function () use ($options): void {
+            $this->pointAt('The click on', ['action' => 'click', ...$options->point()], function (float $x, float $y) use ($options): void {
+                $keyboard = $this->page->keyboard();
+                $restore = $options->modifiers === null ? null : $keyboard->ensureModifiers($options->modifiers);
+                $this->page->mouse()->click($x, $y, $options->button, $options->clickCount, $options->delay, $options->steps);
+
+                if ($restore !== null) {
+                    $keyboard->ensureModifiers($restore);
+                }
+            });
+        };
+
+        if ($options->timeout === null) {
+            $click();
+
+            return;
+        }
+
+        // As in Playwright, a timeout of 0 is none, and one below 0 runs out at once.
+        if ($options->timeout < 0) {
+            throw TimeoutException::waiting(sprintf('The click on `%s`', $this->name()), $this->page->url(), $options->timeout);
+        }
+
+        Defaults::usingCallTimeout($options->timeout, $click);
     }
 
     /**
@@ -218,7 +252,31 @@ final class Locator
      */
     public function hover(): void
     {
-        $this->pointAt('The hover over', 'hover point', $this->page->hover(...));
+        $this->pointAt('The hover over', ['action' => 'hover'], function (float $x, float $y): void {
+            $this->page->mouse()->move($x, $y);
+        });
+    }
+
+    /**
+     * Drags the element onto the target, as `dragAndDrop()` of Playwright: with the checks of
+     * `hover()`, the mouse goes down on the element, then moves to the target and goes up there.
+     * A drag of HTML becomes drag events. One timeout covers both steps.
+     */
+    public function dragTo(self $target): void
+    {
+        $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
+        $mouse = $this->page->mouse();
+
+        $this->pointAt('The drag of', ['action' => 'drag'], static function (float $x, float $y) use ($mouse): void {
+            $mouse->move($x, $y);
+            $mouse->down();
+        }, $deadline);
+
+        // As Playwright: a target that fails leaves the button down.
+        $target->pointAt('The drop onto', ['action' => 'drop'], static function (float $x, float $y) use ($mouse): void {
+            $mouse->move($x, $y);
+            $mouse->up();
+        }, $deadline);
     }
 
     /**
@@ -323,12 +381,15 @@ final class Locator
     }
 
     /**
-     * Focuses the element and presses the key, as `locator.press()` of Playwright.
+     * Focuses the element and presses the key, with the modifiers before a `+`, as
+     * `locator.press()` of Playwright.
      */
     public function press(string $key): void
     {
-        // A name that is no key fails before the wait.
-        Keyboard::definition($key);
+        // A name that is not a key fails before the wait.
+        if (! Keyboard::knows($key)) {
+            throw new InvalidArgumentException(sprintf("`%s` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.", $key));
+        }
 
         $this->act('The press of '.$key.' on', 'focus');
         $this->page->keyboard()->press($key);
@@ -368,7 +429,9 @@ final class Locator
             throw $this->failed($what, 'Cannot uncheck radio button. Radio buttons can only be unchecked by selecting another radio button in the same group');
         }
 
-        $this->pointAt($what, 'point', $this->page->click(...));
+        $this->pointAt($what, ['action' => 'click'], function (float $x, float $y): void {
+            $this->page->mouse()->click($x, $y);
+        });
 
         if (($this->act($what, 'checked')['checked'] ?? null) !== $state) {
             throw $this->failed($what, 'Clicking the checkbox did not change its state');
@@ -420,13 +483,15 @@ final class Locator
     /**
      * Waits for the point of the action, then sends its events there.
      *
+     * @param  array{action: string, position?: array{x: float, y: float}|null, force?: bool, scroll?: bool, trial?: bool}  $point  the action and what its check skips
      * @param  callable(float, float): void  $send
+     * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
      */
-    private function pointAt(string $what, string $operation, callable $send): void
+    private function pointAt(string $what, array $point, callable $send, ?int $deadline = null): void
     {
         $unanswered = null;
 
-        $this->act($what, $operation, then: function (array $answer) use ($send, &$unanswered): bool {
+        $this->act($what, 'point', $point, function (array $answer) use ($send, &$unanswered): bool {
             $x = $answer['x'] ?? null;
             $y = $answer['y'] ?? null;
 
@@ -451,7 +516,7 @@ final class Locator
             }
 
             return true;
-        });
+        }, $deadline);
 
         if ($unanswered instanceof TimeoutException) {
             throw $unanswered;

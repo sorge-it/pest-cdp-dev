@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Keyboard</title>
+</head>
+<body>
+    <input id="first" value="Ada Lovelace">
+    <input id="second">
+    <button id="button">Button</button>
+    <script>
+        // Each trusted event of the keys and the clicks, with the location of a key that has two and
+        // with the modifiers.
+        window.events = [];
+        const record = (event) => {
+            if (!event.isTrusted) {
+                return;
+            }
+
+            const modifiers = ['Shift', 'Control', 'Alt', 'Meta'].filter((modifier) => event.getModifierState(modifier));
+            window.events.push(`${event.type} ${event.key ?? event.target.id}${event.location ? ' at ' + event.location : ''}${modifiers.length > 0 ? ' with ' + modifiers.join('+') : ''}${event.repeat ? ' repeated' : ''}`);
+        };
+
+        for (const type of ['keydown', 'keyup', 'click']) {
+            document.addEventListener(type, record, { capture: true });
+        }
+    </script>
+</body>
+</html>

@@ -566,9 +566,9 @@ async (selector, nth, operation, argument, scopes, strict) => {
     // As the hit target interceptor of Playwright: the first trusted event of a click, or the
     // `mousemove` of a hover, decides. If it reaches another element, as the page moved after the
     // check, it and each later one are stopped. Otherwise a later one, such as the click a label
-    // hands to its input, passes.
-    const intercept = (target, hover) => {
-        const events = hover ? ['mousemove'] : ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu'];
+    // hands to its input, passes. A trial stops each event.
+    const intercept = (target, action, trial) => {
+        const events = action === 'hover' ? ['mousemove'] : ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu'];
         const state = { blocked: null, decided: false };
         const listener = (event) => {
             if (!event.isTrusted) {
@@ -579,11 +579,11 @@ async (selector, nth, operation, argument, scopes, strict) => {
                 state.decided = true;
 
                 if (!event.composedPath().includes(target)) {
-                    state.blocked = `${describe(event.composedPath()[0])} receives the ${hover ? 'hover' : 'click'} instead`;
+                    state.blocked = `${describe(event.composedPath()[0])} receives the ${action} instead`;
                 }
             }
 
-            if (state.blocked !== null) {
+            if (trial || state.blocked !== null) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
             }
@@ -739,53 +739,117 @@ async (selector, nth, operation, argument, scopes, strict) => {
     // As `getAriaDisabled()` of Playwright.
     const disabled = (node) => nativelyDisabled(node) || (takesAriaDisabled(node) && ariaDisabled(node));
 
-    // Where a click or a hover would land, or why it cannot yet: the checks of Playwright before
-    // it. A click waits until the element, or the field of its label, is enabled; a hover, as in
-    // Playwright, does not.
-    const point = async (hover) => {
-        if (!visible(element)) {
+    // As `DOM.scrollIntoViewIfNeeded` with the rect of a position, which Playwright sends: each
+    // scroll box around the element, and then the page, centres the point when it is out of view.
+    const reveal = (point) => {
+        const centre = (offset, start, size) => (offset < start || offset > start + size ? offset - (start + size / 2) : 0);
+
+        for (let box = element.parentElement; box !== null && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+            const style = getComputedStyle(box);
+
+            if (!/auto|scroll|overlay/.test(style.overflowX + style.overflowY)) {
+                continue;
+            }
+
+            const rect = box.getBoundingClientRect();
+            const { x, y } = point();
+            box.scrollBy({ left: centre(x, rect.left, box.clientWidth), top: centre(y, rect.top, box.clientHeight), behavior: 'instant' });
+        }
+
+        const { x, y } = point();
+        window.scrollBy({ left: centre(x, 0, innerWidth), top: centre(y, 0, innerHeight), behavior: 'instant' });
+    };
+
+    // Where a click, a hover, a drag or a drop would land, or why it cannot yet: the checks of
+    // Playwright before it. Only a click waits for an enabled element, or field of its label.
+    // `force` skips the checks, `scroll` false the scroll, and a drop checks the target only once.
+    const point = async ({ action, position = null, force = false, scroll = true, trial = false }) => {
+        if (!force && !visible(element)) {
             return { wait: 'the element is not visible' };
         }
 
-        if (!hover && disabled(retarget())) {
+        if (!force && action === 'click' && disabled(retarget())) {
             return { wait: 'the element is not enabled' };
         }
 
+        // As `_offsetPoint()` of Playwright: a position counts from the padding box.
+        const at = () => {
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+
+            return { left: rect.left + parseInt(style.borderLeftWidth, 10) + position.x, top: rect.top + parseInt(style.borderTopWidth, 10) + position.y, width: 0, height: 0 };
+        };
+        const target = () => {
+            const rect = position === null ? element.getBoundingClientRect() : at();
+
+            return { top: rect.top, left: rect.left, bottom: rect.top + rect.height, right: rect.left + rect.width };
+        };
         const inside = (box) => box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
 
-        if (!inside(element.getBoundingClientRect())) {
+        // As Playwright: the element, or the point of a position in its border box.
+        if (scroll && !inside(target()) && position === null) {
             element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+        } else if (scroll && !inside(target())) {
+            reveal(() => {
+                const rect = element.getBoundingClientRect();
+
+                return { x: rect.left + position.x, y: rect.top + position.y };
+            });
         }
 
-        const box = () => {
-            const rect = element.getBoundingClientRect();
+        if (!force) {
+            const box = () => {
+                const rect = element.getBoundingClientRect();
 
-            return [rect.top, rect.left, rect.width, rect.height].join();
-        };
+                return [rect.top, rect.left, rect.width, rect.height].join();
+            };
 
-        await frame();
-        const before = box();
-        await frame();
+            await frame();
+            const before = box();
+            await frame();
 
-        if (box() !== before) {
-            return { wait: 'the element is not stable' };
+            if (box() !== before) {
+                return { wait: 'the element is not stable' };
+            }
         }
 
-        const area = [...element.getClientRects()]
-            .map((rect) => ({
-                left: Math.max(rect.left, 0),
-                top: Math.max(rect.top, 0),
-                right: Math.min(rect.right, innerWidth),
-                bottom: Math.min(rect.bottom, innerHeight),
-            }))
-            .find((rect) => (rect.right - rect.left) * (rect.bottom - rect.top) > 0.99);
+        const rects = [...element.getClientRects()];
 
-        if (area === undefined) {
-            return { wait: 'the element is outside of the viewport' };
+        if (rects.length === 0) {
+            return force ? { error: 'Element is not visible' } : { wait: 'the element is not visible' };
         }
 
-        const x = (area.left + area.right) / 2;
-        const y = (area.top + area.bottom) / 2;
+        let x;
+        let y;
+
+        if (position === null) {
+            const area = rects
+                .map((rect) => ({
+                    left: Math.max(rect.left, 0),
+                    top: Math.max(rect.top, 0),
+                    right: Math.min(rect.right, innerWidth),
+                    bottom: Math.min(rect.bottom, innerHeight),
+                }))
+                .find((rect) => (rect.right - rect.left) * (rect.bottom - rect.top) > 0.99);
+
+            if (area === undefined) {
+                return force ? { error: 'Element is outside of the viewport' } : { wait: 'the element is outside of the viewport' };
+            }
+
+            x = (area.left + area.right) / 2;
+            y = (area.top + area.bottom) / 2;
+        } else {
+            ({ left: x, top: y } = at());
+        }
+
+        // As `roundPoint()` of Playwright.
+        x = ((x * 100) | 0) / 100;
+        y = ((y * 100) | 0) / 100;
+
+        if (force) {
+            return { x, y };
+        }
+
         let hit = document.elementFromPoint(x, y);
 
         while (hit !== null && hit.shadowRoot) {
@@ -800,13 +864,17 @@ async (selector, nth, operation, argument, scopes, strict) => {
 
         for (let node = hit; node !== null; node = node.parentNode ?? node.host ?? null) {
             if (node === element) {
-                intercept(element, hover);
+                // As Playwright: at a drop, the dragged element may stay under the mouse, so the
+                // events are not checked.
+                if (action !== 'drop') {
+                    intercept(element, action, trial);
+                }
 
                 return { x, y };
             }
         }
 
-        return { wait: `${describe(hit)} receives the ${hover ? 'hover' : 'click'} instead` };
+        return { wait: `${describe(hit)} receives the ${action} instead` };
     };
 
     // As `retarget()` of Playwright with `follow-label`: the element, or the field of its label.
@@ -1078,8 +1146,7 @@ async (selector, nth, operation, argument, scopes, strict) => {
         case 'focused':
             return { ...answer, focused: elements.some((node) => node.getRootNode().activeElement === node) };
         case 'point':
-        case 'hover point':
-            return { ...answer, ...(await point(operation === 'hover point')) };
+            return { ...answer, ...(await point(argument)) };
         case 'fill':
             return { ...answer, ...fill(argument) };
         case 'select':

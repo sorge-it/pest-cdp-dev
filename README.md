@@ -466,20 +466,17 @@ Do not use it for:
   `assertPathEndsWith()`, `assertPathIs()`, `assertPathIsNot()`, `assertPortIs()`,
   `assertPortIsNot()`, `assertPresent()`, `assertQueryStringHas()`, `assertQueryStringMissing()`,
   `assertRadioNotSelected()`, `assertRadioSelected()`, `assertRoute()`, `assertSchemeIs()`,
-  `assertSchemeIsNot()`, `assertScript()`, `assertSee()`, `assertSeeAnythingIn()`,
-  `assertSeeIn()`, `assertSeeLink()`, `assertSeeNothingIn()`, `assertSelected()`,
-  `assertSourceHas()`, `assertSourceInHas()`, `assertSourceInMissing()`, `assertSourceMissing()`,
-  `assertTitle()`, `assertTitleContains()`, `assertUrlIs()`, `assertValue()`,
-  `assertValueIsNot()`, `assertVisible()`, `attach()`, `attribute()`, `back()`, `check()`,
-  `clear()`, `click()`, `content()`, `fill()`, `forward()`, `hover()`, `keys()`, `navigate()`,
-  `press()`, `radio()`, `refresh()`, `resize()`, `screenshot()`, `script()`, `select()`,
-  `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`, `value()`, `wait()`,
-  `waitForEvent()` and `waitForText()`. Every other method throws a `NotImplementedException` that
-  names it, at run time. `press()` is `click()`, as in the original.
-- **`keys()`** presses one key for each item of the array, such as `keys('#name', ['Tab',
-  'Enter'])`. It knows each key of the US layout of Playwright, by its character, such as `a`, `A`,
-  `@` or `.`, or by its name, such as `Enter`, `F1` or `ArrowLeft`. A modifier, alone or with a
-  key, such as `Shift` or `Shift+Tab`, throws a `NotImplementedException`.
+  `assertSchemeIsNot()`, `assertScript()`, `assertSee()`, `assertSeeAnythingIn()`, `assertSeeIn()`,
+  `assertSeeLink()`, `assertSeeNothingIn()`, `assertSelected()`, `assertSourceHas()`,
+  `assertSourceInHas()`, `assertSourceInMissing()`, `assertSourceMissing()`, `assertTitle()`,
+  `assertTitleContains()`, `assertUrlIs()`, `assertValue()`, `assertValueIsNot()`,
+  `assertVisible()`, `attach()`, `attribute()`, `back()`, `check()`, `clear()`, `click()`,
+  `content()`, `drag()`, `fill()`, `forward()`, `hover()`, `keys()`, `navigate()`, `press()`,
+  `pressAndWaitFor()`, `radio()`, `refresh()`, `resize()`, `rightClick()`, `screenshot()`,
+  `script()`, `select()`, `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`,
+  `value()`, `wait()`, `waitForEvent()`, `waitForKey()`, `waitForText()` and
+  `withKeyDown()`. Every other method throws a `NotImplementedException` that names it, at run
+  time. `press()` is `click()`, as in the original.
 - **`fill()` and `type()`** take any text for a text field, a textarea or an element with
   `contenteditable`; `type()` is `fill()`, as in the original. A text field is an input without a
   type, of a type that the browser does not know, or of the type `text`, `email`, `password`,
@@ -506,13 +503,13 @@ Do not use it for:
   `Pest\Browser` namespace. A test that loads one, such as `BrowserType::CHROME`, fails with
   `Class "Pest\Browser\Enums\BrowserType" not found`; a `catch` of one of these exceptions catches
   nothing.
-- **A built method can still refuse an argument:** `wait()` without seconds; `keys()` with a
-  modifier, such as `Shift+Tab`; a selector engine, such as
-  `xpath=` or `role=`; an option of `visit()` that is in neither `Context::OPTIONS` (`viewport`,
+- **`click()` does not wait for a navigation that it starts,** as Playwright does without
+  `noWaitAfter`.
+- **A built method can still refuse an argument:** a selector engine, such as `xpath=` or
+  `role=`; an option of `visit()` that is in neither `Context::OPTIONS` (`viewport`,
   `deviceScaleFactor`, `isMobile`, `hasTouch`, `locale`, `timezoneId`, `colorScheme`,
   `reducedMotion`, `userAgent`) nor `Frame::GOTO_OPTIONS` (`waitUntil`, `timeout`, `referer`); an
-  option of `navigate()` outside `Frame::GOTO_OPTIONS`; an option of `click()` or `press()`, such
-  as `['button' => 'right']`, which 5.3.0 passes to Playwright. Each throws a `NotImplementedException`
+  option of `navigate()` outside `Frame::GOTO_OPTIONS`. Each throws a `NotImplementedException`
   that names it, or the first of several. For `navigate()`, the message names the option as an option of `goto()`.
   `reducedMotion` takes `reduce`, `no-preference` or `no-override`, as in Playwright, such as
   `visit('/', ['reducedMotion' => 'reduce'])`, and is `no-preference` without the option. Another
@@ -826,7 +823,7 @@ classes of the package.
 | `Webpage::content()` | built |
 | `Webpage::dd()` | not yet |
 | `Webpage::debug()` | not yet |
-| `Webpage::drag()` | not yet |
+| `Webpage::drag()` | built |
 | `Webpage::fill()` | built |
 | `Webpage::forward()` | built |
 | `Webpage::hover()` | built |
@@ -835,11 +832,11 @@ classes of the package.
 | `Webpage::offline()` | not yet |
 | `Webpage::online()` | not yet |
 | `Webpage::press()` | built |
-| `Webpage::pressAndWaitFor()` | not yet |
+| `Webpage::pressAndWaitFor()` | built |
 | `Webpage::radio()` | built |
 | `Webpage::refresh()` | built |
 | `Webpage::resize()` | built |
-| `Webpage::rightClick()` | not yet |
+| `Webpage::rightClick()` | built |
 | `Webpage::screenshot()` | built |
 | `Webpage::screenshotElement()` | not yet |
 | `Webpage::script()` | built |
@@ -855,9 +852,9 @@ classes of the package.
 | `Webpage::value()` | built |
 | `Webpage::wait()` | built |
 | `Webpage::waitForEvent()` | built |
-| `Webpage::waitForKey()` | not yet |
+| `Webpage::waitForKey()` | built |
 | `Webpage::waitForText()` | built |
-| `Webpage::withKeyDown()` | not yet |
+| `Webpage::withKeyDown()` | built |
 | `Webpage::withinFrame()` | not yet |
 | `Browsable::visit()` | built |
 | `Configuration::debug()` | not yet |
@@ -1256,6 +1253,35 @@ for `aria-readonly`. An input of the type `date`, `time`, `datetime-local`, `mon
 value as a press of `Delete`. `clear()` is such a fill with an empty value, and `append()` a fill
 with the value of the field and the text after it.
 
+`click()` and `press()` take Playwright's click options that 5.3.0 passes on: `button` (`left`,
+`right` or `middle`), `clickCount`, `delay` in milliseconds between the down and the up,
+`modifiers` held down for the click (`Alt`, `Control`, `ControlOrMeta`, `Meta` and `Shift`),
+`position` from the top left corner of the padding box, `steps` of the move to the point, `force`,
+which skips the checks, `trial`, which makes the checks without the click, `scroll` (`auto` or
+`none`), and `timeout` in whole milliseconds, as 5.3.0 reads it. `noWaitAfter` changes
+nothing here: `click()` does not wait for a navigation that it starts. `selector` and `strict`
+replace those of the call, as 5.3.0 lays its options over the parameters of its locator. A wrong
+value fails before any event with the message of Playwright's
+[validator](https://github.com/microsoft/playwright/blob/v1.65.1/packages/protocol/src/validator.ts),
+such as `button: expected one of (left|right|middle)`; an option that Playwright does not know is
+left out, as in Playwright. A value of `NAN` or `INF` fails with its own message, such as
+`delay: expected a finite number, got NAN`, to name the cause of a failure: JSON, which carries
+the options to Playwright, has no such number. `rightClick()` is a click with the right button, so
+the page gets `contextmenu`. `pressAndWaitFor()` clicks the button, then waits the seconds while
+the app answers the page.
+
+`drag()` drags the element of the first selector onto the element of the second, as `dragTo()` of
+Playwright: it moves the mouse to the centre of the source, presses the left button, moves to the
+centre of the target and lets the button go. A drag of HTML, of an element with `draggable`, gets
+`dragstart`, `dragenter`, `dragover`, `drop` and `dragend` from Chrome; any other element gets the
+events of the mouse. Both elements get the checks of `hover()`, and one timeout covers both; the
+message names the source as `The drag of` and the target as `The drop onto`. `Escape` during a drag
+of HTML cancels it, as in Playwright.
+
+`waitForKey()` prints `Press any key to continue...` and waits for a line on STDIN, such as a key
+and Enter on a terminal, while the app answers the page. `wait()` without seconds does the same, as
+in the original. At the end of STDIN, such as `/dev/null`, the wait goes on at once.
+
 `select()` makes the checks of `fill()` but the one for read-only, and then needs a select, as in
 Playwright. Each value picks the option of that value or label; a select with `multiple` takes
 one option for each value, any other select the first option that a value picks. It waits for an
@@ -1320,9 +1346,19 @@ in the original.
 its down and up, as `type()` of Playwright with `delay`: an input that does not have the focus gets
 the caret at its start, so the text goes before the text it holds. A character without a key of
 the US layout, such as `é`, is inserted as text after the delay. One timeout covers the focus and
-every key, and, as in the original, it grows by the delay of each character. `keys()` takes each
-key of the US layout by its character or its name, such as `@`, `.` or `F1`, and refuses a
-modifier, as [what it does not do yet](#what-it-does-not-do-yet) says.
+every key, and, as in the original, it grows by the delay of each character.
+
+`keys()` focuses the element and presses one key for each item of the array, such as
+`keys('#name', ['Tab', 'Enter'])`. It knows each key of the US layout of Playwright, by its
+character, such as `a`, `A`, `@` or `.`, by its name, such as `Enter`, `F1` or `ArrowLeft`, or by
+its code, such as `KeyA` or `ControlRight`. Each key before a `+` is held down around the last one,
+such as `Shift+Tab` or `ControlOrMeta+A`, and a modifier alone, such as `Shift`, is pressed and let
+go. As in Playwright, `ControlOrMeta` is `Meta` on macOS and `Control` elsewhere, and on macOS a
+shortcut sends its editing command, such as `selectAll` for `Meta+A`. A held `Shift` turns the code
+of a key into its shifted key, so `KeyA` gives `A`, while a key named by its character stays as
+named. `withKeyDown()` holds the key down while the callback runs with the page, and lets it go
+also when the callback fails; each call in the callback runs once, as in 5.3.0. A name that is not
+a key fails and names it.
 
 `assertUrlIs()` compares the scheme, the host, the port and the path of the URL, as in the
 original: the query string and the fragment do not count, and a `/` at the end of the URL goes,

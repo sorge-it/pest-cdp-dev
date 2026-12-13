@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Cross</title>
+</head>
+<body>
+<iframe id="cross" title="cross" allow="geolocation; publickey-credentials-get"></iframe>
+<script>
+    // The same server under another host name, so the frame is of another site; it may ask for the
+    // position and for a credential of WebAuthn.
+    document.getElementById('cross').src = `${location.protocol}//localhost:${location.port}/index.html`;
+</script>
+</body>
+</html>

@@ -212,3 +212,106 @@ it('names clientCertificates and recordVideo as out of scope', function (): void
         ->and(failure(fn (): mixed => visit(site().'/index.html', ['recordVideo' => ['fps' => 0]])->url()))->toBe('"recordVideo.fps" must be a positive number, got 0')
         ->and(array_column($rows, 1))->toBe(['out', 'out']);
 });
+
+it('opens the page with the cookies, the storage and the credentials of storageState', function (): void {
+    // WebAuthn takes no IP address as the id of its party.
+    $origin = str_replace('127.0.0.1', 'localhost', site());
+    $id = rtrim(strtr(base64_encode('credential-of-ada'), '+/', '-_'), '=');
+    $database = ['name' => 'shop', 'version' => 2, 'stores' => [[
+        'name' => 'items', 'autoIncrement' => false, 'keyPath' => 'id',
+        'records' => [
+            ['value' => ['id' => 1, 'name' => 'Tea']],
+            // A value that JSON cannot carry comes in the format of `serializeAsCallArgument()`.
+            ['valueEncoded' => ['o' => [['k' => 'id', 'v' => 2], ['k' => 'name', 'v' => ['d' => '2026-01-02T03:04:05.000Z']]], 'id' => 1]],
+        ],
+        'indexes' => [['name' => 'byName', 'keyPath' => 'name', 'multiEntry' => false, 'unique' => false]],
+    ]]];
+    $page = visit($origin.'/echo.php', ['storageState' => [
+        'cookies' => [['name' => 'session', 'value' => 'ada', 'url' => $origin]],
+        'origins' => [[
+            'origin' => $origin,
+            'localStorage' => [['name' => 'theme', 'value' => 'dark']],
+            'indexedDB' => [$database],
+            'opfs' => [['path' => 'notes', 'type' => 'directory'], ['path' => 'notes/ada.txt', 'type' => 'file', 'base64' => base64_encode('Ada Lovelace')]],
+        ]],
+        // Without keys, the credential gets a new pair, as in Playwright.
+        'credentials' => [['id' => $id, 'rpId' => 'localhost', 'userHandle' => '', 'privateKey' => '', 'publicKey' => '', 'signCount' => 7]],
+    ]]);
+    $read = <<<'JS'
+        Promise.all([
+            localStorage.getItem('theme'),
+            new Promise((resolve) => {
+                const open = indexedDB.open('shop');
+                open.onsuccess = () => {
+                    const store = open.result.transaction('items').objectStore('items');
+                    const all = store.getAll();
+                    all.onsuccess = () => resolve([open.result.version, [...store.indexNames], all.result.map((item) => item.name instanceof Date ? item.name.toISOString() : item.name)]);
+                };
+            }),
+            navigator.storage.getDirectory().then((root) => root.getDirectoryHandle('notes')).then((notes) => notes.getFileHandle('ada.txt')).then((file) => file.getFile()).then((file) => file.text()),
+            navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16), rpId: 'localhost', userVerification: 'preferred' } }).then((credential) => credential.id),
+        ])
+        JS;
+    $messages = array_map(static fn (mixed $state): string => failure(fn (): mixed => visit(site().'/index.html', ['storageState' => $state])->url()), [
+        // 5.3.0 sends the option as it is: a path of a file is no state.
+        'state.json',
+        ['origins' => [['origin' => site()]]],
+        ['origins' => [['origin' => site(), 'localStorage' => [], 'opfs' => [['path' => 'a']]]]],
+        ['cookies' => [['name' => 'session', 'value' => 'ada']]],
+        ['credentials' => [['id' => '', 'rpId' => 'localhost', 'userHandle' => '', 'privateKey' => '', 'publicKey' => '', 'signCount' => -1]]],
+    ]);
+    // Chrome checks a credential as the authenticator takes it, so a broken key fails the state.
+    $broken = failure(fn (): mixed => visit(site().'/index.html', ['storageState' => ['credentials' => [
+        ['id' => 'YQ', 'rpId' => 'localhost', 'userHandle' => 'YQ', 'privateKey' => 'YnJva2Vu', 'publicKey' => 'YnJva2Vu'],
+    ]]])->url());
+
+    // As in Playwright, a file of OPFS without `base64` fails.
+    $fileless = failure(fn (): mixed => visit(site().'/index.html', ['storageState' => ['origins' => [['origin' => site(), 'localStorage' => [], 'opfs' => [['path' => 'notes.txt', 'type' => 'file']]]]]])->url());
+
+    // A credential that the page creates is there for the page.
+    $created = $page->script("navigator.credentials.create({ publicKey: { challenge: new Uint8Array(16), rp: { name: 'Shop', id: 'localhost' }, user: { id: new Uint8Array([1]), name: 'ada', displayName: 'Ada' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }] } }).then((credential) => credential.id)");
+    assert(is_string($created));
+    $get = static fn (string $credential): string => sprintf("navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16), rpId: 'localhost', timeout: 1000, allowCredentials: [{ type: 'public-key', id: Uint8Array.from(atob('%s'), (c) => c.charCodeAt(0)) }] } }).then((credential) => credential.id, (error) => error.name)", base64_encode(base64_decode(strtr($credential, '-_', '+/'))));
+
+    expect($page->script('window.headers.cookie'))->toBe('session=ada')
+        ->and($page->script($read))->toBe(['dark', [2, ['byName'], ['Tea', '2026-01-02T03:04:05.000Z']], 'Ada Lovelace', $id])
+        ->and($page->script($get($created)))->toBe($created);
+
+    // The close of the page fails after the cause, not in its place.
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): array => ($call['method'] ?? null) === 'Target.closeTarget'
+        ? ['id' => $message['id'], 'error' => ['code' => -32000, 'message' => 'No target with given id found']]
+        : $message);
+
+    try {
+        // A record without a key, in a store without a key path, fails as in the browser.
+        $keyless = failure(fn (): mixed => visit(site().'/index.html', ['storageState' => ['origins' => [['origin' => site(), 'localStorage' => [], 'indexedDB' => [[
+            'name' => 'shop', 'version' => 1, 'stores' => [['name' => 'items', 'autoIncrement' => false, 'records' => [['value' => 'Tea']], 'indexes' => []]],
+        ]]]]]])->url());
+    } finally {
+        $restore();
+    }
+
+    // Each error of the browser there gets the first line of Playwright, also a call it does not
+    // answer. Last: a browser call without an answer ends the browser.
+    Playwright::setTimeout(1_000);
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): ?array => ($call['method'] ?? null) === 'Target.closeTarget' ? null : $message);
+
+    try {
+        $unanswered = failure(fn (): mixed => visit(site().'/index.html', ['storageState' => ['origins' => [['origin' => site(), 'localStorage' => []]]]])->url());
+    } finally {
+        $restore();
+        Playwright::setTimeout(5_000);
+    }
+
+    expect($messages)->toBe([
+        'storageState: expected object, got string',
+        'storageState.origins[0].localStorage: expected array, got undefined',
+        'storageState.origins[0].opfs[0].type: expected one of (file|directory)',
+        "Error setting storage state:\nCookie should have a url or a domain/path pair",
+        "Error setting storage state:\nsignCount must be between 0 and 4294967295, got -1",
+    ])
+        ->and($keyless)->toStartWith("Error setting storage state:\nUnable to restore IndexedDB: ")
+        ->and($unanswered)->toStartWith("Error setting storage state:\nThe browser did not respond to Target.closeTarget within 1000 ms")
+        ->and($broken)->toStartWith("Error setting storage state:\nWebAuthn.addCredential failed")
+        ->and($fileless)->toStartWith("Error setting storage state:\nUnable to restore OPFS: ");
+});

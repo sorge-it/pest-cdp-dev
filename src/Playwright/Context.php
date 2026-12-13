@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use HeadlessChromium\Communication\Message;
+use HeadlessChromium\Communication\Session;
 use HeadlessChromium\Exception\CommunicationException;
 use HeadlessChromium\Exception\NoResponseAvailable;
 use HeadlessChromium\Exception\OperationTimedOut;
@@ -20,13 +21,13 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\UserDataDirectory;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use Throwable;
 
 /**
  * A browser context of CDP: its own cookies, storage and cache, as a context of Playwright. Each
- * page of it gets the emulation, the position and the network of the options of
- * `ContextOptions`; the permissions hold for each origin.
+ * page, frame of another site and worker gets the state of the options of `ContextOptions`.
  *
  * @internal
  */
@@ -65,6 +66,31 @@ final class Context
     private const int MAX_COOKIE_EXPIRES = 253_402_300_799;
 
     /**
+     * The hosts of the loopback that `shouldProxyLoopback()` of Playwright reads in `bypass`.
+     */
+    private const array LOOPBACK = ['localhost', '127.0.0.1', '::1', '[::]', '[::1]', '<loopback>', '<-loopback>'];
+
+    /**
+     * A pair of keys of P-256 for each credential without one, in base64url, as Playwright makes
+     * them: the private key in PKCS #8, the public key in SPKI.
+     */
+    private const string KEY_PAIRS = <<<'JS'
+        async (count) => {
+            const encode = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+            return Promise.all(Array.from({ length: count }, async () => {
+                const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+                return [encode(await crypto.subtle.exportKey('pkcs8', pair.privateKey)), encode(await crypto.subtle.exportKey('spki', pair.publicKey))];
+            }));
+        }
+        JS;
+
+    /**
+     * An authenticator that holds the credentials of the storage state and answers each request at
+     * once, as the WebAuthn of Playwright does without a prompt.
+     */
+    private const array AUTHENTICATOR = ['protocol' => 'ctap2', 'transport' => 'internal', 'hasResidentKey' => true, 'hasUserVerification' => true, 'isUserVerified' => true, 'automaticPresenceSimulation' => true];
+
+    /**
      * @var list<string>
      */
     private array $initScripts = [];
@@ -74,7 +100,14 @@ final class Context
      */
     private array $pages = [];
 
-    private bool $offline;
+    private readonly NetworkManager $network;
+
+    /**
+     * The credentials of WebAuthn of the storage state, which each page gets.
+     *
+     * @var list<array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: int}>
+     */
+    private array $credentials = [];
 
     /**
      * The directory of the downloads, in the profile of the browser; null while they are denied.
@@ -88,8 +121,17 @@ final class Context
         private readonly Chrome $chrome,
         private readonly string $id,
         private readonly array $options,
+        private readonly ServiceWorkers $workers,
     ) {
-        $this->offline = ($options['offline'] ?? false) === true;
+        /** @var array{username: ?string, password: ?string}|null $proxy */
+        $proxy = $options['proxy'] ?? null;
+        $username = $proxy['username'] ?? '';
+        /** @var list<array{name: string, value: string}> $headers */
+        $headers = $options['extraHTTPHeaders'] ?? [];
+        /** @var list<array{username: string, password: string, origin: ?string, send: ?string}> $credentials */
+        $credentials = $options['httpCredentials'] ?? [];
+        $this->network = new NetworkManager($headers, $credentials, $username === '' ? null : ['username' => $username, 'password' => $proxy['password'] ?? ''], ($options['offline'] ?? false) === true);
+        $workers->add($id, $this);
     }
 
     /**
@@ -110,15 +152,18 @@ final class Context
             }
         }
 
-        $result = $chrome->send('Target.createBrowserContext', ['disposeOnDetach' => false]);
+        /** @var array{server: string, bypass: ?string}|null $proxy */
+        $proxy = $options['proxy'] ?? null;
+        $workers = ServiceWorkers::of($chrome);
+        $result = $chrome->send('Target.createBrowserContext', ['disposeOnDetach' => false, ...($proxy === null ? [] : self::proxy($proxy))]);
 
-        return new self($chrome, Call::string($result, 'browserContextId'), $options);
+        return new self($chrome, Call::string($result, 'browserContextId'), $options, $workers);
     }
 
     /**
-     * As `initialize()` of Playwright: the downloads, the block of service workers, and the
-     * permissions for every origin. Chrome before `localNetwork` and `loopbackNetwork` refuses
-     * them; then they go again with `localNetworkAccess` alone, as in Playwright.
+     * As `initialize()` of Playwright: the downloads, the block of service workers, the permissions
+     * for every origin, then the storage state. An older Chrome refuses `localNetwork`; then the
+     * permissions go again with `localNetworkAccess` alone, as in Playwright.
      */
     public function initialize(): void
     {
@@ -138,14 +183,19 @@ final class Context
             $this->initScripts[] = ContextOptions::BLOCK_SERVICE_WORKERS;
         }
 
-        if (! isset($this->options['permissions'])) {
-            return;
+        if (isset($this->options['permissions'])) {
+            try {
+                $this->grant(self::PERMISSIONS);
+            } catch (BrowserException) {
+                $this->grant(['local-network-access' => ['localNetworkAccess']] + self::PERMISSIONS);
+            }
         }
 
-        try {
-            $this->grant(self::PERMISSIONS);
-        } catch (BrowserException) {
-            $this->grant(['local-network-access' => ['localNetworkAccess']] + self::PERMISSIONS);
+        /** @var array{cookies?: list<array<string, string|float|bool>>, origins?: list<array{origin: string}>, credentials?: list<array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: ?int}>}|null $state */
+        $state = $this->options['storageState'] ?? null;
+
+        if ($state !== null) {
+            $this->setStorageState($state);
         }
     }
 
@@ -167,7 +217,7 @@ final class Context
      */
     public function addCookies(array $cookies): void
     {
-        $cookies = Validator::array($cookies, 'cookies', $this->cookie(...));
+        $cookies = Validator::array($cookies, 'cookies', ContextOptions::cookie(...));
 
         $this->chrome->send('Storage.setCookies', [
             'cookies' => array_map($this->chromeCookie(...), array_map($this->rewriteCookie(...), $cookies)),
@@ -181,22 +231,27 @@ final class Context
      */
     public function setOffline(bool $offline): void
     {
-        if ($offline === $this->offline) {
+        if ($offline === $this->network->isOffline()) {
             return;
         }
 
         // First, so a frame of another site that attaches during the calls gets the new state.
-        $this->offline = $offline;
+        $calls = $this->network->setOffline($offline);
 
         foreach ($this->pages as $page) {
-            $this->emulateNetwork($page, $offline);
+            $this->emulateNetwork($page, $calls);
+        }
+
+        foreach ($this->workers->sessions($this->id) as $session) {
+            $this->sendAll($session, $calls);
         }
     }
 
     /**
      * @param  string|null  $host  the host of `withHost()`, which a path of `navigate()` keeps
+     * @param  bool  $forStorageState  a page that sets the storage state: each request gets an empty page, and it has no emulation
      */
-    public function newPage(?string $host = null): Page
+    public function newPage(?string $host = null, bool $forStorageState = false): Page
     {
         $result = $this->chrome->send('Target.createTarget', ['url' => 'about:blank', 'browserContextId' => $this->id]);
         $targetId = Call::string($result, 'targetId');
@@ -226,6 +281,19 @@ final class Context
         $page->send('Network.disable');
         // For `Inspector.targetCrashed`: a crashed page then fails at once, not at the timeout.
         $page->send('Inspector.enable');
+
+        $this->network->listen($session, $forStorageState);
+
+        foreach ($this->network->setup(blank: $forStorageState) as [$method, $params]) {
+            $page->send($method, $params);
+        }
+
+        if ($forStorageState) {
+            $page->send('Network.setBypassServiceWorker', ['bypass' => true]);
+
+            return $page;
+        }
+
         // As 5.3.0: the reports of `InitScript` come to PHP, so a navigation or page code cannot
         // take them away.
         $page->send('Runtime.addBinding', ['name' => InitScript::BINDING_NAME]);
@@ -233,13 +301,14 @@ final class Context
         // caret between two calls and fires no extra `blur` or `focus`.
         $page->send('Emulation.setFocusEmulationEnabled', ['enabled' => true]);
         $this->emulate($page);
+        $this->authenticate($page);
 
         foreach ($this->initScripts as $script) {
             $page->send('Page.addScriptToEvaluateOnNewDocument', ['source' => $script]);
         }
 
-        // As `crPage.ts`: a frame of another site runs in its own process, and comes as a target
-        // of its own, which `FrameManager` sets up and lets run.
+        // As `crPage.ts`: a frame of another site and a dedicated worker run in a process or a
+        // thread of their own, each a target, which `FrameManager` sets up and lets run.
         $page->send('Target.setAutoAttach', FrameManager::AUTO_ATTACH);
         $this->pages[] = $page;
 
@@ -268,6 +337,8 @@ final class Context
             return;
         }
 
+        $this->workers->remove($this->id);
+
         try {
             $this->chrome->send('Target.disposeBrowserContext', ['browserContextId' => $this->id]);
         } catch (Throwable) {
@@ -288,20 +359,48 @@ final class Context
     }
 
     /**
-     * The calls that set up a frame of another site in its own process, as `crPage.ts` sets up
-     * each session of a page: the emulation of the context, the network, the binding of the
-     * reports and the init scripts.
+     * Sets up a frame of another site in its own process, as `crPage.ts` sets up each session of a
+     * page: it answers the requests for credentials, and gets the calls of the network, the
+     * emulation, the binding of the reports and the init scripts.
      *
      * @return list<array{string, array<string, mixed>}>
      */
-    public function frameSetup(): array
+    public function frameSetup(Session $session): array
     {
+        $this->network->listen($session);
+
         return [
+            ...$this->network->setup(),
             ...$this->emulation(),
-            ...($this->offline ? $this->network(true) : []),
             ['Runtime.addBinding', ['name' => InitScript::BINDING_NAME]],
             ...array_map(static fn (string $script): array => ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script]], $this->initScripts),
         ];
+    }
+
+    /**
+     * Sets up a dedicated worker of a page, as `_initializeWorker()`: the user agent when the options
+     * set it, then the network of the page.
+     *
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function workerSetup(Session $session): array
+    {
+        $this->network->listen($session);
+
+        return [...(isset($this->options['userAgent']) || isset($this->options['locale']) ? [$this->userAgent()] : []), ...$this->network->setup()];
+    }
+
+    /**
+     * Sets up a service worker of the context, as `CRServiceWorker`: the user agent, then the
+     * network with the headers as they are.
+     *
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function serviceWorkerSetup(Session $session): array
+    {
+        $this->network->listen($session);
+
+        return [$this->userAgent(), ...$this->network->setup(merged: false)];
     }
 
     /**
@@ -317,62 +416,204 @@ final class Context
     }
 
     /**
-     * As `Network.emulateNetworkConditions` of `crNetworkManager.ts`: a latency of 0 and a
-     * throughput of -1 remove any throttling. Chrome stops a request of the page itself, such as a
-     * `fetch()`, only while the domain `Network` is on, so it is on only while the page is offline,
-     * as in Playwright: its requests then end before the network (P1). As in `crNetworkManager.ts`,
-     * each frame of another site gets the calls in its own session.
+     * As `doCreateNewContext()` of Playwright: the loopback goes through the proxy unless `bypass`
+     * names a host of it, as `shouldProxyLoopback()`.
+     *
+     * @param  array{server: string, bypass: ?string}  $proxy
+     * @return array{proxyServer: string, proxyBypassList: string}
      */
-    private function emulateNetwork(Page $page, bool $offline): void
+    private static function proxy(array $proxy): array
     {
-        foreach ($this->network($offline) as [$method, $params]) {
-            $page->send($method, $params);
+        $bypass = $proxy['bypass'] ?? '';
+        $loopback = array_intersect(self::LOOPBACK, array_map(trim(...), explode(',', $bypass))) === [];
 
-            foreach ($page->frames()->sessions() as $session) {
-                try {
-                    Call::send($session, $method, $params);
-                } catch (BrowserException|GoneException) {
-                    // As `_forEachSession()`: a frame of another site that just left takes nothing.
-                }
+        return ['proxyServer' => $proxy['server'], 'proxyBypassList' => $loopback ? '<-loopback>'.($bypass === '' ? '' : ','.$bypass) : $bypass];
+    }
+
+    /**
+     * As `Credentials.create()` of Playwright: an id and a user handle of 16 random bytes unless
+     * given, a sign count in its range, and a new pair of keys unless both are given.
+     *
+     * @param  array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: ?int}  $credential
+     * @return array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: int}
+     */
+    private function credential(array $credential): array
+    {
+        $signCount = $credential['signCount'] ?? 0;
+
+        if ($signCount < 0 || $signCount > 0xFFFF_FFFF) {
+            throw new BrowserException(sprintf('signCount must be between 0 and 4294967295, got %d', $signCount));
+        }
+
+        $random = static fn (string $given): string => $given !== '' ? $given : rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
+        $keys = $credential['privateKey'] !== '' && $credential['publicKey'] !== '';
+
+        return [
+            'id' => $random($credential['id']),
+            'rpId' => $credential['rpId'],
+            'userHandle' => $random($credential['userHandle']),
+            'privateKey' => $keys ? $credential['privateKey'] : '',
+            'publicKey' => $keys ? $credential['publicKey'] : '',
+            'signCount' => $signCount,
+        ];
+    }
+
+    /**
+     * Base64 with padding, as CDP reads a binary, from base64url.
+     */
+    private function base64(string $base64url): string
+    {
+        $base64 = strtr($base64url, '-_', '+/');
+
+        return str_pad($base64, (int) ceil(strlen($base64) / 4) * 4, '=');
+    }
+
+    /**
+     * As `setStorageState()` of Playwright for a new context: the cookies, the credentials, then the
+     * storage of each origin on a page whose requests each get an empty page. A failure names the
+     * storage state.
+     *
+     * @param  array{cookies?: list<array<string, string|float|bool>>, origins?: list<array{origin: string}>, credentials?: list<array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: ?int}>}  $state
+     */
+    private function setStorageState(array $state): void
+    {
+        try {
+            if (isset($state['cookies'])) {
+                $this->addCookies($state['cookies']);
             }
+
+            $credentials = array_map($this->credential(...), $state['credentials'] ?? []);
+            $keys = array_keys(array_filter($credentials, static fn (array $credential): bool => $credential['privateKey'] === ''));
+            $origins = $state['origins'] ?? [];
+
+            if ($origins !== [] || $credentials !== []) {
+                $page = $this->newPage(forStorageState: true);
+                $close = fn (): array => $this->chrome->send('Target.closeTarget', ['targetId' => $page->frame()->id()]);
+
+                try {
+                    $this->credentials = $this->restore($page, $origins, $keys, $credentials);
+                    // Chrome checks each credential as an authenticator takes it, so a broken key fails here.
+                    $this->authenticate($page);
+                } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
+                    try {
+                        $close();
+                    } catch (BrowserException|GoneException|LimitException|TimeoutException) {
+                        // The page goes with the context in any case; the first failure is the cause.
+                    }
+
+                    throw $exception;
+                }
+
+                $close();
+            }
+        } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
+            // As Playwright, which rewrites the message of any error there; the type stays.
+            throw new ($exception::class)("Error setting storage state:\n".$exception->getMessage(), previous: $exception);
         }
     }
 
     /**
-     * @return list<array{string, array<string, mixed>}>
+     * Gives each credential of the keys a new pair, made on an origin that WebCrypto takes, then
+     * runs `storage.js` on each origin.
+     *
+     * @param  list<array{origin: string}>  $origins
+     * @param  list<int>  $keys  the credentials without keys
+     * @param  list<array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: int}>  $credentials
+     * @return list<array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: int}>
      */
-    private function network(bool $offline): array
+    private function restore(Page $page, array $origins, array $keys, array $credentials): array
     {
-        $conditions = ['Network.emulateNetworkConditions', ['offline' => $offline, 'latency' => 0, 'downloadThroughput' => -1, 'uploadThroughput' => -1]];
+        if ($keys !== []) {
+            $page->goto('http://localhost/');
+            /** @var list<array{string, string}> $pairs */
+            $pairs = $page->call(self::KEY_PAIRS, [count($keys)]);
 
-        return $offline ? [['Network.enable', []], $conditions] : [$conditions, ['Network.disable', []]];
+            foreach ($keys as $index => $key) {
+                [$private, $public] = $pairs[$index];
+                $credentials[$key] = [...$credentials[$key], 'privateKey' => $private, 'publicKey' => $public];
+            }
+        }
+
+        foreach ($origins as $origin) {
+            $page->goto($origin['origin']);
+            $error = $page->call((string) file_get_contents(__DIR__.'/storage.js'), [$origin]);
+
+            if (is_string($error)) {
+                throw new BrowserException($error);
+            }
+        }
+
+        return $credentials;
     }
 
     /**
-     * As the type `SetNetworkCookie` of the protocol of Playwright: the fields it knows, in its
-     * order; any other is dropped.
-     *
-     * @return array<string, string|float|bool>
+     * The credentials of the storage state in a virtual authenticator of the page.
      */
-    private function cookie(mixed $value, string $path): array
+    private function authenticate(Page $page): void
     {
-        $cookie = Validator::object($value, $path);
-        $string = Validator::string(...);
-        $boolean = Validator::boolean(...);
+        if ($this->credentials === []) {
+            return;
+        }
 
-        return array_filter([
-            'name' => Validator::required($cookie, 'name', $path, 'string', $string),
-            'value' => Validator::required($cookie, 'value', $path, 'string', $string),
-            'url' => Validator::optional($cookie, 'url', $path, $string),
-            'domain' => Validator::optional($cookie, 'domain', $path, $string),
-            'path' => Validator::optional($cookie, 'path', $path, $string),
-            'expires' => Validator::optional($cookie, 'expires', $path, Validator::float(...)),
-            'httpOnly' => Validator::optional($cookie, 'httpOnly', $path, $boolean),
-            'secure' => Validator::optional($cookie, 'secure', $path, $boolean),
-            'sameSite' => Validator::optional($cookie, 'sameSite', $path, static fn (mixed $sameSite, string $at): string => Validator::enum($sameSite, $at, ['Strict', 'Lax', 'None'])),
-            'partitionKey' => Validator::optional($cookie, 'partitionKey', $path, $string),
-            '_crHasCrossSiteAncestor' => Validator::optional($cookie, '_crHasCrossSiteAncestor', $path, $boolean),
-        ], static fn (string|float|bool|null $field): bool => $field !== null);
+        $page->send('WebAuthn.enable', ['enableUI' => false]);
+        $authenticator = Call::string($page->send('WebAuthn.addVirtualAuthenticator', ['options' => self::AUTHENTICATOR]), 'authenticatorId');
+
+        foreach ($this->credentials as $credential) {
+            $page->send('WebAuthn.addCredential', ['authenticatorId' => $authenticator, 'credential' => [
+                'credentialId' => $this->base64($credential['id']),
+                'isResidentCredential' => true,
+                'rpId' => $credential['rpId'],
+                'privateKey' => $this->base64($credential['privateKey']),
+                'userHandle' => $this->base64($credential['userHandle']),
+                'signCount' => $credential['signCount'],
+            ]]);
+        }
+    }
+
+    /**
+     * As `_updateUserAgent()`: an empty user agent keeps the one of the browser.
+     *
+     * @return array{string, array<string, mixed>}
+     */
+    private function userAgent(): array
+    {
+        $userAgent = $this->options['userAgent'] ?? null;
+        $locale = $this->options['locale'] ?? null;
+
+        return ['Emulation.setUserAgentOverride', ['userAgent' => is_string($userAgent) ? $userAgent : '', ...(is_string($locale) ? ['acceptLanguage' => $locale] : [])]];
+    }
+
+    /**
+     * The calls of the network for the tab and, as `_forEachSession()`, for each frame of another
+     * site and each dedicated worker in its own session.
+     *
+     * @param  list<array{string, array<string, mixed>}>  $calls
+     */
+    private function emulateNetwork(Page $page, array $calls): void
+    {
+        foreach ($calls as [$method, $params]) {
+            $page->send($method, $params);
+        }
+
+        foreach ([...$page->frames()->sessions(), ...$page->frames()->workers()] as $session) {
+            $this->sendAll($session, $calls);
+        }
+    }
+
+    /**
+     * Sends the calls one after the other; a session that just left takes nothing, as in Playwright.
+     *
+     * @param  list<array{string, array<string, mixed>}>  $calls
+     */
+    private function sendAll(Session $session, array $calls): void
+    {
+        foreach ($calls as [$method, $params]) {
+            try {
+                Call::send($session, $method, $params);
+            } catch (BrowserException|GoneException) {
+                return;
+            }
+        }
     }
 
     /**
@@ -468,10 +709,6 @@ final class Context
         foreach ($this->emulation() as [$method, $params]) {
             $page->send($method, $params);
         }
-
-        if ($this->offline) {
-            $this->emulateNetwork($page, true);
-        }
     }
 
     /**
@@ -492,11 +729,7 @@ final class Context
             $option('ignoreHTTPSErrors') === true ? ['Security.setIgnoreCertificateErrors', ['ignore' => true]] : null,
             $option('hasTouch') === true ? ['Emulation.setTouchEmulationEnabled', ['enabled' => true]] : null,
             $option('javaScriptEnabled') === false ? ['Emulation.setScriptExecutionDisabled', ['value' => true]] : null,
-            is_string($userAgent) || is_string($locale) ? ['Emulation.setUserAgentOverride', [
-                // As Playwright: an empty user agent keeps the one of the browser, and asks for none.
-                'userAgent' => is_string($userAgent) ? $userAgent : '',
-                ...(is_string($locale) ? ['acceptLanguage' => $locale] : []),
-            ]] : null,
+            is_string($userAgent) || is_string($locale) ? $this->userAgent() : null,
             is_string($locale) ? ['Emulation.setLocaleOverride', ['locale' => $locale]] : null,
             is_string($option('timezoneId')) ? ['Emulation.setTimezoneOverride', ['timezoneId' => $option('timezoneId')]] : null,
             is_array($option('geolocation')) ? ['Emulation.setGeolocationOverride', $option('geolocation')] : null,

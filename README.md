@@ -402,6 +402,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Start a container with an init process, such as `docker run --init` or `init: true` in Docker Compose | Each browser start leaves zombie processes when process 1, such as `tail -f /dev/null`, does not reap them. |
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A9](#the-app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
+| With `httpCredentials` or the credentials of `proxy`, make a call on the page, such as `assertSee()`, between an action and a check of the server, such as `assertDatabaseHas()` after `click()` | Chrome asks for credentials only for a request that waits for the package, so each request of the page waits until the test process reads the browser again: the check runs before the request reaches the server. |
 
 ### Error messages
 
@@ -409,7 +410,7 @@ Search for a part of the message:
 
 | Message, in part | Cause | Fix |
 |---|---|---|
-| `is not built in pest-plugin-browser-cdp yet` | The test uses a method, an option or an argument that is not built. | Change the test or the command, or mark the test with `->todo()`. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser) lists each method, [what it does not do yet](#what-it-does-not-do-yet) the arguments and options. |
+| `is not built in pest-plugin-browser-cdp yet` | The test uses a method or a command-line option that is not built. | Change the test or the command, or mark the test with `->todo()`. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser) lists each method, [what it does not do yet](#what-it-does-not-do-yet) the command-line options. |
 | `There is no pin file at …` | Pest runs in a directory without `.chrome-version`. | Run Pest where `.chrome-version` is, or write it with `vendor/bin/cdp-browser pin <version>`. |
 | `Another install in …` | Another install of the same version in the same cache, such as one by another worker of `--parallel`, by another run or by `vendor/bin/cdp-browser install`, held its lock longer than `CDP_BROWSER_LOCK_TIMEOUT`. | Run `vendor/bin/cdp-browser install` as a step of its own before the tests, as step 4 of [installation](#installation) says, or raise `CDP_BROWSER_LOCK_TIMEOUT`. |
 | `The installer of the browser did not start` | PHP could not start a `php` process on `PHP_BINARY` for the installer or its watchdog, or they did not lead process groups of their own within 5 s. | Check that `PHP_BINARY` runs and that no debugger such as Xdebug stops it. Check the limits on processes and open files. |
@@ -423,6 +424,7 @@ Search for a part of the message:
 | `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. `Selector "…" resolved to …, <iframe> was expected`: the part before `internal:control=enter-frame` matched an element that is not an `iframe` or a `frame`. `frameLocator() matched elements in multiple frames`: a selector with `internal:control=any-frame` matched in more than one frame. A call that the original retries is retried until the timeout. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. Before `enter-frame`, give a selector of the `iframe` itself, such as `#editor` or `#box >> iframe`. Narrow an `any-frame` selector to one frame, or enter that frame with `enter-frame`. |
 | `…: expected …` | An option of `visit()` or `navigate()` has a value that the validator of Playwright 1.65.1 refuses, such as `null` or a string for a number. The message names the path of the value, such as `viewport.width`, and what it expects, such as `colorScheme: expected one of (dark\|light\|no-preference\|no-override)`. | Give a value of the type that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. | On Linux, do step 2 of [installation](#installation). Start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
+| `Error setting storage state:` | The option `storageState` of `visit()` has a cookie that Playwright refuses, such as one without `url` and without `domain` and `path`, a credential with a `signCount` below 0, or a database or a file that the browser does not take. The line after it names the cause, as Playwright does. | Fix the value that the second line names. |
 | `Attempted to fetch page information in multiple pages` | A call on the pages of `visit()` with a list of URLs gave something other than a page, such as the value of `url()` or `script()`. | Take the list apart and call it on one page: `[$home, $about] = visit(['/', '/about'])`. |
 | `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase`; see step 5 of [installation](#installation). Without Laravel, give a full URL. |
 
@@ -509,8 +511,6 @@ Do not use it for:
   nothing.
 - **`click()` does not wait for a navigation that it starts,** as Playwright does without
   `noWaitAfter`.
-- **Four options of `visit()`:** `extraHTTPHeaders`, `httpCredentials`, `proxy` and
-  `storageState` each throw a `NotImplementedException` that names the option.
 - **Command-line options.** `--browser`, `--debug`, `--diff`, `--headed`, `--slow-mo` and `--trace` throw a
   `NotImplementedException`. `--dark`, `--light` and `--parallel` work.
 
@@ -956,7 +956,7 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Exceptions\GoneException` | The browser ended, or the page crashed or closed. A call or a wait then fails at once, not at the timeout, and is not retried. |
 | `Exceptions\LimitException` | A response is larger than `Limits::message()`. The call fails at once, names the limit and is not retried, so a script with a side effect runs once. |
 | `Playwright\Context` (dialogs) | Dismisses each `alert`, `confirm` and `prompt`, and accepts each `beforeunload`, as Playwright does without a handler. |
-| `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache, after `Playwright\ContextOptions` checked the options as Playwright 1.65.1 does. It sets the cookies, the permissions, the position and the network of the page there, as [the context of a page](#the-context-of-a-page) describes. |
+| `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache, after `Playwright\ContextOptions` checked the options as Playwright 1.65.1 does. It sets the cookies, the permissions, the position, the proxy, the storage state and the network of the page there, also for each frame of another site and each service worker, as [the context of a page](#the-context-of-a-page) describes. |
 | `Playwright\Page` | One tab. `goto()` and `reload()` wait for the `load` event of the document that the page ends on. `back()` and `forward()` wait for the `load` event of another document; a step within the document waits only while the document has no `load` yet. Each wait ends at the timeout and names the page. |
 | `Playwright\Locator` | Finds the elements of a selector again at each call. It knows the selector engines of Playwright 1.65.1 and their chains with `>>`, and matches text, roles, labels and the layout of the page as Playwright does. A click waits until the element is visible, enabled, stable and on top. Then it clicks with the CDP mouse. |
 | `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. There, as the builtins of Playwright, it keeps the `requestAnimationFrame` of the page from its first call in the document, and its state is no global of the page. |
@@ -1031,6 +1031,32 @@ comes before each setting of the chain.
   a frame of another site. `serviceWorkers: 'block'` makes `navigator.serviceWorker.register()`
   register nothing. A download goes to a directory of the context in the user data directory, which
   goes with the context; `acceptDownloads: 'deny'` cancels it.
+- **Headers, credentials and proxy.** `extraHTTPHeaders` takes a list of `['name' => …, 'value'
+  => …]`, as Playwright gets it from 5.3.0, and sends each header with each request of the page;
+  of two headers with the same name in any case, the last wins. `httpCredentials` takes a list of
+  `['username' => …, 'password' => …]` with an optional `origin`, and answers each request of a
+  server for credentials with the first ones without an origin or with the origin of the request.
+  A wrong password ends at the answer 401: a second request for credentials is canceled. As in
+  Playwright, `send` changes only the requests of
+  `APIRequestContext`, which pest-plugin-browser does not have; a page sends the credentials when
+  the server asks for them. `proxy` takes `server`, `bypass`, `username` and `password`, and sends
+  each request of the page through the proxy, with the credentials when the proxy asks for them.
+  As in Playwright, the loopback, such as `127.0.0.1` or `localhost`, also goes through the proxy,
+  unless `bypass` names one of its hosts, such as `'bypass' => '127.0.0.1'`: then Chrome sends the
+  whole loopback past the proxy. A server without a scheme, such as `127.0.0.1:3128`, is `http`.
+  A proxy of SOCKS fails with credentials, as in Playwright.
+- **Storage state.** `storageState` takes the state that `storageState()` of Playwright gives, as
+  an array: `cookies`, `origins` with the `localStorage`, the databases of IndexedDB and the files
+  of OPFS of each origin, and `credentials` of WebAuthn. As in Playwright, the context gets the
+  cookies, then a page that the context closes again opens each origin, with an empty page for
+  each request, and writes its storage there. A credential with empty keys gets a new pair, and
+  with an empty `id` or `userHandle` 16 random bytes. Each page of the context has the
+  credentials in a virtual authenticator of Chrome. A path of a file fails, as in 5.3.0, with
+  `storageState: expected object, got string`; read the file with `json_decode()` first.
+- **Frames and workers.** A frame of another site, which runs in a process of its own, each
+  dedicated worker of a page and each service worker of the context get its state, as in
+  Playwright: offline, the extra headers and the credentials of HTTP authentication, and for a
+  frame also the position, the emulation and the credentials of WebAuthn of the page.
 - **Selector engines.** `selectorEngines` adds engines by name, each with the `source` of an object
   with `queryAll(root, selector)`, as `['name' => 'tag', 'source' => '({ queryAll: (root, name) =>
   [...root.querySelectorAll(name)] })']`. As in Playwright, an engine runs where the page runs and
@@ -1065,7 +1091,7 @@ from the private app that [measurements](#measurements) describes:
 
 | Difference | Why | Playwright's way costs |
 |---|---|---|
-| `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline has the network on, as in Playwright, because Chrome stops a `fetch()` of the page only then; its requests end before the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
+| `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: Chrome stops a `fetch()` of the page and sends the extra headers only then. Its events carry no body, and offline, its requests end before the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
 | The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is about 110 KB. | 9 s of browser CPU time in the runs of 2026-10-28, against the smaller locator of that time |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
@@ -1104,6 +1130,20 @@ from the private app that [measurements](#measurements) describes:
 | `--no-sandbox` | Starts the renderers without Chrome's sandbox. Most containers give Chrome no user namespace for it. | On Linux only, where most containers give Chrome no user namespace for its sandbox. On macOS, `chrome-headless-shell` 158 starts with its sandbox and renders (2026-12-08). | Playwright 1.60, packages/playwright-core/src/server/chromium/chromium.ts |
 
 ### Differences on purpose
+
+A request for credentials that `httpCredentials` or `proxy` does not answer ends at the answer
+401 or 407 of the server or the proxy. Playwright 1.65.1 leaves it to the browser: its headless
+shell shows that answer, but Chromium of a distribution, such as that of Alpine, fails a
+navigation with `net::ERR_INVALID_AUTH_CREDENTIALS` and holds a `fetch()` for good. The reason: to
+name the cause of a failure, the same with each build.
+
+The credentials of WebAuthn of `storageState` are in a virtual authenticator of Chrome for the
+page, which also answers each frame of the page. Playwright 1.65.1 answers `navigator.credentials`
+with a script in each frame and signs in Node. Here Chrome checks a request as for a real key: a
+frame of another site needs `allow="publickey-credentials-get"`, and the `rpId` must be the host of
+the page or a domain above it, not an IP address. The reason: no Node, and a simpler build. PHP has
+no signer outside the page without `ext-openssl`; Chrome makes the credentials and signs with them
+itself.
 
 `waitForEvent()` waits. In 4.3.1 and 5.3.0 it returns at once: `Page::waitForLoadState()` builds the
 generator of its call and never runs it, so no message reaches the browser. Here it returns when the
@@ -1191,6 +1231,9 @@ What a page sends is bounded:
   is dropped as it arrives.
 - A message that would not fit in the `memory_limit` once read is dropped as well.
 - A call whose response is dropped fails at once, names why and is not retried.
+- With `httpCredentials` or the credentials of `proxy`, each request of the page waits until the
+  package lets it go on. A request whose event is dropped, such as a form post of 20 MB, goes on
+  all the same: the pipe keeps its id.
 - A screenshot is the largest response. The PNG of a long page full of photos or noise can be over
   16 MB: `screenshot()` then fails at once, and the message names `Limits::setMessage()`. Raise the
   limit, or take the viewport with `fullPage: false`.

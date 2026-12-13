@@ -27,10 +27,15 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 final class FrameManager
 {
     /**
-     * As `Target.setAutoAttach` of Playwright, for frames only: a worker that waited for a
-     * debugger would wait for good.
+     * As `Target.setAutoAttach` of Playwright, for frames and dedicated workers: Chrome holds a new
+     * worker of the page until it may run, also outside the filter.
      */
-    public const array AUTO_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'iframe', 'exclude' => false]]];
+    public const array AUTO_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'iframe', 'exclude' => false], ['type' => 'worker', 'exclude' => false]]];
+
+    /**
+     * The same for a dedicated worker, which can start workers of its own.
+     */
+    private const array WORKER_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'worker', 'exclude' => false]]];
 
     /**
      * The events of a navigation that a wait of `Frame` reads, from every session of the tab.
@@ -89,9 +94,17 @@ final class FrameManager
     private array $listeners = [];
 
     /**
-     * @param  Closure(): list<array{string, array<string, mixed>}>  $setup  the calls of the emulation of the page, for a frame of another site
+     * The session of each dedicated worker, by its id.
+     *
+     * @var array<string, Session>
      */
-    public function __construct(private readonly CdpPage $page, private readonly Closure $setup)
+    private array $workers = [];
+
+    /**
+     * @param  Closure(Session): list<array{string, array<string, mixed>}>  $setup  sets up the session of a frame of another site, and gives the calls of its network and emulation
+     * @param  Closure(Session): list<array{string, array<string, mixed>}>  $workerSetup  the same for a dedicated worker
+     */
+    public function __construct(private readonly CdpPage $page, private readonly Closure $setup, private readonly Closure $workerSetup)
     {
         $this->main = new Frame($page, $this);
         $session = $page->getSession();
@@ -99,11 +112,12 @@ final class FrameManager
         $this->listen($session);
         // The frames of another site go with the tab, so their sessions read no event after it.
         $session->on('destroyed', function (): void {
-            foreach ($this->sessions as $frame) {
-                $frame->destroy();
+            foreach ([...$this->sessions, ...$this->workers] as $child) {
+                $child->destroy();
             }
 
             $this->sessions = [];
+            $this->workers = [];
         });
     }
 
@@ -197,6 +211,16 @@ final class FrameManager
     public function sessions(): array
     {
         return array_values($this->sessions);
+    }
+
+    /**
+     * The session of each dedicated worker of the tab.
+     *
+     * @return list<Session>
+     */
+    public function workers(): array
+    {
+        return array_values($this->workers);
     }
 
     /**
@@ -295,8 +319,8 @@ final class FrameManager
     }
 
     /**
-     * A frame of another site that waits after its attach: it gets the domains, the emulation of
-     * the page and the attach of its own frames of another site, then it runs.
+     * A frame of another site that waits after its attach: it gets the domains, the network and the
+     * emulation of the page and the attach of its own frames of another site, then it runs.
      *
      * @param  array<array-key, mixed>  $params  of `Target.attachedToTarget`
      */
@@ -304,8 +328,16 @@ final class FrameManager
     {
         $connection = $parent->getConnection();
         assert($connection instanceof Connection);
-        $target = Call::string(is_array($params['targetInfo'] ?? null) ? $params['targetInfo'] : [], 'targetId');
+        $info = is_array($params['targetInfo'] ?? null) ? $params['targetInfo'] : [];
+        $target = Call::string($info, 'targetId');
         $session = $connection->createSession($target, Call::string($params, 'sessionId'));
+
+        if (($info['type'] ?? null) === 'worker') {
+            $this->worker($connection, $session);
+
+            return;
+        }
+
         $this->sessions[$target] = $session;
         $this->forgetWorlds(fn (string $frame): bool => $this->under($frame, $target));
         $this->listen($session);
@@ -315,7 +347,7 @@ final class FrameManager
             ['Page.setLifecycleEventsEnabled', ['enabled' => true]],
             ['Runtime.enable', []],
             ['Target.setAutoAttach', self::AUTO_ATTACH],
-            ...($this->setup)(),
+            ...($this->setup)($session),
             ['Runtime.runIfWaitingForDebugger', []],
         ];
 
@@ -325,11 +357,37 @@ final class FrameManager
     }
 
     /**
+     * A dedicated worker that waits after its attach, as `_initializeWorker()`: it gets the network
+     * of the page, runs, and attaches its own workers.
+     */
+    private function worker(Connection $connection, Session $session): void
+    {
+        $this->workers[$session->getSessionId()] = $session;
+        $session->on('method:Target.attachedToTarget', function (array $params) use ($session): void {
+            $this->attached($session, $params);
+        });
+        $session->on('method:Target.detachedFromTarget', function (array $params): void {
+            $this->detached(Call::string($params, 'sessionId'));
+        });
+
+        foreach ([...($this->workerSetup)($session), ['Runtime.runIfWaitingForDebugger', []], ['Target.setAutoAttach', self::WORKER_ATTACH]] as [$method, $arguments]) {
+            $connection->sendWithoutAnswer($session, new Message($method, $arguments));
+        }
+    }
+
+    /**
      * A frame of another site that left its process, as at its removal: it is gone, or runs in the
-     * process of its parent again.
+     * process of its parent again. A worker that ends is gone.
      */
     private function detached(string $sessionId): void
     {
+        if (isset($this->workers[$sessionId])) {
+            $this->workers[$sessionId]->destroy();
+            unset($this->workers[$sessionId]);
+
+            return;
+        }
+
         foreach ($this->sessions as $target => $session) {
             if ($session->getSessionId() === $sessionId) {
                 unset($this->sessions[$target]);

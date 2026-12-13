@@ -195,6 +195,14 @@ final class Chrome
         return ! $this->closed && $this->connection->isConnected() && proc_get_status($this->process)['running'];
     }
 
+    /**
+     * The user data directory, which goes with the browser.
+     */
+    public function profile(): string
+    {
+        return $this->profile;
+    }
+
     public function pid(): int
     {
         return $this->pid;

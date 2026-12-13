@@ -84,10 +84,12 @@ function failure(callable $call): string
 /**
  * The page of `visit()`, open and loaded: it opens at its first call, so a short timeout that the
  * test sets after it applies only to the call that the test checks.
+ *
+ * @param  array<string, mixed>  $options  the options of `visit()`
  */
-function opened(string $url): PendingAwaitablePage
+function opened(string $url, array $options = []): PendingAwaitablePage
 {
-    $page = visit($url);
+    $page = visit($url, $options);
     $page->url();
 
     return $page;
@@ -823,6 +825,41 @@ function site(): string
     }
 
     return $url = 'http://'.$address;
+}
+
+/**
+ * Runs the test with the URL of a page over HTTPS whose certificate signs itself, so the browser
+ * does not trust it. The server stops when the test returns.
+ *
+ * @param  Closure(string): void  $test
+ */
+function untrustedSite(Closure $test): void
+{
+    $address = closedAddress();
+    $process = new Process([PHP_BINARY, __DIR__.'/Fixtures/https.php', $address], timeout: null);
+    $process->disableOutput();
+    $process->start();
+
+    try {
+        $deadline = microtime(true) + 10;
+        set_error_handler(static fn (): bool => true);
+
+        try {
+            while (stream_socket_client('tcp://'.$address) === false) {
+                if (microtime(true) > $deadline || ! $process->isRunning()) {
+                    throw new RuntimeException('The HTTPS fixture server did not start on '.$address);
+                }
+
+                usleep(20_000);
+            }
+        } finally {
+            restore_error_handler();
+        }
+
+        $test('https://'.$address);
+    } finally {
+        $process->stop(1);
+    }
 }
 
 /**

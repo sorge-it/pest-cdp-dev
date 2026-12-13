@@ -202,15 +202,15 @@ it('drags an element onto another, with the drag events of HTML and with the mou
         ->and(withoutPicture(failure(fn (): mixed => $page->drag('#source', '#covered'))))
         ->toBe(sprintf('The drop onto `#covered` did not happen within 500 ms on %s/pointer.html: <span id="cover"> receives the drop instead. %s', site(), TimeoutException::RAISE));
 
-    // One timeout covers the drag and the drop: the source comes after 700 ms, so the drop has
-    // what is left of the 1000 ms. Two timeouts would take at least 1700 ms.
+    // One timeout covers the drag and the drop: the source comes after 900 ms, so the drop has
+    // what is left of the 1000 ms. Two timeouts would take at least 1900 ms.
     Playwright::setTimeout(1000);
-    $page->script("document.getElementById('handle').hidden = true; setTimeout(() => { document.getElementById('handle').hidden = false; }, 700)");
+    $page->script("document.getElementById('handle').hidden = true; setTimeout(() => { document.getElementById('handle').hidden = false; }, 900)");
     $start = hrtime(true);
 
     expect(withoutPicture(failure(fn (): mixed => $page->drag('#handle', '#nothing'))))
         ->toBe(sprintf('The drop onto `#nothing` did not happen within 1000 ms on %s/pointer.html: no element matches. %s', site(), TimeoutException::RAISE))
-        ->and((hrtime(true) - $start) / 1e6)->toBeGreaterThanOrEqual(1_000)->toBeLessThan(1_500);
+        ->and((hrtime(true) - $start) / 1e6)->toBeGreaterThanOrEqual(1_000)->toBeLessThan(1_800);
 });
 
 it('presses a button, then waits the seconds while the app answers the page', function (): void {

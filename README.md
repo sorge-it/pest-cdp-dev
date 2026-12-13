@@ -421,7 +421,7 @@ Search for a part of the message:
 | `… matches … elements on …; a strict locator needs one` | A selector of Playwright, such as CSS, matches more than one element, in a method that needs one, as [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
 | ``The selector `…` on … is not valid`` | Playwright 1.65.1 does not parse the selector, or its engine refuses it, such as `Unknown engine "foo"` for `foo=bar` or `"level" attribute is only supported for roles` for `role=button[level=2]`. `page()->locator()` and a method that runs once, such as `click()`, fail at once; any other method of the page repeats the call until the timeout, as the original does. | Fix the selector as the text after `is not valid:` says. |
 | `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. `Selector "…" resolved to …, <iframe> was expected`: the part before `internal:control=enter-frame` matched an element that is not an `iframe` or a `frame`. `frameLocator() matched elements in multiple frames`: a selector with `internal:control=any-frame` matched in more than one frame. A call that the original retries is retried until the timeout. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. Before `enter-frame`, give a selector of the `iframe` itself, such as `#editor` or `#box >> iframe`. Narrow an `any-frame` selector to one frame, or enter that frame with `enter-frame`. |
-| ``The option `…` of `visit()` takes …`` | The option `colorScheme` or `reducedMotion` of `visit()` has a value that Playwright's protocol refuses, such as `null`. | Give one of the values that the message names, or leave the option out. |
+| `…: expected …` | An option of `visit()` or `navigate()` has a value that the validator of Playwright 1.65.1 refuses, such as `null` or a string for a number. The message names the path of the value, such as `viewport.width`, and what it expects, such as `colorScheme: expected one of (dark\|light\|no-preference\|no-override)`. | Give a value of the type that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. | On Linux, do step 2 of [installation](#installation). Start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
 | `Attempted to fetch page information in multiple pages` | A call on the pages of `visit()` with a list of URLs gave something other than a page, such as the value of `url()` or `script()`. | Take the list apart and call it on one page: `[$home, $about] = visit(['/', '/about'])`. |
 | `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase`; see step 5 of [installation](#installation). Without Laravel, give a full URL. |
@@ -509,16 +509,8 @@ Do not use it for:
   nothing.
 - **`click()` does not wait for a navigation that it starts,** as Playwright does without
   `noWaitAfter`.
-- **A built method can still refuse an argument:** an option of `visit()` other than `host` that is
-  in neither `Context::OPTIONS` (`viewport`, `deviceScaleFactor`, `isMobile`, `hasTouch`, `locale`,
-  `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `geolocation`, `permissions`,
-  `offline`) nor `Frame::GOTO_OPTIONS` (`waitUntil`, `timeout`, `referer`); an option of
-  `navigate()` outside `Frame::GOTO_OPTIONS`.
-  Each throws a `NotImplementedException` that names it, or the first of several. For
-  `navigate()`, the message names the option as an option of `goto()`.
-  `reducedMotion` takes `reduce`, `no-preference` or `no-override`, as in Playwright, such as
-  `visit('/', ['reducedMotion' => 'reduce'])`, and is `no-preference` without the option. Another
-  value of it or of `colorScheme` fails the test and names the values.
+- **Four options of `visit()`:** `extraHTTPHeaders`, `httpCredentials`, `proxy` and
+  `storageState` each throw a `NotImplementedException` that names the option.
 - **Command-line options.** `--browser`, `--debug`, `--diff`, `--headed`, `--slow-mo` and `--trace` throw a
   `NotImplementedException`. `--dark`, `--light` and `--parallel` work.
 
@@ -553,6 +545,8 @@ The table below decides each behavior it names. This question decides any other:
 | A driver for an app other than Laravel, such as Symfony | out |
 | The methods of the object that `AwaitableWebpage::page()` returns: the original marks its `Playwright\Page` `@internal`. A method of that class that is missing here fails with PHP's `Call to undefined method`. | out |
 | `Playwright\Client`: this package has no Node server and no client for its protocol. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
+| The option `clientCertificates` of `visit()`: Playwright sends the requests through a TLS proxy of its own in Node. A list with a certificate throws a `NotImplementedException` that names this section; an empty list sends nothing, as in Playwright. | out |
+| The option `recordVideo` of `visit()`: Playwright records each page with ffmpeg. The option throws a `NotImplementedException` that names this section. | out |
 | The engine `aria-template=`, which Playwright uses for `toMatchAriaSnapshot()`, a method that pest-plugin-browser does not have. A selector with it throws a `NotImplementedException` that names it. | out |
 | A pin file other than `.chrome-version` in the directory of the run. Run `vendor/bin/cdp-browser pin` and `install` there, without `--pin-file`. | out |
 | `Configuration::httpServer()`, which 5.x adds: an app other than Laravel needs a server of your own | out |
@@ -962,10 +956,10 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Exceptions\GoneException` | The browser ended, or the page crashed or closed. A call or a wait then fails at once, not at the timeout, and is not retried. |
 | `Exceptions\LimitException` | A response is larger than `Limits::message()`. The call fails at once, names the limit and is not retried, so a script with a side effect runs once. |
 | `Playwright\Context` (dialogs) | Dismisses each `alert`, `confirm` and `prompt`, and accepts each `beforeunload`, as Playwright does without a handler. |
-| `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache. It sets the cookies, the permissions, the position and the network of the page there, as [the context of a page](#the-context-of-a-page) describes. |
+| `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache, after `Playwright\ContextOptions` checked the options as Playwright 1.65.1 does. It sets the cookies, the permissions, the position and the network of the page there, as [the context of a page](#the-context-of-a-page) describes. |
 | `Playwright\Page` | One tab. `goto()` and `reload()` wait for the `load` event of the document that the page ends on. `back()` and `forward()` wait for the `load` event of another document; a step within the document waits only while the document has no `load` yet. Each wait ends at the timeout and names the page. |
 | `Playwright\Locator` | Finds the elements of a selector again at each call. It knows the selector engines of Playwright 1.65.1 and their chains with `>>`, and matches text, roles, labels and the layout of the page as Playwright does. A click waits until the element is visible, enabled, stable and on top. Then it clicks with the CDP mouse. |
-| `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1. |
+| `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. There, as the builtins of Playwright, it keeps the `requestAnimationFrame` of the page from its first call in the document, and its state is no global of the page. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [differences on purpose](#differences-on-purpose). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds four things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets none of the first three, so the failure does not wait twice. |
 | `Support\JavaScriptSerializer` | Returns the value of `script()` as pest-plugin-browser does: a date as `DateTimeImmutable`, a BigInt as a string, `NaN` and `Infinity` as floats. |
@@ -1020,6 +1014,31 @@ comes before each setting of the chain.
   `Attempted to fetch page information in multiple pages`. Take the list apart to read one page:
   `[$home, $about] = visit(['/', '/about'])`. The list also takes `foreach`, `count()`, `isset()`,
   `$pages[1]` and `unset()`; a key that it does not have fails with `Offset … does not exist.`
+- **Options of `visit()`.** As in 5.3.0, each option goes to the context and to the navigation,
+  and each drops a key that the validator of Playwright 1.65.1 does not know, such as a typo; so
+  does `navigate()`. A wrong value of the context fails before the context and its page exist; a
+  wrong `waitUntil` or `referer` fails at the navigation, after them, as in Playwright and 5.3.0.
+  Each fails with the message of the validator, such as
+  `viewport.width: expected integer, got string`, or of the checks of a new context, such
+  as `"deviceScaleFactor" option is not supported with null "viewport"`: the device of `visit()`
+  always sets a scale factor, so `noDefaultViewport` fails as in 5.3.0. A backed enum is its value.
+  `screen` is the size of `screen.width` and `screen.height` until a `resize()`, which sets it to
+  the viewport. `forcedColors` and `contrast` set the media features `forced-colors` and
+  `prefers-contrast`; without them, they are `none` and `no-preference`, and `no-override` leaves
+  them to the browser. `javaScriptEnabled: false` runs no script of the page; `script()` still
+  works. `bypassCSP` lets a page run what its Content Security Policy forbids, and
+  `ignoreHTTPSErrors` opens a page whose certificate the browser does not trust; each also holds in
+  a frame of another site. `serviceWorkers: 'block'` makes `navigator.serviceWorker.register()`
+  register nothing. A download goes to a directory of the context in the user data directory, which
+  goes with the context; `acceptDownloads: 'deny'` cancels it.
+- **Selector engines.** `selectorEngines` adds engines by name, each with the `source` of an object
+  with `queryAll(root, selector)`, as `['name' => 'tag', 'source' => '({ queryAll: (root, name) =>
+  [...root.querySelectorAll(name)] })']`. As in Playwright, an engine runs where the page runs and
+  sees its globals, or with `'contentScript' => true` in the isolated world of the locator. A name
+  that Playwright keeps, such as `css`, fails with its message. `strictSelectors`,
+  `testIdAttributeName` and `baseURL` have no effect on the calls of 5.3.0, as in Playwright: 5.3.0
+  sends the strictness of each locator, names `data-testid` itself for `@`, and gives the
+  navigation a full URL.
 
 ### The flags of the browser
 
@@ -1108,7 +1127,9 @@ So `withKeyDown()` and `screenshot()` work in a frame here. This fixes a fault i
 A selector that enters a frame and fails names the selector, such as `Frame locators are not
 allowed inside composite locators, while querying "body >> internal:has=…"`. Playwright names the
 locator of JavaScript that gives it, from a generator of the code of each language. A test in PHP
-writes the selector, not that locator, so the selector names the cause.
+writes the selector, not that locator, so the selector names the cause. For the same reason, the
+option `testIdAttributeName` of `visit()` changes no message: Playwright reads it only to write
+such a locator, `getByTestId()`, for each match of a strict selector.
 
 A path without the Laravel app of the test fails at once. The first call after
 `visit('/dashboard')`, and `navigate('/dashboard')`, then throw an exception that names the path and

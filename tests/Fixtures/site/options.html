@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Options</title>
+</head>
+<body>
+<p id="script">no script</p>
+<script>document.getElementById('script').textContent = 'script ran';</script>
+<a id="download" href="/download.php">Download</a>
+<ul id="items">
+    <li data-testid="first" data-qa="one">One</li>
+    <li data-qa="two">Two</li>
+    <li data-qa="three">Three</li>
+</ul>
+<script>
+    // Only the world where the page runs sees this function: a selector engine without
+    // `contentScript` can call it.
+    window.byQa = (root, value) => [...root.querySelectorAll(`[data-qa="${value}"]`)];
+</script>
+</body>
+</html>

@@ -17,6 +17,7 @@ use HeadlessChromium\Exception\OperationTimedOut;
 use HeadlessChromium\Page as CdpPage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
+use SorgeIt\PestPluginBrowserCdp\Cdp\UserDataDirectory;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
@@ -24,18 +25,13 @@ use Throwable;
 
 /**
  * A browser context of CDP: its own cookies, storage and cache, as a context of Playwright. Each
- * page of it gets the viewport, locale, timezone, colour scheme, reduced motion, user agent,
- * position and network of the options; the permissions hold for each origin.
+ * page of it gets the emulation, the position and the network of the options of
+ * `ContextOptions`; the permissions hold for each origin.
  *
  * @internal
  */
 final class Context
 {
-    /**
-     * The context options of Playwright that this context knows.
-     */
-    public const array OPTIONS = ['colorScheme', 'deviceScaleFactor', 'geolocation', 'hasTouch', 'isMobile', 'locale', 'offline', 'permissions', 'reducedMotion', 'timezoneId', 'userAgent', 'viewport'];
-
     /**
      * The permissions of Playwright and those of Chrome that each grants, as `doGrantPermissions()`
      * of Playwright 1.65.1 maps them.
@@ -81,47 +77,34 @@ final class Context
     private bool $offline;
 
     /**
-     * @param  array<string, mixed>  $options
-     * @param  array{longitude: float, latitude: float, accuracy: float}|null  $geolocation
-     * @param  list<string>|null  $permissions
+     * The directory of the downloads, in the profile of the browser; null while they are denied.
+     */
+    private ?string $downloads = null;
+
+    /**
+     * @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them
      */
     private function __construct(
         private readonly Chrome $chrome,
         private readonly string $id,
         private readonly array $options,
-        private readonly ?array $geolocation,
-        private readonly ?array $permissions,
     ) {
         $this->offline = ($options['offline'] ?? false) === true;
     }
 
     /**
-     * Checks `geolocation`, `permissions` and `offline` as Playwright checks the options of a new
-     * context, with its messages, before the context exists.
+     * Checks the options as Playwright checks those of a new context, with its messages, before the
+     * context exists.
      *
-     * @param  array<string, mixed>  $options  `viewport`, `deviceScaleFactor`, `isMobile`, `hasTouch`,
-     *                                         `locale`, `timezoneId`, `colorScheme`, `reducedMotion`,
-     *                                         `userAgent`, `geolocation`, `permissions` and `offline`
+     * @param  array<array-key, mixed>  $options  the context options of Playwright
      */
     public static function create(Chrome $chrome, array $options): self
     {
-        $geolocation = Validator::optional($options, 'geolocation', '', self::geolocation(...));
-        $permissions = Validator::optional($options, 'permissions', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, Validator::string(...)));
-        Validator::optional($options, 'offline', '', Validator::boolean(...));
-
-        // As `verifyGeolocation()` of Playwright.
-        if ($geolocation !== null) {
-            match (true) {
-                $geolocation['longitude'] < -180 || $geolocation['longitude'] > 180 => throw new BrowserException('geolocation.longitude: precondition -180 <= LONGITUDE <= 180 failed.'),
-                $geolocation['latitude'] < -90 || $geolocation['latitude'] > 90 => throw new BrowserException('geolocation.latitude: precondition -90 <= LATITUDE <= 90 failed.'),
-                $geolocation['accuracy'] < 0 => throw new BrowserException('geolocation.accuracy: precondition 0 <= ACCURACY failed.'),
-                default => null,
-            };
-        }
+        $options = ContextOptions::context($options);
 
         // Playwright names an unknown permission when it grants the permissions, after the context
         // exists; here no context is left behind for it.
-        foreach ($permissions ?? [] as $permission) {
+        foreach (self::permissions($options) as $permission) {
             if (! isset(self::PERMISSIONS[$permission])) {
                 throw new BrowserException('Unknown permission: '.$permission);
             }
@@ -129,17 +112,33 @@ final class Context
 
         $result = $chrome->send('Target.createBrowserContext', ['disposeOnDetach' => false]);
 
-        return new self($chrome, Call::string($result, 'browserContextId'), $options, $geolocation, $permissions);
+        return new self($chrome, Call::string($result, 'browserContextId'), $options);
     }
 
     /**
-     * Grants the permissions of the options for every origin, as `_initialize()` of Playwright.
-     * Chrome before the names `localNetwork` and `loopbackNetwork` refuses them: then the call
-     * goes again with `localNetworkAccess` alone, as Playwright does.
+     * As `initialize()` of Playwright: the downloads, the block of service workers, and the
+     * permissions for every origin. Chrome before `localNetwork` and `loopbackNetwork` refuses
+     * them; then they go again with `localNetworkAccess` alone, as in Playwright.
      */
     public function initialize(): void
     {
-        if ($this->permissions === null) {
+        $downloads = $this->options['acceptDownloads'] ?? 'accept';
+
+        if ($downloads !== 'internal-browser-default') {
+            $this->downloads = $downloads === 'accept' ? $this->chrome->profile().'/downloads/'.$this->id : null;
+            $this->chrome->send('Browser.setDownloadBehavior', [
+                'behavior' => $downloads === 'accept' ? 'allowAndName' : 'deny',
+                'browserContextId' => $this->id,
+                ...($this->downloads === null ? [] : ['downloadPath' => $this->downloads]),
+                'eventsEnabled' => true,
+            ]);
+        }
+
+        if (($this->options['serviceWorkers'] ?? 'allow') === 'block') {
+            $this->initScripts[] = ContextOptions::BLOCK_SERVICE_WORKERS;
+        }
+
+        if (! isset($this->options['permissions'])) {
             return;
         }
 
@@ -148,6 +147,15 @@ final class Context
         } catch (BrowserException) {
             $this->grant(['local-network-access' => ['localNetworkAccess']] + self::PERMISSIONS);
         }
+    }
+
+    /**
+     * The directory where a download of the context goes, as a file named by its id; null while
+     * the context denies downloads. It goes with the context.
+     */
+    public function downloads(): ?string
+    {
+        return $this->downloads;
     }
 
     /**
@@ -265,6 +273,10 @@ final class Context
         } catch (Throwable) {
             // The browser ends at the end of the run in any case.
         }
+
+        if ($this->downloads !== null) {
+            UserDataDirectory::remove($this->downloads);
+        }
     }
 
     /**
@@ -293,20 +305,15 @@ final class Context
     }
 
     /**
-     * As the type of `geolocation` in the protocol of Playwright, with the `accuracy` of
-     * `verifyGeolocation()`: 0 unless set.
-     *
-     * @return array{longitude: float, latitude: float, accuracy: float}
+     * @param  array<string, mixed>  $options
+     * @return list<string>
      */
-    private static function geolocation(mixed $value, string $path): array
+    private static function permissions(array $options): array
     {
-        $position = Validator::object($value, $path);
+        /** @var list<string> $permissions */
+        $permissions = $options['permissions'] ?? [];
 
-        return [
-            'longitude' => Validator::required($position, 'longitude', $path, 'float', Validator::float(...)),
-            'latitude' => Validator::required($position, 'latitude', $path, 'float', Validator::float(...)),
-            'accuracy' => Validator::optional($position, 'accuracy', $path, Validator::float(...)) ?? 0.0,
-        ];
+        return $permissions;
     }
 
     /**
@@ -439,16 +446,24 @@ final class Context
     {
         $this->chrome->send('Browser.grantPermissions', [
             'browserContextId' => $this->id,
-            'permissions' => array_merge(...array_map(static fn (string $permission): array => $table[$permission], $this->permissions ?? [])),
+            'permissions' => array_merge(...array_map(static fn (string $permission): array => $table[$permission], self::permissions($this->options))),
         ]);
     }
 
+    /**
+     * As `_initialize()` of a frame session of Playwright, for the main frame: the viewport and
+     * the screen, unless `noDefaultViewport`, then the emulation of each session.
+     */
     private function emulate(Page $page): void
     {
+        /** @var array{width: int, height: int}|null $viewport */
         $viewport = $this->options['viewport'] ?? null;
-        $width = is_array($viewport) && is_int($viewport['width'] ?? null) ? $viewport['width'] : 1280;
-        $height = is_array($viewport) && is_int($viewport['height'] ?? null) ? $viewport['height'] : 720;
-        $page->emulateViewport($width, $height);
+
+        if ($viewport !== null) {
+            /** @var array{width: int, height: int} $screen */
+            $screen = $this->options['screen'] ?? $viewport;
+            $page->emulateViewport($viewport['width'], $viewport['height'], $screen);
+        }
 
         foreach ($this->emulation() as [$method, $params]) {
             $page->send($method, $params);
@@ -460,61 +475,53 @@ final class Context
     }
 
     /**
-     * The emulation of the context for each session of a page, without the viewport and the
-     * network, which belong to the tab.
+     * The emulation of the context for each session of a page, in the order of `_initialize()` of a
+     * frame session of Playwright, without the viewport and the network, which belong to the tab.
      *
      * @return list<array{string, array<string, mixed>}>
      */
     private function emulation(): array
     {
-        $calls = [];
+        $option = fn (string $name): mixed => $this->options[$name] ?? null;
+        $locale = $option('locale');
+        $userAgent = $option('userAgent');
 
-        if (($this->options['hasTouch'] ?? false) === true) {
-            $calls[] = ['Emulation.setTouchEmulationEnabled', ['enabled' => true]];
-        }
-
-        $locale = $this->options['locale'] ?? null;
-
-        if (is_string($locale)) {
-            $calls[] = ['Emulation.setLocaleOverride', ['locale' => $locale]];
-        }
-
-        $timezone = $this->options['timezoneId'] ?? null;
-
-        if (is_string($timezone)) {
-            $calls[] = ['Emulation.setTimezoneOverride', ['timezoneId' => $timezone]];
-        }
-
-        $features = [];
-
-        // As Playwright: reduced motion is `no-preference` unless set, and `no-override` leaves the
-        // feature to the browser.
-        foreach (['colorScheme' => ['prefers-color-scheme', null], 'reducedMotion' => ['prefers-reduced-motion', 'no-preference']] as $option => [$feature, $default]) {
-            $value = $this->options[$option] ?? $default;
-
-            if (is_string($value) && $value !== 'no-override') {
-                $features[] = ['name' => $feature, 'value' => $value];
-            }
-        }
-
-        if ($features !== []) {
-            $calls[] = ['Emulation.setEmulatedMedia', ['features' => $features]];
-        }
-
-        if ($this->geolocation !== null) {
-            $calls[] = ['Emulation.setGeolocationOverride', $this->geolocation];
-        }
-
-        $userAgent = $this->options['userAgent'] ?? null;
-
-        if (is_string($userAgent) || is_string($locale)) {
-            $calls[] = ['Emulation.setUserAgentOverride', [
+        /** @var list<array{string, array<string, mixed>}> $calls */
+        $calls = array_values(array_filter([
+            $option('bypassCSP') === true ? ['Page.setBypassCSP', ['enabled' => true]] : null,
+            $option('ignoreHTTPSErrors') === true ? ['Security.setIgnoreCertificateErrors', ['ignore' => true]] : null,
+            $option('hasTouch') === true ? ['Emulation.setTouchEmulationEnabled', ['enabled' => true]] : null,
+            $option('javaScriptEnabled') === false ? ['Emulation.setScriptExecutionDisabled', ['value' => true]] : null,
+            is_string($userAgent) || is_string($locale) ? ['Emulation.setUserAgentOverride', [
                 // As Playwright: an empty user agent keeps the one of the browser, and asks for none.
                 'userAgent' => is_string($userAgent) ? $userAgent : '',
                 ...(is_string($locale) ? ['acceptLanguage' => $locale] : []),
-            ]];
-        }
+            ]] : null,
+            is_string($locale) ? ['Emulation.setLocaleOverride', ['locale' => $locale]] : null,
+            is_string($option('timezoneId')) ? ['Emulation.setTimezoneOverride', ['timezoneId' => $option('timezoneId')]] : null,
+            is_array($option('geolocation')) ? ['Emulation.setGeolocationOverride', $option('geolocation')] : null,
+            ['Emulation.setEmulatedMedia', ['media' => '', 'features' => $this->mediaFeatures()]],
+        ]));
 
         return $calls;
+    }
+
+    /**
+     * As `emulatedMedia()` of Playwright: the default of each feature, and `no-override`, which
+     * leaves the feature to the browser, as an empty value.
+     *
+     * @return list<array{name: string, value: string}>
+     */
+    private function mediaFeatures(): array
+    {
+        /** @var array<string, string> $features */
+        $features = [
+            'prefers-color-scheme' => $this->options['colorScheme'] ?? 'light',
+            'prefers-reduced-motion' => $this->options['reducedMotion'] ?? 'no-preference',
+            'forced-colors' => $this->options['forcedColors'] ?? 'none',
+            'prefers-contrast' => $this->options['contrast'] ?? 'no-preference',
+        ];
+
+        return array_map(static fn (string $name, string $value): array => ['name' => $name, 'value' => $value === 'no-override' ? '' : $value], array_keys($features), $features);
     }
 }

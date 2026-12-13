@@ -19,7 +19,6 @@ use HeadlessChromium\Page as CdpPage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use Throwable;
 
@@ -32,11 +31,6 @@ use Throwable;
  */
 final class Frame
 {
-    /**
-     * The options of Playwright's `page.goto()` that this frame knows.
-     */
-    public const array GOTO_OPTIONS = ['referer', 'timeout', 'waitUntil'];
-
     /**
      * The load states of Playwright and the lifecycle events of Chrome that mark them.
      */
@@ -144,6 +138,14 @@ final class Frame
     private array $defined = [];
 
     /**
+     * The handles of the functions of `call()` where the page runs, by their name. A handle of a
+     * document that is gone fails, and `call()` makes it again.
+     *
+     * @var array<string, string>
+     */
+    private array $handles = [];
+
+    /**
      * Needs `Runtime.enable`, which chrome-php sends for the page and `FrameManager` for a frame of
      * another site.
      *
@@ -199,21 +201,12 @@ final class Frame
      * Opens the URL and waits for `load` of the document the frame ends on, also after a redirect
      * by script. One timeout covers the navigation and the wait.
      *
-     * @param  array<string, mixed>  $options  `waitUntil`, `timeout` and `referer` of Playwright
+     * @param  array<array-key, mixed>  $options  `waitUntil`, `referer` and `timeout` of Playwright; any other is dropped
      */
     public function goto(string $url, array $options = []): void
     {
-        foreach (array_keys($options) as $option) {
-            if (! in_array($option, self::GOTO_OPTIONS, true)) {
-                throw NotImplementedException::option($option, 'goto()');
-            }
-        }
-
+        $options = ContextOptions::goto($options);
         $waitUntil = $options['waitUntil'] ?? 'load';
-
-        if ($waitUntil !== 'commit' && (! is_string($waitUntil) || ! isset(self::LOAD_STATES[$waitUntil]))) {
-            throw new BrowserException(sprintf('waitUntil: expected one of (load|domcontentloaded|networkidle|commit), got %s.', is_string($waitUntil) ? $waitUntil : get_debug_type($waitUntil)));
-        }
 
         // As in Playwright, a finite number is the timeout: 0 is none, one below 0 runs out at once.
         $option = $options['timeout'] ?? null;
@@ -229,7 +222,7 @@ final class Frame
         $referer = $options['referer'] ?? null;
         $this->url = $url;
 
-        $this->navigation(sprintf('The event `%s`', $waitUntil), $waitUntil === 'commit' ? null : self::LOAD_STATES[$waitUntil], $timeout, fn (int $timeout): ?string => $this->navigate($url, is_string($referer) ? $referer : null, $timeout));
+        $this->navigation(sprintf('The event `%s`', $waitUntil), $waitUntil === 'commit' ? null : self::LOAD_STATES[$waitUntil], $timeout, fn (int $timeout): ?string => $this->navigate($url, $referer, $timeout));
     }
 
     public function reload(): void
@@ -336,15 +329,42 @@ final class Frame
     }
 
     /**
-     * Calls the function in the isolated world: it sees the elements of the page, not its
-     * globals. The function goes there once per document; a call sends its name and arguments.
+     * Calls the function in the isolated world, which sees the elements of the page but not its
+     * globals, or where the page runs. It goes there once per document; where the page runs, a
+     * handle holds it and no global of the page does.
      *
      * @param  list<mixed>  $arguments
+     * @param  bool  $isolated  false for the world where the page runs
      */
-    public function call(string $function, array $arguments = []): mixed
+    public function call(string $function, array $arguments = [], bool $isolated = true): mixed
     {
-        $encoded = array_map(static fn (mixed $argument): string => json_encode($argument, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $arguments);
         $name = '__pest_browser_cdp_'.hash('xxh3', $function);
+
+        if (! $isolated) {
+            $params = fn (): array => [
+                'functionDeclaration' => 'function (...args) { return this(...args); }',
+                'objectId' => $this->handles[$name] ??= $this->handle($function),
+                'arguments' => array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
+                'awaitPromise' => true,
+                'returnByValue' => true,
+                'userGesture' => true,
+            ];
+
+            try {
+                return $this->value($this->send('Runtime.callFunctionOn', $params()));
+            } catch (BrowserException $browserException) {
+                // A new document came since the handle was made: its world holds nothing yet.
+                if (! str_contains($browserException->getMessage(), 'Cannot find context with specified id')) {
+                    throw $browserException;
+                }
+
+                unset($this->handles[$name]);
+
+                return $this->value($this->send('Runtime.callFunctionOn', $params()));
+            }
+        }
+
+        $encoded = array_map(static fn (mixed $argument): string => json_encode($argument, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $arguments);
         $invocation = sprintf('%s(%s)', $name, implode(', ', $encoded));
 
         if (! isset($this->defined[$name])) {
@@ -376,12 +396,7 @@ final class Frame
             'returnByValue' => true,
             'userGesture' => true,
         ];
-        // The world where the main frame runs is the default of its session.
-        $world = fn (): array => match (true) {
-            $isolated => ['contextId' => $this->isolatedWorld()],
-            $this->id !== null => ['contextId' => $this->mainWorld()],
-            default => [],
-        };
+        $world = fn (): array => $this->world($isolated);
 
         try {
             $result = $this->send('Runtime.evaluate', [...$params, ...$world()]);
@@ -395,15 +410,7 @@ final class Frame
             $result = $this->send('Runtime.evaluate', [...$params, ...$world()]);
         }
 
-        $exception = $result['exceptionDetails'] ?? null;
-
-        if (is_array($exception)) {
-            throw new BrowserException(sprintf('The script failed on %s: %s', $this->url, $this->thrown($exception)));
-        }
-
-        $remote = $result['result'] ?? null;
-
-        return is_array($remote) ? ($remote['value'] ?? null) : null;
+        return $this->value($result);
     }
 
     /**
@@ -411,16 +418,21 @@ final class Frame
      * order: null for an element without one, such as a `div`, or for a frame that the page does
      * not hold yet.
      *
+     * @param  string|null  $function  the function of `call()` where the page runs that kept them, or null for the isolated world
      * @return list<?self>
      */
-    public function contentFrames(int $count): array
+    public function contentFrames(int $count, ?string $function = null): array
     {
         if ($count === 0) {
             return [];
         }
 
-        $world = $this->isolatedWorld();
-        $handles = $this->sendAll(array_map(static fn (int $index): array => ['Runtime.evaluate', ['expression' => sprintf('globalThis.__cdpFrameOwners[%d]', $index), 'contextId' => $world, 'objectGroup' => self::HANDLES]], range(0, $count - 1)));
+        // Where the page runs, the elements are in the state of the function, which its handle holds.
+        $handle = $function === null ? null : $this->handles['__pest_browser_cdp_'.hash('xxh3', $function)] ?? throw new BrowserException(sprintf('The page %s holds no function for the call.', $this->url));
+        $world = $handle === null ? $this->isolatedWorld() : null;
+        $handles = $this->sendAll(array_map(static fn (int $index): array => $handle === null
+            ? ['Runtime.evaluate', ['expression' => sprintf('globalThis.__cdpFrameOwners[%d]', $index), 'contextId' => $world, 'objectGroup' => self::HANDLES]]
+            : ['Runtime.callFunctionOn', ['functionDeclaration' => 'function (index) { return this.world.__cdpFrameOwners[index]; }', 'arguments' => [['value' => $index]], 'objectId' => $handle, 'objectGroup' => self::HANDLES]], range(0, $count - 1)));
 
         try {
             $nodes = $this->sendAll(array_map(static fn (array $handle): array => ['DOM.describeNode', ['objectId' => self::at($handle, 'result', 'objectId')]], $handles));
@@ -739,6 +751,21 @@ final class Frame
     }
 
     /**
+     * The context of `Runtime.evaluate` for the isolated world or for the world where the page
+     * runs, which is the default of the session in the main frame.
+     *
+     * @return array{contextId?: int}
+     */
+    private function world(bool $isolated): array
+    {
+        return match (true) {
+            $isolated => ['contextId' => $this->isolatedWorld()],
+            $this->id !== null => ['contextId' => $this->mainWorld()],
+            default => [],
+        };
+    }
+
+    /**
      * The isolated world of the current document, made at the first call that needs it. Its DOM
      * is the one of the page; its globals, such as `requestAnimationFrame`, are its own.
      */
@@ -823,6 +850,38 @@ final class Frame
         }
 
         return self::at($result, 'result', 'value');
+    }
+
+    /**
+     * The function where the page runs, as a handle that lives as long as the world of its
+     * document.
+     */
+    private function handle(string $function): string
+    {
+        $result = $this->send('Runtime.evaluate', ['expression' => sprintf('(%s)', trim($function)), ...$this->world(false)]);
+        $this->value($result);
+        $id = self::at($result, 'result', 'objectId');
+
+        return is_string($id) ? $id : throw new BrowserException(sprintf('The page %s gave no function for the call.', $this->url));
+    }
+
+    /**
+     * The value of an answer of `Runtime.evaluate` or `Runtime.callFunctionOn`, or the error that
+     * the script threw.
+     *
+     * @param  array<array-key, mixed>  $result
+     */
+    private function value(array $result): mixed
+    {
+        $exception = $result['exceptionDetails'] ?? null;
+
+        if (is_array($exception)) {
+            throw new BrowserException(sprintf('The script failed on %s: %s', $this->url, $this->thrown($exception)));
+        }
+
+        $remote = $result['result'] ?? null;
+
+        return is_array($remote) ? ($remote['value'] ?? null) : null;
     }
 
     /**

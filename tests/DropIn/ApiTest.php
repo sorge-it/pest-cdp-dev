@@ -61,7 +61,7 @@ it('names the table of the README in the message of a method that is not built, 
 
     expect(NotImplementedException::method('Webpage', 'assertNoSmoke')->getMessage())->toEndWith(NotImplementedException::TABLE)
         ->and(NotImplementedException::usage('The key `@`')->getMessage())->toBe('The key `@` is not built in pest-plugin-browser-cdp yet. What it does not do yet: '.NotImplementedException::OPTIONS)
-        ->and(NotImplementedException::option('ignoreHTTPSErrors', 'visit()')->getMessage())->toEndWith(NotImplementedException::OPTIONS)
+        ->and(NotImplementedException::option('proxy', 'visit()')->getMessage())->toEndWith(NotImplementedException::OPTIONS)
         ->and(NotImplementedException::method('Configuration', 'httpServer')->getMessage())->toEndWith(NotImplementedException::SCOPE)
         ->and(NotImplementedException::commandOption('--headed')->getMessage())->toEndWith(NotImplementedException::OPTIONS)
         ->and($anchors)->toContain(parse_url(NotImplementedException::TABLE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::SCOPE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::OPTIONS, PHP_URL_FRAGMENT));

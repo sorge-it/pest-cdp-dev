@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Pointer</title>
+    <style>
+        body { margin: 0; }
+        #target { display: block; width: 200px; height: 60px; margin: 10px; border: 10px solid gray; padding: 0; }
+        #menu { display: block; width: 200px; height: 40px; }
+        .row { display: flex; gap: 20px; margin: 10px; }
+        #source, #zone, #handle, #pad { width: 120px; height: 80px; }
+        #source { background: lightblue; }
+        #zone { background: lightgreen; }
+        #handle { background: orange; }
+        #pad { background: pink; }
+        .covered { position: relative; display: inline-block; }
+        .covered span { position: absolute; inset: 0; }
+        #far { margin-top: 3000px; }
+    </style>
+</head>
+<body>
+    <button id="target">Target</button>
+    <div id="menu">Menu</div>
+    <div role="button" aria-disabled="true" id="inert" onclick="window.inert = true">Inert</div>
+    <span class="covered"><button id="covered" onclick="window.covered = true">Covered</button><span id="cover"></span></span>
+    <button class="pair" onclick="window.pair = 'first'">Pair</button>
+    <button class="pair" onclick="window.pair = 'second'">Pair</button>
+    <button id="fetch" onclick="fetch('/hang.php?ms=300').then(() => { window.fetched = performance.now(); })">Fetch</button>
+    <div class="row">
+        <div id="source" draggable="true">Source</div>
+        <div id="zone">Zone</div>
+    </div>
+    <div class="row">
+        <div id="handle">Handle</div>
+        <div id="pad">Pad</div>
+    </div>
+    <p id="hidden" hidden>Hidden</p>
+    <button id="far" onclick="window.far = true">Far</button>
+    <div id="tall" style="height: 3000px">Tall</div>
+    <script>
+        // Each trusted event of the mouse, the keys and the drag, with what a test reads of it.
+        window.events = [];
+        const record = (event) => {
+            if (!event.isTrusted) {
+                return;
+            }
+
+            window.events.push({
+                type: event.type,
+                target: event.target.id || event.target.nodeName,
+                button: event.button,
+                buttons: event.buttons,
+                detail: event.detail,
+                offsetX: event.offsetX,
+                offsetY: event.offsetY,
+                shift: event.shiftKey,
+                control: event.ctrlKey,
+                alt: event.altKey,
+                meta: event.metaKey,
+                key: event.key,
+                data: event.dataTransfer ? event.dataTransfer.getData('text/plain') : null,
+                time: performance.now(),
+            });
+        };
+
+        for (const type of ['mousemove', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'keydown', 'keyup', 'dragstart', 'dragenter', 'dragover', 'drop', 'dragend']) {
+            document.addEventListener(type, record, { capture: true });
+        }
+
+        document.getElementById('menu').addEventListener('contextmenu', (event) => event.preventDefault());
+        document.getElementById('source').addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'carried'));
+        const zone = document.getElementById('zone');
+        zone.addEventListener('dragover', (event) => event.preventDefault());
+        zone.addEventListener('drop', (event) => {
+            event.preventDefault();
+            zone.textContent = 'Dropped ' + event.dataTransfer.getData('text/plain');
+        });
+    </script>
+</body>
+</html>

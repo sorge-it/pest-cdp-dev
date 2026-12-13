@@ -51,16 +51,16 @@ pest()->beforeEach(function (): void {
     putenv('APP_URL');
 })->in('Example/WithoutLaravel');
 
-// A run of the fixtures of `WorkersTest` has the root of this checkout. It leaves the screenshots
-// alone: the workers of the run that started it write there.
+// A run of the fixtures has the root of this checkout. It leaves the screenshots alone: the run
+// that started it writes there.
 if (getenv('CDP_WORKER_FIXTURES') === '1') {
     new ReflectionProperty(UsesBrowserTestCaseMethodFilter::class, 'cleaned')->setValue(null, true);
 }
 
-// The fixtures of `WorkersTest` need the options and signals of its runs.
+// The fixtures need the options, signals and input of the run that starts them.
 pest()->beforeEach(function (): void {
     if (getenv('CDP_WORKER_FIXTURES') !== '1') {
-        $this->markTestSkipped('Runs only from tests/Resilience/WorkersTest.php.');
+        $this->markTestSkipped('Runs only from a test that starts its own run of Pest.');
     }
 })->in('Fixtures');
 
@@ -511,19 +511,8 @@ function children(int $parent): array
 function php(string $code, array $environment = [], ?Closure $meanwhile = null, array $settings = [], ?string $binary = null, ?string $input = null): array
 {
     $root = dirname(__DIR__);
-    $coverage = null;
-
-    if (extension_loaded('pcov') && ini_get('pcov.enabled') === '1' && CodeCoverage::instance()->isActive()) {
-        $coverage = $root.'/.tmp/coverage/'.bin2hex(random_bytes(6)).'-';
-
-        if (! is_dir(dirname($coverage))) {
-            mkdir(dirname($coverage), 0o755, true);
-        }
-    }
-
-    // Each process writes its own file: a child of pcntl_fork() runs the shutdown function too.
-    // Registered at the shutdown, the collection runs after each shutdown function of the code.
-    $collect = $coverage === null ? '' : sprintf('\pcov\start(); register_shutdown_function(static fn () => register_shutdown_function(static function (): void { \pcov\stop(); file_put_contents(%s.posix_getpid(), serialize(\pcov\collect())); }));', var_export($coverage, true));
+    $coverage = childCoverage();
+    $collect = $coverage === null ? '' : coverageCollector($coverage);
     $process = new Process([$binary ?? PHP_BINARY, ...$settings, '-r', $collect.'require '.var_export($root.'/vendor/autoload.php', true).'; '.$code], $root, $environment, $input);
     $process->start();
 
@@ -535,26 +524,109 @@ function php(string $code, array $environment = [], ?Closure $meanwhile = null, 
     $output = $process->getOutput().$process->getErrorOutput();
 
     if ($coverage !== null) {
-        $files = glob($coverage.'*') ?: [];
-
-        if ($files === []) {
-            throw new LogicException('The PHP process of the test wrote no coverage, such as after a crash. It printed: '.$output);
-        }
-
-        foreach ($files as $file) {
-            $lines = unserialize((string) file_get_contents($file));
-            unlink($file);
-            assert(is_array($lines));
-            // Both classes are internal to PHPUnit and php-code-coverage; only a coverage run uses them.
-            // The factory is the one of the driver of pcov: php-code-coverage 14 renamed the one of 12.
-            /** @var callable(array<non-empty-string, array<positive-int, int>>): RawCodeCoverageData $factory */
-            $factory = [RawCodeCoverageData::class, new ReflectionClass(RawCodeCoverageData::class)->hasMethod('fromLineCoverage') ? 'fromLineCoverage' : 'fromXdebugWithoutPathCoverage'];
-            /** @var array<non-empty-string, array<positive-int, int>> $lines */
-            CodeCoverage::instance()->codeCoverage()->append($factory($lines));
-        }
+        appendChildCoverage($coverage, $output);
     }
 
     return [$output, $exitCode];
+}
+
+/**
+ * The start of the names of the coverage files of a child process, or null when the run collects
+ * no coverage with pcov.
+ */
+function childCoverage(): ?string
+{
+    if (! extension_loaded('pcov') || ini_get('pcov.enabled') !== '1' || ! CodeCoverage::instance()->isActive()) {
+        return null;
+    }
+
+    $coverage = __DIR__.'/../.tmp/coverage/'.bin2hex(random_bytes(6)).'-';
+
+    if (! is_dir(dirname($coverage))) {
+        mkdir(dirname($coverage), 0o755, true);
+    }
+
+    return $coverage;
+}
+
+/**
+ * The code a child process runs first, so its lines count. Each process writes its own file: a
+ * child of pcntl_fork() runs the shutdown function too. Registered at the shutdown, the collection
+ * runs after each shutdown function of the code.
+ */
+function coverageCollector(string $coverage): string
+{
+    return sprintf('\pcov\start(); register_shutdown_function(static fn () => register_shutdown_function(static function (): void { \pcov\stop(); file_put_contents(%s.posix_getpid(), serialize(\pcov\collect())); }));', var_export($coverage, true));
+}
+
+/**
+ * Adds the lines of each process of `childCoverage()` to the coverage of the test.
+ *
+ * @param  string  $output  what the processes printed, for the message when none wrote its lines
+ */
+function appendChildCoverage(string $coverage, string $output): void
+{
+    // The name of a file ends with the id of its process.
+    $files = glob($coverage.'[0-9]*') ?: [];
+
+    if (is_file($coverage.'.php')) {
+        unlink($coverage.'.php');
+    }
+
+    if ($files === []) {
+        throw new LogicException('The PHP process of the test wrote no coverage, such as after a crash. It printed: '.$output);
+    }
+
+    foreach ($files as $file) {
+        $lines = unserialize((string) file_get_contents($file));
+        unlink($file);
+        assert(is_array($lines));
+        // Both classes are internal to PHPUnit and php-code-coverage; only a coverage run uses them.
+        // The factory is the one of the driver of pcov: php-code-coverage 14 renamed the one of 12.
+        /** @var callable(array<non-empty-string, array<positive-int, int>>): RawCodeCoverageData $factory */
+        $factory = [RawCodeCoverageData::class, new ReflectionClass(RawCodeCoverageData::class)->hasMethod('fromLineCoverage') ? 'fromLineCoverage' : 'fromXdebugWithoutPathCoverage'];
+        /** @var array<non-empty-string, array<positive-int, int>> $lines */
+        CodeCoverage::instance()->codeCoverage()->append($factory($lines));
+    }
+}
+
+/**
+ * Pest on fixtures under `tests/Fixtures`, as its own run: not a worker of this run, if this one is
+ * parallel. With the start of `childCoverage()`, its lines count for the test, once
+ * `appendChildCoverage()` takes them.
+ *
+ * @param  list<string>  $arguments
+ * @param  array<string, string>  $env
+ */
+function pestRun(array $arguments, array $env = [], ?string $coverage = null): Process
+{
+    $inherited = array_filter(
+        getenv(),
+        static fn (string $name): bool => in_array($name, ['PARATEST', 'TEST_TOKEN', 'UNIQUE_TEST_TOKEN'], true) || str_starts_with($name, 'PEST_PARALLEL_GLOBAL_'),
+        ARRAY_FILTER_USE_KEY,
+    );
+    $settings = [];
+
+    if ($coverage !== null) {
+        file_put_contents($coverage.'.php', '<?php '.coverageCollector($coverage));
+        $settings = ['-d', 'auto_prepend_file='.$coverage.'.php'];
+    }
+
+    return new Process(
+        [PHP_BINARY, ...$settings, 'vendor/bin/pest', '--colors=never', ...$arguments],
+        dirname(__DIR__),
+        [...array_map(static fn (): false => false, $inherited), 'CDP_WORKER_FIXTURES' => '1', ...$env],
+        timeout: 120,
+    );
+}
+
+/**
+ * The output and the error output of a run without their colours: Pest 4.4 colours the summary
+ * of `--parallel` also under `--colors=never`.
+ */
+function plainOutput(Process $run): string
+{
+    return (string) preg_replace('/\e\[[0-9;]*[A-Za-z]/', '', $run->getOutput().$run->getErrorOutput());
 }
 
 /**

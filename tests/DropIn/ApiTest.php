@@ -61,7 +61,7 @@ it('throws for each method of a page that is not built, and names it', function 
 it('names the table of the README in the message of a method that is not built, the section What it does not do yet for an argument or an option, and the section Scope for one out of scope', function (): void {
     $anchors = headingAnchors((string) file_get_contents(__DIR__.'/../../README.md'));
 
-    expect(NotImplementedException::method('Webpage', 'drag')->getMessage())->toEndWith(NotImplementedException::TABLE)
+    expect(NotImplementedException::method('Webpage', 'offline')->getMessage())->toEndWith(NotImplementedException::TABLE)
         ->and(NotImplementedException::usage('The key `@`')->getMessage())->toBe('The key `@` is not built in pest-plugin-browser-cdp yet. What it does not do yet: '.NotImplementedException::OPTIONS)
         ->and(NotImplementedException::option('ignoreHTTPSErrors', 'visit()')->getMessage())->toEndWith(NotImplementedException::OPTIONS)
         ->and(NotImplementedException::method('Configuration', 'httpServer')->getMessage())->toEndWith(NotImplementedException::SCOPE)

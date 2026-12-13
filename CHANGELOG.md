@@ -6,10 +6,10 @@
   `attach()` and `submit()` act on a form as in pest-plugin-browser 5.3.0, with the checks and the
   messages of Playwright. [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
-- `keys()` takes each key of the US layout of Playwright by its character or its name, such as
-  `@`, `.` or `F1`, and refuses a modifier, as
-  [what it does not do yet](https://github.com/sorge-it/pest-plugin-browser-cdp#what-it-does-not-do-yet)
-  says. `typeSlowly()` types each character of the US layout with its key.
+- `keys()` takes each key of the US layout of Playwright by its character, its name or its code,
+  such as `@`, `F1` or `KeyA`, with the modifiers before a `+`, such as `Shift+Tab` or
+  `ControlOrMeta+A`, as in Playwright. `typeSlowly()` types each character of the US layout with
+  its key.
 - The package requires `ext-fileinfo`: `attach()` reads the MIME type of the file with it.
 - `value()`, `text()` and `attribute()` read an element, and `assertValue()`,
   `assertValueIsNot()`, `assertChecked()`, `assertNotChecked()`, `assertIndeterminate()`,
@@ -51,6 +51,14 @@
   the history they stay on the page. After a step to another document, the error of the app that
   the document before left is dropped, as [A3](https://github.com/sorge-it/pest-plugin-browser-cdp#the-app-server)
   says.
+- `click()` and `press()` take the options of the click of Playwright that 5.3.0 passes on, such
+  as `['button' => 'right']`, and a wrong value fails with the message of Playwright's validator.
+  `rightClick()`, `drag()`, `withKeyDown()`, `pressAndWaitFor()`, `waitForKey()` and `wait()`
+  without seconds work as in pest-plugin-browser 5.3.0, with the mouse and the keyboard of
+  Playwright: `drag()` gets the drag events of HTML from Chrome, and the waits for a key let the app
+  answer the page.
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes each.
 
 ## 0.1.1 - 2026-12-11
 

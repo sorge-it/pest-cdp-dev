@@ -1,0 +1,242 @@
+<?php
+
+declare(strict_types=1);
+
+use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+
+/**
+ * The events of `pointer.html` since the last call, each as `type target button detail`, of the
+ * types given; the list starts empty again.
+ *
+ * @param  list<string>  $types
+ * @return list<string>
+ */
+function pointerEvents(PendingAwaitablePage $page, array $types): array
+{
+    $events = $page->script(sprintf(
+        '(() => { const taken = window.events.filter((event) => %s.includes(event.type)).map((event) => `${event.type} ${event.target} ${event.button} ${event.detail}`); window.events = []; return taken; })()',
+        json_encode($types, JSON_THROW_ON_ERROR),
+    ));
+    assert(is_array($events));
+
+    /** @var list<string> $events */
+    return $events;
+}
+
+/**
+ * The centre of the element of `pointer.html`, in CSS pixels of the viewport.
+ *
+ * @return array{float, float}
+ */
+function centre(PendingAwaitablePage $page, string $id): array
+{
+    $point = $page->script(sprintf("(() => { const box = document.getElementById('%s').getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })()", $id));
+    assert(is_array($point) && is_numeric($point[0] ?? null) && is_numeric($point[1] ?? null));
+
+    return [(float) $point[0], (float) $point[1]];
+}
+
+it('clicks with the options of Playwright, and names an option with a wrong value', function (): void {
+    $page = opened(site().'/pointer.html');
+    $mouse = ['mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'];
+
+    // The button, the number of clicks and the delay between the down and the up of each.
+    $page->click('#target', ['button' => 'middle']);
+    $middle = pointerEvents($page, $mouse);
+    $page->click('#target', ['clickCount' => 2.0]);
+    $double = pointerEvents($page, $mouse);
+    $page->press('#target', ['delay' => 150, 'clickCount' => 2]);
+    $times = $page->script("window.events.filter((event) => ['mousedown', 'mouseup'].includes(event.type)).map((event) => event.time)");
+    assert(is_array($times) && count($times) === 4 && is_numeric($times[0]) && is_numeric($times[1]) && is_numeric($times[2]));
+    pointerEvents($page, []);
+
+    expect($middle)->toBe(['mousedown target 1 1', 'mouseup target 1 1', 'auxclick target 1 1'])
+        ->and($double)->toBe(['mousedown target 0 1', 'mouseup target 0 1', 'click target 0 1', 'mousedown target 0 2', 'mouseup target 0 2', 'click target 0 2', 'dblclick target 0 2'])
+        ->and($times[1] - $times[0])->toBeGreaterThanOrEqual(140)
+        ->and($times[2] - $times[1])->toBeGreaterThanOrEqual(140);
+
+    // The modifiers are held for the click and let go after it.
+    $page->click('#target', ['modifiers' => ['Shift', 'ControlOrMeta']])->click('#target');
+    $modifiers = $page->script("window.events.filter((event) => event.type === 'click').map((event) => [event.shift, event.control || event.meta])");
+    // A position counts from the padding box, inside the border of 10 pixels.
+    $page->click('#target', ['position' => ['x' => 5, 'y' => 7.0]]);
+    $offset = $page->script("window.events.filter((event) => event.type === 'click').map((event) => [event.offsetX, event.offsetY]).at(-1)");
+    // A position low in an element taller than the viewport scrolls its point into view, not the
+    // centre of the element.
+    $page->script('window.scrollTo(0, 0)');
+    $page->click('#tall', ['position' => ['x' => 10, 'y' => 2900]]);
+
+    $low = $page->script("window.events.filter((event) => event.type === 'click').map((event) => [event.target, Math.round(event.offsetY)]).at(-1)");
+    pointerEvents($page, []);
+    // Each step is a move, from the point of the mouse to the point of the click. Chrome may join
+    // moves within one frame.
+    $page->click('#menu')->click('#target', ['steps' => 4]);
+    $moves = $page->script("window.events.filter((event) => event.type === 'mousemove').length");
+
+    expect($modifiers)->toBe([[true, true], [false, false]])
+        ->and($offset)->toBe([5, 7])
+        ->and($low)->toBe(['tall', 2900])
+        ->and($moves)->toBeGreaterThan(2);
+
+    // `force` skips the checks; `strict` and `selector` replace those of the locator; another key,
+    // and `noWaitAfter`, change nothing.
+    $page->click('#inert', ['force' => true])
+        ->click('.pair', ['strict' => false])
+        ->click('#target', ['selector' => '#far', 'noWaitAfter' => true, 'other' => 'dropped']);
+
+    expect($page->script('[window.inert, window.pair, window.far]'))->toBe([true, 'first', true]);
+
+    // A trial makes the checks and stops each event of the click in the page.
+    pointerEvents($page, []);
+    $page->click('#target', ['trial' => true]);
+
+    expect(pointerEvents($page, $mouse))->toBe([])
+        ->and(withoutPicture(failure(fn (): mixed => $page->click('#covered', ['trial' => true, 'timeout' => 500]))))
+        ->toBe(sprintf('The click on `#covered` did not happen within 500 ms on %s/pointer.html: <span id="cover"> receives the click instead. %s', site(), TimeoutException::RAISE))
+        ->and(withoutPicture(failure(fn (): mixed => $page->click('#inert', ['timeout' => 500]))))
+        ->toBe(sprintf('The click on `#inert` did not happen within 500 ms on %s/pointer.html: the element is not enabled. %s', site(), TimeoutException::RAISE));
+
+    // Without the scroll, an element below the viewport stays out of reach.
+    $page->script('window.scrollTo(0, 0)');
+
+    expect(withoutPicture(failure(fn (): mixed => $page->click('#far', ['scroll' => 'none', 'timeout' => 500]))))
+        ->toBe(sprintf('The click on `#far` did not happen within 500 ms on %s/pointer.html: the element is outside of the viewport. %s', site(), TimeoutException::RAISE))
+        ->and(withoutPicture(failure(fn (): mixed => $page->click('#target', ['timeout' => -1]))))
+        ->toBe(sprintf('The click on `#target` did not happen within -1 ms on %s/pointer.html. %s', site(), TimeoutException::RAISE))
+        ->and(withoutPicture(failure(fn (): mixed => $page->click('#target', ['force' => true, 'scroll' => 'none', 'selector' => '#far']))))
+        ->toBe(sprintf('The click on `#far` on %s/pointer.html failed: Element is outside of the viewport.', site()))
+        ->and(withoutPicture(failure(fn (): mixed => $page->click('#target', ['force' => true, 'selector' => '#hidden']))))
+        ->toBe(sprintf('The click on `#hidden` on %s/pointer.html failed: Element is not visible.', site()));
+
+    // Each wrong value fails with the message of the validator of Playwright, which checks the keys
+    // in its order, before any event.
+    pointerEvents($page, []);
+    $wrong = [
+        'button: expected one of (left|right|middle)' => ['button' => 'side'],
+        'clickCount: expected integer, got string' => ['clickCount' => '2'],
+        'clickCount: expected integer, got float 1.5' => ['clickCount' => 1.5],
+        'delay: expected float, got object' => ['delay' => null],
+        'delay: expected a finite number, got NAN' => ['delay' => NAN],
+        'steps: expected a finite number, got -INF' => ['steps' => -INF],
+        'force: expected boolean, got number' => ['force' => 1],
+        'modifiers: expected array, got string' => ['modifiers' => 'Shift'],
+        'modifiers: expected array, got object' => ['modifiers' => ['first' => 'Shift']],
+        'modifiers[1]: expected one of (Alt|Control|ControlOrMeta|Meta|Shift)' => ['modifiers' => ['Shift', 'Hyper']],
+        'position: expected object, got null' => ['position' => null],
+        'position: expected object, got boolean' => ['position' => true],
+        'position.x: expected float, got undefined' => ['position' => [1, 2]],
+        'position.y: expected float, got string' => ['position' => ['x' => 1, 'y' => '2']],
+        'scroll: expected one of (auto|none)' => ['scroll' => 'never'],
+        'selector: expected string, got number' => ['selector' => 1],
+        'strict: expected boolean, got string' => ['strict' => 'no'],
+        'noWaitAfter: expected boolean, got object' => ['noWaitAfter' => []],
+        'trial: expected boolean, got string' => ['steps' => 'many', 'trial' => 'yes'],
+    ];
+
+    foreach ($wrong as $message => $options) {
+        expect(withoutPicture(failure(fn (): mixed => $page->click('#target', $options))))->toBe($message);
+    }
+
+    expect(pointerEvents($page, $mouse))->toBe([]);
+});
+
+it('clicks with the right button, and names an element that is not found', function (): void {
+    $page = opened(site().'/pointer.html');
+    $page->rightClick('Menu');
+
+    // The order of `contextmenu` and `mouseup` depends on the system.
+    expect(pointerEvents($page, ['mousedown', 'mouseup', 'contextmenu', 'click', 'auxclick']))->toEqualCanonicalizing(['mousedown menu 2 1', 'contextmenu menu 2 0', 'mouseup menu 2 1', 'auxclick menu 2 1']);
+
+    Playwright::setTimeout(500);
+
+    expect(withoutPicture(failure(fn (): mixed => $page->rightClick('#nothing'))))
+        ->toBe(sprintf('The click on `#nothing` did not happen within 500 ms on %s/pointer.html: no element matches. %s', site(), TimeoutException::RAISE));
+});
+
+it('drags an element onto another, with the drag events of HTML and with the mouse events', function (): void {
+    $page = opened(site().'/pointer.html');
+    $drag = ['dragstart', 'dragenter', 'dragover', 'drop', 'dragend'];
+
+    // A draggable element gets the drag events, and the target takes its data.
+    $page->drag('#source', '#zone');
+    $html = pointerEvents($page, $drag);
+
+    expect(array_values(array_unique($html)))->toBe(['dragstart source 0 0', 'dragenter zone 0 0', 'dragover zone 0 0', 'drop zone 0 0', 'dragend source 0 0'])
+        ->and($page->script("document.getElementById('zone').textContent"))->toBe('Dropped carried');
+
+    // Any other element gets the events of the mouse.
+    $page->drag('#handle', '#pad');
+
+    expect(pointerEvents($page, ['mousedown', 'mouseup']))->toBe(['mousedown handle 0 1', 'mouseup pad 0 1']);
+
+    // As in Playwright, Escape ends a drag, a move in it is a move over the target, and a click
+    // in it drops.
+    $mouse = $page->page()->mouse();
+    [$sourceX, $sourceY] = centre($page, 'source');
+    [$zoneX, $zoneY] = centre($page, 'zone');
+    $page->script("document.getElementById('zone').textContent = 'Zone'");
+    $mouse->move($sourceX, $sourceY);
+    $mouse->down();
+    $mouse->move($zoneX, $zoneY);
+    $mouse->move($zoneX + 10, $zoneY, steps: 2);
+    $page->page()->keyboard()->press('Escape');
+    $mouse->up();
+    $cancelled = pointerEvents($page, $drag);
+    $mouse->move($sourceX, $sourceY);
+    $mouse->down();
+    $mouse->move($zoneX, $zoneY);
+    $mouse->click($zoneX, $zoneY);
+
+    expect(array_values(array_unique($cancelled)))->toBe(['dragstart source 0 0', 'dragenter zone 0 0', 'dragover zone 0 0', 'dragend source 0 0'])
+        ->and($page->script("document.getElementById('zone').textContent"))->toBe('Dropped carried');
+
+    // The message names the source or the target.
+    Playwright::setTimeout(500);
+
+    expect(withoutPicture(failure(fn (): mixed => $page->drag('#nothing', '#zone'))))
+        ->toBe(sprintf('The drag of `#nothing` did not happen within 500 ms on %s/pointer.html: no element matches. %s', site(), TimeoutException::RAISE))
+        ->and(withoutPicture(failure(fn (): mixed => $page->drag('#source', '#nothing'))))
+        ->toBe(sprintf('The drop onto `#nothing` did not happen within 500 ms on %s/pointer.html: no element matches. %s', site(), TimeoutException::RAISE))
+        ->and(withoutPicture(failure(fn (): mixed => $page->drag('#source', '#covered'))))
+        ->toBe(sprintf('The drop onto `#covered` did not happen within 500 ms on %s/pointer.html: <span id="cover"> receives the drop instead. %s', site(), TimeoutException::RAISE));
+
+    // One timeout covers the drag and the drop: the source comes after 500 ms, so the drop has
+    // what is left of the 800 ms.
+    Playwright::setTimeout(800);
+    $page->script("document.getElementById('handle').hidden = true; setTimeout(() => { document.getElementById('handle').hidden = false; }, 500)");
+    $start = hrtime(true);
+
+    expect(withoutPicture(failure(fn (): mixed => $page->drag('#handle', '#nothing'))))
+        ->toBe(sprintf('The drop onto `#nothing` did not happen within 800 ms on %s/pointer.html: no element matches. %s', site(), TimeoutException::RAISE))
+        ->and((hrtime(true) - $start) / 1e6)->toBeGreaterThanOrEqual(800)->toBeLessThan(1_200);
+});
+
+it('presses a button, then waits the seconds while the app answers the page', function (): void {
+    $page = opened(site().'/pointer.html');
+    $start = hrtime(true);
+
+    $page->pressAndWaitFor('Fetch', 0.5);
+
+    // The page asked its server during the wait; the app of Laravel answers in the run below.
+    expect((hrtime(true) - $start) / 1e6)->toBeGreaterThanOrEqual(500)
+        ->and($page->script('window.fetched'))->toBeGreaterThan(0);
+
+    $coverage = childCoverage();
+    $run = pestRun(['tests/Fixtures/pause/PressTest.php'], coverage: $coverage);
+    $run->run();
+
+    if ($coverage !== null) {
+        appendChildCoverage($coverage, plainOutput($run));
+    }
+
+    expect(plainOutput($run))->toContain('Tests:    1 passed')
+        ->and($run->getExitCode())->toBe(0, plainOutput($run));
+
+    Playwright::setTimeout(500);
+
+    expect(withoutPicture(failure(fn (): mixed => $page->pressAndWaitFor('#nothing'))))
+        ->toBe(withoutPicture(failure(fn (): mixed => $page->click('#nothing'))))
+        ->toBe(sprintf('The click on `#nothing` did not happen within 500 ms on %s/pointer.html: no element matches. %s', site(), TimeoutException::RAISE));
+});

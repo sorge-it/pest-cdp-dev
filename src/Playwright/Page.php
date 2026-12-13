@@ -14,15 +14,18 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 use Closure;
 use HeadlessChromium\Page as CdpPage;
 use JsonException;
+use Pest\Support\Container;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Memory;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Support\JavaScriptSerializer;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 use SorgeIt\PestPluginBrowserCdp\Support\Selector;
+use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * One tab, driven over CDP the way Playwright drives a page: the navigations, the calls and the
@@ -61,6 +64,8 @@ final class Page
 
     private readonly Keyboard $keyboard;
 
+    private readonly Mouse $mouse;
+
     /**
      * @var list<array{message: string}>
      */
@@ -80,6 +85,8 @@ final class Page
         private readonly Context $context,
     ) {
         $this->frame = new Frame($this->page);
+        $this->keyboard = new Keyboard($this);
+        $this->mouse = new Mouse($this);
         // As Playwright: the crash is an event of the page, and ends each call of its frame.
         $this->page->getSession()->on('method:Inspector.targetCrashed', function (): void {
             $this->frame->markCrashed();
@@ -87,10 +94,13 @@ final class Page
         $this->page->getSession()->on('method:Runtime.bindingCalled', function (array $params): void {
             $this->report($params);
         });
+        $this->page->getSession()->on('method:Input.dragIntercepted', function (array $params): void {
+            $data = $params['data'] ?? null;
+            $this->mouse->intercepted(is_array($data) ? $data : []);
+        });
 
         $scale = $this->context->options()['deviceScaleFactor'] ?? 1;
         $this->screenshotter = new Screenshotter($this->frame, (is_int($scale) || is_float($scale) ? (float) $scale : 0.0) ?: 1.0);
-        $this->keyboard = new Keyboard($this);
     }
 
     /**
@@ -205,34 +215,46 @@ final class Page
     }
 
     /**
-     * Clicks with the left button at the point of the viewport, in CSS pixels. Chrome holds a mouse
-     * move until its next frame, but a press after it makes Chrome run the move at once: as in
-     * Playwright, the three events go out together, then the click waits for the answer to each.
-     */
-    public function click(float $x, float $y): void
-    {
-        $this->frame->sendAll([
-            ['Input.dispatchMouseEvent', ['type' => 'mouseMoved', 'x' => $x, 'y' => $y, 'button' => 'none']],
-            ['Input.dispatchMouseEvent', ['type' => 'mousePressed', 'x' => $x, 'y' => $y, 'button' => 'left', 'buttons' => 1, 'clickCount' => 1]],
-            ['Input.dispatchMouseEvent', ['type' => 'mouseReleased', 'x' => $x, 'y' => $y, 'button' => 'left', 'buttons' => 0, 'clickCount' => 1]],
-        ]);
-    }
-
-    /**
-     * Moves the mouse to the point of the viewport, in CSS pixels, with no button pressed.
-     */
-    public function hover(float $x, float $y): void
-    {
-        $this->send('Input.dispatchMouseEvent', ['type' => 'mouseMoved', 'x' => $x, 'y' => $y, 'button' => 'none']);
-    }
-
-    /**
      * The keyboard of the page, as `page.keyboard` of Playwright: its keys go to the element that
      * has the focus.
      */
     public function keyboard(): Keyboard
     {
         return $this->keyboard;
+    }
+
+    /**
+     * The mouse of the page, as `page.mouse` of Playwright: a point in CSS pixels of the viewport.
+     */
+    public function mouse(): Mouse
+    {
+        return $this->mouse;
+    }
+
+    /**
+     * Waits for a block of text on STDIN, such as a key and Enter on a terminal, as `waitForKey()` of
+     * pest-plugin-browser. Meanwhile the app server answers the page. STDIN at its end goes on at
+     * once; it stays open for the rest of the run.
+     */
+    public function waitForKey(): void
+    {
+        $output = Container::getInstance()->get(OutputInterface::class);
+        assert($output instanceof OutputInterface);
+        $output->writeln('  <info>Press any key to continue...</info>');
+
+        $this->frame->waitUntil('The wait for a key', static function (): bool {
+            $read = [STDIN];
+            $write = null;
+            $except = null;
+
+            if (Quietly::run(static fn (): int|false => stream_select($read, $write, $except, 0)) !== 1) {
+                return false;
+            }
+
+            fread(STDIN, 8_192);
+
+            return true;
+        }, PHP_INT_MAX, Defaults::NO_TIMEOUT);
     }
 
     /**
@@ -386,6 +408,17 @@ final class Page
     public function send(string $method, array $params = [], ?int $timeout = null): array
     {
         return $this->frame->send($method, $params, $timeout);
+    }
+
+    /**
+     * Sends the calls together, then waits for the answer to each, as Playwright sends the events
+     * of a click.
+     *
+     * @param  non-empty-list<array{string, array<string, mixed>}>  $calls  method and params of each call
+     */
+    public function sendAll(array $calls): void
+    {
+        $this->frame->sendAll($calls);
     }
 
     /**

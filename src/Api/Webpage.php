@@ -416,6 +416,64 @@ final readonly class Webpage
         return $this;
     }
 
+    /**
+     * Asserts that the tab has no console logs, then that it has no JavaScript errors, as in the
+     * original.
+     */
+    public function assertNoSmoke(): self
+    {
+        $this->assertNoConsoleLogs();
+        $this->assertNoJavaScriptErrors();
+
+        return $this;
+    }
+
+    /**
+     * Waits for `load`, then asserts that no image of the page is broken: an image that the browser
+     * has loaded as far as it could and that has no width, such as one without a file.
+     */
+    public function assertNoBrokenImages(): self
+    {
+        $this->page->waitForLoadState('load');
+
+        $images = $this->page->brokenImages();
+
+        expect($images)->toBeEmpty(sprintf(
+            'Expected no broken images on the page initially with the url [%s], but found %s: %s',
+            $this->initialUrl,
+            count($images),
+            implode(', ', $images),
+        ));
+
+        return $this;
+    }
+
+    /**
+     * `assertNoBrokenImages()`, as in the original.
+     */
+    public function assertNoMissingImages(): self
+    {
+        return $this->assertNoBrokenImages();
+    }
+
+    /**
+     * Asserts that no document of the frame has called `console.log()` since it opened, also one
+     * before a navigation: those of the main frame for the tab.
+     */
+    public function assertNoConsoleLogs(): self
+    {
+        $logs = $this->page->consoleLogs();
+
+        expect($logs)->toBeEmpty(sprintf(
+            'Expected no console logs on the page initially with the url [%s], but found %s: %s',
+            $this->initialUrl,
+            count($logs),
+            implode(', ', array_column($logs, 'message')),
+        ));
+
+        return $this;
+    }
+
     public function assertNoJavaScriptErrors(): self
     {
         $errors = $this->page->javaScriptErrors();

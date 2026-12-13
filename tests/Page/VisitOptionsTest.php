@@ -99,9 +99,10 @@ it('bypasses the CSP, accepts an invalid certificate, blocks service workers and
     $directory = $accepted->page()->context()->downloads();
     $files = [];
     within(5, static function () use ($directory, &$files): bool {
-        $files = glob($directory.'/*') ?: [];
+        // Chrome writes the file under a temporary name first and renames it when the download completes.
+        $files = array_values(array_filter(glob($directory.'/*') ?: [], static fn (string $file): bool => ! str_ends_with($file, '.crdownload')));
 
-        return $files !== [] && file_get_contents($files[0]) === 'Ada Lovelace';
+        return count($files) === 1 && @file_get_contents($files[0]) === 'Ada Lovelace';
     });
     $canceled = [];
     workerChrome()->connection()->on('method:Browser.downloadProgress', static function (array $params) use (&$canceled): void {
@@ -131,7 +132,7 @@ it('bypasses the CSP, accepts an invalid certificate, blocks service workers and
         ->and(visit(site().'/csp.php', ['bypassCSP' => true])->text('#state'))->toBe('ran')
         ->and(visit(site().'/options.html')->script($register))->toBe('registered')
         ->and(visit(site().'/options.html', ['serviceWorkers' => 'block'])->script($register))->toBe('blocked')
-        ->and(array_map(file_get_contents(...), $files))->toBe(['Ada Lovelace'])
+        ->and(array_map(file_get_contents(...), glob($directory.'/*') ?: []))->toBe(['Ada Lovelace'])
         ->and(within(5, static fn (): bool => $canceled !== []))->toBeTrue()
         ->and($denied->page()->context()->downloads())->toBeNull();
 

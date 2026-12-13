@@ -467,22 +467,23 @@ Do not use it for:
   `assertDisabled()`, `assertDontSee()`, `assertDontSeeIn()`, `assertDontSeeLink()`,
   `assertEnabled()`, `assertFocused()`, `assertFragmentBeginsWith()`, `assertFragmentIs()`,
   `assertFragmentIsNot()`, `assertHostIs()`, `assertHostIsNot()`, `assertIndeterminate()`,
-  `assertMissing()`, `assertNoJavaScriptErrors()`, `assertNotChecked()`, `assertNotFocused()`,
-  `assertNotPresent()`, `assertNotSelected()`, `assertPathBeginsWith()`, `assertPathContains()`,
-  `assertPathEndsWith()`, `assertPathIs()`, `assertPathIsNot()`, `assertPortIs()`,
-  `assertPortIsNot()`, `assertPresent()`, `assertQueryStringHas()`, `assertQueryStringMissing()`,
-  `assertRadioNotSelected()`, `assertRadioSelected()`, `assertRoute()`, `assertSchemeIs()`,
-  `assertSchemeIsNot()`, `assertScript()`, `assertSee()`, `assertSeeAnythingIn()`, `assertSeeIn()`,
-  `assertSeeLink()`, `assertSeeNothingIn()`, `assertSelected()`, `assertSourceHas()`,
-  `assertSourceInHas()`, `assertSourceInMissing()`, `assertSourceMissing()`, `assertTitle()`,
-  `assertTitleContains()`, `assertUrlIs()`, `assertValue()`, `assertValueIsNot()`,
-  `assertVisible()`, `attach()`, `attribute()`, `back()`, `check()`, `clear()`, `click()`,
-  `content()`, `drag()`, `fill()`, `forward()`, `hover()`, `keys()`, `navigate()`, `offline()`,
-  `online()`, `press()`, `pressAndWaitFor()`, `radio()`, `refresh()`, `resize()`, `rightClick()`,
-  `screenshot()`, `script()`, `select()`, `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`,
-  `value()`, `wait()`, `waitForEvent()`, `waitForKey()`, `waitForText()`, `withKeyDown()` and
-  `withinFrame()`. Every other method throws a `NotImplementedException` that names it, at run
-  time. `press()` is `click()`, as in the original.
+  `assertMissing()`, `assertNoBrokenImages()`, `assertNoConsoleLogs()`,
+  `assertNoJavaScriptErrors()`, `assertNoMissingImages()`, `assertNoSmoke()`, `assertNotChecked()`,
+  `assertNotFocused()`, `assertNotPresent()`, `assertNotSelected()`, `assertPathBeginsWith()`,
+  `assertPathContains()`, `assertPathEndsWith()`, `assertPathIs()`, `assertPathIsNot()`,
+  `assertPortIs()`, `assertPortIsNot()`, `assertPresent()`, `assertQueryStringHas()`,
+  `assertQueryStringMissing()`, `assertRadioNotSelected()`, `assertRadioSelected()`,
+  `assertRoute()`, `assertSchemeIs()`, `assertSchemeIsNot()`, `assertScript()`, `assertSee()`,
+  `assertSeeAnythingIn()`, `assertSeeIn()`, `assertSeeLink()`, `assertSeeNothingIn()`,
+  `assertSelected()`, `assertSourceHas()`, `assertSourceInHas()`, `assertSourceInMissing()`,
+  `assertSourceMissing()`, `assertTitle()`, `assertTitleContains()`, `assertUrlIs()`,
+  `assertValue()`, `assertValueIsNot()`, `assertVisible()`, `attach()`, `attribute()`, `back()`,
+  `check()`, `clear()`, `click()`, `content()`, `drag()`, `fill()`, `forward()`, `hover()`,
+  `keys()`, `navigate()`, `offline()`, `online()`, `press()`, `pressAndWaitFor()`, `radio()`,
+  `refresh()`, `resize()`, `rightClick()`, `screenshot()`, `script()`, `select()`, `submit()`,
+  `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`, `value()`, `wait()`, `waitForEvent()`,
+  `waitForKey()`, `waitForText()`, `withKeyDown()` and `withinFrame()`. Every other method throws a
+  `NotImplementedException` that names it, at run time. `press()` is `click()`, as in the original.
 - **`fill()` and `type()`** take any text for a text field, a textarea or an element with
   `contenteditable`; `type()` is `fill()`, as in the original. A text field is an input without a
   type, of a type that the browser does not know, or of the type `text`, `email`, `password`,
@@ -771,11 +772,11 @@ classes of the package.
 | `Webpage::assertIndeterminate()` | built |
 | `Webpage::assertMissing()` | built |
 | `Webpage::assertNoAccessibilityIssues()` | not yet |
-| `Webpage::assertNoBrokenImages()` | not yet |
-| `Webpage::assertNoConsoleLogs()` | not yet |
+| `Webpage::assertNoBrokenImages()` | built |
+| `Webpage::assertNoConsoleLogs()` | built |
 | `Webpage::assertNoJavaScriptErrors()` | built |
-| `Webpage::assertNoMissingImages()` | not yet |
-| `Webpage::assertNoSmoke()` | not yet |
+| `Webpage::assertNoMissingImages()` | built |
+| `Webpage::assertNoSmoke()` | built |
 | `Webpage::assertNotChecked()` | built |
 | `Webpage::assertNotFocused()` | built |
 | `Webpage::assertNotPresent()` | built |
@@ -1571,6 +1572,19 @@ again instead of from memory, because `Minimal` sets `--disable-back-forward-cac
 `Cache-Control: no-store` comes from the app each time. `chrome-headless-shell` never restores a
 page from memory. Chrome does without that flag, and then the step ends when the page is back, as
 it had its `load` before.
+
+`assertNoConsoleLogs()` asserts that no document of the tab has called `console.log()` since
+`visit()`, also a document before a navigation or a reload. The message names each log, with its
+arguments joined by a space. `assertNoJavaScriptErrors()` does the same for each error and each
+unhandled rejection that reached `window`. `assertNoSmoke()` asserts no console logs first, then no
+JavaScript errors, and fails with the message of the first one that fails. A log or an error of an
+`iframe` counts only in the callback of `withinFrame()`, as in 5.3.0. `assertNoBrokenImages()` waits
+for `load`, then asserts that no image of the document is broken. As in 5.3.0, an image is broken
+when the browser is done with it and it has no width, such as an image without a file, an answer
+that is not an image, or an `img` without `src`; an image that is still loading does not count. The
+message names the `src` of each, as the browser resolves it. `assertNoMissingImages()` is
+`assertNoBrokenImages()`, as in the original. Each of these assertions is repeated until it holds
+or the timeout has passed, as in the original, so an image that a script replaces later passes.
 
 `screenshot()` takes one pixel for each CSS pixel, as Playwright does with `scale: 'css'`. Before
 the capture it ends each finite animation and starts each infinite one again; after it, the infinite

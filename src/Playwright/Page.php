@@ -48,6 +48,16 @@ final class Page
         })()
         JS;
 
+    /**
+     * The source of each image that pest-plugin-browser counts as broken: complete, but without a
+     * width.
+     */
+    private const string BROKEN_IMAGES = <<<'JS'
+        Array.from(document.images)
+            .filter(img => img.complete && img.naturalWidth === 0)
+            .map(img => img.src)
+        JS;
+
     private bool $strictLocators = true;
 
     /**
@@ -374,6 +384,19 @@ final class Page
         $content = $this->frame->evaluateRaw(self::CONTENT, isolated: true);
 
         return is_string($content) ? $content : '';
+    }
+
+    /**
+     * The source of each broken image of the document, as pest-plugin-browser reads it, in the
+     * isolated world, as the locators read the page.
+     *
+     * @return list<string>
+     */
+    public function brokenImages(): array
+    {
+        $sources = $this->frame->evaluateRaw(self::BROKEN_IMAGES, isolated: true);
+
+        return is_array($sources) ? array_values(array_filter($sources, is_string(...))) : [];
     }
 
     /**

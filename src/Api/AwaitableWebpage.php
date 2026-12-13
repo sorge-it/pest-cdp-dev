@@ -50,13 +50,14 @@ final readonly class AwaitableWebpage
         'assertAriaAttribute', 'assertAttribute', 'assertAttributeContains', 'assertAttributeDoesntContain', 'assertAttributeMissing',
         'assertButtonDisabled', 'assertButtonEnabled', 'assertChecked', 'assertCount', 'assertDataAttribute', 'assertDisabled', 'assertDontSee',
         'assertDontSeeIn', 'assertDontSeeLink', 'assertEnabled', 'assertFocused', 'assertFragmentBeginsWith', 'assertFragmentIs',
-        'assertFragmentIsNot', 'assertHostIs', 'assertHostIsNot', 'assertIndeterminate', 'assertMissing', 'assertNoJavaScriptErrors',
-        'assertNotChecked', 'assertNotFocused', 'assertNotPresent', 'assertNotSelected', 'assertPathBeginsWith', 'assertPathContains',
-        'assertPathEndsWith', 'assertPathIs', 'assertPathIsNot', 'assertPortIs', 'assertPortIsNot', 'assertPresent', 'assertQueryStringHas',
-        'assertQueryStringMissing', 'assertRadioNotSelected', 'assertRadioSelected', 'assertRoute', 'assertSchemeIs', 'assertSchemeIsNot',
-        'assertSee', 'assertSeeAnythingIn', 'assertSeeIn', 'assertSeeLink', 'assertSeeNothingIn', 'assertSelected', 'assertSourceHas',
-        'assertSourceInHas', 'assertSourceInMissing', 'assertSourceMissing', 'assertTitle', 'assertTitleContains', 'assertUrlIs',
-        'assertValue', 'assertValueIsNot', 'assertVisible', 'attribute', 'content', 'text', 'url', 'value', 'waitForText',
+        'assertFragmentIsNot', 'assertHostIs', 'assertHostIsNot', 'assertIndeterminate', 'assertMissing', 'assertNoBrokenImages',
+        'assertNoConsoleLogs', 'assertNoJavaScriptErrors', 'assertNoMissingImages', 'assertNoSmoke', 'assertNotChecked', 'assertNotFocused',
+        'assertNotPresent', 'assertNotSelected', 'assertPathBeginsWith', 'assertPathContains', 'assertPathEndsWith', 'assertPathIs',
+        'assertPathIsNot', 'assertPortIs', 'assertPortIsNot', 'assertPresent', 'assertQueryStringHas', 'assertQueryStringMissing',
+        'assertRadioNotSelected', 'assertRadioSelected', 'assertRoute', 'assertSchemeIs', 'assertSchemeIsNot', 'assertSee',
+        'assertSeeAnythingIn', 'assertSeeIn', 'assertSeeLink', 'assertSeeNothingIn', 'assertSelected', 'assertSourceHas', 'assertSourceInHas',
+        'assertSourceInMissing', 'assertSourceMissing', 'assertTitle', 'assertTitleContains', 'assertUrlIs', 'assertValue', 'assertValueIsNot',
+        'assertVisible', 'attribute', 'content', 'text', 'url', 'value', 'waitForText',
     ];
 
     /**

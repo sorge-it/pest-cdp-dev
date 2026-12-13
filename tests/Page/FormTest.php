@@ -102,6 +102,8 @@ it('waits until a field can take the fill, and names why it could not', function
     'read-only by its role' => ['#box', 'the element is not editable'],
     // As Playwright 1.65.1 reads them, in lower case.
     'read-only by its role in upper case' => ['#upper-box', 'the element is not editable'],
+    // The implicit role counts too: a `th` of a column is a column header.
+    'read-only by its implicit role' => ['#header', 'the element is not editable'],
     // The field of the label decides, as in Playwright, not the label.
     'disabled by the field of its label' => ['#off-label', 'the element is not enabled'],
     'read-only by the field of its label' => ['#fixed-label', 'the element is not editable'],

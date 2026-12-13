@@ -126,7 +126,7 @@ final class Page
     }
 
     /**
-     * @param  string  $selector  CSS, or the text selector of Playwright
+     * @param  string  $selector  a selector of Playwright, with its engines and `>>`
      */
     public function locator(string $selector): Locator
     {

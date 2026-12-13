@@ -75,7 +75,8 @@ it('asserts that a checkbox is checked, not checked or indeterminate', function 
     $page = opened(site().'/states.html');
 
     // By id, name, CSS, name and value, an explicit role with `aria-checked`, also both in upper
-    // case as Playwright 1.65.1 reads them, and the text of a label.
+    // case as Playwright 1.65.1 reads them, an implicit role such as that of an `option`, and the
+    // text of a label.
     $page->assertChecked('terms')
         ->assertChecked('#terms')
         ->assertNotChecked('news')
@@ -83,6 +84,7 @@ it('asserts that a checkbox is checked, not checked or indeterminate', function 
         ->assertNotChecked('topics[]', 'news')
         ->assertChecked('#toggle')
         ->assertChecked('#upper-toggle')
+        ->assertChecked('#vanilla')
         ->assertIndeterminate('partial')
         ->assertIndeterminate('Partly')
         ->assertIndeterminate('parts[]', 'half');

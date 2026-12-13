@@ -37,6 +37,18 @@
   describes each, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where `assertCount()` and `assertScript()` differ from 5.3.0.
+- Each selector engine of Playwright 1.65.1 finds elements as in Playwright: the pseudo-classes
+  of Playwright in CSS, such as `:has-text()`, `:visible` and `:near()`, `xpath=`, `text=`, `id=`,
+  `data-testid=`, `role=` with the accessible name and the states, and the engines that
+  `Support\Selector` writes, such as `internal:label=` and `internal:role=`, with `>>`, `nth=`,
+  `visible=` and `*` at any place of a chain. A selector that Playwright does not parse fails with
+  its message: `page()->locator()` and a method that runs once, such as `click()`, at once, any
+  other method of the page after the timeout, as the original does. `aria-template=` is out of
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes each.
+- `fill()` and the read of a checked state take the implicit role of an element for
+  `aria-readonly` and `aria-checked`, as Playwright does, such as that of a `th` of a column.
 - `assertUrlIs()`, `assertPathBeginsWith()`, `assertPathContains()`, `assertPathEndsWith()`,
   `assertPathIsNot()`, `assertSchemeIs()`, `assertSchemeIsNot()`, `assertHostIs()`,
   `assertHostIsNot()`, `assertPortIs()`, `assertPortIsNot()`, `assertFragmentIs()`,

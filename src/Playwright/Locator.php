@@ -25,31 +25,12 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  * A strict locator fails when more than one element matches; an action waits until an element
  * matches, and a click until it can take the click.
  *
- * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, focused?: mixed}
+ * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, focused?: mixed, invalid?: mixed, unbuilt?: mixed, out?: mixed}
  *
  * @internal
  */
 final class Locator
 {
-    /**
-     * The selectors of Playwright beyond CSS and its text selector, read as Playwright reads them:
-     * a name before `=` is an engine, a text in quotes a text, `//` or `..` an XPath. Then `>>`, once
-     * `NTH` is taken off, and the pseudo-classes of Playwright.
-     */
-    private const string UNKNOWN = '/^\s*(?!internal:text=)[\w+:*-]+\s*=|^\s*(["\']).*\1\s*$|^\s*(?:\(*\/\/|\.\.)|>>|:(?:has-text|text|text-is|text-matches|nth-match|left-of|right-of|above|below|near)\(|:visible(?![\w-])/s';
-
-    /**
-     * `>> nth=N` at the end of a selector, as in Playwright: the match at that index, counted from
-     * 0, or from the end when negative. It gives one element or none, so no strict check fails.
-     */
-    private const string NTH = '/^(.*\S)\s*>>\s*nth=(-?\d+)\s*$/s';
-
-    /**
-     * The text selector as a whole: its text is JSON in quotes, so a `>>` or `:visible` in it is
-     * text, not a part of `UNKNOWN`.
-     */
-    private const string TEXT = '/^internal:text="(?:[^"\\\\]|\\\\.)*"[is]$/s';
-
     private static ?string $engine = null;
 
     /**
@@ -63,8 +44,9 @@ final class Locator
     private ?string $tag = null;
 
     /**
+     * @param  string  $selector  a selector of Playwright, with its engines and `>>`
      * @param  self|null  $scope  the locator whose elements hold the elements of this one
-     * @param  list<string>  $guesses  the CSS selectors that each call tries before the selector
+     * @param  list<string>  $guesses  the selectors that each call tries before the selector
      */
     public function __construct(
         private readonly Page $page,
@@ -93,8 +75,8 @@ final class Locator
     }
 
     /**
-     * This locator, but each call first tries the CSS selectors in their order: the first with a
-     * match gives the elements.
+     * This locator, but each call first tries the selectors in their order: the first with a match
+     * gives the elements.
      */
     public function after(string ...$guesses): self
     {
@@ -561,15 +543,14 @@ final class Locator
     private function matched(int $count): bool
     {
         if ($count === 0) {
-            // A text with `s` and without `>> nth=N` matches only the whole text of an element.
-            $whole = preg_match(self::TEXT, $this->selector) === 1 && str_ends_with($this->selector, 's');
+            $text = $this->wholeText();
             $this->reason = match (true) {
-                $whole && $this->guesses !== [] => 'no element has this id, name or whole text',
-                $whole => 'no element has this whole text',
+                $text !== null && $this->guesses !== [] => 'no element has this id, name or whole text',
+                $text !== null => 'no element has this whole text',
                 default => 'no element matches',
             };
             // The tag is asked once per wait, not in each round of it.
-            $this->tag ??= $whole ? $this->tag() : '';
+            $this->tag ??= $text === null ? '' : $this->tag($text);
             $this->reason .= $this->tag;
 
             return false;
@@ -583,14 +564,27 @@ final class Locator
     }
 
     /**
+     * The text of the selector of `getByText()` for a whole text, or null for any other selector,
+     * also one with a part after `>>`.
+     */
+    private function wholeText(): ?string
+    {
+        if (! str_starts_with($this->selector, 'internal:text="') || ! str_ends_with($this->selector, '"s')) {
+            return null;
+        }
+
+        $text = json_decode(substr($this->selector, strlen('internal:text='), -1));
+
+        return is_string($text) ? $text : null;
+    }
+
+    /**
      * The hint for a whole text that is the tag of a visible element on the page, or ''. A word such
      * as `section` is read as an id, a name or a text, as in pest-plugin-browser, not as a tag.
      */
-    private function tag(): string
+    private function tag(string $text): string
     {
-        $text = json_decode(substr($this->selector, strlen('internal:text='), -1));
-
-        if (! is_string($text) || preg_match('/^[a-z][a-z0-9-]*$/', $text) !== 1) {
+        if (preg_match('/^[a-z][a-z0-9-]*$/', $text) !== 1) {
             return '';
         }
 
@@ -619,12 +613,15 @@ final class Locator
     }
 
     /**
+     * A selector that Playwright does not parse, or whose engine fails, fails at once with the
+     * message of Playwright, as its server does not wait for such a selector.
+     *
      * @param  bool  $strict  false for a read of every match, which more than one match does not fail
      * @return Answer
      */
     private function query(string $operation, mixed $argument = null, bool $strict = true): array
     {
-        $arguments = [...$this->parts(), $operation, $argument, $this->scopes(), $strict && $this->strict];
+        $arguments = [$this->chain(), $operation, $argument, $strict && $this->strict];
 
         self::$engine ??= (string) file_get_contents(__DIR__.'/locator.js');
         $answer = $this->page->call(self::$engine, $arguments);
@@ -633,40 +630,45 @@ final class Locator
             throw new BrowserException(sprintf('The page %s gave no response for the selector `%s`.', $this->page->url(), $this->name()));
         }
 
+        if (is_string($answer['invalid'] ?? null)) {
+            throw new BrowserException(sprintf('The selector `%s` on %s is not valid: %s', $this->name(), $this->page->url(), $answer['invalid']));
+        }
+
+        if (is_string($answer['unbuilt'] ?? null)) {
+            throw NotImplementedException::usage(sprintf('`%s` in the selector `%s`', $answer['unbuilt'], $this->name()));
+        }
+
+        if (is_string($answer['out'] ?? null)) {
+            throw NotImplementedException::outOfScope(sprintf('`%s` in the selector `%s`', $answer['out'], $this->name()));
+        }
+
         /** @var Answer $answer */
         return $answer;
     }
 
     /**
-     * The selector for the page, after the guesses, and the index of `>> nth=N`, or null.
+     * The levels of the chain for the page, the outermost first, each with the selectors that it
+     * tries in turn. As `locator()` of Playwright, the scope and the selector join with `>>` into
+     * one selector; a scope or a selector that guesses stays a level of its own.
      *
-     * @return array{string|non-empty-list<string>, int|null}
+     * @return non-empty-list<non-empty-list<string>>
      */
-    private function parts(): array
+    private function chain(): array
     {
-        $selector = $this->selector;
-        $nth = null;
+        $level = [...$this->guesses, $this->selector];
 
-        if (preg_match(self::NTH, $selector, $match) === 1) {
-            $selector = $match[1];
-            $nth = (int) $match[2];
+        if (! $this->scope instanceof self) {
+            return [$level];
         }
 
-        if (preg_match(self::TEXT, $selector) !== 1 && preg_match(self::UNKNOWN, $selector) === 1) {
-            throw NotImplementedException::usage(sprintf('The selector `%s`', $this->selector));
+        $chain = $this->scope->chain();
+        $last = array_pop($chain);
+
+        if ($this->guesses === [] && count($last) === 1) {
+            return [...$chain, [$last[0].' >> '.$this->selector]];
         }
 
-        return [$this->guesses === [] ? $selector : [...$this->guesses, $selector], $nth];
-    }
-
-    /**
-     * The parts of each scope of the chain, the outermost first.
-     *
-     * @return list<array{string|non-empty-list<string>, int|null}>
-     */
-    private function scopes(): array
-    {
-        return $this->scope instanceof self ? [...$this->scope->scopes(), $this->scope->parts()] : [];
+        return [...$chain, $last, $level];
     }
 
     /**

@@ -136,6 +136,10 @@ return [
         )),
     ],
     [
+        'row' => 'The engine `aria-template=`',
+        'none' => 'The engine would live in the JavaScript of the locator; EngineTest checks in a page that a selector with it throws.',
+    ],
+    [
         'row' => 'A pin file other than `.chrome-version`',
         'finds' => static function (): array {
             // The one call of the installer in src/ names the pin file of the installer; no other

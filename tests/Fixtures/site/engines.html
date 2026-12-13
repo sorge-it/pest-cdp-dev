@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Engines</title>
+    <style>
+        .layout { position: relative; height: 200px; }
+        .layout span { position: absolute; width: 40px; height: 20px; overflow: hidden; }
+        #tick::before { content: "Tick "; }
+    </style>
+</head>
+<body>
+    <h1>Engines</h1>
+    <section id="texts">
+        <p id="greeting">Hello <b>world</b></p>
+        <button id="go" class="action" title="Start" data-testid="go-button" data-test-id="go-id" data-test="go-test">Go on</button>
+        <button id="stop" class="action" style="display: none">Stop</button>
+        <span id="price">Price: 42 EUR</span>
+        <input id="search" placeholder="Search here">
+        <img id="logo" alt="Company logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+    </section>
+    <ul id="list"><li>One</li><li>Two <span>more</span></li><li>Three</li></ul>
+    <p id="guesses"><span id="slashes">//path</span></p>
+    <div class="layout">
+        <span id="center" style="left: 100px; top: 100px">Center</span>
+        <span id="west" style="left: 20px; top: 100px">West</span>
+        <span id="east" style="left: 160px; top: 100px">East</span>
+        <span id="far" style="left: 300px; top: 100px">Far</span>
+        <span id="north" style="left: 100px; top: 40px">North</span>
+        <span id="south" style="left: 100px; top: 160px">South</span>
+    </div>
+    <x-shadow id="host"></x-shadow>
+    <form id="form">
+        <label for="name">Your name</label><input id="name">
+        <label>Email <input id="email" type="email"></label>
+        <span id="phone-label">Phone number</span><input id="phone" aria-labelledby="phone-label">
+        <input id="city" aria-label="City">
+        <input type="checkbox" id="terms" checked><label for="terms">Terms</label>
+        <input type="checkbox" id="news"><label for="news">News</label>
+        <button type="button" disabled>Send</button>
+    </form>
+    <nav aria-label="Main"><a href="/home">Home</a> <a href="/blog" aria-describedby="blog-note">Blog</a></nav>
+    <p id="blog-note">Articles and notes</p>
+    <h2>Section</h2>
+    <h3 id="tick">Sub</h3>
+    <div role="tablist"><div role="tab" aria-selected="true">First</div><div role="tab" aria-selected="false">Second</div></div>
+    <button type="button" aria-pressed="true">Bold</button>
+    <button type="button" aria-expanded="false">Menu</button>
+    <div aria-hidden="true"><button type="button">Ghost</button></div>
+    <div class="cards">
+        <div class="card"><h4>Apple</h4><button type="button" onclick="window.bought = 'Apple'">Buy</button></div>
+        <div class="card"><h4>Pear</h4><button type="button">Sell</button></div>
+    </div>
+    <script>
+        customElements.define('x-shadow', class extends HTMLElement {
+            connectedCallback() {
+                this.attachShadow({ mode: 'open' }).innerHTML = '<span id="shadowed">Shadow text</span><button data-testid="inner">Inside</button><i data-test-id="deep-id" data-test="deep-test">Deep</i>';
+            }
+        });
+    </script>
+</body>
+</html>

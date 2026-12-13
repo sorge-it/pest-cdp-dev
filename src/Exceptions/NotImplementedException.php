@@ -30,7 +30,7 @@ final class NotImplementedException extends BadMethodCallException
     public static function method(string $class, string $method): self
     {
         if (in_array($method, PestPluginBrowser::OUT_OF_SCOPE[$class] ?? [], true)) {
-            return new self(sprintf('%s::%s() of pest-plugin-browser is out of scope for pest-plugin-browser-cdp. Scope: %s', $class, $method, self::SCOPE));
+            return self::outOfScope(sprintf('%s::%s() of pest-plugin-browser', $class, $method));
         }
 
         return new self(sprintf(
@@ -39,6 +39,15 @@ final class NotImplementedException extends BadMethodCallException
             $method,
             self::TABLE,
         ));
+    }
+
+    /**
+     * A usage that the scope of the README leaves out, such as an engine that only an API outside
+     * pest-plugin-browser reaches.
+     */
+    public static function outOfScope(string $usage): self
+    {
+        return new self(sprintf('%s is out of scope for pest-plugin-browser-cdp. Scope: %s', $usage, self::SCOPE));
     }
 
     public static function usage(string $usage): self

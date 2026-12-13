@@ -19,13 +19,9 @@ final class InitScript
     // reports as run.
     private const string SCRIPT = <<<'JS_WRAP'
     (() => {
-        // As 5.3.0, which keeps the reports of each frame apart and reads those of the main
-        // frame: an iframe reports nothing.
-        if (window !== window.top) {
-            return;
-        }
-
-        // Kept from the start: page code that replaces them later does not stop the reports.
+        // As 5.3.0, each frame reports, and `Page` keeps the reports of each frame apart. The
+        // binding and `JSON.stringify` are kept from the start: page code that replaces them later
+        // does not stop the reports.
         const binding = window.__pestBrowserReport;
         const stringify = JSON.stringify;
         const report = (entry) => {

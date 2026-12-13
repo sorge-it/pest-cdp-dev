@@ -9,6 +9,7 @@ use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\ClickOptions;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -247,6 +248,26 @@ final readonly class Webpage
         } finally {
             $this->page->keyboard()->up($key);
         }
+
+        return $this;
+    }
+
+    /**
+     * Runs the callback with the page of the iframe of the selector, or of the `iframe` in its
+     * element, as pest-plugin-browser does. Its calls of a frame go to the frame; the keyboard, the
+     * mouse, the screenshot, the viewport and the history stay with the tab.
+     *
+     * @param  callable(AwaitableWebpage): mixed  $callback
+     */
+    public function withinFrame(string $selector, callable $callback): self
+    {
+        $locator = $this->guessLocator($selector)->with($selector, null);
+        $frame = $locator->contentFrame() ?? $locator->with($selector.' >> iframe', null)->contentFrame(visible: true);
+
+        expect($frame)->not->toBeNull(sprintf('Expected to find iframe on the page initially with the url [%s] using the selector [%s], but it was not found.', $this->initialUrl, $selector));
+        assert($frame instanceof Frame);
+
+        $callback(new AwaitableWebpage($this->page->inFrame($frame), $this->url()));
 
         return $this;
     }

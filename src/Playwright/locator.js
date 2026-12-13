@@ -6,9 +6,9 @@
 // Changed: ported to JavaScript; see THIRD-PARTY-NOTICES.md.
 
 // The selector engines and action checks of Playwright for `Locator`, in an isolated world. The
-// chain lists levels, the outermost first; in each, the first selector with a match counts, as in
-// a guess. A strict locator with more than one match only counts them.
-async (chain, operation, argument, strict) => {
+// chain lists levels, the outermost first; in each, the first selector with a match counts. A
+// strict locator with more than one match only counts them.
+async (chain, operation, argument, strict, frameVisible = true) => {
     // An error of a selector, with the message of Playwright. The locator reports it as a selector
     // that is not valid; any other error of the page fails the script.
     class SelectorError extends Error {}
@@ -2179,6 +2179,87 @@ async (chain, operation, argument, strict) => {
         return [...roots];
     };
 
+    // As `splitSelectorByFrame()` and `resolveFramesForSelector()` of Playwright: the chunks of a
+    // selector between the frames that it enters, and whether it starts in any frame. The messages
+    // name the selector, where Playwright names the locator of JavaScript that gives it.
+    const control = (part, body) => part.name === 'internal:control' && part.body === body;
+    const splitByFrame = (text, selector) => {
+        const chunks = [];
+        let chunk = { parts: [] };
+        let any = false;
+        let start = 0;
+
+        selector.parts.forEach((part, index) => {
+            if (control(part, 'any-frame')) {
+                if (index !== 0) {
+                    throw new SelectorError(`"any-frame" is only allowed as the first selector token, while parsing selector ${text}`);
+                }
+
+                any = true;
+                start = index + 1;
+            } else if (control(part, 'enter-frame')) {
+                if (chunk.parts.length === 0) {
+                    throw new SelectorError('Selector cannot start with entering frame, select the iframe first');
+                }
+
+                chunks.push(chunk);
+                chunk = { parts: [] };
+                start = index + 1;
+            } else {
+                if (selector.capture === index) {
+                    chunk.capture = index - start;
+                }
+
+                chunk.parts.push(part);
+            }
+        });
+
+        if (chunk.parts.length === 0) {
+            throw new SelectorError(any && chunks.length === 0 ? `Selector cannot be empty after frameLocator(), while parsing selector ${text}` : `Selector cannot end with entering frame, while parsing selector ${text}`);
+        }
+
+        chunks.push(chunk);
+
+        if (selector.capture !== undefined && chunk.capture === undefined) {
+            throw new SelectorError('Can not capture the selector before diving into the frame. Only use * after the last frame has been selected');
+        }
+
+        chunks.forEach((each) => each.parts.filter((part) => nestedNames.includes(part.name)).forEach((part) => eachPart(part.body.parsed, (inner) => {
+            if (control(inner, 'enter-frame')) {
+                throw new SelectorError(`Frame locators are not allowed inside composite locators, while querying "${text}"`);
+            }
+
+            if (control(inner, 'any-frame')) {
+                throw new SelectorError(`frameLocator() is not allowed inside composite locators, while querying "${text}"`);
+            }
+        })));
+
+        return { any, chunks };
+    };
+    // The chunks again as one selector, for the frame that the chain goes on in.
+    const join = (chunks) => chunks.map(stringify).join(' >> internal:control=enter-frame >> ');
+    const shown = (node) => frameVisible && visible(node);
+    const describe = (node) => (node instanceof Element ? node.outerHTML.slice(0, 200).split('>')[0] + '>' : 'nothing');
+
+    // As `_queryFrames()` of Playwright: the elements of a chunk before a frame must each be an
+    // `iframe` or a `frame`. The locator goes on in the frame of the first of them that has one,
+    // with the rest of the chain.
+    const enter = (found, chunk, rest) => {
+        if (strict && found.length > 1) {
+            return { count: found.length };
+        }
+
+        const other = found.find((node) => node.nodeName !== 'IFRAME' && node.nodeName !== 'FRAME');
+
+        if (other !== undefined) {
+            return { count: 0, failed: `Selector "${stringify(chunk)}" resolved to ${describe(other)}, <iframe> was expected` };
+        }
+
+        globalThis.__cdpFrameOwners = found;
+
+        return { count: found.length, enter: rest, visible: found.map(shown) };
+    };
+
     // The end of the interceptor after a click: it needs no element, and the click may have left
     // the document of the selector.
     if (operation === 'hit') {
@@ -2194,6 +2275,7 @@ async (chain, operation, argument, strict) => {
     try {
         const levels = chain.map((level) => level.map((selector) => {
             const parsed = parseSelector(selector);
+            const byFrame = splitByFrame(selector, parsed);
 
             eachPart(parsed, (part) => {
                 if (!builtins.includes(part.name)) {
@@ -2201,39 +2283,54 @@ async (chain, operation, argument, strict) => {
                 }
             });
 
-            return parsed;
+            return byFrame;
         }));
-        let unbuilt = null;
         let out = null;
 
-        levels.flat().forEach((parsed) => eachPart(parsed, (part) => {
-            if (part.name === 'internal:control' && ['enter-frame', 'any-frame'].includes(part.body)) {
-                unbuilt ??= `internal:control=${part.body}`;
-            } else if (part.name === 'aria-template') {
+        levels.flat().forEach(({ chunks }) => chunks.forEach((chunk) => eachPart(chunk, (part) => {
+            if (part.name === 'aria-template') {
                 out ??= 'aria-template=';
             }
-        }));
+        })));
 
-        // The frames of a page are not built, and the ARIA template of `toMatchAriaSnapshot()` is
-        // out of scope.
-        if (unbuilt !== null || out !== null) {
-            return { count: 0, unbuilt, out };
+        // The ARIA template of `toMatchAriaSnapshot()` is out of scope.
+        if (out !== null) {
+            return { count: 0, out };
         }
 
-        // In each level, the first selector with a match under the matches of the level before.
-        elements = levels.reduce((roots, level) => {
+        // In each level, the first selector with a match under the matches of the level before. A
+        // selector that enters a frame, or starts in any frame, hands the rest of the chain to PHP.
+        let roots = [document];
+
+        for (const [index, level] of levels.entries()) {
+            const later = chain.slice(index + 1);
             let found = [];
 
-            for (const parsed of level) {
-                found = [...new Set(roots.flatMap((root) => querySelectorAll(parsed, root)))];
+            for (const { any, chunks } of level) {
+                if (any) {
+                    // As `_anyFrameCandidates()` of Playwright: this frame, then the frame of each
+                    // `iframe` and `frame` under the matches so far, at any depth.
+                    const owners = [...new Set(roots.flatMap((root) => querySelectorAll(parseSelector('css=frame,iframe'), root)))];
+                    globalThis.__cdpFrameOwners = owners;
+
+                    return { count: owners.length, any: { here: [...chain.slice(0, index), [join(chunks)], ...later], rest: [[join(chunks)], ...later] }, visible: owners.map(shown) };
+                }
+
+                found = [...new Set(roots.flatMap((root) => querySelectorAll(chunks[0], root)))];
+
+                if (found.length > 0 && chunks.length > 1) {
+                    return enter(found, chunks[0], [[join(chunks.slice(1))], ...later]);
+                }
 
                 if (found.length > 0) {
                     break;
                 }
             }
 
-            return found;
-        }, [document]);
+            roots = found;
+        }
+
+        elements = roots;
     } catch (error) {
         // The parser and the engines fail with the messages of Playwright, and CSS, XPath and a
         // regular expression with the `SyntaxError` of the browser.
@@ -2247,7 +2344,6 @@ async (chain, operation, argument, strict) => {
     const element = elements[0];
 
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    const describe = (node) => (node instanceof Element ? node.outerHTML.slice(0, 200).split('>')[0] + '>' : 'nothing');
 
     // As the hit target interceptor of Playwright: the first trusted event of a click, or the
     // `mousemove` of a hover, decides. When it reaches another element, it and each later event are
@@ -2309,6 +2405,10 @@ async (chain, operation, argument, strict) => {
     // Playwright before it. Only a click waits for an enabled element, or field of its label.
     // `force` skips the checks, `scroll` false the scroll, and a drop checks the target only once.
     const point = async ({ action, position = null, force = false, scroll = true, trial = false }) => {
+        if (!force && !frameVisible) {
+            return { wait: 'the element is inside a hidden frame' };
+        }
+
         if (!force && !visible(element)) {
             return { wait: 'the element is not visible' };
         }
@@ -2455,6 +2555,11 @@ async (chain, operation, argument, strict) => {
             readonly = false;
         }
 
+        // As `waitForFrameVisible` of Playwright for `fill()` and `selectOption()`.
+        if (!frameVisible) {
+            return { wait: 'the element is inside a hidden frame' };
+        }
+
         if (!visible(element)) {
             return { wait: 'the element is not visible' };
         }
@@ -2521,6 +2626,10 @@ async (chain, operation, argument, strict) => {
     // value picks the first option of that value or label, or each one in a `multiple` select.
     const selectOptions = (values) => {
         const field = retarget();
+
+        if (!frameVisible) {
+            return { wait: 'the element is inside a hidden frame' };
+        }
 
         if (!visible(element)) {
             return { wait: 'the element is not visible' };
@@ -2677,9 +2786,14 @@ async (chain, operation, argument, strict) => {
 
     switch (operation) {
         case 'visible':
-            return { ...answer, visible: elements.some(visible) };
+            return { ...answer, visible: elements.some(shown) };
         case 'first visible':
-            return { ...answer, visible: visible(element) };
+            return { ...answer, visible: shown(element) };
+        case 'owners':
+            // For `contentFrames()` of the frame in PHP, which reads them in this world.
+            globalThis.__cdpFrameOwners = elements;
+
+            return { ...answer, visible: elements.map(shown) };
         case 'attribute':
             return { ...answer, value: element.getAttribute(argument) };
         case 'text':

@@ -5,6 +5,9 @@ declare(strict_types=1);
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\EmptyStringException;
 use PHPUnit\Framework\ExpectationFailedException;
+use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
+use SorgeIt\PestPluginBrowserCdp\Api\Webpage;
+use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 
@@ -313,3 +316,124 @@ it('names the wait of back() and its URL when the browser does not answer the re
     'the read of the history, on the page it is at' => ['Page.getNavigationHistory', '/second.html'],
     'the step, on the page of the entry' => ['Page.navigateToHistoryEntry', '/index.html'],
 ]);
+
+it('waits in back() and forward() for the load of a document with an iframe, not for the document of the frame', function (): void {
+    // The image of the page answers after 600 ms at each step; the frame has its document at once,
+    // and the page sends it to another.
+    $url = site().'/framed.php?ms=600';
+    $page = opened($url);
+    $page->navigate(site().'/second.html');
+
+    expect($page->back()->script('[location.pathname, document.readyState]'))->toBe(['/framed.php', 'complete'])
+        ->and($page->back()->forward()->script('[location.pathname, document.readyState]'))->toBe(['/framed.php', 'complete']);
+
+    $page->navigate(site().'/second.html');
+    Playwright::setTimeout(300);
+
+    expect(fn (): mixed => $page->back())
+        ->toThrow(ExpectationFailedException::class, sprintf('The event `load` after back() did not happen within 300 ms on %s. %s', $url, TimeoutException::RAISE));
+});
+
+it('waits in back() for the document of the entry while the document before changes its own URL', function (): void {
+    // The page before sets its URL to the one of the entry until the new document comes.
+    $url = site().'/uncached.php?ms=600';
+    $page = opened($url);
+    $page->navigate(site().'/navigation.html')
+        ->script("setInterval(() => history.replaceState(null, '', '/uncached.php?ms=600'), 20)");
+
+    expect($page->back()->script('[document.title, document.readyState]'))->toBe(['Uncached', 'complete']);
+
+    $page->navigate(site().'/navigation.html')
+        ->script("setInterval(() => history.replaceState(null, '', '/uncached.php?ms=600'), 20)");
+    Playwright::setTimeout(300);
+
+    expect(fn (): mixed => $page->back())
+        ->toThrow(ExpectationFailedException::class, sprintf('The event `load` after back() did not happen within 300 ms on %s. %s', $url, TimeoutException::RAISE));
+});
+
+it('drops the error of the app after back() ran out of time only when the step was sent', function (string $method, string $path, int $flushes): void {
+    $page = opened(site().'/index.html');
+    $page->navigate(site().'/second.html');
+    Playwright::setTimeout(500);
+    // The server of the app counts the errors it drops.
+    $server = new class implements HttpServer
+    {
+        public int $flushes = 0;
+
+        public function start(): void {}
+
+        public function stop(): void {}
+
+        public function rewrite(string $url, ?string $host = null): string
+        {
+            return $url;
+        }
+
+        public function allowHost(string $host): void {}
+
+        public function flush(): void
+        {
+            $this->flushes++;
+        }
+
+        public function bootstrap(): void {}
+
+        public function lastThrowable(): ?Throwable
+        {
+            return null;
+        }
+
+        public function throwLastThrowableIfNeeded(): void {}
+    };
+    $step = new ReflectionMethod(AwaitableWebpage::class, 'step');
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): ?array => ($call['method'] ?? null) === $method ? null : $message);
+
+    try {
+        expect(fn (): mixed => $step->invoke(new AwaitableWebpage($page->page(), site().'/index.html'), 'back', new Webpage($page->page(), site().'/index.html'), $server))
+            ->toThrow(TimeoutException::class, sprintf('The event `load` after back() did not happen within 500 ms on %s%s.', site(), $path));
+    } finally {
+        $restore();
+    }
+
+    expect($server->flushes)->toBe($flushes);
+})->with([
+    'the read of the history, before the step' => ['Page.getNavigationHistory', '/second.html', 0],
+    'the step' => ['Page.navigateToHistoryEntry', '/index.html', 1],
+]);
+
+it('names the page of the last event after a step of back() that did not load in time', function (): void {
+    // The page answers after 1200 ms at each step, as the browser keeps no copy of it.
+    $url = site().'/uncached.php?ms=1200';
+    $page = opened(site().'/index.html');
+    $page->navigate($url)->navigate(site().'/second.html');
+    Playwright::setTimeout(500);
+
+    expect(fn (): mixed => $page->back())
+        ->toThrow(ExpectationFailedException::class, sprintf('The event `load` after back() did not happen within 500 ms on %s. %s', $url, TimeoutException::RAISE))
+        ->and($page->page()->frame()->url())->toBe(site().'/second.html');
+
+    // A step that loads names the page of its entry.
+    Playwright::setTimeout(5_000);
+    $page->assertTitle('Uncached')->back();
+
+    expect($page->page()->frame()->url())->toBe(site().'/index.html');
+});
+
+it('names the step of back() when the page closes during it, not the read of its frame', function (): void {
+    $page = opened(site().'/index.html');
+    $page->navigate(site().'/second.html');
+
+    $target = $page->page()->frame()->id();
+    // The browser closes the page in place of its answer to the step.
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): array => ($call['method'] ?? null) === 'Page.navigateToHistoryEntry'
+        ? ['method' => 'Target.targetDestroyed', 'params' => ['targetId' => $target]]
+        : $message);
+
+    try {
+        $message = failure(fn (): mixed => $page->back());
+    } finally {
+        $restore();
+    }
+
+    expect($message)->toStartWith('Page.navigateToHistoryEntry failed: the page is closed.');
+});

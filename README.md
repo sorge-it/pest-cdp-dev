@@ -420,7 +420,7 @@ Search for a part of the message:
 | `Expected to see text […] within element […]` | No visible element inside the element of the selector holds the text, or no element matches the selector, as in the row above. | Check the text and the selector. |
 | `… matches … elements on …; a strict locator needs one` | A selector of Playwright, such as CSS, matches more than one element, in a method that needs one, as [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
 | ``The selector `…` on … is not valid`` | Playwright 1.65.1 does not parse the selector, or its engine refuses it, such as `Unknown engine "foo"` for `foo=bar` or `"level" attribute is only supported for roles` for `role=button[level=2]`. `page()->locator()` and a method that runs once, such as `click()`, fail at once; any other method of the page repeats the call until the timeout, as the original does. | Fix the selector as the text after `is not valid:` says. |
-| `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. |
+| `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. `Selector "…" resolved to …, <iframe> was expected`: the part before `internal:control=enter-frame` matched an element that is not an `iframe` or a `frame`. `frameLocator() matched elements in multiple frames`: a selector with `internal:control=any-frame` matched in more than one frame. A call that the original retries is retried until the timeout. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. Before `enter-frame`, give a selector of the `iframe` itself, such as `#editor` or `#box >> iframe`. Narrow an `any-frame` selector to one frame, or enter that frame with `enter-frame`. |
 | ``The option `…` of `visit()` takes …`` | The option `colorScheme` or `reducedMotion` of `visit()` has a value that Playwright's protocol refuses, such as `null`. | Give one of the values that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. | On Linux, do step 2 of [installation](#installation). Start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
 | `Attempted to fetch page information in multiple pages` | A call on the pages of `visit()` with a list of URLs gave something other than a page, such as the value of `url()` or `script()`. | Take the list apart and call it on one page: `[$home, $about] = visit(['/', '/about'])`. |
@@ -478,8 +478,8 @@ Do not use it for:
   `content()`, `drag()`, `fill()`, `forward()`, `hover()`, `keys()`, `navigate()`, `offline()`,
   `online()`, `press()`, `pressAndWaitFor()`, `radio()`, `refresh()`, `resize()`, `rightClick()`,
   `screenshot()`, `script()`, `select()`, `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`,
-  `value()`, `wait()`, `waitForEvent()`, `waitForKey()`, `waitForText()` and
-  `withKeyDown()`. Every other method throws a `NotImplementedException` that names it, at run
+  `value()`, `wait()`, `waitForEvent()`, `waitForKey()`, `waitForText()`, `withKeyDown()` and
+  `withinFrame()`. Every other method throws a `NotImplementedException` that names it, at run
   time. `press()` is `click()`, as in the original.
 - **`fill()` and `type()`** take any text for a text field, a textarea or an element with
   `contenteditable`; `type()` is `fill()`, as in the original. A text field is an input without a
@@ -509,12 +509,11 @@ Do not use it for:
   nothing.
 - **`click()` does not wait for a navigation that it starts,** as Playwright does without
   `noWaitAfter`.
-- **A built method can still refuse an argument:** a selector that enters a frame,
-  `internal:control=enter-frame`, or that searches every frame, `internal:control=any-frame`; an
-  option of `visit()` other than `host` that is in neither `Context::OPTIONS`
-  (`viewport`, `deviceScaleFactor`, `isMobile`, `hasTouch`, `locale`, `timezoneId`, `colorScheme`,
-  `reducedMotion`, `userAgent`, `geolocation`, `permissions`, `offline`) nor `Frame::GOTO_OPTIONS`
-  (`waitUntil`, `timeout`, `referer`); an option of `navigate()` outside `Frame::GOTO_OPTIONS`.
+- **A built method can still refuse an argument:** an option of `visit()` other than `host` that is
+  in neither `Context::OPTIONS` (`viewport`, `deviceScaleFactor`, `isMobile`, `hasTouch`, `locale`,
+  `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `geolocation`, `permissions`,
+  `offline`) nor `Frame::GOTO_OPTIONS` (`waitUntil`, `timeout`, `referer`); an option of
+  `navigate()` outside `Frame::GOTO_OPTIONS`.
   Each throws a `NotImplementedException` that names it, or the first of several. For
   `navigate()`, the message names the option as an option of `goto()`.
   `reducedMotion` takes `reduce`, `no-preference` or `no-override`, as in Playwright, such as
@@ -861,7 +860,7 @@ classes of the package.
 | `Webpage::waitForKey()` | built |
 | `Webpage::waitForText()` | built |
 | `Webpage::withKeyDown()` | built |
-| `Webpage::withinFrame()` | not yet |
+| `Webpage::withinFrame()` | built |
 | `Browsable::visit()` | built |
 | `Configuration::debug()` | not yet |
 | `Configuration::diff()` | not yet |
@@ -1099,6 +1098,18 @@ the cookies of the host are missing
 ([`PendingAwaitablePage` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Api/PendingAwaitablePage.php)).
 This fixes a fault in the code of 5.3.0.
 
+In the callback of `withinFrame()`, the calls that Playwright has only on a page go to the tab: the
+keyboard, the mouse, `screenshot()`, `resize()`, `refresh()`, `back()` and `forward()`. 5.3.0
+makes a `Page` from the GUID of the frame and sends these calls to the frame, which has no such
+method in Playwright, so they fail
+([`InteractsWithFrames` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Api/Concerns/InteractsWithFrames.php)).
+So `withKeyDown()` and `screenshot()` work in a frame here. This fixes a fault in the code of 5.3.0.
+
+A selector that enters a frame and fails names the selector, such as `Frame locators are not
+allowed inside composite locators, while querying "body >> internal:has=…"`. Playwright names the
+locator of JavaScript that gives it, from a generator of the code of each language. A test in PHP
+writes the selector, not that locator, so the selector names the cause.
+
 A path without the Laravel app of the test fails at once. The first call after
 `visit('/dashboard')`, and `navigate('/dashboard')`, then throw an exception that names the path and
 the fix. The original hands the path to the browser, which reports only an invalid URL. The message
@@ -1189,7 +1200,7 @@ the issue of Pest that describes the problem.
 |---|---|---|---|
 | A1 | A cookie that a request queues goes out with that response only. One that the test queues before the first request does not go out; a test that needs it uses `$this->withCookie()` of the Laravel test case. As in 5.1.0; 4.3.1 sends a queued cookie with each later response. | FrankenPHP | [pest-plugin-browser #257](https://github.com/pestphp/pest-plugin-browser/pull/257) |
 | A2 | A scoped instance that a request resolved is gone at the next request. One that the test bound or resolved before stays. As in 5.3.0. | FrankenPHP | [pest-plugin-browser #295](https://github.com/pestphp/pest-plugin-browser/pull/295) |
-| A3 | Under `withoutExceptionHandling()` an app error is thrown into the test once, as in 5.3.0 (#324); 5.2.0 throws it again at each later call. At a new document, of `visit()`, `navigate()`, `refresh()`, or of `back()` or `forward()` to another document, an error that the document before left is dropped, so the message of a failure does not name it. A step within the document, or none at an end of the history, keeps the error. | pest-plugin-browser | [Pest #2009](https://github.com/pestphp/pest/issues/2009), [pest-plugin-browser #324](https://github.com/pestphp/pest-plugin-browser/pull/324) |
+| A3 | Under `withoutExceptionHandling()` an app error is thrown into the test once, as in 5.3.0 (#324); 5.2.0 throws it again at each later call. At a new document, of `visit()`, `navigate()`, `refresh()`, or of `back()` or `forward()` to another document, an error that the document before left is dropped, so the message of a failure does not name it. So is the error at a step that the browser got and that ran out of time. A step within the document, a step that never went to the browser, or none at an end of the history, keeps the error. | pest-plugin-browser | [Pest #2009](https://github.com/pestphp/pest/issues/2009), [pest-plugin-browser #324](https://github.com/pestphp/pest-plugin-browser/pull/324) |
 | A4 | A file in `public/` goes out with its `Content-Length`, also a script whose asset URL the package rewrites. | FrankenPHP | [pest-plugin-browser #293](https://github.com/pestphp/pest-plugin-browser/pull/293) |
 | A5 | A streamed body goes out byte for byte, as in 5.3.0. | FrankenPHP | [pest-plugin-browser #267](https://github.com/pestphp/pest-plugin-browser/pull/267), [pest-plugin-browser #336](https://github.com/pestphp/pest-plugin-browser/pull/336) |
 | A6 | A file in `public/` over 8 KB goes out whole, as in 5.0.1; 4.3.1 cuts a script in `public/` over 8 KB at 8 KB. | FrankenPHP | [pest-plugin-browser #208](https://github.com/pestphp/pest-plugin-browser/pull/208) |
@@ -1311,6 +1322,35 @@ fails with the `SyntaxError` of the browser, such as `'a >' is not a valid selec
 A method of the page reads `//…` as an `id`, a `name` or a text; a text in quotes fails at the
 guess of an `id`, `[id=""…""]`, which is no valid CSS, as in the original.
 `Support\Selector` has each public method of the releases in the API locks and gives the same strings.
+
+`internal:control=enter-frame` goes on in the frame of the `iframe` before it, such as
+`#editor >> internal:control=enter-frame >> p`, and `internal:control=any-frame` at the start of a
+selector searches the frame and each frame inside it, as in
+[Playwright 1.65.1](https://github.com/microsoft/playwright/blob/v1.65.1/packages/playwright-core/src/server/frameSelectors.ts).
+The part before `enter-frame` must match only an `iframe` or a `frame`, and the first of them with a
+frame goes on. An element in a frame whose `iframe` is not visible is not visible, and a click, a
+fill and a select wait for it with `the element is inside a hidden frame`. A wrong use fails at
+once with the message of Playwright, such as `Selector "#plain" resolved to <div id="plain">,
+<iframe> was expected` or `frameLocator() matched elements in multiple frames`.
+
+`withinFrame()` runs the callback with the page of a frame, as in 5.3.0. It takes the frame of the
+element of the selector, or of the visible `iframe` inside that element, such as
+`withinFrame('#editor', fn ($frame) => $frame->type('#title', 'Hi'))`. It does not wait for
+`networkidle`: 5.3.0 asks for that wait but never runs it. The selector is a selector of Playwright
+as given, and the messages name it. In the callback, the calls that Playwright has on a frame go to
+the frame: the locators, `script()`, `content()`, `url()`, `navigate()`, `waitForEvent()` and
+`wait()`. The JavaScript errors and the console logs are those of the frame, as 5.3.0 keeps them by
+frame; those of the tab are those of its main frame. The keyboard, the mouse, `screenshot()`,
+`resize()`, `refresh()`, `back()` and `forward()` belong to the tab. A click and a drag reach an
+element at its point on the page; the keys go to the focused element of the frame. Each `iframe` on
+the way scrolls the point into view and must get it, or the call waits and names what gets it
+instead, as `_checkFrameIsHitTarget()` of Playwright does. As there, an `iframe` with a transform
+skips that check, and the point goes through its box on the page. A frame of another site that
+Chrome runs in a process of its own works the same, also offline; `chrome-headless-shell` runs it
+in the process of the page. Under site isolation, as in Chrome by default or with
+`--site-per-process`, the device scale factor goes to the page only, as in Playwright, and some
+builds of Chrome then lay out such a frame at a smaller size under the factor 2 of the default
+device. Pass `['deviceScaleFactor' => 1]` to `visit()` for the layout of the frame at its size.
 
 `click()` checks what Playwright checks and names what it waited for at the timeout, such as `<span
 id="cover"> receives the click instead`. As in Playwright, the first event of the click decides:
@@ -1455,9 +1495,12 @@ know, ends the call at once.
 page, as Playwright does. To another document, they wait for its `load` event within the timeout,
 and the message names the wait and the URL, such as ``The event `load` after back() did not happen
 within 5000 ms on http://127.0.0.1:8000/users``. A step within the document, to another fragment or
-to an entry of `pushState()`, waits only while the document has no `load` yet. A step of a frame
-inside the page, such as an `iframe` that went to another URL, ends when that frame has navigated,
-without a wait for its `load`. At the start or the
+to an entry of `pushState()`, waits only while the document has no `load` yet. The type of the step
+that Chrome reports for the page tells the two apart, so a `replaceState()` of the page before does
+not end the wait, and neither does the document of an `iframe` that comes before the `load` of the
+page. A step of a frame inside the page alone, such as an `iframe` that went to another URL, ends
+when that frame has navigated, without a wait for its `load`. After a step that fails, the
+messages name the URL that the page last reported. At the start or the
 end of the history, they stay on the page. The first entry is the `about:blank` that the page opens
 with, so `back()` on the page of `visit()` goes there, as in the original. Each step loads the page
 again instead of from memory, because `Minimal` sets `--disable-back-forward-cache`; an answer with

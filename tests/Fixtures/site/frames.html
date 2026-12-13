@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Frames</title>
+    <style>
+        body { margin: 0; font: 14px sans-serif; }
+        h1 { margin: 0; height: 30px; font-size: 20px; }
+        iframe { display: block; width: 440px; height: 210px; margin: 8px 0 0 30px; padding: 5px; border: 7px solid #888; }
+        #cover { position: absolute; left: 0; top: 0; width: 600px; height: 250px; background: rgba(0, 0, 0, 0.2); }
+    </style>
+</head>
+<body>
+<h1>Frames</h1>
+<iframe id="same" src="frame.html?name=same&amp;inner=1"></iframe>
+<div id="box"><iframe id="cross" title="cross"></iframe></div>
+<div id="plain">No frame here</div>
+<script>
+    // The frame of another site: the same server under another host name.
+    document.getElementById('cross').src = `${location.protocol}//localhost:${location.port}/frame.html?name=cross&inner=1`;
+</script>
+</body>
+</html>

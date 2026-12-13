@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Pest\Browser\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\Selector;
 
@@ -349,8 +351,76 @@ it('fails at once for a selector that Playwright does not parse, and names it', 
     'an attribute without a value' => ['internal:attr=[title]', BrowserException::class, "The script failed on {url}: TypeError: Cannot read properties of null (reading 'toLowerCase')"],
     'an unknown control' => ['#go >> internal:control=foo', BrowserException::class, 'The selector `{selector}` on {url} is not valid: Error: Internal error, unknown internal:control selector foo'],
     'an engine of the main world' => ['_react=App', BrowserException::class, "The script failed on {url}: TypeError: Cannot read properties of undefined (reading 'queryAll')"],
-    // A selector into a frame, and an ARIA template, which no method of pest-plugin-browser takes.
-    'a frame' => ['iframe >> internal:control=enter-frame >> #go', NotImplementedException::class, '`internal:control=enter-frame` in the selector `{selector}` is not built in pest-plugin-browser-cdp yet.'],
-    'any frame' => ['internal:control=any-frame >> #go', NotImplementedException::class, '`internal:control=any-frame` in the selector `{selector}` is not built in pest-plugin-browser-cdp yet.'],
+    // An ARIA template, which no method of pest-plugin-browser takes.
     'an ARIA template' => ['aria-template=- button', NotImplementedException::class, '`aria-template=` in the selector `{selector}` is out of scope for pest-plugin-browser-cdp.'],
 ]);
+
+it('enters a frame with internal:control=enter-frame and searches each frame with any-frame', function (): void {
+    $page = framesPage();
+    $url = site().'/frames.html';
+    $locator = static fn (string $selector): Locator => $page->page()->locator($selector);
+
+    // Into a frame of the same origin, through a frame of another site, and in any frame.
+    expect($locator('#same >> internal:control=enter-frame >> #name')->textContent())->toBe('same')
+        ->and($locator('#box >> iframe >> internal:control=enter-frame >> #inner >> internal:control=enter-frame >> #name')->textContent())->toBe('inner')
+        ->and($locator('internal:control=any-frame >> [data-name=cross]')->textContent())->toBe('cross')
+        ->and($locator('internal:control=any-frame >> h1')->textContent())->toBe('Frames')
+        // A count goes into the first of the frames, as `queryCount()` of Playwright.
+        ->and($locator('iframe >> internal:control=enter-frame >> #name')->count())->toBe(1)
+        ->and($locator('internal:control=any-frame >> #missing')->count())->toBe(0);
+
+    // An iframe whose frame the page does not hold, as the browser did not tell of it, has no match.
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message): ?array => ($message['method'] ?? null) === 'Page.frameAttached' ? null : $message);
+
+    try {
+        $page->script("document.body.insertAdjacentHTML('beforeend', '<iframe id=\"untold\" src=\"/frame.html?name=untold\"></iframe>')");
+
+        expect($locator('#untold >> internal:control=enter-frame >> #name')->count())->toBe(0);
+    } finally {
+        $restore();
+    }
+
+    $locator('#same >> internal:control=enter-frame >> #button')->click();
+
+    expect($page->script("document.getElementById('same').contentWindow.events"))->toBe(['click false'])
+        ->and($locator('#same >> internal:control=enter-frame >> #button')->isVisible())->toBeTrue();
+
+    // As Playwright, each frame of `any-frame` is read before the one frame with matches acts.
+    $page->script("const same = document.getElementById('same').contentDocument; for (const frame of [same, same.getElementById('inner').contentDocument]) frame.body.insertAdjacentHTML('beforeend', '<select id=\"pick\"><option>a</option><option>b</option></select>')");
+
+    expect(fn () => $locator('internal:control=any-frame >> #pick')->selectOption('b'))
+        ->toThrow(BrowserException::class, sprintf('The selector `internal:control=any-frame >> #pick` on %s failed: frameLocator() matched elements in multiple frames.', $url))
+        ->and($page->script("document.getElementById('same').contentDocument.getElementById('pick').value"))->toBe('a');
+
+    $page->script("document.getElementById('same').contentDocument.getElementById('inner').contentDocument.getElementById('pick').remove()");
+
+    // An element in a hidden frame is not visible, and a click, a fill and a select wait for the frame.
+    $page->script("document.getElementById('same').style.visibility = 'hidden'");
+    Playwright::setTimeout(500);
+
+    expect($locator('#same >> internal:control=enter-frame >> #button')->isVisible())->toBeFalse()
+        ->and(fn () => $locator('#same >> internal:control=enter-frame >> #button')->click())
+        ->toThrow(TimeoutException::class, sprintf('The click on `#same >> internal:control=enter-frame >> #button` did not happen within 500 ms on %s: the element is inside a hidden frame.', $url))
+        ->and(fn () => $locator('#same >> internal:control=enter-frame >> #field')->fill('a'))
+        ->toThrow(TimeoutException::class, sprintf('The fill of `#same >> internal:control=enter-frame >> #field` did not happen within 500 ms on %s: the element is inside a hidden frame.', $url))
+        ->and(fn () => $locator('#same >> internal:control=enter-frame >> #pick')->selectOption('a'))
+        ->toThrow(TimeoutException::class, sprintf('The select of `#same >> internal:control=enter-frame >> #pick` did not happen within 500 ms on %s: the element is inside a hidden frame.', $url));
+
+    // As `frameSelectors.ts` of Playwright, a wrong use fails at once.
+    expect(rejection($page, '#plain >> internal:control=enter-frame >> #button'))
+        ->toBe(sprintf('The selector `#plain >> internal:control=enter-frame >> #button` on %s failed: Selector "#plain" resolved to <div id="plain">, <iframe> was expected.', $url))
+        ->and(rejection($page, 'internal:control=any-frame >> [data-name=inner]'))
+        ->toBe(sprintf('The selector `internal:control=any-frame >> [data-name=inner]` on %s failed: frameLocator() matched elements in multiple frames.', $url));
+
+    foreach ([
+        'body >> internal:control=any-frame >> p' => '"any-frame" is only allowed as the first selector token, while parsing selector body >> internal:control=any-frame >> p',
+        'internal:control=enter-frame >> p' => 'Selector cannot start with entering frame, select the iframe first',
+        '#same >> internal:control=enter-frame' => 'Selector cannot end with entering frame, while parsing selector #same >> internal:control=enter-frame',
+        'internal:control=any-frame' => 'Selector cannot be empty after frameLocator(), while parsing selector internal:control=any-frame',
+        '*css=#same >> internal:control=enter-frame >> p' => 'Can not capture the selector before diving into the frame. Only use * after the last frame has been selected',
+        'body >> internal:has="#same >> internal:control=enter-frame >> p"' => 'Frame locators are not allowed inside composite locators, while querying "body >> internal:has="#same >> internal:control=enter-frame >> p""',
+        'body >> internal:has="internal:control=any-frame >> p"' => 'frameLocator() is not allowed inside composite locators, while querying "body >> internal:has="internal:control=any-frame >> p""',
+    ] as $selector => $message) {
+        expect(rejection($page, $selector))->toBe(sprintf('The selector `%s` on %s is not valid: Error: %s', $selector, $url, $message));
+    }
+});

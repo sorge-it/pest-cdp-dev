@@ -79,10 +79,13 @@ final class Page
     /**
      * Needs `Inspector.enable` and the binding of `InitScript` on the page, which
      * `Context::newPage()` sends, and `Runtime.enable`, which chrome-php sends.
+     *
+     * @param  string|null  $host  the host of `withHost()`
      */
     public function __construct(
         private readonly CdpPage $page,
         private readonly Context $context,
+        private readonly ?string $host = null,
     ) {
         $this->frame = new Frame($this->page);
         $this->keyboard = new Keyboard($this);
@@ -399,6 +402,15 @@ final class Page
     public function context(): Context
     {
         return $this->context;
+    }
+
+    /**
+     * The host of `withHost()` that the page opened with, which a path of `navigate()` keeps; null
+     * for the address of the app server.
+     */
+    public function host(): ?string
+    {
+        return $this->host;
     }
 
     /**

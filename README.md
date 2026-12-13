@@ -60,6 +60,7 @@ follows them and takes the code it reuses under its license; see [license](#lice
 9. [Configuration](#configuration)
 10. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser)
 11. [How it works](#how-it-works): [peers](#peers), [classes and aliases](#classes-and-aliases),
+    [the context of a page](#the-context-of-a-page),
     [the flags of the browser](#the-flags-of-the-browser),
     [differences on purpose](#differences-on-purpose), the rules of
     [the app server](#the-app-server), [calls and retries](#calls-and-retries),
@@ -391,6 +392,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | With Laravel, let each browser test extend your `TestCase`, as step 5 says | The test fails before `visit('/dashboard')` or at the first call after it: the path needs the Laravel app of the test. |
 | Give `click()` and each other method with a selector the whole text of an element, `@name`, an `id` or a `name`, or a CSS selector that matches one element, with `>> nth=N` to take one of several; the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()`, are named in [Selectors, actions and screenshots](#selectors-actions-and-screenshots) | A CSS selector that matches two elements fails, and a part of an element's text matches nothing. |
 | Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector is CSS when it starts with `#`, `.` or `[`; otherwise when it holds one of `[ ] # > + ~ : * \| ^ , = ( )` or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does | `button` or `nav a` is read as an `id`, a `name` or the text of an element: `click()` waits until the timeout and, for a single word such as `button`, names `:root button` when the tag matches a visible element, `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as CSS. |
+| Give `withHost()` a name below `.localhost`, such as `app.localhost`, or a name that DNS or `/etc/hosts` resolves to `127.0.0.1` | The page does not open: the browser names `net::ERR_NAME_NOT_RESOLVED`. |
 | Build your assets before the run, such as with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
 | Fill a field with `fill()` or `type()`, a select with `select()`, a checkbox with `check()` or `uncheck()`, a radio with `radio()` and a file input with `attach()`, not with `script()` | A value set with `script()` fires no `input` event, so a component that listens for it does not see the value. `fill()` refuses a select, a checkbox, a radio and a file input. |
 | Commit `.chrome-version`, unless `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` are set, and run Pest in the directory that holds it | The first call after `visit()` fails and names the file. |
@@ -420,6 +422,7 @@ Search for a part of the message:
 | `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. |
 | ``The option `…` of `visit()` takes …`` | The option `colorScheme` or `reducedMotion` of `visit()` has a value that Playwright's protocol refuses, such as `null`. | Give one of the values that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. | On Linux, do step 2 of [installation](#installation). Start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
+| `Attempted to fetch page information in multiple pages` | A call on the pages of `visit()` with a list of URLs gave something other than a page, such as the value of `url()` or `script()`. | Take the list apart and call it on one page: `[$home, $about] = visit(['/', '/about'])`. |
 | `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase`; see step 5 of [installation](#installation). Without Laravel, give a full URL. |
 
 ## When to use it and when not to
@@ -471,9 +474,9 @@ Do not use it for:
   `assertSourceInHas()`, `assertSourceInMissing()`, `assertSourceMissing()`, `assertTitle()`,
   `assertTitleContains()`, `assertUrlIs()`, `assertValue()`, `assertValueIsNot()`,
   `assertVisible()`, `attach()`, `attribute()`, `back()`, `check()`, `clear()`, `click()`,
-  `content()`, `drag()`, `fill()`, `forward()`, `hover()`, `keys()`, `navigate()`, `press()`,
-  `pressAndWaitFor()`, `radio()`, `refresh()`, `resize()`, `rightClick()`, `screenshot()`,
-  `script()`, `select()`, `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`,
+  `content()`, `drag()`, `fill()`, `forward()`, `hover()`, `keys()`, `navigate()`, `offline()`,
+  `online()`, `press()`, `pressAndWaitFor()`, `radio()`, `refresh()`, `resize()`, `rightClick()`,
+  `screenshot()`, `script()`, `select()`, `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`,
   `value()`, `wait()`, `waitForEvent()`, `waitForKey()`, `waitForText()` and
   `withKeyDown()`. Every other method throws a `NotImplementedException` that names it, at run
   time. `press()` is `click()`, as in the original.
@@ -488,15 +491,15 @@ Do not use it for:
   gets `input` and `change` at once. As in Playwright, they refuse a select and an input of another
   type: a select takes `select()`, a checkbox `check()` or `uncheck()`, a radio `radio()`, and a
   file input `attach()`.
-- **Four classes of the original are not built yet:** `Livewire`, `TestableLivewire`, `From` and
-  `ArrayablePendingAwaitablePage`. Each of their methods throws a `NotImplementedException`.
+- **Two classes of the original are not built yet:** `Livewire` and `TestableLivewire`. Each of
+  their methods throws a `NotImplementedException`.
   `Livewire::visit()` of [livewire/livewire 4.4.9](https://github.com/livewire/livewire/blob/v4.4.9/src/LivewireManager.php)
   calls `Livewire::test()` of pest-plugin-browser when that class exists, otherwise Dusk; that call
   fails and names the method. livewire/livewire
   [3.8.12](https://github.com/livewire/livewire/blob/v3.8.12/src/LivewireManager.php) always uses
   Dusk.
 - **These classes of the original, among others, have no counterpart here:**
-  `Enums\BrowserType`, `Enums\City`, `Enums\AccessibilityIssueLevel`, `Execution`, and the
+  `Enums\BrowserType`, `Enums\AccessibilityIssueLevel`, `Execution`, and the
   exceptions `BrowserAlreadyClosedException`, `BrowserNotSupportedException`,
   `OptionNotSupportedInParallelException`, `PlaywrightNotInstalledException`,
   `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException`, each in the
@@ -506,17 +509,17 @@ Do not use it for:
 - **`click()` does not wait for a navigation that it starts,** as Playwright does without
   `noWaitAfter`.
 - **A built method can still refuse an argument:** a selector engine, such as `xpath=` or
-  `role=`; an option of `visit()` that is in neither `Context::OPTIONS` (`viewport`,
-  `deviceScaleFactor`, `isMobile`, `hasTouch`, `locale`, `timezoneId`, `colorScheme`,
-  `reducedMotion`, `userAgent`) nor `Frame::GOTO_OPTIONS` (`waitUntil`, `timeout`, `referer`); an
-  option of `navigate()` outside `Frame::GOTO_OPTIONS`. Each throws a `NotImplementedException`
-  that names it, or the first of several. For `navigate()`, the message names the option as an option of `goto()`.
+  `role=`; an option of `visit()` other than `host` that is in neither `Context::OPTIONS`
+  (`viewport`, `deviceScaleFactor`, `isMobile`, `hasTouch`, `locale`, `timezoneId`, `colorScheme`,
+  `reducedMotion`, `userAgent`, `geolocation`, `permissions`, `offline`) nor `Frame::GOTO_OPTIONS`
+  (`waitUntil`, `timeout`, `referer`); an option of `navigate()` outside `Frame::GOTO_OPTIONS`.
+  Each throws a `NotImplementedException` that names it, or the first of several. For
+  `navigate()`, the message names the option as an option of `goto()`.
   `reducedMotion` takes `reduce`, `no-preference` or `no-override`, as in Playwright, such as
   `visit('/', ['reducedMotion' => 'reduce'])`, and is `no-preference` without the option. Another
   value of it or of `colorScheme` fails the test and names the values.
 - **Command-line options.** `--browser`, `--debug`, `--diff`, `--headed`, `--slow-mo` and `--trace` throw a
   `NotImplementedException`. `--dark`, `--light` and `--parallel` work.
-- **`visit()` with a list of URLs** is not built.
 
 ### Scope
 
@@ -687,26 +690,26 @@ classes of the package.
 
 | Method | State |
 |---|---|
-| `ArrayablePendingAwaitablePage::count()` | not yet |
-| `ArrayablePendingAwaitablePage::getIterator()` | not yet |
-| `ArrayablePendingAwaitablePage::offsetExists()` | not yet |
-| `ArrayablePendingAwaitablePage::offsetGet()` | not yet |
-| `ArrayablePendingAwaitablePage::offsetSet()` | not yet |
-| `ArrayablePendingAwaitablePage::offsetUnset()` | not yet |
+| `ArrayablePendingAwaitablePage::count()` | built |
+| `ArrayablePendingAwaitablePage::getIterator()` | built |
+| `ArrayablePendingAwaitablePage::offsetExists()` | built |
+| `ArrayablePendingAwaitablePage::offsetGet()` | built |
+| `ArrayablePendingAwaitablePage::offsetSet()` | built |
+| `ArrayablePendingAwaitablePage::offsetUnset()` | built |
 | `AwaitableWebpage::page()` | built |
-| `From::amsterdam()` | not yet |
-| `From::berlin()` | not yet |
-| `From::chicago()` | not yet |
-| `From::houston()` | not yet |
-| `From::london()` | not yet |
-| `From::losAngeles()` | not yet |
-| `From::miami()` | not yet |
-| `From::newYork()` | not yet |
-| `From::paris()` | not yet |
-| `From::sanFrancisco()` | not yet |
-| `From::sydney()` | not yet |
-| `From::tokyo()` | not yet |
-| `From::toronto()` | not yet |
+| `From::amsterdam()` | built |
+| `From::berlin()` | built |
+| `From::chicago()` | built |
+| `From::houston()` | built |
+| `From::london()` | built |
+| `From::losAngeles()` | built |
+| `From::miami()` | built |
+| `From::newYork()` | built |
+| `From::paris()` | built |
+| `From::sanFrancisco()` | built |
+| `From::sydney()` | built |
+| `From::tokyo()` | built |
+| `From::toronto()` | built |
 | `Livewire::test()` | not yet |
 | `On::desktop()` | built |
 | `On::galaxyNote20()` | built |
@@ -732,14 +735,14 @@ classes of the package.
 | `On::surfaceLaptop5()` | built |
 | `On::surfacePro9()` | built |
 | `On::xiaomi13()` | built |
-| `PendingAwaitablePage::from()` | not yet |
-| `PendingAwaitablePage::geolocation()` | not yet |
+| `PendingAwaitablePage::from()` | built |
+| `PendingAwaitablePage::geolocation()` | built |
 | `PendingAwaitablePage::inDarkMode()` | built |
 | `PendingAwaitablePage::inLightMode()` | built |
 | `PendingAwaitablePage::on()` | built |
-| `PendingAwaitablePage::withCookie()` | not yet |
-| `PendingAwaitablePage::withCookies()` | not yet |
-| `PendingAwaitablePage::withHost()` | not yet |
+| `PendingAwaitablePage::withCookie()` | built |
+| `PendingAwaitablePage::withCookies()` | built |
+| `PendingAwaitablePage::withHost()` | built |
 | `PendingAwaitablePage::withLocale()` | built |
 | `PendingAwaitablePage::withTimezone()` | built |
 | `PendingAwaitablePage::withUserAgent()` | built |
@@ -829,8 +832,8 @@ classes of the package.
 | `Webpage::hover()` | built |
 | `Webpage::keys()` | built |
 | `Webpage::navigate()` | built |
-| `Webpage::offline()` | not yet |
-| `Webpage::online()` | not yet |
+| `Webpage::offline()` | built |
+| `Webpage::online()` | built |
 | `Webpage::press()` | built |
 | `Webpage::pressAndWaitFor()` | built |
 | `Webpage::radio()` | built |
@@ -957,14 +960,14 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Exceptions\GoneException` | The browser ended, or the page crashed or closed. A call or a wait then fails at once, not at the timeout, and is not retried. |
 | `Exceptions\LimitException` | A response is larger than `Limits::message()`. The call fails at once, names the limit and is not retried, so a script with a side effect runs once. |
 | `Playwright\Context` (dialogs) | Dismisses each `alert`, `confirm` and `prompt`, and accepts each `beforeunload`, as Playwright does without a handler. |
-| `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache. |
+| `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache. It sets the cookies, the permissions, the position and the network of the page there, as [the context of a page](#the-context-of-a-page) describes. |
 | `Playwright\Page` | One tab. `goto()` and `reload()` wait for the `load` event of the document that the page ends on. `back()` and `forward()` wait for the `load` event of another document; a step within the document waits only while the document has no `load` yet. Each wait ends at the timeout and names the page. |
 | `Playwright\Locator` | Finds the elements of a selector again at each call. It knows CSS and Playwright's text selector, each with `>> nth=N`, and matches text in the page as Playwright does. A click waits until the element is visible, enabled, stable and on top. Then it clicks with the CDP mouse. |
 | `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [differences on purpose](#differences-on-purpose). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds four things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets none of the first three, so the failure does not wait twice. |
 | `Support\JavaScriptSerializer` | Returns the value of `script()` as pest-plugin-browser does: a date as `DateTimeImmutable`, a BigInt as a string, `NaN` and `Infinity` as floats. |
-| `Drivers\LaravelHttpServer` | Serves the app of the test to the browser from the test process, as pest-plugin-browser does with amphp. `visit('/path')` loads from the same app. So the page sees the `RefreshDatabase` transaction, the user of `actingAs()`, `config()` set at run time, and the fakes. Before each browser test, it points `app.url` and the URL generator at the server and calls `forceScheme('http')`. It sends the files in `public/` directly. For a page that `visit()` opens, it clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does. |
+| `Drivers\LaravelHttpServer` | Serves the app of the test to the browser from the test process, as pest-plugin-browser does with amphp. `visit('/path')` loads from the same app. So the page sees the `RefreshDatabase` transaction, the user of `actingAs()`, `config()` set at run time, and the fakes. Before each browser test, it points `app.url` and the URL generator at the server and calls `forceScheme('http')`; at each request, it points them at the host of the request (A10). It sends the files in `public/` directly. For a page that `visit()` opens, it clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does. |
 | `Drivers\FormBody` | Reads the fields and files of a request body as PHP does (A9). A test sends each body of a set to `php -S` and compares what the app gets. |
 | `SorgeIt\HttpServer` | The HTTP/1.1 server below it, without an event loop ([`sorge-it/http-server`](https://github.com/sorge-it/http-server)). While the test waits for the browser, the wait loop selects over the pipe and the server sockets. So the server responds to a request while the test waits for the page. |
 | `Filters\UsesBrowserTestCaseMethodFilter` | Marks a test as a browser test, as pest-plugin-browser does: a file below `tests/Browser/`, or a closure that calls the function `visit()`. Any other test keeps its app as it is. |
@@ -974,6 +977,47 @@ ratio 2), the locale `en-US`, the timezone `UTC`, the light color scheme, no pre
 motion and a timeout of 5000 ms.
 The browser starts with the flags of the `Minimal` profile; see
 [the flags of the browser](#the-flags-of-the-browser).
+
+### The context of a page
+
+Each page of `visit()` has a browser context of its own, with the settings of its chain. As in
+pest-plugin-browser, the first setting of a kind wins:
+`withHost('a.localhost')->withHost('b.localhost')` opens `a.localhost`, and an option of `visit()`
+comes before each setting of the chain.
+
+- **Cookies.** `withCookie('name', 'value', $options)` and `withCookies([...])` set cookies in the
+  context before the page opens, so the first request sends them. They add up in the order of the
+  calls. `$options` takes the fields of a cookie of Playwright: `url`, `domain`, `path`, `expires`,
+  `httpOnly`, `secure`, `sameSite` and `partitionKey`. A cookie without `url` and `domain` gets the
+  URL of the page, as in 5.3.0. A cookie with a `url` gets its host as the domain, the directory of
+  its path as the path, and `secure` for `https`. A wrong value fails with the message of
+  Playwright, such as `cookies[0].sameSite: expected one of (Strict|Lax|None)` or
+  `Cookie should have either url or path`.
+- **Host.** `withHost('app.localhost')`, or the option `host` of `visit()`, opens a path on that
+  host with the port of the app server, such as `http://app.localhost:49152/dashboard`. It changes
+  only a path: a full URL, or a name such as `example.com`, opens as without it, and its later paths
+  stay on its own host. A path of `navigate()` stays on the host of `withHost()`. The app
+  sees the host in `request()->getHost()`, in `Route::domain()`, and in the URLs of `route()`,
+  `url()` and `asset()` ([A10](#the-app-server)). The browser resolves the name: Chrome gives each
+  name below `.localhost` the loopback address; another name needs DNS or `/etc/hosts`.
+- **Position.** `geolocation($latitude, $longitude)` gives the page that position, with an
+  accuracy of 0 and the permission `geolocation` for every origin. `from()->berlin()` and the 12
+  other cities of `Enums\City` set the position, the timezone and the locale of the city, as in
+  5.3.0. The options `geolocation` and `permissions` of `visit()` take the values of Playwright,
+  such as `['permissions' => ['notifications']]`. A position out of range or an unknown permission
+  fails with the message of Playwright, such as `Unknown permission: teleport`.
+- **Network.** `offline()` takes each page of the context off the network, and `online()` puts it
+  back, as `setOffline()` of Playwright: a request fails, `navigator.onLine` follows, and the page
+  gets the event `offline` or `online`. A page that the context opens later starts in the same
+  state. The option `offline` of `visit()` opens the page without the network, so its first call
+  fails with `net::ERR_INTERNET_DISCONNECTED`, as in Playwright.
+- **Several pages.** `visit(['/', '/about'])` gives one page for each URL, under the keys of the
+  list, each in a context of its own; a page opens at its first call. A call goes to each page in
+  the order of the list, and a setting such as `on()->mobile()` or `withLocale()` holds for each
+  page. A call that reads, such as `url()`, fails after the first page with
+  `Attempted to fetch page information in multiple pages`. Take the list apart to read one page:
+  `[$home, $about] = visit(['/', '/about'])`. The list also takes `foreach`, `count()`, `isset()`,
+  `$pages[1]` and `unset()`; a key that it does not have fails with `Offset … does not exist.`
 
 ### The flags of the browser
 
@@ -1000,7 +1044,7 @@ from the private app that [measurements](#measurements) describes:
 
 | Difference | Why | Playwright's way costs |
 |---|---|---|
-| `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. | 34 s of browser CPU time and 40 s of PHP CPU time |
+| `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline has the network on, as in Playwright, because Chrome stops a `fetch()` of the page only then; its requests end before the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
 | The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page. | 9 s of browser CPU time |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
@@ -1044,6 +1088,13 @@ from the private app that [measurements](#measurements) describes:
 generator of its call and never runs it, so no message reaches the browser. Here it returns when the
 page has the state, `load`, `domcontentloaded` or `networkidle`, or fails at the timeout. A page
 that never stops requesting never reaches `networkidle`.
+
+A path of `navigate()` stays on the host of `withHost()`, such as
+`http://app.localhost:49152/settings` after `visit('/dashboard')->withHost('app.localhost')`. 5.3.0
+sets the host only while the page opens, so its `navigate('/settings')` goes to `127.0.0.1`, and
+the cookies of the host are missing
+([`PendingAwaitablePage` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Api/PendingAwaitablePage.php)).
+This fixes a fault in the code of 5.3.0.
 
 A path without the Laravel app of the test fails at once. The first call after
 `visit('/dashboard')`, and `navigate('/dashboard')`, then throw an exception that names the path and
@@ -1142,6 +1193,7 @@ the issue of Pest that describes the problem.
 | A7 | A 204 and a 304 go out without a body, so the next response on the same connection stays intact. | FrankenPHP | [pest-plugin-browser #254](https://github.com/pestphp/pest-plugin-browser/pull/254) |
 | A8 | A request from the page may have a body of up to 8 MB, PHP's default `post_max_size`; a larger one gets a 413. 5.1.0 and later take up to 64 MB, 4.3.1 up to 128 KB. | FrankenPHP | [pest-plugin-browser #260](https://github.com/pestphp/pest-plugin-browser/pull/260) |
 | A9 | A form, URL-encoded or `multipart/form-data`, reaches the app with its fields and files as PHP and `Request::createFromGlobals()` of the installed Symfony read them. A POST always gets them; a PUT, PATCH, DELETE or QUERY gets them with Symfony 7.4 and later, and before 7.4 a PUT, PATCH or DELETE gets them only from a URL-encoded body. Names such as `tags[]` and `files[cv]` nest, an empty file input gives no file, and the type of a file ends at its first `;`. The limits of the PHP that runs Pest apply, set in its php.ini or with `-d`, which `--parallel` hands to its workers only with `--passthru-php`. A body over `post_max_size` gets a 413 from Laravel's `ValidatePostSize`, as in production. With `file_uploads` off, no file comes. A file over `upload_max_filesize`, or over a `MAX_FILE_SIZE` field before it, gets an error. A POST leaves out what comes past `max_input_vars`, `max_file_uploads` or `max_multipart_body_parts`, except that a URL-encoded body keeps one field past `max_input_vars`, as PHP does; with Symfony 7.4 and later, the other methods get nothing from a multipart body past a limit. The app can read, move and send each file. A file that it neither moves nor sends is deleted after `terminate()`, as in the original; one that the response sends is deleted after the send. 4.3.1 and 5.0.x pass the fields of a URL-encoded form, and neither the fields nor the files of a multipart one. 5.1.0 and later read both. Each reads the body for each method but GET and applies no limit but `max_input_vars`, which `parse_str()` applies to the fields. 5.1.0 and later keep the whole type of a file and give an empty file for an empty file input. 5.1.x and 5.2.0 also keep the file of `files[cv]` under the flat key `files[cv]` instead of nesting it, and delete, before the send, a file that the response sends. So a test there can pass where production fails, or fail where it passes. 5.3.0 nests `files[cv]` and deletes a file that the response sends after the send (#318). #286 was closed without a merge. In 5.1.x, before #285 in 5.2.0, each invalid UTF-8 sequence in a file becomes `?`. | FrankenPHP | [pest-plugin-browser #261](https://github.com/pestphp/pest-plugin-browser/pull/261), [pest-plugin-browser #285](https://github.com/pestphp/pest-plugin-browser/pull/285), [pest-plugin-browser #286](https://github.com/pestphp/pest-plugin-browser/pull/286), [pest-plugin-browser #318](https://github.com/pestphp/pest-plugin-browser/pull/318) |
+| A10 | The app sees the host of each request. For each request, `app.url` and the origin and the asset origin of the URL generator follow the `Host` of the request, as in 5.3.0. So on the host of `withHost()`, `Route::domain()` matches, and `route()`, `url()` and `asset()` name that host. A built script in `public/` names the host of the request as its asset URL, as 5.3.0 names the host of `withHost()` while the page loads. | FrankenPHP | [pest-plugin-browser #258](https://github.com/pestphp/pest-plugin-browser/pull/258) |
 
 ### Calls and retries
 
@@ -1414,8 +1466,9 @@ pages the tests visit. Report a vulnerability as [SECURITY.md](.github/SECURITY.
 - **Other pages can read the app.** The package sets `cors.paths` to `['*']`, and Laravel's default
   allows any origin. A page of any site in a browser on the host can send requests to the
   server and read the responses. DNS rebinding does not reach it: the server answers a request
-  whose `Host` header is not its own address, such as `127.0.0.1:49152`, with a 421 and without the
-  app. The original accepts any `Host` header.
+  with a 421 and without the app when its `Host` header is neither its own address, such as
+  `127.0.0.1:49152`, nor a host that the running test names with `withHost()` or the option `host`,
+  with the port of the server. The original accepts any `Host` header.
 - **No DevTools port.** The browser speaks CDP only over its pipe to the test process, so no other
   process can drive it. Its user data directory has the mode `0700`, and the package removes it when
   the browser ends. Each start of a browser also removes every `cdp-browser-*` directory next to

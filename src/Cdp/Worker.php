@@ -32,7 +32,9 @@ final class Worker
     public static function newContext(array $options): Context
     {
         $context = Context::create(self::chrome(), $options);
+        // Kept before its first call, so a context whose permissions fail still closes after the test.
         self::$contexts[] = $context;
+        $context->initialize();
 
         return $context;
     }

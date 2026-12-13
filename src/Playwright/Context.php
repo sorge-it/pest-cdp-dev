@@ -23,8 +23,8 @@ use Throwable;
 
 /**
  * A browser context of CDP: its own cookies, storage and cache, as a context of Playwright. Each
- * page of it gets the viewport, locale, timezone, colour scheme, reduced motion and user agent of
- * the options.
+ * page of it gets the viewport, locale, timezone, colour scheme, reduced motion, user agent,
+ * position and network of the options; the permissions hold for each origin.
  *
  * @internal
  */
@@ -33,7 +33,39 @@ final class Context
     /**
      * The context options of Playwright that this context knows.
      */
-    public const array OPTIONS = ['colorScheme', 'deviceScaleFactor', 'hasTouch', 'isMobile', 'locale', 'reducedMotion', 'timezoneId', 'userAgent', 'viewport'];
+    public const array OPTIONS = ['colorScheme', 'deviceScaleFactor', 'geolocation', 'hasTouch', 'isMobile', 'locale', 'offline', 'permissions', 'reducedMotion', 'timezoneId', 'userAgent', 'viewport'];
+
+    /**
+     * The permissions of Playwright and those of Chrome that each grants, as `doGrantPermissions()`
+     * of Playwright 1.65.1 maps them.
+     *
+     * @var array<string, list<string>>
+     */
+    private const array PERMISSIONS = [
+        'geolocation' => ['geolocation'],
+        'midi' => ['midi'],
+        'notifications' => ['notifications'],
+        'camera' => ['videoCapture'],
+        'microphone' => ['audioCapture'],
+        'background-sync' => ['backgroundSync'],
+        'ambient-light-sensor' => ['sensors'],
+        'accelerometer' => ['sensors'],
+        'gyroscope' => ['sensors'],
+        'magnetometer' => ['sensors'],
+        'clipboard-read' => ['clipboardReadWrite'],
+        'clipboard-write' => ['clipboardSanitizedWrite'],
+        'payment-handler' => ['paymentHandler'],
+        'midi-sysex' => ['midiSysex'],
+        'storage-access' => ['storageAccess'],
+        'local-fonts' => ['localFonts'],
+        'local-network-access' => ['localNetworkAccess', 'localNetwork', 'loopbackNetwork'],
+        'screen-wake-lock' => ['wakeLockScreen'],
+    ];
+
+    /**
+     * The largest `expires` of a cookie, the end of the year 9999, as in Playwright.
+     */
+    private const int MAX_COOKIE_EXPIRES = 253_402_300_799;
 
     /**
      * @var list<string>
@@ -45,28 +77,116 @@ final class Context
      */
     private array $pages = [];
 
+    private bool $offline;
+
     /**
      * @param  array<string, mixed>  $options
+     * @param  array{longitude: float, latitude: float, accuracy: float}|null  $geolocation
+     * @param  list<string>|null  $permissions
      */
     private function __construct(
         private readonly Chrome $chrome,
         private readonly string $id,
         private readonly array $options,
-    ) {}
+        private readonly ?array $geolocation,
+        private readonly ?array $permissions,
+    ) {
+        $this->offline = ($options['offline'] ?? false) === true;
+    }
 
     /**
+     * Checks `geolocation`, `permissions` and `offline` as Playwright checks the options of a new
+     * context, with its messages, before the context exists.
+     *
      * @param  array<string, mixed>  $options  `viewport`, `deviceScaleFactor`, `isMobile`, `hasTouch`,
-     *                                         `locale`, `timezoneId`, `colorScheme`, `reducedMotion`
-     *                                         and `userAgent`
+     *                                         `locale`, `timezoneId`, `colorScheme`, `reducedMotion`,
+     *                                         `userAgent`, `geolocation`, `permissions` and `offline`
      */
     public static function create(Chrome $chrome, array $options): self
     {
+        $geolocation = Validator::optional($options, 'geolocation', '', self::geolocation(...));
+        $permissions = Validator::optional($options, 'permissions', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, Validator::string(...)));
+        Validator::optional($options, 'offline', '', Validator::boolean(...));
+
+        // As `verifyGeolocation()` of Playwright.
+        if ($geolocation !== null) {
+            match (true) {
+                $geolocation['longitude'] < -180 || $geolocation['longitude'] > 180 => throw new BrowserException('geolocation.longitude: precondition -180 <= LONGITUDE <= 180 failed.'),
+                $geolocation['latitude'] < -90 || $geolocation['latitude'] > 90 => throw new BrowserException('geolocation.latitude: precondition -90 <= LATITUDE <= 90 failed.'),
+                $geolocation['accuracy'] < 0 => throw new BrowserException('geolocation.accuracy: precondition 0 <= ACCURACY failed.'),
+                default => null,
+            };
+        }
+
+        // Playwright names an unknown permission when it grants the permissions, after the context
+        // exists; here no context is left behind for it.
+        foreach ($permissions ?? [] as $permission) {
+            if (! isset(self::PERMISSIONS[$permission])) {
+                throw new BrowserException('Unknown permission: '.$permission);
+            }
+        }
+
         $result = $chrome->send('Target.createBrowserContext', ['disposeOnDetach' => false]);
 
-        return new self($chrome, Call::string($result, 'browserContextId'), $options);
+        return new self($chrome, Call::string($result, 'browserContextId'), $options, $geolocation, $permissions);
     }
 
-    public function newPage(): Page
+    /**
+     * Grants the permissions of the options for every origin, as `_initialize()` of Playwright.
+     * Chrome before the names `localNetwork` and `loopbackNetwork` refuses them: then the call
+     * goes again with `localNetworkAccess` alone, as Playwright does.
+     */
+    public function initialize(): void
+    {
+        if ($this->permissions === null) {
+            return;
+        }
+
+        try {
+            $this->grant(self::PERMISSIONS);
+        } catch (BrowserException) {
+            $this->grant(['local-network-access' => ['localNetworkAccess']] + self::PERMISSIONS);
+        }
+    }
+
+    /**
+     * Sets the cookies in the context, as `addCookies()` of Playwright: the first wrong value fails
+     * with the message of the validator, a wrong combination of fields with the message of
+     * `rewriteCookies()`.
+     *
+     * @param  array<array-key, mixed>  $cookies
+     */
+    public function addCookies(array $cookies): void
+    {
+        $cookies = Validator::array($cookies, 'cookies', $this->cookie(...));
+
+        $this->chrome->send('Storage.setCookies', [
+            'cookies' => array_map($this->chromeCookie(...), array_map($this->rewriteCookie(...), $cookies)),
+            'browserContextId' => $this->id,
+        ]);
+    }
+
+    /**
+     * Takes each page of the context off the network, or puts it back, as `setOffline()` of
+     * Playwright; a later page follows.
+     */
+    public function setOffline(bool $offline): void
+    {
+        if ($offline === $this->offline) {
+            return;
+        }
+
+        foreach ($this->pages as $page) {
+            $this->emulateNetwork($page, $offline);
+        }
+
+        $this->offline = $offline;
+    }
+
+    /**
+     * @param  string|null  $host  the host of `withHost()`, which a path of `navigate()` keeps
+     */
+    public function newPage(?string $host = null): Page
     {
         $result = $this->chrome->send('Target.createTarget', ['url' => 'about:blank', 'browserContextId' => $this->id]);
         $targetId = Call::string($result, 'targetId');
@@ -89,7 +209,7 @@ final class Context
             $connection->sendWithoutAnswer($session, new Message('Page.handleJavaScriptDialog', ['accept' => ($params['type'] ?? null) === 'beforeunload']));
         });
 
-        $page = new Page($cdpPage, $this);
+        $page = new Page($cdpPage, $this, $host);
         // chrome-php enables the network, and each event of a request then carries its whole body:
         // a form post of 25 MB took more than 128 MB of memory to read. Nothing here listens to
         // it; `networkidle` comes from `Page.lifecycleEvent`.
@@ -150,6 +270,144 @@ final class Context
         return $this->options;
     }
 
+    /**
+     * As the type of `geolocation` in the protocol of Playwright, with the `accuracy` of
+     * `verifyGeolocation()`: 0 unless set.
+     *
+     * @return array{longitude: float, latitude: float, accuracy: float}
+     */
+    private static function geolocation(mixed $value, string $path): array
+    {
+        $position = Validator::object($value, $path);
+
+        return [
+            'longitude' => Validator::required($position, 'longitude', $path, 'float', Validator::float(...)),
+            'latitude' => Validator::required($position, 'latitude', $path, 'float', Validator::float(...)),
+            'accuracy' => Validator::optional($position, 'accuracy', $path, Validator::float(...)) ?? 0.0,
+        ];
+    }
+
+    /**
+     * As `Network.emulateNetworkConditions` of `crNetworkManager.ts`: a latency of 0 and a
+     * throughput of -1 remove any throttling. Chrome stops a request of the page itself, such as a
+     * `fetch()`, only while the domain `Network` is on, so it is on only while the page is offline,
+     * as in Playwright: its requests then end before the network (P1).
+     */
+    private function emulateNetwork(Page $page, bool $offline): void
+    {
+        if ($offline) {
+            $page->send('Network.enable');
+        }
+
+        $page->send('Network.emulateNetworkConditions', ['offline' => $offline, 'latency' => 0, 'downloadThroughput' => -1, 'uploadThroughput' => -1]);
+
+        if (! $offline) {
+            $page->send('Network.disable');
+        }
+    }
+
+    /**
+     * As the type `SetNetworkCookie` of the protocol of Playwright: the fields it knows, in its
+     * order; any other is dropped.
+     *
+     * @return array<string, string|float|bool>
+     */
+    private function cookie(mixed $value, string $path): array
+    {
+        $cookie = Validator::object($value, $path);
+        $string = Validator::string(...);
+        $boolean = Validator::boolean(...);
+
+        return array_filter([
+            'name' => Validator::required($cookie, 'name', $path, 'string', $string),
+            'value' => Validator::required($cookie, 'value', $path, 'string', $string),
+            'url' => Validator::optional($cookie, 'url', $path, $string),
+            'domain' => Validator::optional($cookie, 'domain', $path, $string),
+            'path' => Validator::optional($cookie, 'path', $path, $string),
+            'expires' => Validator::optional($cookie, 'expires', $path, Validator::float(...)),
+            'httpOnly' => Validator::optional($cookie, 'httpOnly', $path, $boolean),
+            'secure' => Validator::optional($cookie, 'secure', $path, $boolean),
+            'sameSite' => Validator::optional($cookie, 'sameSite', $path, static fn (mixed $sameSite, string $at): string => Validator::enum($sameSite, $at, ['Strict', 'Lax', 'None'])),
+            'partitionKey' => Validator::optional($cookie, 'partitionKey', $path, $string),
+            '_crHasCrossSiteAncestor' => Validator::optional($cookie, '_crHasCrossSiteAncestor', $path, $boolean),
+        ], static fn (string|float|bool|null $field): bool => $field !== null);
+    }
+
+    /**
+     * As `rewriteCookies()` of Playwright: a cookie needs a URL or a domain with a path, and a URL
+     * gives the domain, the path and `secure`. A field that JavaScript reads as false, such as an
+     * empty string, counts as missing.
+     *
+     * @param  array<string, string|float|bool>  $cookie
+     * @return array<string, string|float|bool>
+     */
+    private function rewriteCookie(array $cookie): array
+    {
+        $url = (string) ($cookie['url'] ?? '');
+        $expires = (float) ($cookie['expires'] ?? 0);
+        $name = (string) $cookie['name'];
+
+        match (true) {
+            $url === '' && (($cookie['domain'] ?? '') === '' || ($cookie['path'] ?? '') === '') => throw new BrowserException('Cookie should have a url or a domain/path pair'),
+            $url !== '' && ($cookie['domain'] ?? '') !== '' => throw new BrowserException('Cookie should have either url or domain'),
+            $url !== '' && ($cookie['path'] ?? '') !== '' => throw new BrowserException('Cookie should have either url or path'),
+            $expires < 0 && $expires !== -1.0, $expires > self::MAX_COOKIE_EXPIRES => throw new BrowserException('Cookie should have a valid expires, only -1 or a positive number for the unix timestamp in seconds is allowed'),
+            $url === 'about:blank' => throw new BrowserException(sprintf('Blank page can not have cookie "%s"', $name)),
+            str_starts_with($url, 'data:') => throw new BrowserException(sprintf('Data URL page can not have cookie "%s"', $name)),
+            default => null,
+        };
+
+        if ($url === '') {
+            return $cookie;
+        }
+
+        // As `new URL()`, which fails on a URL without a scheme.
+        $parts = parse_url($url);
+
+        if (! is_array($parts) || ! isset($parts['scheme'])) {
+            throw new BrowserException('Invalid URL');
+        }
+
+        $path = $parts['path'] ?? '/';
+
+        return [
+            ...$cookie,
+            'domain' => strtolower($parts['host'] ?? ''),
+            'path' => substr($path, 0, (int) strrpos($path, '/') + 1),
+            'secure' => strtolower($parts['scheme']) === 'https',
+        ];
+    }
+
+    /**
+     * As `toChromiumCookie()` of Playwright: the fields of `Network.CookieParam`, with the
+     * partition key as its top-level site.
+     *
+     * @param  array<string, string|float|bool>  $cookie
+     * @return array<string, mixed>
+     */
+    private function chromeCookie(array $cookie): array
+    {
+        $partitionKey = $cookie['partitionKey'] ?? '';
+        $crossSite = $cookie['_crHasCrossSiteAncestor'] ?? true;
+        unset($cookie['partitionKey'], $cookie['_crHasCrossSiteAncestor']);
+
+        return $partitionKey === '' ? $cookie : [...$cookie, 'partitionKey' => ['topLevelSite' => $partitionKey, 'hasCrossSiteAncestor' => $crossSite]];
+    }
+
+    /**
+     * Sends `Browser.grantPermissions` for every origin with the permissions of Chrome that the
+     * table gives.
+     *
+     * @param  array<string, list<string>>  $table
+     */
+    private function grant(array $table): void
+    {
+        $this->chrome->send('Browser.grantPermissions', [
+            'browserContextId' => $this->id,
+            'permissions' => array_merge(...array_map(static fn (string $permission): array => $table[$permission], $this->permissions ?? [])),
+        ]);
+    }
+
     private function emulate(Page $page): void
     {
         $viewport = $this->options['viewport'] ?? null;
@@ -187,6 +445,14 @@ final class Context
 
         if ($features !== []) {
             $page->send('Emulation.setEmulatedMedia', ['features' => $features]);
+        }
+
+        if ($this->geolocation !== null) {
+            $page->send('Emulation.setGeolocationOverride', $this->geolocation);
+        }
+
+        if ($this->offline) {
+            $this->emulateNetwork($page, true);
         }
 
         $userAgent = $this->options['userAgent'] ?? null;

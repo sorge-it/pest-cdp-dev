@@ -59,6 +59,29 @@
   answer the page.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
+- `withCookie()` and `withCookies()` set cookies before the page opens, so the first request sends
+  them, with the fields, the checks and the messages of Playwright's cookies.
+  [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
+  describes them.
+- `withHost()` and the option `host` of `visit()` open a path on another host with the port of the
+  app server. The app sees that host in the request, in `Route::domain()` and in the URLs of
+  `route()`, `url()` and `asset()`, as [A10](https://github.com/sorge-it/pest-plugin-browser-cdp#the-app-server)
+  says. The server answers that host only in the test that names it, and each other host with a
+  421, as [security](https://github.com/sorge-it/pest-plugin-browser-cdp#security) says. A path of
+  `navigate()` stays on the host, as
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  says.
+- `geolocation()` gives the page a position, and `from()` with its 13 cities, such as
+  `from()->berlin()`, also its timezone and its locale, as in pest-plugin-browser 5.3.0. The
+  options `geolocation` and `permissions` of `visit()` take the values of Playwright and fail with
+  its messages.
+- `offline()` and `online()` take the pages of the context off the network and back, and the
+  option `offline` of `visit()` opens a page without the network, as `setOffline()` of Playwright.
+- `visit()` takes a list of URLs, as in pest-plugin-browser 5.3.0: a call goes to each page, and
+  `[$first, $second] = visit([...])`, `foreach` and `$pages[1]` give one page, and `count()` their
+  number.
+  [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
+  describes each.
 
 ## 0.1.1 - 2026-12-11
 

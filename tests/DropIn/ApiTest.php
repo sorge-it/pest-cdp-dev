@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use Composer\Semver\Semver;
-use SorgeIt\PestPluginBrowserCdp\Api\ArrayablePendingAwaitablePage;
-use SorgeIt\PestPluginBrowserCdp\Api\From;
 use SorgeIt\PestPluginBrowserCdp\Api\Livewire;
 use SorgeIt\PestPluginBrowserCdp\Api\TestableLivewire;
 use SorgeIt\PestPluginBrowserCdp\Api\Webpage;
@@ -61,7 +59,7 @@ it('throws for each method of a page that is not built, and names it', function 
 it('names the table of the README in the message of a method that is not built, the section What it does not do yet for an argument or an option, and the section Scope for one out of scope', function (): void {
     $anchors = headingAnchors((string) file_get_contents(__DIR__.'/../../README.md'));
 
-    expect(NotImplementedException::method('Webpage', 'offline')->getMessage())->toEndWith(NotImplementedException::TABLE)
+    expect(NotImplementedException::method('Webpage', 'assertNoSmoke')->getMessage())->toEndWith(NotImplementedException::TABLE)
         ->and(NotImplementedException::usage('The key `@`')->getMessage())->toBe('The key `@` is not built in pest-plugin-browser-cdp yet. What it does not do yet: '.NotImplementedException::OPTIONS)
         ->and(NotImplementedException::option('ignoreHTTPSErrors', 'visit()')->getMessage())->toEndWith(NotImplementedException::OPTIONS)
         ->and(NotImplementedException::method('Configuration', 'httpServer')->getMessage())->toEndWith(NotImplementedException::SCOPE)
@@ -142,11 +140,6 @@ it('replaces pest-plugin-browser 4.x and 5.x up to the last version whose method
         ->and(Semver::satisfies('6.0.0', $range))->toBeFalse();
 });
 
-it('throws for each setting of a pending page that is not built, before it opens the page', function (string $method): void {
-    expect(fn (): mixed => visit('http://'.closedAddress().'/')->{$method}())
-        ->toThrow(NotImplementedException::class, 'PendingAwaitablePage::'.$method.'() of pest-plugin-browser is not built');
-})->with(notBuilt('Api\PendingAwaitablePage'));
-
 it('throws for each setting of Playwright that is not built', function (string $method): void {
     $name = substr($method, strlen('static '));
 
@@ -167,18 +160,13 @@ it('throws for each method of a class of the API that is not built yet, and call
         expect($call)->toThrow(NotImplementedException::class, $class.'::'.$name.'() of pest-plugin-browser is not built');
     }
 
-    // `visit` is a name that pest-plugin-browser does not have on any of these classes.
-    $undefined = match ($class) {
-        'Livewire' => static fn (): mixed => Livewire::visit(),
-        'From' => static fn (): mixed => new From()->visit(),
-        'TestableLivewire' => static fn (): mixed => new TestableLivewire()->visit(),
-        default => static fn (): mixed => new ArrayablePendingAwaitablePage()->visit(),
-    };
+    // `visit` is a name that pest-plugin-browser does not have on either class.
+    $undefined = $class === 'Livewire' ? static fn (): mixed => Livewire::visit() : static fn (): mixed => new TestableLivewire()->visit();
 
     expect(class_exists($original))->toBeTrue()
         ->and(built('Api\\'.$class))->toBe([])
         ->and($undefined)->toThrow(BadMethodCallException::class, 'Call to undefined method '.$ours.'::visit()');
-})->with(['ArrayablePendingAwaitablePage', 'From', 'Livewire', 'TestableLivewire']);
+})->with(['Livewire', 'TestableLivewire']);
 
 it('throws for each setting of pest()->browser() that is not built', function (string $method): void {
     expect(fn (): mixed => pest()->browser()->{$method}())
@@ -239,11 +227,6 @@ it('runs headless and closes the browser of the worker, as Playwright of pest-pl
         ->and(browsers())->toBe([]);
 });
 
-it('throws for a list of URLs to visit(), which is not built', function (): void {
-    expect(fn (): mixed => visit([site().'/index.html', site().'/second.html']))
-        ->toThrow(NotImplementedException::class, 'visit() with a list of URLs is not built');
-});
-
 it('refuses a path without the app of Laravel and names the fix, and starts and stops its server without an error', function (): void {
     $server = ServerManager::instance()->http();
     $server->start();
@@ -251,7 +234,10 @@ it('refuses a path without the app of Laravel and names the fix, and starts and 
 
     expect($server)->toBeInstanceOf(NullableHttpServer::class)
         ->and(fn (): string => Url::from('/index.html'))
-        ->toThrow(BrowserException::class, "The path `/index.html` needs the Laravel app of the test, and no app serves this test. With Laravel, let the test extend your TestCase: pest()->extend(Tests\\TestCase::class)->in('Browser') in tests/Pest.php. Without Laravel, give a full URL.");
+        ->toThrow(BrowserException::class, "The path `/index.html` needs the Laravel app of the test, and no app serves this test. With Laravel, let the test extend your TestCase: pest()->extend(Tests\\TestCase::class)->in('Browser') in tests/Pest.php. Without Laravel, give a full URL.")
+        // A host of withHost() changes nothing without the app.
+        ->and(fn (): mixed => visit('/index.html')->withHost('app.localhost')->url())
+        ->toThrow('The path `/index.html` needs the Laravel app of the test, and no app serves this test.');
 });
 
 it('opens a full URL as given and a host without a scheme with https, as pest-plugin-browser does', function (): void {

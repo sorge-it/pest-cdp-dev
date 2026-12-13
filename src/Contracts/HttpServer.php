@@ -19,8 +19,15 @@ interface HttpServer
 
     /**
      * The URL the browser opens for the URL of `visit()`.
+     *
+     * @param  string|null  $host  the host of `withHost()`, in place of the address of the server
      */
-    public function rewrite(string $url): string;
+    public function rewrite(string $url, ?string $host = null): string;
+
+    /**
+     * Answers requests for the host, with the port of the server, until the server stops.
+     */
+    public function allowHost(string $host): void;
 
     public function flush(): void;
 

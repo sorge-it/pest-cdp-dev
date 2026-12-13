@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Frame</title>
+</head>
+<body>
+<img id="framed" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+<script>
+    // With `gone`, the first read of `window.axe` removes this frame from its page.
+    if (location.search === '?gone') {
+        Object.defineProperty(window, 'axe', {
+            configurable: true,
+            get() {
+                frameElement.remove();
+
+                return undefined;
+            },
+        });
+    }
+</script>
+</body>
+</html>

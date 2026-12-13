@@ -155,6 +155,18 @@ final class FrameManager
     }
 
     /**
+     * The frame and each frame inside it.
+     *
+     * @return list<Frame>
+     */
+    public function inside(Frame $frame): array
+    {
+        $id = $frame->id();
+
+        return array_values(array_filter($this->all(), fn (Frame $each): bool => $this->under($each->id(), $id)));
+    }
+
+    /**
      * The session of a frame inside the page: its own for a frame of another site, else that of its
      * parent. Null for a frame that the page does not hold.
      */

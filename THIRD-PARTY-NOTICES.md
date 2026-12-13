@@ -1,8 +1,9 @@
 # Third-party notices
 
-This package is MIT ([`LICENSE`](LICENSE)). Parts of it come from two other projects. A file with
+This package is MIT ([`LICENSE`](LICENSE)). Parts of it come from three other projects. A file with
 code from Playwright starts with SPDX tags: its copyright holders, `MIT AND Apache-2.0`, and what
-changed. The texts of the licenses are in [`LICENSES/`](LICENSES).
+changed. The file of axe-core is unchanged, with its own notice at the top. The texts of the
+licenses are in [`LICENSES/`](LICENSES).
 
 ## pest-plugin-browser
 
@@ -27,13 +28,15 @@ changed. The texts of the licenses are in [`LICENSES/`](LICENSES).
 | `src/Support/Selector.php` | The selectors and their strings | `src/Support/Selector.php` |
 | `src/Enums/Device.php` | The context settings of each device | `src/Enums/Device.php` |
 | `src/Enums/City.php` | From `v5.3.0`, all | `src/Enums/City.php` |
+| `src/Enums/AccessibilityIssueLevel.php` | All | `src/Enums/AccessibilityIssueLevel.php` |
+| `src/Support/AccessibilityFormatter.php` | The report of the violations and its lines | `src/Support/AccessibilityFormatter.php` |
 | `src/Playwright/InitScript.php` | The script, without axe; from `v5.2.0`, the listener of rejected promises; from `v5.3.0`, the report of errors and logs through a binding | `src/Playwright/InitScript.php` |
 | `src/Support/JavaScriptSerializer.php` | `parse()` | `src/Support/JavaScriptSerializer.php` |
 | `src/Support/GuessLocator.php` | The order in which a selector is guessed, and its message | `src/Support/GuessLocator.php` |
 | `src/Support/Url.php` | The URL of `visit()` | `src/Support/ComputeUrl.php` |
 | `src/Support/Screenshot.php` | The directory and the names of the screenshots, and their cleanup | `src/Support/Screenshot.php` |
 | `src/Exceptions/BrowserExpectationFailedException.php` | The texts of the message | `src/Exceptions/BrowserExpectationFailedException.php` |
-| `src/Api/Webpage.php` | The assertions and their messages, also `assertNoSmoke()`, `assertNoConsoleLogs()`, `assertNoBrokenImages()` with its wait for `load`, and `assertNoMissingImages()`; the reads `value()`, `text()` and `attribute()`; the actions `click()`, `press()`, `fill()`, `type()`, `typeSlowly()` and the growth of its timeout, `append()`, `clear()`, `select()`, `radio()`, `check()`, `uncheck()`, `attach()`, `submit()`, `hover()` and `keys()`; `back()` and `forward()`; from `v5.3.0`, `offline()` and `online()`, the options of `click()` and `press()`, `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()`, `waitForKey()`, `wait()` without seconds, and `withinFrame()` with its message | `src/Api/Concerns/InteractsWithFrames.php`, `src/Api/Concerns/MakesElementAssertions.php`, `src/Api/Concerns/MakesConsoleAssertions.php`, `src/Api/Concerns/MakesUrlAssertions.php`, `src/Api/Concerns/InteractsWithElements.php`, `src/Api/Concerns/InteractsWithToolbar.php`, `src/Api/Concerns/InteractsWithTab.php`, `src/Api/Concerns/InteractsWithNetwork.php`, `src/Api/Webpage.php` |
+| `src/Api/Webpage.php` | The assertions and their messages, also `assertNoSmoke()`, `assertNoConsoleLogs()`, `assertNoBrokenImages()` with its wait for `load`, `assertNoMissingImages()`, and `assertNoAccessibilityIssues()` with its waits, its levels, its filter and its message; the reads `value()`, `text()` and `attribute()`; the actions `click()`, `press()`, `fill()`, `type()`, `typeSlowly()` and the growth of its timeout, `append()`, `clear()`, `select()`, `radio()`, `check()`, `uncheck()`, `attach()`, `submit()`, `hover()` and `keys()`; `back()` and `forward()`; from `v5.3.0`, `offline()` and `online()`, the options of `click()` and `press()`, `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()`, `waitForKey()`, `wait()` without seconds, and `withinFrame()` with its message | `src/Api/Concerns/InteractsWithFrames.php`, `src/Api/Concerns/MakesElementAssertions.php`, `src/Api/Concerns/MakesConsoleAssertions.php`, `src/Api/Concerns/MakesUrlAssertions.php`, `src/Api/Concerns/InteractsWithElements.php`, `src/Api/Concerns/InteractsWithToolbar.php`, `src/Api/Concerns/InteractsWithTab.php`, `src/Api/Concerns/InteractsWithNetwork.php`, `src/Api/Webpage.php` |
 | `src/Api/AwaitableWebpage.php` | The repetition of a failing call | `src/Api/AwaitableWebpage.php`, `src/Execution.php` |
 | `src/Support/PestPluginBrowser.php` | From `v5.3.0`, the calls that `AwaitableWebpage` makes once | `src/Api/AwaitableWebpage.php` |
 | `src/Playwright/Locator.php` | From `v5.3.0`, each option of `selectOption()` as a value or a label, and the file of `setInputFiles()` as its content, name and MIME type, with the message of a file it cannot read; `isAnyChecked()`, which reads the radios of a group as `assertRadioNotSelected()` does | `src/Playwright/Locator.php`, `src/Api/Concerns/MakesElementAssertions.php` |
@@ -42,7 +45,7 @@ changed. The texts of the licenses are in [`LICENSES/`](LICENSES).
 | `src/Api/From.php` | From `v5.3.0`, the cities and the settings of each | `src/Api/From.php` |
 | `src/Api/ArrayablePendingAwaitablePage.php` | From `v5.3.0`, all, with its message | `src/Api/ArrayablePendingAwaitablePage.php` |
 | `src/Browsable.php` | From `v5.3.0`, `visit()` with a list of URLs | `src/Browsable.php` |
-| `src/Playwright/Page.php` | `unstrict()` and the expression of `brokenImages()`; from `v5.3.0`, the prompt of `waitForKey()` and its read of STDIN | `src/Playwright/Page.php`, `src/Execution.php` |
+| `src/Playwright/Page.php` | `unstrict()` and the expression of `brokenImages()`; from `v5.3.0`, the prompt of `waitForKey()` and its read of STDIN, `injectAxe()`, and the run of axe with the timeout, but at least 5000 ms | `src/Playwright/Page.php`, `src/Execution.php`, `src/Api/Concerns/MakesConsoleAssertions.php` |
 | `src/Playwright/ClickOptions.php` | From `v5.3.0`, the timeout of a click as a whole number of milliseconds, and the selector and the strictness of the options in place of those of the locator | `src/Playwright/Client.php`, `src/Playwright/Locator.php` |
 
 ## Playwright
@@ -62,7 +65,7 @@ changed. The texts of the licenses are in [`LICENSES/`](LICENSES).
 | `src/Playwright/NetworkManager.php` | From `v1.65.1`, the network of a session: the extra headers merged as `mergeHeaders()`, the credentials of HTTP authentication with their origin and their second attempt, the credentials of the proxy, the cache off while requests pause, and the network conditions offline, translated from TypeScript | `packages/playwright-core/src/server/chromium/crNetworkManager.ts`, `packages/playwright-core/src/server/network.ts`, `packages/playwright-core/src/server/browserContext.ts` |
 | `src/Playwright/ServiceWorkers.php` | From `v1.65.1`, the attach of each service worker of the browser, its wait after the start and after a restart, and the user agent and the network of its context before it runs, translated from TypeScript | `packages/playwright-core/src/server/chromium/crBrowser.ts`, `packages/playwright-core/src/server/chromium/crServiceWorker.ts` |
 | `src/Playwright/storage.js` | From `v1.65.1`, `restore()` of the storage of an origin: the service workers, IndexedDB with its stores, indexes and encoded values, `localStorage` and OPFS, with the messages of a failure, and the parse of an encoded value, translated from TypeScript to JavaScript | `packages/injected/src/storageScript.ts`, `packages/isomorphic/utilityScriptSerializers.ts` |
-| `src/Playwright/Page.php` | `CONTENT`, the call of `evaluate()` and, from `v1.65.1`, `title()` in the isolated world, the calls of a frame apart from those of its page, and the screen of the viewport, translated from TypeScript | `packages/playwright-core/src/server/chromium/crPage.ts`, `packages/playwright-core/src/server/frames.ts`, `packages/playwright-core/src/server/page.ts`, `packages/playwright-core/src/server/javascript.ts`, `packages/injected/src/utilityScript.ts` |
+| `src/Playwright/Page.php` | `CONTENT`, the call of `evaluate()` and, from `v1.65.1`, `title()` in the isolated world, the calls of a frame apart from those of its page, the screen of the viewport, and the check of `waitForReadyState()` at once and then at each frame, as `waitForFunctionExpression()`, translated from TypeScript | `packages/playwright-core/src/server/chromium/crPage.ts`, `packages/playwright-core/src/server/frames.ts`, `packages/playwright-core/src/server/page.ts`, `packages/playwright-core/src/server/javascript.ts`, `packages/injected/src/utilityScript.ts` |
 | `src/Playwright/Frame.php` | From `v1.65.1`, the steps of `back()` and `forward()` through the history, and their wait for the first navigation and then for `load`; each frame inside the page with its own worlds; the content frame of an element; the point of an element on the page with the check that each `iframe` on the way gets it, and the check for a transform of `describeIFrameStyle()`, translated from TypeScript | `packages/playwright-core/src/server/page.ts`, `packages/playwright-core/src/server/frames.ts`, `packages/playwright-core/src/server/chromium/crPage.ts`, `packages/playwright-core/src/server/dom.ts`, `packages/injected/src/injectedScript.ts` |
 | `src/Playwright/FrameManager.php` | From `v1.65.1`, the tree of the frames of a page, their lifecycle, URLs and worlds, the attach of each frame of another site with its session, and the attach of each dedicated worker with the network of its page, translated from TypeScript | `packages/playwright-core/src/server/frames.ts`, `packages/playwright-core/src/server/chromium/crPage.ts` |
 | `src/Playwright/Screenshotter.php` | The preparation of a screenshot and its clip, translated from TypeScript | `packages/playwright-core/src/server/screenshotter.ts`, `packages/playwright-core/src/server/chromium/crPage.ts` |
@@ -116,3 +119,47 @@ The copyright notices of the sources, word for word:
 | `packages/playwright-core/src/server/chromium/crServiceWorker.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/playwright-core/src/server/credentials.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/injected/src/storageScript.ts` | Copyright (c) Microsoft Corporation. |
+
+## axe-core
+
+- Origin: `axe.min.js` of the npm package
+  [`axe-core@4.10.3`](https://www.npmjs.com/package/axe-core/v/4.10.3), integrity
+  `sha512-Xm7bpRXnDSX2YE2YFfBk2FnF0ep6tmG7xPh8iHee8MIcrgq762Nkce856dYtJYLkuIoYZvGfTs/PbZhideTcEg==`.
+  The file has the SHA-256 `sha256-iAlwwIFwc2DmTzTOol/5GJL1vJVnWwd2kluXCd2KaLs=`, as
+  `sri-history.json` of axe-core gives it for this version.
+- Source code: [dequelabs/axe-core](https://github.com/dequelabs/axe-core) at tag `v4.10.3` (commit
+  `f49c1c49b5eafe1f8065e07c314f75968dd91333`).
+- License: MPL-2.0, see [`LICENSES/MPL-2.0.txt`](LICENSES/MPL-2.0.txt).
+- Copyright notice, word for word: Copyright (c) 2015 - 2025 Deque Systems, Inc.
+
+| File | Part | Source |
+|---|---|---|
+| `resources/js/axe.min.js` | All, unchanged | `axe.min.js` |
+
+The file holds these packages, as `LICENSE-3RD-PARTY.txt` of the npm package lists them, under MIT
+([`LICENSES/MIT.txt`](LICENSES/MIT.txt)) or ISC ([`LICENSES/ISC.txt`](LICENSES/ISC.txt)). Their
+copyright notices, word for word:
+
+| Package | License | Copyright notice |
+|---|---|---|
+| `colorjs.io` | MIT | Copyright (c) 2021 Lea Verou, Chris Lilley |
+| `core-js-pure` | MIT | Copyright (c) 2014-2023 Denis Pushkarev |
+| `css-selector-parser` | MIT | Copyright (c) 2013 Dulin Marat |
+| `doT.js` | MIT | Copyright (c) 2011 Laura Doktorova; Software includes portions from jQote2 Copyright (c) 2010 aefxx, http://aefxx.com/ licensed under the MIT license. |
+| `emoji-regex` | MIT | Copyright (c) Mathias Bynens <https://mathiasbynens.be/> |
+| `es6-iterator` | MIT | Copyright (c) 2013-2017 Mariusz Nowak (www.medikoo.com) |
+| `es6-promise` | MIT | Copyright (c) 2014 Yehuda Katz, Tom Dale, Stefan Penner and contributors |
+| `event-emitter` | MIT | Copyright (C) 2012-2015 Mariusz Nowak (www.medikoo.com) |
+| `is-promise` | MIT | Copyright (c) 2014 Forbes Lindesay |
+| `lru-queue` | MIT | Copyright (C) 2014 Mariusz Nowak (www.medikoo.com) |
+| `typedarray` | MIT | Copyright (c) 2010, Linden Research, Inc.; Copyright (c) 2012, Joshua Bell |
+| `weakmap-polyfill` | MIT | Copyright (c) 2015-2021 polygonplanet |
+| `d` | ISC | Copyright (c) 2013-2019, Mariusz Nowak, @medikoo, medikoo.com |
+| `es5-ext` | ISC | Copyright (c) 2011-2022, Mariusz Nowak, @medikoo, medikoo.com |
+| `es6-symbol` | ISC | Copyright (c) 2013-2019, Mariusz Nowak, @medikoo, medikoo.com |
+| `es6-weak-map` | ISC | Copyright (c) 2013-2018, Mariusz Nowak, @medikoo, medikoo.com |
+| `ext` | ISC | Copyright (c) 2011-2022, Mariusz Nowak, @medikoo, medikoo.com |
+| `memoizee` | ISC | Copyright (c) 2012-2018, Mariusz Nowak, @medikoo, medikoo.com |
+| `next-tick` | ISC | Copyright (c) 2012-2020, Mariusz Nowak, @medikoo, medikoo.com |
+| `timers-ext` | ISC | Copyright (c) 2013-2018, Mariusz Nowak, @medikoo, medikoo.com |
+| `type` | ISC | Copyright (c) 2019, Mariusz Nowak, @medikoo, medikoo.com |

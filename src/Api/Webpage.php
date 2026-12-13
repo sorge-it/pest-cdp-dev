@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Api;
 
 use BadMethodCallException;
+use InvalidArgumentException;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
+use SorgeIt\PestPluginBrowserCdp\Enums\AccessibilityIssueLevel;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\ClickOptions;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+use SorgeIt\PestPluginBrowserCdp\Support\AccessibilityFormatter;
 use SorgeIt\PestPluginBrowserCdp\Support\GuessLocator;
 use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
@@ -21,6 +24,8 @@ use SorgeIt\PestPluginBrowserCdp\Support\Url;
 /**
  * The methods of a page in pest-plugin-browser. A method of pest-plugin-browser that is not built
  * yet throws `NotImplementedException` with its name.
+ *
+ * @phpstan-import-type Violations from AccessibilityFormatter
  */
 final readonly class Webpage
 {
@@ -412,6 +417,37 @@ final readonly class Webpage
         foreach (is_array($keys) ? $keys : [$keys] as $key) {
             $locator->press($key);
         }
+
+        return $this;
+    }
+
+    /**
+     * Waits for `networkidle` and a complete document, loads axe-core into the frame and each frame
+     * inside it, and asserts that axe finds no violation up to the level: 0 is `critical`, 3 is
+     * `minor`. A violation without an impact counts at each level, as in the original.
+     */
+    public function assertNoAccessibilityIssues(int $level = 1): self
+    {
+        $this->page->waitForLoadState('networkidle');
+        $this->page->waitForReadyState();
+
+        $level = AccessibilityIssueLevel::tryFromLevel($level);
+
+        if (! $level instanceof AccessibilityIssueLevel) {
+            throw new InvalidArgumentException('The accessibility issue level must be between [0] (critical) and [3] (minor).');
+        }
+
+        $this->page->injectAxe();
+
+        /** @var Violations|null $violations */
+        $violations = $this->page->axe();
+        $violations = array_filter(is_array($violations) ? $violations : [], static function (array $violation) use ($level): bool {
+            $impact = $violation['impact'] ?? null;
+
+            return (is_string($impact) ? AccessibilityIssueLevel::from($impact)->level() : -1) <= $level->level();
+        });
+
+        expect($violations)->toBeEmpty(AccessibilityFormatter::format($violations));
 
         return $this;
     }

@@ -59,7 +59,7 @@ it('throws for each method of a page that is not built, and names it', function 
 it('names the table of the README in the message of a method that is not built, the section What it does not do yet for a command-line option, and the section Scope for one out of scope', function (): void {
     $anchors = headingAnchors((string) file_get_contents(__DIR__.'/../../README.md'));
 
-    expect(NotImplementedException::method('Webpage', 'assertNoSmoke')->getMessage())->toEndWith(NotImplementedException::TABLE)
+    expect(NotImplementedException::method('Webpage', 'screenshotElement')->getMessage())->toEndWith(NotImplementedException::TABLE)
         ->and(NotImplementedException::method('Configuration', 'httpServer')->getMessage())->toEndWith(NotImplementedException::SCOPE)
         ->and(NotImplementedException::commandOption('--headed')->getMessage())->toEndWith(NotImplementedException::OPTIONS)
         ->and($anchors)->toContain(parse_url(NotImplementedException::TABLE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::SCOPE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::OPTIONS, PHP_URL_FRAGMENT));

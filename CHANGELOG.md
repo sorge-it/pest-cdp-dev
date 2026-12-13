@@ -137,6 +137,12 @@
 - No option of `visit()` throws ``… is not built`` any more: each option is built or out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). The message names a method or
   a command-line option.
+- `assertNoConsoleLogs()`, `assertNoSmoke()`, `assertNoBrokenImages()` and
+  `assertNoMissingImages()` check a whole page at once, as in pest-plugin-browser 5.3.0, with its
+  messages: the console logs of the tab since `visit()`, also before a navigation, then its
+  JavaScript errors, and each image that is broken after `load`.
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes each.
 
 ## 0.1.1 - 2026-12-11
 

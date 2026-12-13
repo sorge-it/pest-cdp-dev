@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Frame</title>
+    <style>
+        body { margin: 0; padding: 4px; font: 14px sans-serif; }
+        p { margin: 0 0 4px; }
+        #source, #target { display: inline-block; width: 60px; height: 30px; margin-right: 20px; }
+        #source { background: #c33; }
+        #target { background: #3c3; }
+        iframe { display: block; width: 400px; height: 90px; margin-top: 4px; border: 3px solid #444; }
+    </style>
+</head>
+<body>
+<p id="name"></p>
+<button id="button" type="button">Press</button>
+<input id="field" name="field">
+<div id="source" draggable="true">Drag</div><div id="target">Drop</div>
+<script>
+    const params = new URLSearchParams(location.search);
+    const name = document.getElementById('name');
+    name.textContent = params.get('name');
+    name.dataset.name = params.get('name');
+    window.events = [];
+    document.getElementById('button').addEventListener('click', (event) => window.events.push(`click ${event.shiftKey}`));
+    document.getElementById('field').addEventListener('keydown', (event) => window.events.push(`keydown ${event.key}`));
+    document.getElementById('source').addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'drag'));
+    document.getElementById('target').addEventListener('dragover', (event) => event.preventDefault());
+    document.getElementById('target').addEventListener('drop', (event) => {
+        event.preventDefault();
+        window.events.push(`drop ${event.dataTransfer.getData('text/plain')}`);
+    });
+
+    // A frame that its page loses before its `load`, which its late image holds back.
+    if (params.has('leave')) {
+        const image = document.createElement('img');
+        image.src = '/hang.php?ms=3000';
+        document.body.append(image);
+        setTimeout(() => frameElement.remove(), 300);
+    }
+
+    if (params.has('inner')) {
+        const inner = document.createElement('iframe');
+        inner.id = 'inner';
+        inner.src = 'frame.html?name=inner';
+        document.body.append(inner);
+    }
+</script>
+</body>
+</html>

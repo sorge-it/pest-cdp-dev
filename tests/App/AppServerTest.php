@@ -26,6 +26,7 @@ use Pest\TestSuite;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\HttpServer\Server;
+use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Drivers\FormBody;
 use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Limits;
@@ -898,6 +899,14 @@ it('throws an error of the app once, and a new document drops the one of the doc
         expect(askServer('/fail'))->toStartWith('HTTP/1.1 500')
             ->and(fn (): mixed => $page->assertSee('Hello'))->toThrow(RuntimeException::class, 'Thrown by /fail.')
             ->and($page->navigate('/page')->assertSee('Hello')->url())->toEndWith('/page');
+    }],
+    'thrown, then navigate() in a frame, which keeps the document of the tab' => [false, static function (): void {
+        Route::get('/framed', static fn (): string => '<!DOCTYPE html><title>framed</title><iframe id="inner" src="/page"></iframe>');
+        $page = visit('/framed')->assertTitle('framed');
+
+        expect(askServer('/fail'))->toStartWith('HTTP/1.1 500')
+            ->and(fn (): mixed => $page->withinFrame('#inner', static fn (AwaitableWebpage $frame): mixed => $frame->navigate('/page')))->toThrow(RuntimeException::class, 'Thrown by /fail.')
+            ->and($page->assertTitle('framed')->url())->toEndWith('/framed');
     }],
     'not thrown, then the next visit()' => [true, static function (): void {
         expect(visit('/fail')->url())->toEndWith('/fail')

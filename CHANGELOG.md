@@ -59,16 +59,27 @@
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
 - `back()` and `forward()` go through the history of the page as `goBack()` and `goForward()` of
-  Playwright: to another document they wait for its `load` event, and at the start or the end of
-  the history they stay on the page. After a step to another document, the error of the app that
-  the document before left is dropped, as [A3](https://github.com/sorge-it/pest-plugin-browser-cdp#the-app-server)
-  says.
+  Playwright: to another document they wait for its `load` event, also when an `iframe` in it has
+  its document first, and at the start or the end of the history they stay on the page. After a
+  step to another document, or a step that the browser got and that ran out of time, the error of
+  the app that the document before left is dropped, as
+  [A3](https://github.com/sorge-it/pest-plugin-browser-cdp#the-app-server) says.
 - `click()` and `press()` take the options of the click of Playwright that 5.3.0 passes on, such
   as `['button' => 'right']`, and a wrong value fails with the message of Playwright's validator.
   `rightClick()`, `drag()`, `withKeyDown()`, `pressAndWaitFor()`, `waitForKey()` and `wait()`
   without seconds work as in pest-plugin-browser 5.3.0, with the mouse and the keyboard of
   Playwright: `drag()` gets the drag events of HTML from Chrome, and the waits for a key let the app
   answer the page.
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes each.
+- `withinFrame()` runs its callback in the frame of an `iframe`, of the same origin or of another
+  site, as in pest-plugin-browser 5.3.0. A click and a drag reach an element at its point on the
+  page; the keys go to the focused element of the frame. Each frame keeps its own JavaScript errors
+  and console logs, as in 5.3.0. A frame of another site goes offline with the page. The calls of
+  the tab, such as `screenshot()` and `withKeyDown()`, work in the callback, as
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  says. A selector takes `internal:control=enter-frame` and `internal:control=any-frame`, as in
+  Playwright 1.65.1.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
 - `withCookie()` and `withCookies()` set cookies before the page opens, so the first request sends

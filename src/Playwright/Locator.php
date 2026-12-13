@@ -25,13 +25,18 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  * A strict locator fails when more than one element matches; an action waits until an element
  * matches, and a click until it can take the click.
  *
- * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, focused?: mixed, invalid?: mixed, unbuilt?: mixed, out?: mixed}
+ * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, focused?: mixed, invalid?: mixed, out?: mixed, failed?: mixed, enter?: mixed, any?: mixed}
  *
  * @internal
  */
 final class Locator
 {
     private static ?string $engine = null;
+
+    /**
+     * The frame of the last answer, which holds the element of an action.
+     */
+    private ?Frame $frame = null;
 
     /**
      * Why the last attempt of a wait did not succeed.
@@ -85,7 +90,27 @@ final class Locator
 
     public function count(): int
     {
-        return $this->query('count')['count'];
+        // As `queryCount()` of Playwright: a frame on the way may match more than one `iframe`.
+        return $this->query('count', strict: false)['count'];
+    }
+
+    /**
+     * The frame of the element, as `contentFrame()` of an element of Playwright: null for an element
+     * without one. The wait for the element is as `waitFor()`: until it is attached, or visible.
+     */
+    public function contentFrame(bool $visible = false): ?Frame
+    {
+        $this->act($visible ? 'Finding the visible iframe' : 'Finding the frame of', 'owners', then: function (array $answer) use ($visible): bool {
+            if ($visible && (is_array($answer['visible'] ?? null) ? $answer['visible'][0] ?? null : null) !== true) {
+                $this->reason = 'the element is not visible';
+
+                return false;
+            }
+
+            return true;
+        });
+
+        return $this->frame()->contentFrames(1)[0] ?? null;
     }
 
     /**
@@ -473,7 +498,7 @@ final class Locator
     {
         $unanswered = null;
 
-        $this->act($what, 'point', $point, function (array $answer) use ($send, &$unanswered): bool {
+        $this->act($what, 'point', $point, function (array $answer) use ($point, $send, &$unanswered): bool {
             $x = $answer['x'] ?? null;
             $y = $answer['y'] ?? null;
 
@@ -481,8 +506,19 @@ final class Locator
                 return false;
             }
 
+            // As `_checkFrameIsHitTarget()` of Playwright: each `iframe` on the way must get the
+            // point in its parent.
+            $onPage = $this->frame()->pointOnPage((float) $x, (float) $y, $point['action'], ($point['force'] ?? false) !== true, ($point['scroll'] ?? true) !== false);
+
+            if (is_string($onPage)) {
+                $this->hit();
+                $this->reason = $onPage;
+
+                return false;
+            }
+
             try {
-                $blocked = $this->sendAt((float) $x, (float) $y, $send);
+                $blocked = $this->sendAt($onPage[0], $onPage[1], $send);
             } catch (TimeoutException $timeoutException) {
                 // The click or hover itself got no answer, not a check of the wait: the wait ends,
                 // and the call is named after it, without the reason of an earlier attempt.
@@ -527,9 +563,9 @@ final class Locator
         } finally {
             if ($answered) {
                 try {
-                    $blocked = $this->query('hit')['blocked'] ?? null;
-                } catch (BrowserException) {
-                    // As Playwright: the events left the document, so they happened.
+                    $blocked = $this->hit();
+                } catch (BrowserException|GoneException) {
+                    // As Playwright: the events left the document, or its frame, so they happened.
                 }
             }
         }
@@ -613,18 +649,129 @@ final class Locator
     }
 
     /**
-     * A selector that Playwright does not parse, or whose engine fails, fails at once with the
-     * message of Playwright, as its server does not wait for such a selector.
+     * The answer of the operation in the frame of the page.
      *
      * @param  bool  $strict  false for a read of every match, which more than one match does not fail
      * @return Answer
      */
     private function query(string $operation, mixed $argument = null, bool $strict = true): array
     {
-        $arguments = [$this->chain(), $operation, $argument, $strict && $this->strict];
+        return $this->ask($this->page->frame(), $this->chain(), true, $operation, $argument, $strict && $this->strict);
+    }
 
+    /**
+     * The answer of the engine in the frame. As `frameSelectors.ts` of Playwright, the chain goes
+     * on in the frame of the first `iframe` of a part before `internal:control=enter-frame`, and
+     * from `internal:control=any-frame` on in each frame under it.
+     *
+     * @param  array<array-key, mixed>  $chain
+     * @param  bool  $visible  whether each frame on the way is visible
+     * @return Answer
+     */
+    private function ask(Frame $frame, array $chain, bool $visible, string $operation, mixed $argument, bool $strict): array
+    {
+        $answer = $this->engine($frame, [$chain, $operation, $argument, $strict, $visible]);
+        $this->frame = $frame;
+        $shown = static fn (int $index): bool => $visible && (is_array($answer['visible'] ?? null) ? $answer['visible'][$index] ?? null : null) === true;
+
+        if (is_array($answer['enter'] ?? null)) {
+            foreach ($frame->contentFrames($answer['count']) as $index => $child) {
+                if ($child instanceof Frame) {
+                    return $this->inChild(fn (): array => $this->ask($child, $answer['enter'], $shown($index), $operation, $argument, $strict));
+                }
+            }
+
+            return ['count' => 0];
+        }
+
+        $any = $answer['any'] ?? null;
+
+        if (! is_array($any) || ! is_array($any['here'] ?? null) || ! is_array($any['rest'] ?? null)) {
+            return $answer;
+        }
+
+        // As `_anyFrameCandidates()`: this frame with the matches so far, then the frames under
+        // them, depth first, each from its root.
+        $rest = $any['rest'];
+        $candidates = [[$frame, $any['here'], $visible]];
+        /** @param Closure(int): bool $shown */
+        $collect = function (Frame $parent, int $count, Closure $shown) use (&$collect, &$candidates, $rest): void {
+            foreach ($parent->contentFrames($count) as $index => $child) {
+                if ($child instanceof Frame) {
+                    $candidates[] = [$child, $rest, $shown($index)];
+                    $owners = $this->inChild(fn (): array => $this->engine($child, [[['css=frame,iframe']], 'owners', null, false, $shown($index)]));
+                    $collect($child, $owners['count'], static fn (int $inner): bool => $shown($index) && (is_array($owners['visible'] ?? null) ? $owners['visible'][$inner] ?? null : null) === true);
+                }
+            }
+        };
+        $collect($frame, $answer['count'], $shown);
+        $found = null;
+
+        // As `_callOnSelectorInternal()`: each frame is read first, and only the one frame with
+        // matches gets the operation.
+        /** @var list<array{Frame, array<array-key, mixed>, bool}> $candidates the frames that `$collect` added */
+        foreach ($candidates as $candidate) {
+            if ($this->inChild(fn (): array => $this->ask($candidate[0], $candidate[1], $candidate[2], 'count', null, $strict))['count'] === 0) {
+                continue;
+            }
+
+            if ($found !== null) {
+                throw $this->failed('The selector', 'frameLocator() matched elements in multiple frames');
+            }
+
+            $found = $candidate;
+        }
+
+        if ($found === null) {
+            $this->frame = $frame;
+
+            return ['count' => 0];
+        }
+
+        return $this->inChild(fn (): array => $this->ask($found[0], $found[1], $found[2], $operation, $argument, $strict));
+    }
+
+    /**
+     * As Playwright, which finds the frames again at each check: a frame inside the page that is
+     * gone during a check has no match, and the wait goes on.
+     *
+     * @param  Closure(): Answer  $ask
+     * @return Answer
+     */
+    private function inChild(Closure $ask): array
+    {
+        try {
+            return $ask();
+        } catch (GoneException) {
+            return ['count' => 0];
+        }
+    }
+
+    /**
+     * Ends the interceptor of the last click or hover in the frame of the element, and gives what
+     * got its events instead, or null.
+     */
+    private function hit(): mixed
+    {
+        return $this->engine($this->frame(), [[], 'hit', null, false, true])['blocked'] ?? null;
+    }
+
+    private function frame(): Frame
+    {
+        return $this->frame ?? $this->page->frame();
+    }
+
+    /**
+     * A selector that Playwright does not parse, or whose engine fails, fails at once with the
+     * message of Playwright, as its server does not wait for such a selector.
+     *
+     * @param  list<mixed>  $arguments
+     * @return Answer
+     */
+    private function engine(Frame $frame, array $arguments): array
+    {
         self::$engine ??= (string) file_get_contents(__DIR__.'/locator.js');
-        $answer = $this->page->call(self::$engine, $arguments);
+        $answer = $frame->call(self::$engine, $arguments);
 
         if (! is_array($answer) || ! is_int($answer['count'] ?? null)) {
             throw new BrowserException(sprintf('The page %s gave no response for the selector `%s`.', $this->page->url(), $this->name()));
@@ -634,8 +781,8 @@ final class Locator
             throw new BrowserException(sprintf('The selector `%s` on %s is not valid: %s', $this->name(), $this->page->url(), $answer['invalid']));
         }
 
-        if (is_string($answer['unbuilt'] ?? null)) {
-            throw NotImplementedException::usage(sprintf('`%s` in the selector `%s`', $answer['unbuilt'], $this->name()));
+        if (is_string($answer['failed'] ?? null)) {
+            throw $this->failed('The selector', $answer['failed']);
         }
 
         if (is_string($answer['out'] ?? null)) {

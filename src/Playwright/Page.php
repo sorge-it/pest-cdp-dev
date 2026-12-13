@@ -28,10 +28,9 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * One tab, driven over CDP the way Playwright drives a page: the navigations, the calls and the
- * waits go to its main frame, as in Playwright. `goto()`, `reload()`, `back()` and `forward()` wait
- * for `load` of a new document, and each wait ends at the call timeout of `Playwright` and names
- * the page.
+ * One tab, driven over CDP the way Playwright drives a page: the calls and the waits go to its main
+ * frame, or to the frame of `inFrame()`; the keyboard, the mouse, the screenshot, the viewport, the
+ * history and the reports belong to the tab, as to the `Page` of Playwright.
  *
  * @internal
  */
@@ -58,7 +57,17 @@ final class Page
      */
     private array $viewport = [1280, 720];
 
-    private readonly Frame $frame;
+    /**
+     * The frame that the calls of a frame of Playwright go to.
+     */
+    private Frame $frame;
+
+    /**
+     * The tab of a page of `inFrame()`; null for the tab itself.
+     */
+    private ?self $tab = null;
+
+    private readonly FrameManager $frames;
 
     private readonly Screenshotter $screenshotter;
 
@@ -67,12 +76,14 @@ final class Page
     private readonly Mouse $mouse;
 
     /**
-     * @var list<array{message: string}>
+     * The reports of each frame of the tab, by the id of the frame, as 5.3.0 keeps them by frame.
+     *
+     * @var array<string, list<array{message: string}>>
      */
     private array $javaScriptErrors = [];
 
     /**
-     * @var list<array{message: string}>
+     * @var array<string, list<array{message: string}>>
      */
     private array $consoleLogs = [];
 
@@ -87,14 +98,15 @@ final class Page
         private readonly Context $context,
         private readonly ?string $host = null,
     ) {
-        $this->frame = new Frame($this->page);
+        $this->frames = new FrameManager($this->page, fn (): array => $this->context->frameSetup());
+        $this->frame = $this->frames->main();
         $this->keyboard = new Keyboard($this);
         $this->mouse = new Mouse($this);
         // As Playwright: the crash is an event of the page, and ends each call of its frame.
         $this->page->getSession()->on('method:Inspector.targetCrashed', function (): void {
             $this->frame->markCrashed();
         });
-        $this->page->getSession()->on('method:Runtime.bindingCalled', function (array $params): void {
+        $this->frames->on('Runtime.bindingCalled', function (array $params): void {
             $this->report($params);
         });
         $this->page->getSession()->on('method:Input.dragIntercepted', function (array $params): void {
@@ -104,6 +116,35 @@ final class Page
 
         $scale = $this->context->options()['deviceScaleFactor'] ?? 1;
         $this->screenshotter = new Screenshotter($this->frame, (is_int($scale) || is_float($scale) ? (float) $scale : 0.0) ?: 1.0);
+    }
+
+    /**
+     * This tab with the calls of a frame of Playwright in the frame, as `withinFrame()` gives it:
+     * the locators, the scripts, the content, the URL, the navigation and its waits.
+     */
+    public function inFrame(Frame $frame): self
+    {
+        $page = clone $this->tab();
+        $page->frame = $frame;
+        $page->tab = $this->tab();
+
+        return $page;
+    }
+
+    /**
+     * The frame that the calls of a frame of Playwright go to.
+     */
+    public function frame(): Frame
+    {
+        return $this->frame;
+    }
+
+    /**
+     * The frames of the tab.
+     */
+    public function frames(): FrameManager
+    {
+        return $this->frames;
     }
 
     /**
@@ -139,8 +180,8 @@ final class Page
     }
 
     /**
-     * The errors that reached `window` of the page since it opened, in each of its documents, as
-     * pest-plugin-browser records them.
+     * The errors that reached `window` of the frame since it opened, in each of its documents, as
+     * pest-plugin-browser records them: those of the main frame for the tab.
      *
      * @return list<array{message: string}>
      */
@@ -148,12 +189,12 @@ final class Page
     {
         $this->readReports();
 
-        return $this->javaScriptErrors;
+        return $this->tab()->javaScriptErrors[$this->frame->id()] ?? [];
     }
 
     /**
-     * The `console.log()` calls of the page since it opened, in each of its documents, as
-     * pest-plugin-browser records them.
+     * The `console.log()` calls of the frame since it opened, in each of its documents, as
+     * pest-plugin-browser records them: those of the main frame for the tab.
      *
      * @return list<array{message: string}>
      */
@@ -161,7 +202,7 @@ final class Page
     {
         $this->readReports();
 
-        return $this->consoleLogs;
+        return $this->tab()->consoleLogs[$this->frame->id()] ?? [];
     }
 
     /**
@@ -172,7 +213,7 @@ final class Page
      */
     public function screenshot(bool $fullPage = true, ?string $filename = null): string
     {
-        $picture = $this->screenshotter->capture($fullPage, $this->viewport);
+        $picture = $this->screenshotter->capture($fullPage, $this->tab()->viewport);
 
         // As the screenshot of a failure in pest-plugin-browser: the name comes after the capture.
         return Screenshot::save($picture, $filename ?? Screenshot::name());
@@ -275,7 +316,7 @@ final class Page
 
     public function reload(): self
     {
-        $this->frame->reload();
+        $this->tab()->frame->reload();
 
         return $this;
     }
@@ -286,7 +327,7 @@ final class Page
      */
     public function back(): self
     {
-        $this->frame->back();
+        $this->tab()->frame->back();
 
         return $this;
     }
@@ -297,7 +338,7 @@ final class Page
      */
     public function forward(): self
     {
-        $this->frame->forward();
+        $this->tab()->frame->forward();
 
         return $this;
     }
@@ -308,7 +349,16 @@ final class Page
      */
     public function documents(): int
     {
-        return $this->frame->documents();
+        return $this->tab()->frame->documents();
+    }
+
+    /**
+     * The number of steps in the history that the tab has sent, so a caller can tell whether its
+     * call, such as `back()`, may have moved the page.
+     */
+    public function steps(): int
+    {
+        return $this->tab()->frame->steps();
     }
 
     /**
@@ -387,8 +437,9 @@ final class Page
     {
         $options = $this->context->options();
         $scale = $options['deviceScaleFactor'] ?? 1;
+        $tab = $this->tab();
 
-        $this->send('Emulation.setDeviceMetricsOverride', [
+        $tab->send('Emulation.setDeviceMetricsOverride', [
             'width' => $width,
             'height' => $height,
             'deviceScaleFactor' => is_int($scale) || is_float($scale) ? $scale : 1,
@@ -396,7 +447,7 @@ final class Page
             'screenWidth' => $width,
             'screenHeight' => $height,
         ]);
-        $this->viewport = [$width, $height];
+        $tab->viewport = [$width, $height];
     }
 
     public function context(): Context
@@ -419,7 +470,7 @@ final class Page
      */
     public function send(string $method, array $params = [], ?int $timeout = null): array
     {
-        return $this->frame->send($method, $params, $timeout);
+        return $this->tab()->frame->send($method, $params, $timeout);
     }
 
     /**
@@ -430,20 +481,28 @@ final class Page
      */
     public function sendAll(array $calls): void
     {
-        $this->frame->sendAll($calls);
+        $this->tab()->frame->sendAll($calls);
     }
 
     /**
-     * As 5.3.0: a call to the page first, as each report that the page sent before it comes
+     * The tab that the calls of the page of Playwright go to.
+     */
+    private function tab(): self
+    {
+        return $this->tab ?? $this;
+    }
+
+    /**
+     * As 5.3.0: a call to the frame first, as each report that the frame sent before it comes
      * before its answer.
      */
     private function readReports(): void
     {
-        $this->send('Runtime.evaluate', ['expression' => '0']);
+        $this->frame->send('Runtime.evaluate', ['expression' => '0']);
     }
 
     /**
-     * @param  array<array-key, mixed>  $params  of `Runtime.bindingCalled`
+     * @param  array<array-key, mixed>  $params  of `Runtime.bindingCalled`, with the `frameId` of `FrameManager`
      */
     private function report(array $params): void
     {
@@ -455,10 +514,11 @@ final class Page
         }
 
         $message = ['message' => is_string($entry['message'] ?? null) ? $entry['message'] : ''];
+        $frame = Call::string($params, 'frameId');
 
         match ($entry['kind'] ?? null) {
-            'error' => $this->javaScriptErrors[] = $message,
-            'log' => $this->consoleLogs[] = $message,
+            'error' => $this->javaScriptErrors[$frame][] = $message,
+            'log' => $this->consoleLogs[$frame][] = $message,
             default => null,
         };
     }

@@ -6,9 +6,13 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: Microsoft Corporation
 // SPDX-FileCopyrightText: 2026 Stefan Sorge
 // SPDX-License-Identifier: MIT AND Apache-2.0
-// Changed: ported for CDP, the drag in the main frame; see THIRD-PARTY-NOTICES.md.
+// Changed: ported for CDP, the drag in each frame; see THIRD-PARTY-NOTICES.md.
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
+
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 
 /**
  * The mouse of a page, as in Playwright: its point and its buttons stay between calls, and each
@@ -284,14 +288,29 @@ final class Mouse
             return;
         }
 
-        // A failed move leaves the listeners: the next one replaces them, and they start no drag.
-        $this->page->call(self::LISTEN);
+        // As Playwright, the listeners go to each frame, as a drag may start in any of them. A
+        // failed move leaves them: the next one replaces them, and they start no drag. A frame
+        // that fails, such as one the page removes, starts no drag.
+        $frames = $this->page->frames()->all();
+        $call = static function (Frame $frame, string $function): mixed {
+            try {
+                return $frame->call($function);
+            } catch (BrowserException|GoneException|TimeoutException) {
+                return false;
+            }
+        };
+
+        foreach ($frames as $frame) {
+            $call($frame, self::LISTEN);
+        }
+
         $this->page->send('Input.setInterceptDrags', ['enabled' => true]);
 
         try {
             $move();
+            $started = array_map(static fn (Frame $frame): mixed => $call($frame, self::CLEANUP), $frames);
 
-            if ($this->page->call(self::CLEANUP) === true) {
+            if (in_array(true, $started, true)) {
                 $this->page->waitFor('The start of the drag', fn (): bool => $this->intercepted !== null);
                 $this->drag = $this->intercepted;
             }

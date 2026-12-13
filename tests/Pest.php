@@ -94,6 +94,19 @@ function opened(string $url): PendingAwaitablePage
 }
 
 /**
+ * `frames.html`, open, with the frame of another site in its own process, as under site isolation.
+ * The scale factor is 1: Chrome lays out such a frame at half its size under a factor of 2.
+ */
+function framesPage(): PendingAwaitablePage
+{
+    Chromium::addArguments('--site-per-process');
+    $page = visit(site().'/frames.html', ['deviceScaleFactor' => 1]);
+    $page->url();
+
+    return $page;
+}
+
+/**
  * The message up to the picture of the page. The picture has the timeout of the page, so on a
  * loaded host it can miss it, and the message then ends before it.
  */

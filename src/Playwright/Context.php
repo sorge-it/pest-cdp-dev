@@ -18,6 +18,7 @@ use HeadlessChromium\Page as CdpPage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use Throwable;
 
@@ -176,11 +177,12 @@ final class Context
             return;
         }
 
+        // First, so a frame of another site that attaches during the calls gets the new state.
+        $this->offline = $offline;
+
         foreach ($this->pages as $page) {
             $this->emulateNetwork($page, $offline);
         }
-
-        $this->offline = $offline;
     }
 
     /**
@@ -228,6 +230,9 @@ final class Context
             $page->send('Page.addScriptToEvaluateOnNewDocument', ['source' => $script]);
         }
 
+        // As `crPage.ts`: a frame of another site runs in its own process, and comes as a target
+        // of its own, which `FrameManager` sets up and lets run.
+        $page->send('Target.setAutoAttach', FrameManager::AUTO_ATTACH);
         $this->pages[] = $page;
 
         return $page;
@@ -271,6 +276,23 @@ final class Context
     }
 
     /**
+     * The calls that set up a frame of another site in its own process, as `crPage.ts` sets up
+     * each session of a page: the emulation of the context, the network, the binding of the
+     * reports and the init scripts.
+     *
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function frameSetup(): array
+    {
+        return [
+            ...$this->emulation(),
+            ...($this->offline ? $this->network(true) : []),
+            ['Runtime.addBinding', ['name' => InitScript::BINDING_NAME]],
+            ...array_map(static fn (string $script): array => ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script]], $this->initScripts),
+        ];
+    }
+
+    /**
      * As the type of `geolocation` in the protocol of Playwright, with the `accuracy` of
      * `verifyGeolocation()`: 0 unless set.
      *
@@ -291,19 +313,32 @@ final class Context
      * As `Network.emulateNetworkConditions` of `crNetworkManager.ts`: a latency of 0 and a
      * throughput of -1 remove any throttling. Chrome stops a request of the page itself, such as a
      * `fetch()`, only while the domain `Network` is on, so it is on only while the page is offline,
-     * as in Playwright: its requests then end before the network (P1).
+     * as in Playwright: its requests then end before the network (P1). As in `crNetworkManager.ts`,
+     * each frame of another site gets the calls in its own session.
      */
     private function emulateNetwork(Page $page, bool $offline): void
     {
-        if ($offline) {
-            $page->send('Network.enable');
-        }
+        foreach ($this->network($offline) as [$method, $params]) {
+            $page->send($method, $params);
 
-        $page->send('Network.emulateNetworkConditions', ['offline' => $offline, 'latency' => 0, 'downloadThroughput' => -1, 'uploadThroughput' => -1]);
-
-        if (! $offline) {
-            $page->send('Network.disable');
+            foreach ($page->frames()->sessions() as $session) {
+                try {
+                    Call::send($session, $method, $params);
+                } catch (BrowserException|GoneException) {
+                    // As `_forEachSession()`: a frame of another site that just left takes nothing.
+                }
+            }
         }
+    }
+
+    /**
+     * @return list<array{string, array<string, mixed>}>
+     */
+    private function network(bool $offline): array
+    {
+        $conditions = ['Network.emulateNetworkConditions', ['offline' => $offline, 'latency' => 0, 'downloadThroughput' => -1, 'uploadThroughput' => -1]];
+
+        return $offline ? [['Network.enable', []], $conditions] : [$conditions, ['Network.disable', []]];
     }
 
     /**
@@ -415,20 +450,39 @@ final class Context
         $height = is_array($viewport) && is_int($viewport['height'] ?? null) ? $viewport['height'] : 720;
         $page->emulateViewport($width, $height);
 
+        foreach ($this->emulation() as [$method, $params]) {
+            $page->send($method, $params);
+        }
+
+        if ($this->offline) {
+            $this->emulateNetwork($page, true);
+        }
+    }
+
+    /**
+     * The emulation of the context for each session of a page, without the viewport and the
+     * network, which belong to the tab.
+     *
+     * @return list<array{string, array<string, mixed>}>
+     */
+    private function emulation(): array
+    {
+        $calls = [];
+
         if (($this->options['hasTouch'] ?? false) === true) {
-            $page->send('Emulation.setTouchEmulationEnabled', ['enabled' => true]);
+            $calls[] = ['Emulation.setTouchEmulationEnabled', ['enabled' => true]];
         }
 
         $locale = $this->options['locale'] ?? null;
 
         if (is_string($locale)) {
-            $page->send('Emulation.setLocaleOverride', ['locale' => $locale]);
+            $calls[] = ['Emulation.setLocaleOverride', ['locale' => $locale]];
         }
 
         $timezone = $this->options['timezoneId'] ?? null;
 
         if (is_string($timezone)) {
-            $page->send('Emulation.setTimezoneOverride', ['timezoneId' => $timezone]);
+            $calls[] = ['Emulation.setTimezoneOverride', ['timezoneId' => $timezone]];
         }
 
         $features = [];
@@ -444,25 +498,23 @@ final class Context
         }
 
         if ($features !== []) {
-            $page->send('Emulation.setEmulatedMedia', ['features' => $features]);
+            $calls[] = ['Emulation.setEmulatedMedia', ['features' => $features]];
         }
 
         if ($this->geolocation !== null) {
-            $page->send('Emulation.setGeolocationOverride', $this->geolocation);
-        }
-
-        if ($this->offline) {
-            $this->emulateNetwork($page, true);
+            $calls[] = ['Emulation.setGeolocationOverride', $this->geolocation];
         }
 
         $userAgent = $this->options['userAgent'] ?? null;
 
         if (is_string($userAgent) || is_string($locale)) {
-            $page->send('Emulation.setUserAgentOverride', [
+            $calls[] = ['Emulation.setUserAgentOverride', [
                 // As Playwright: an empty user agent keeps the one of the browser, and asks for none.
                 'userAgent' => is_string($userAgent) ? $userAgent : '',
                 ...(is_string($locale) ? ['acceptLanguage' => $locale] : []),
-            ]);
+            ]];
         }
+
+        return $calls;
     }
 }

@@ -80,7 +80,9 @@ final readonly class AwaitableWebpage
             ? fn (): Webpage => $this->step($name, $webpage, $server)
             : static fn (): mixed => $webpage->{$name}(...$arguments);
 
-        if (in_array($name, self::NEW_DOCUMENT, true)) {
+        // `navigate()` in the callback of `withinFrame()` loads a document of the frame only; the
+        // document of the tab stays, with its error.
+        if (in_array($name, self::NEW_DOCUMENT, true) && ($name === 'refresh' || $this->page->frame() === $this->page->frames()->main())) {
             $server->flush();
         }
 
@@ -114,19 +116,20 @@ final readonly class AwaitableWebpage
     }
 
     /**
-     * Calls `back()` or `forward()` of the `Webpage`. A step that brought a new document, or ran
-     * out of time, drops the error that the document before left, unless the new document left
-     * one of its own: an old error must not hide the timeout.
+     * Calls `back()` or `forward()` of the `Webpage`. A step that brought a new document, or was
+     * sent and ran out of time, drops the error that the document before left, unless the new
+     * document left one of its own: an old error must not hide the timeout.
      */
     private function step(string $name, Webpage $webpage, HttpServer $server): Webpage
     {
         $before = $server->lastThrowable();
         $documents = $this->page->documents();
+        $steps = $this->page->steps();
 
         try {
             $webpage->{$name}();
         } catch (TimeoutException $timeoutException) {
-            if ($server->lastThrowable() === $before) {
+            if ($this->page->steps() !== $steps && $server->lastThrowable() === $before) {
                 $server->flush();
             }
 

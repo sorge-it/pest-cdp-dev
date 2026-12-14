@@ -11,7 +11,7 @@ it('keeps the frames of the package out of the trace of a failed test, as 5.3.0 
     $source = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'src'.DIRECTORY_SEPARATOR;
 
     try {
-        (new Plugin)->handleArguments(['pest', '--headed']);
+        (new Plugin)->handleArguments(['pest', '--trace']);
         $trace = '';
     } catch (NotImplementedException $notImplementedException) {
         $trace = Filter::stackTraceFromThrowableAsString($notImplementedException);

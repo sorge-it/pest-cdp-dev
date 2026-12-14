@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use HeadlessChromium\Communication\Connection;
 use HeadlessChromium\Page as CdpPage;
 use JsonException;
 use Pest\Support\Container;
@@ -112,6 +113,11 @@ final class Page
      */
     private static ?string $axe = null;
 
+    /**
+     * The actions that run now, one inside another; only the outermost one waits for slowMo.
+     */
+    private static int $acting = 0;
+
     private bool $strictLocators = true;
 
     /**
@@ -140,6 +146,12 @@ final class Page
     private readonly Mouse $mouse;
 
     /**
+     * The connection of the browser, which outlives the page: slowMo waits on it after an action
+     * that closed its own page.
+     */
+    private readonly Connection $connection;
+
+    /**
      * The reports of each frame of the tab, by the id of the frame, as 5.3.0 keeps them by frame.
      *
      * @var array<string, list<array{message: string}>>
@@ -162,6 +174,7 @@ final class Page
         private readonly Context $context,
         private readonly ?string $host = null,
     ) {
+        $this->connection = $this->page->getSession()->getConnection();
         $this->frames = new FrameManager($this->page, $this->context->frameSetup(...), $this->context->workerSetup(...));
         $this->frame = $this->frames->main();
         $this->keyboard = new Keyboard($this);
@@ -201,6 +214,14 @@ final class Page
     public function frame(): Frame
     {
         return $this->frame;
+    }
+
+    /**
+     * Whether the page is still open and has not crashed, so a call can reach it.
+     */
+    public function isOpen(): bool
+    {
+        return $this->frame->broken() === null;
     }
 
     /**
@@ -445,6 +466,28 @@ final class Page
     }
 
     /**
+     * Runs the action, then waits the milliseconds of `Playwright::slowMo()` while the app answers
+     * the page, also after a failure, as `_doSlowMo()` of Playwright after each call with `slowMo`
+     * in `protocolMetainfo.ts`. An action inside another one does not wait.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $action
+     * @return T
+     */
+    public function action(Closure $action): mixed
+    {
+        self::$acting++;
+
+        try {
+            return $action();
+        } finally {
+            self::$acting--;
+            $this->slowDown();
+        }
+    }
+
+    /**
      * Opens the URL and waits for `load` of the document the page ends on, also after a redirect
      * by script. One timeout covers the navigation and the wait.
      *
@@ -452,14 +495,14 @@ final class Page
      */
     public function goto(string $url, array $options = []): self
     {
-        $this->frame->goto($url, $options);
+        $this->action(fn () => $this->frame->goto($url, $options));
 
         return $this;
     }
 
     public function reload(): self
     {
-        $this->tab()->frame->reload();
+        $this->action(fn () => $this->tab()->frame->reload());
 
         return $this;
     }
@@ -470,7 +513,7 @@ final class Page
      */
     public function back(): self
     {
-        $this->tab()->frame->back();
+        $this->action(fn () => $this->tab()->frame->back());
 
         return $this;
     }
@@ -481,7 +524,7 @@ final class Page
      */
     public function forward(): self
     {
-        $this->tab()->frame->forward();
+        $this->action(fn () => $this->tab()->frame->forward());
 
         return $this;
     }
@@ -697,6 +740,37 @@ final class Page
     public function sendAll(array $calls): void
     {
         $this->tab()->frame->sendAll($calls);
+    }
+
+    /**
+     * Waits for `Playwright::slowMo()` after the outermost action. As the timer of Playwright, the
+     * wait does not fail, so a failed action keeps its own error.
+     */
+    private function slowDown(): void
+    {
+        if (self::$acting > 0 || Playwright::slowMo() === 0) {
+            return;
+        }
+
+        try {
+            $this->pause(Playwright::slowMo());
+        } catch (GoneException) {
+            // The browser ended during the wait: the next call names it.
+        }
+    }
+
+    /**
+     * Waits the milliseconds while the app answers the page. The browser is read meanwhile, not the
+     * page, which the action may have closed.
+     */
+    private function pause(int $milliseconds): void
+    {
+        $deadline = hrtime(true) + $milliseconds * 1_000_000;
+
+        while (($left = $deadline - hrtime(true)) > 0) {
+            $this->connection->readData();
+            $this->connection->waitForData(min($left / 1e9, 0.05));
+        }
     }
 
     /**

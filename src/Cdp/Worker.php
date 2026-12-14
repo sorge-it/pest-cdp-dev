@@ -9,6 +9,7 @@ use ReflectionClass;
 use SorgeIt\CdpBrowserInstaller\InstallerException;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 
 /**
@@ -55,6 +56,28 @@ final class Worker
         self::$contexts = [];
 
         return $had;
+    }
+
+    /**
+     * Whether the running test opened a page: its context stays until the test ends.
+     */
+    public static function hasContexts(): bool
+    {
+        return self::$contexts !== [];
+    }
+
+    /**
+     * The page that the running test opened last and that is still open, if any.
+     */
+    public static function lastPage(): ?Page
+    {
+        if (! self::$chrome?->isRunning()) {
+            return null;
+        }
+
+        $pages = array_filter(array_map(static fn (Context $context): ?Page => $context->lastPage(), self::$contexts));
+
+        return $pages === [] ? null : $pages[array_key_last($pages)];
     }
 
     public static function close(): void

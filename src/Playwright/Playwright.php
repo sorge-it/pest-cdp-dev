@@ -5,39 +5,48 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use BadMethodCallException;
-use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
+use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 
 /**
  * The settings of pest-plugin-browser, under its name. A setting that is not built throws.
  *
- * @method static never browser(mixed ...$arguments)
- * @method static never defaultBrowserType()
- * @method static never headed()
- * @method static never host()
- * @method static never setDefaultBrowserType(mixed ...$arguments)
- * @method static never setHost(mixed ...$arguments)
- * @method static never setShouldDebugAssertions()
- * @method static never setSlowMo(mixed ...$arguments)
- * @method static never shouldDebugAssertions()
- * @method static never slowMo()
+ * @method static never setShouldTrace(mixed ...$arguments)
+ * @method static never shouldOpenTraces()
+ * @method static never shouldTrace()
  *
  * @internal
  */
 final class Playwright
 {
     /**
-     * As in 5.3.0, so a call that names it reaches the method, which is not built.
+     * The milliseconds of `--slow-mo` without a value, and of `slowMo()` without an argument.
      */
     public const int DEFAULT_SLOW_MO = 500;
+
+    /**
+     * @var array<string, BrowserFactory> by the name of the browser type in Playwright
+     */
+    private static array $browserTypes = [];
+
+    private static bool $headless = true;
+
+    private static bool $shouldDebugAssertions = false;
+
+    private static bool $shouldDiffOnScreenshotAssertions = false;
+
+    private static BrowserType $defaultBrowserType = BrowserType::CHROME;
 
     private static ColorScheme $defaultColorScheme = ColorScheme::LIGHT;
 
     private static int $timeout = 5_000;
 
-    private static bool $shouldDiffOnScreenshotAssertions = false;
+    private static int $slowMo = 0;
+
+    private static ?string $host = null;
 
     /**
      * @param  array<array-key, mixed>  $arguments
@@ -49,6 +58,74 @@ final class Playwright
         }
 
         throw new BadMethodCallException(sprintf('Call to undefined method %s::%s()', self::class, $name));
+    }
+
+    /**
+     * The browser of the type, which holds the browser of this worker. Only Chrome.
+     */
+    public static function browser(BrowserType $browserType): BrowserFactory
+    {
+        if ($browserType !== BrowserType::CHROME) {
+            throw BrowserNotSupportedException::unsupported();
+        }
+
+        $name = $browserType->toPlaywrightName();
+
+        return self::$browserTypes[$name] ??= new BrowserFactory;
+    }
+
+    /**
+     * Closes the browser and its pages; the next `visit()` starts a new one.
+     */
+    public static function close(): void
+    {
+        self::browser(BrowserType::CHROME)->close();
+        self::$browserTypes = [];
+    }
+
+    /**
+     * Ends the browser at once, as `close()`. In 5.3.0 the browser belongs to the Node server, which
+     * keeps it; here the package owns the process, which would stay until the end of the run.
+     */
+    public static function forget(): void
+    {
+        self::close();
+    }
+
+    /**
+     * Starts each browser from now on with a window.
+     */
+    public static function headed(): void
+    {
+        self::$headless = false;
+    }
+
+    public static function isHeadless(): bool
+    {
+        return self::$headless;
+    }
+
+    /**
+     * Opens the diff view of each failed `assertScreenshotMatches()`, as `--diff` does.
+     */
+    public static function setShouldDiffOnScreenshotAssertions(): void
+    {
+        self::$shouldDiffOnScreenshotAssertions = true;
+    }
+
+    public static function shouldShowDiffOnScreenshotAssertions(): bool
+    {
+        return self::$shouldDiffOnScreenshotAssertions;
+    }
+
+    public static function setColorScheme(ColorScheme $colorScheme): void
+    {
+        self::$defaultColorScheme = $colorScheme;
+    }
+
+    public static function defaultColorScheme(): ColorScheme
+    {
+        return self::$defaultColorScheme;
     }
 
     /**
@@ -67,6 +144,85 @@ final class Playwright
     }
 
     /**
+     * Milliseconds that each action waits after it, as `slowMo` of Playwright; 0 for none.
+     */
+    public static function setSlowMo(int $milliseconds): void
+    {
+        self::$slowMo = $milliseconds;
+    }
+
+    public static function slowMo(): int
+    {
+        return self::$slowMo;
+    }
+
+    public static function setUserAgent(string $userAgent): void
+    {
+        Defaults::setUserAgent($userAgent);
+    }
+
+    /**
+     * The host of each path of `visit()` and `navigate()` from now on, unless the page names its
+     * own; null for the address of the app server.
+     */
+    public static function setHost(?string $host): void
+    {
+        self::$host = $host;
+    }
+
+    public static function host(): ?string
+    {
+        return self::$host;
+    }
+
+    /**
+     * Stops after a failed browser test with an open page until a key is pressed, as `--debug`
+     * does.
+     */
+    public static function setShouldDebugAssertions(): void
+    {
+        self::$shouldDebugAssertions = true;
+    }
+
+    public static function shouldDebugAssertions(): bool
+    {
+        return self::$shouldDebugAssertions;
+    }
+
+    /**
+     * Whether the running test opened a page that is still open.
+     */
+    public static function hasContexts(): bool
+    {
+        return self::browser(BrowserType::CHROME)->hasContexts();
+    }
+
+    /**
+     * Closes the pages and contexts of the test; the browser stays for the next one.
+     */
+    public static function reset(): void
+    {
+        self::browser(BrowserType::CHROME)->reset();
+    }
+
+    /**
+     * Only Chrome: another type fails at once.
+     */
+    public static function setDefaultBrowserType(BrowserType $browserType): void
+    {
+        if ($browserType !== BrowserType::CHROME) {
+            throw BrowserNotSupportedException::unsupported();
+        }
+
+        self::$defaultBrowserType = $browserType;
+    }
+
+    public static function defaultBrowserType(): BrowserType
+    {
+        return self::$defaultBrowserType;
+    }
+
+    /**
      * Runs the callback with another timeout for each call to the browser. `timeout()` stays.
      *
      * @template T
@@ -77,54 +233,5 @@ final class Playwright
     public static function usingTimeout(int $timeout, callable $callback): mixed
     {
         return Defaults::usingCallTimeout($timeout, $callback);
-    }
-
-    public static function setColorScheme(ColorScheme $colorScheme): void
-    {
-        self::$defaultColorScheme = $colorScheme;
-    }
-
-    public static function defaultColorScheme(): ColorScheme
-    {
-        return self::$defaultColorScheme;
-    }
-
-    /**
-     * Opens the diff view of each failed `assertScreenshotMatches()`, as `--diff` does.
-     */
-    public static function setShouldDiffOnScreenshotAssertions(): void
-    {
-        self::$shouldDiffOnScreenshotAssertions = true;
-    }
-
-    public static function shouldShowDiffOnScreenshotAssertions(): bool
-    {
-        return self::$shouldDiffOnScreenshotAssertions;
-    }
-
-    public static function setUserAgent(string $userAgent): void
-    {
-        Defaults::setUserAgent($userAgent);
-    }
-
-    /**
-     * chrome-headless-shell has no window.
-     */
-    public static function isHeadless(): bool
-    {
-        return true;
-    }
-
-    /**
-     * Closes the pages and contexts of the test; the browser stays for the next one.
-     */
-    public static function reset(): void
-    {
-        Worker::reset();
-    }
-
-    public static function close(): void
-    {
-        Worker::close();
     }
 }

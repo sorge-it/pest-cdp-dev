@@ -6,11 +6,11 @@ namespace SorgeIt\PestPluginBrowserCdp\Api;
 
 use BadMethodCallException;
 use InvalidArgumentException;
+use Pest\Support\Shell;
 use Pest\TestSuite;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Enums\AccessibilityIssueLevel;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\ClickOptions;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
@@ -18,13 +18,12 @@ use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\AccessibilityFormatter;
 use SorgeIt\PestPluginBrowserCdp\Support\GuessLocator;
-use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 use SorgeIt\PestPluginBrowserCdp\Support\Url;
 
 /**
- * The methods of a page in pest-plugin-browser. A method of pest-plugin-browser that is not built
- * yet throws `NotImplementedException` with its name.
+ * The methods of a page in pest-plugin-browser. A name that pest-plugin-browser does not have is
+ * undefined.
  *
  * @phpstan-import-type Violations from AccessibilityFormatter
  */
@@ -57,10 +56,6 @@ final readonly class Webpage
      */
     public function __call(string $name, array $arguments): never
     {
-        if (PestPluginBrowser::has('Api\Webpage', $name)) {
-            throw NotImplementedException::method('Webpage', $name);
-        }
-
         throw new BadMethodCallException(sprintf('Call to undefined method %s::%s()', self::class, $name));
     }
 
@@ -197,6 +192,41 @@ final readonly class Webpage
         $this->page->waitForKey();
 
         return $this;
+    }
+
+    /**
+     * Waits for a key, as `wait()` without seconds. The test runs alone and with a window: the
+     * filter of browser tests finds the call in its code.
+     */
+    public function debug(): self
+    {
+        return $this->wait();
+    }
+
+    /**
+     * Dumps the HTML of the page with `dd()` of symfony/var-dumper and ends the run.
+     */
+    public function dd(): never
+    {
+        dd($this->page->content());
+    }
+
+    /**
+     * Opens the shell of Pest with the state of the app, as `test()->shell()` does.
+     */
+    public function shell(): self
+    {
+        Shell::open();
+
+        return $this;
+    }
+
+    /**
+     * Opens the shell of Pest, as `shell()`.
+     */
+    public function tinker(): self
+    {
+        return $this->shell();
     }
 
     /**

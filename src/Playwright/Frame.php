@@ -596,6 +596,25 @@ final class Frame
     }
 
     /**
+     * Why no answer and no event can come any more, as Playwright names it: a frame inside the page
+     * goes with the page, or alone when the page removes it.
+     */
+    public function broken(): ?string
+    {
+        if ($this->id !== null) {
+            return $this->frames->main()->broken() ?? ($this->frames->session($this->id) instanceof Session ? null : 'the frame is detached');
+        }
+
+        try {
+            $this->page->assertNotClosed();
+        } catch (TargetDestroyed) {
+            return sprintf('the page %s is closed', $this->url);
+        }
+
+        return $this->crashed ? sprintf('the page %s crashed', $this->url) : null;
+    }
+
+    /**
      * The value at the keys in the nested arrays of an answer of CDP, or null.
      */
     private static function at(mixed $value, string ...$keys): mixed
@@ -869,25 +888,6 @@ final class Frame
     private function lifecycle(): array
     {
         return $this->id === null ? $this->main()->getLifeCycle() : $this->frames->lifecycle($this->id);
-    }
-
-    /**
-     * Why no answer and no event can come any more, as Playwright names it: a frame inside the page
-     * goes with the page, or alone when the page removes it.
-     */
-    private function broken(): ?string
-    {
-        if ($this->id !== null) {
-            return $this->frames->main()->broken() ?? ($this->frames->session($this->id) instanceof Session ? null : 'the frame is detached');
-        }
-
-        try {
-            $this->page->assertNotClosed();
-        } catch (TargetDestroyed) {
-            return sprintf('the page %s is closed', $this->url);
-        }
-
-        return $this->crashed ? sprintf('the page %s crashed', $this->url) : null;
     }
 
     /**

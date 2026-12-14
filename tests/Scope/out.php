@@ -12,7 +12,10 @@ use SorgeIt\PestPluginBrowserCdp\Configuration;
 use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
 use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Drivers\NullableHttpServer;
+use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\BrowserFactory;
 use SorgeIt\PestPluginBrowserCdp\Playwright\ContextOptions;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -155,6 +158,16 @@ return [
         )),
     ],
     [
+        'row' => '`Execution`, `BrowserAlreadyClosedException`',
+        'finds' => static fn (): array => array_values(array_filter(
+            array_merge(...array_map(
+                static fn (string $name): array => ['SorgeIt\\PestPluginBrowserCdp\\'.$name, 'Pest\\Browser\\'.$name],
+                ['Execution', 'Exceptions\BrowserAlreadyClosedException', 'Exceptions\PlaywrightNotInstalledException', 'Exceptions\PlaywrightOutdatedException', 'Exceptions\PortNotFoundException', 'Exceptions\ServerNotFoundException'],
+            )),
+            class_exists(...),
+        )),
+    ],
+    [
         'row' => 'The option `clientCertificates` of `visit()`',
         'finds' => static fn (): array => $refusedOption('clientCertificates', [['origin' => 'https://example.test', 'cert' => 'Y2VydA==', 'key' => 'a2V5']]),
     ],
@@ -217,19 +230,25 @@ return [
             $found = $refused('inFirefox', 'inSafari');
             $calls = [
                 '--browser firefox' => static fn (): array => new Plugin()->handleArguments(['vendor/bin/pest', '--browser', 'firefox']),
-                'Playwright::setDefaultBrowserType(firefox)' => static fn (): mixed => Playwright::setDefaultBrowserType('firefox'),
+                '--browser safari' => static fn (): array => new Plugin()->handleArguments(['vendor/bin/pest', '--browser', 'safari']),
+                'Playwright::setDefaultBrowserType(FIREFOX)' => static function (): void {
+                    Playwright::setDefaultBrowserType(BrowserType::FIREFOX);
+                },
+                'Playwright::browser(SAFARI)' => static fn (): BrowserFactory => Playwright::browser(BrowserType::SAFARI),
             ];
 
             foreach ($calls as $name => $call) {
                 try {
                     $call();
                     $found[] = $name.' runs';
-                } catch (NotImplementedException) {
-                    // Not built, or refused for a browser other than Chrome.
+                } catch (BrowserNotSupportedException $browserNotSupportedException) {
+                    if ($browserNotSupportedException->getMessage() !== 'The specified browser type is not supported. Supported types are: chrome') {
+                        $found[] = $name.' fails with: '.$browserNotSupportedException->getMessage();
+                    }
                 }
             }
 
-            return $found;
+            return [...$found, ...(Playwright::defaultBrowserType() === BrowserType::CHROME ? [] : ['the default browser type '.Playwright::defaultBrowserType()->value])];
         },
     ],
     [

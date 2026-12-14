@@ -183,6 +183,32 @@
   `OptionNotSupportedInParallelException`.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes the view.
+- `headed()`, `--headed` and `Playwright::headed()` start the browser with a window and the flags
+  of Playwright for `headless: false`; `Playwright::isHeadless()` follows. A window needs a Chrome
+  that has one, set in `CDP_BROWSER_CHROME`: a start with `chrome-headless-shell` fails and names
+  the variable, and a start on Linux without an X server fails with the message of Playwright.
+  Another failed start shows the end of the error output of the browser after `Browser logs:`.
+  [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how.
+- `slowMo()`, `--slow-mo [ms]`, `Playwright::setSlowMo()` and `Playwright::slowMo()` let each
+  action that Playwright slows down wait, also after a failure, as in pest-plugin-browser 5.3.0.
+- `--debug`, `debug()` of `pest()->browser()`, `Playwright::setShouldDebugAssertions()` and
+  `Playwright::shouldDebugAssertions()` give each browser test a window; a failed test with an
+  open page names its failure and waits for a key, as 5.3.0 does. A test that calls `debug()` on
+  its page runs alone and waits for a key; `dd()` prints the page, and `shell()` and `tinker()`
+  open the shell of Pest.
+- `pest()->browser()->withHost()`, `Playwright::setHost()` and `Playwright::host()` open each path
+  of the run on a host, unless the page names its own, and the app server answers it.
+- `--browser chrome`, `Playwright::browser()`, `Playwright::setDefaultBrowserType()` and
+  `Playwright::defaultBrowserType()` take Chrome with `Enums\BrowserType`, and refuse another
+  browser with the `BrowserNotSupportedException` of 5.3.0. `--browser` reaches each worker of
+  `--parallel`; `--headed`, `--debug` and `--slow-mo` with `--parallel` fail at the start with an
+  `OptionNotSupportedInParallelException`, as in 5.3.0.
+- `Playwright::hasContexts()` tells whether the test opened a page, and `Playwright::forget()` ends
+  the browser of the worker;
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names why it ends here.
+- `Execution` and the exceptions of the Node server of pest-plugin-browser are out of
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 
 ## 0.1.1 - 2026-12-11
 

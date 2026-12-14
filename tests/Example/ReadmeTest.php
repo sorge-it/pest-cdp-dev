@@ -182,12 +182,12 @@ it('fails a visit of a path without an app with the message of the README', func
         ->toStartWith('The path `/dashboard` needs the Laravel app of the test, and no app serves this test.');
 });
 
-it('lists the built methods of the page in the text as the table of the API does, and counts none', function (): void {
-    $built = array_column(array_filter(readmeTable('| Method | State |'), static fn (array $row): bool => $row[1] === 'built'), 0);
-    $pageBuilt = array_map(static fn (string $method): string => '`'.substr($method, 10), array_values(array_filter($built, static fn (string $method): bool => str_starts_with($method, '`Webpage::'))));
+it('says in the text that each method of the page is built, as the table of the API does, and counts none', function (): void {
+    $page = array_filter(readmeTable('| Method | State |'), static fn (array $row): bool => str_starts_with($row[0], '`Webpage::'));
     $readme = (string) file_get_contents(__DIR__.'/../../README.md');
-    preg_match('/On `Webpage`, which takes each call on the page, these are built: (.*?)\. Every other/s', $readme, $list);
 
-    expect(preg_split('/,\s+(?:and\s+)?|\s+and\s+/', $list[1] ?? ''))->toBe($pageBuilt)
-        ->and($readme)->not->toMatch('/\b\d+ of (its|pest-plugin-browser\'s) \d+ methods/');
+    expect($page)->not->toBeEmpty()
+        ->and(array_values(array_unique(array_column($page, 1))))->toBe(['built'])
+        ->and($readme)->toContain('Each method of `Webpage`, which takes each call on the page, is built;')
+        ->not->toMatch('/\b\d+ of (its|pest-plugin-browser\'s) \d+ methods/');
 });

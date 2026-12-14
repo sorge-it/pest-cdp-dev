@@ -5,6 +5,9 @@ declare(strict_types=1);
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+use SorgeIt\PestPluginBrowserCdp\Plugin;
 use SorgeIt\PestPluginBrowserCdp\Profiles\Flag;
 use SorgeIt\PestPluginBrowserCdp\Profiles\Minimal;
 use SorgeIt\PestPluginBrowserCdp\Profiles\Profile;
@@ -190,6 +193,138 @@ it('starts the browser again at the next visit when the flags changed, and close
         ->and($first->isRunning())->toBeFalse()
         ->and($second->arguments())->toContain('--lang=de-DE')
         ->and(failure(fn (): mixed => $page->url()))->toContain('/elements.html is closed. A page closes at the end of its test, at a restart of the browser with other flags, or by itself.');
+});
+
+it('starts the browser with a window for headed(), as Playwright does, and names a browser or a system without one', function (): void {
+    $headless = Chromium::arguments();
+    $directory = userDataDirectories();
+    $bin = sys_get_temp_dir().'/cdp-headed-'.bin2hex(random_bytes(6));
+    mkdir($bin);
+    // A browser without a window, and one that ends as Chrome does on Linux without an X server.
+    $shell = $bin.'/chrome-headless-shell';
+    $noDisplay = $bin.'/chrome';
+    file_put_contents($shell, "#!/bin/sh\nexit 0\n");
+    // After the line of the X server, more output than the package keeps: the line stays.
+    file_put_contents($noDisplay, "#!/bin/sh\necho 'Missing X server or \$DISPLAY' >&2\necho 'The platform failed to initialize.  Exiting.' >&2\ni=1\nwhile [ \$i -le 400 ]; do echo \"noise \$i of the start\" >&2; i=\$((i + 1)); done\nexit 1\n");
+    // A browser that writes to its error output until a write fails: after its start, the output
+    // goes nowhere and cannot grow. PHP writes, as a shell may keep the line of a failed write and
+    // write it with the next one.
+    mkdir($bin.'/late');
+    $late = $bin.'/late/chrome';
+    $closed = $bin.'/closed';
+    file_put_contents($late, "#!/bin/sh\n".escapeshellarg(PHP_BINARY).' '.escapeshellarg(__DIR__.'/../Fixtures/stderr-writer.php').' '.escapeshellarg($closed)." &\nexec ".escapeshellarg(Worker::binary())." --headless \"\$@\"\n");
+    // A browser that ends with more error output than the message shows, and one that ends
+    // without any.
+    mkdir($bin.'/chatty');
+    mkdir($bin.'/silent');
+    $chatty = $bin.'/chatty/chrome';
+    $silent = $bin.'/silent/chrome';
+    file_put_contents($chatty, "#!/bin/sh\ni=1\nwhile [ \$i -le 300 ]; do echo \"line \$i of the error output\" >&2; i=\$((i + 1)); done\nexit 1\n");
+    file_put_contents($silent, "#!/bin/sh\nexit 3\n");
+    // An end that starts at a line, and a line longer than the message shows, of characters of
+    // two bytes: the end starts at a character.
+    $outputs = ['aligned' => str_repeat('X', 99)."\n".str_repeat('Y', 2_000)."\n".str_repeat('Z', 2_095), 'wide' => str_repeat('é', 2_100).'a'];
+
+    foreach ($outputs as $name => $text) {
+        mkdir($bin.'/'.$name);
+        file_put_contents($bin.'/'.$name.'.txt', $text);
+        file_put_contents($bin.'/'.$name.'/chrome', "#!/bin/sh\ncat '".$bin.'/'.$name.".txt' >&2\nexit 1\n");
+        chmod($bin.'/'.$name.'/chrome', 0o755);
+    }
+
+    $lines = array_map(static fn (int $line): string => sprintf('line %d of the error output', $line), range(1, 300));
+    $shown = [];
+
+    foreach (array_reverse($lines) as $line) {
+        if (strlen(implode("\n", [$line, ...$shown])) > 4_096) {
+            break;
+        }
+
+        array_unshift($shown, $line);
+    }
+
+    chmod($shell, 0o755);
+    chmod($noDisplay, 0o755);
+    chmod($late, 0o755);
+    chmod($chatty, 0o755);
+    chmod($silent, 0o755);
+    $started = static function (string $binary) use ($directory): string {
+        try {
+            Chrome::start($binary, 30_000, $directory)->close();
+        } catch (BrowserException $browserException) {
+            return $browserException->getMessage();
+        }
+
+        return 'started';
+    };
+    $window = null;
+    // The browser of the run, which the part with a window replaces for its start.
+    $pair = ['CDP_BROWSER_CHROME' => getenv('CDP_BROWSER_CHROME'), 'CDP_BROWSER_CHROMEDRIVER' => getenv('CDP_BROWSER_CHROMEDRIVER')];
+
+    try {
+        $parsed = [(new Plugin)->handleArguments(['pest', '--headed', '--filter=x']), Playwright::isHeadless()];
+        new ReflectionProperty(Playwright::class, 'headless')->setValue(null, true);
+        pest()->browser()->headed();
+        $headed = [Playwright::isHeadless(), Chromium::arguments()];
+        $failures = [$started($shell), $started($noDisplay), $started($late), $started($chatty), $started($silent), $started($bin.'/aligned/chrome'), $started($bin.'/wide/chrome')];
+        // The writer tries each 200 ms; the deadline leaves seconds for a slow machine.
+        $deadline = hrtime(true) + 5_000_000_000;
+
+        while (! is_file($closed) && hrtime(true) < $deadline) {
+            usleep(50_000);
+        }
+
+        $output = is_file($closed) ? (string) file_get_contents($closed) : 'held';
+
+        // A Chrome with a window, where the job of the CI names one, as on macOS.
+        $chrome = getenv('CDP_HEADED_CHROME');
+        $driver = getenv('CDP_HEADED_CHROMEDRIVER');
+
+        if (is_string($chrome) && $chrome !== '' && is_string($driver) && $driver !== '') {
+            putenv('CDP_BROWSER_CHROME='.$chrome);
+            putenv('CDP_BROWSER_CHROMEDRIVER='.$driver);
+            Playwright::close();
+            $window = [visit(site().'/index.html')->script('document.title'), workerChrome()->arguments()];
+        }
+    } finally {
+        Playwright::close();
+
+        foreach ($pair as $name => $value) {
+            putenv($value === false ? $name : $name.'='.$value);
+        }
+
+        new ReflectionProperty(Playwright::class, 'headless')->setValue(null, true);
+        removeTree($bin);
+    }
+
+    $box = implode("\n", [
+        '╔════════════════════════════════════════════════════════════════════════════════════════════════╗',
+        '║ Looks like you launched a headed browser without having a XServer running.                     ║',
+        "║ Set either 'headless: true' or use 'xvfb-run <your-playwright-app>' before running Playwright. ║",
+        '║                                                                                                ║',
+        '║ <3 Playwright Team                                                                             ║',
+        '╚════════════════════════════════════════════════════════════════════════════════════════════════╝',
+    ]);
+    // The flags that `_innerDefaultArgs()` of Playwright 1.65.1 sets only for `headless: true`.
+    $windowless = ['--headless', '--hide-scrollbars', '--mute-audio', Switches::POINTER];
+
+    expect($headless)->toContain(...$windowless)
+        ->and($parsed)->toBe([['pest', '--filter=x'], false])
+        ->and($headed)->toBe([false, array_values(array_diff($headless, $windowless))])
+        ->and(Playwright::isHeadless())->toBeTrue()
+        ->and($failures)->toBe([
+            $shell.' has no window: chrome-headless-shell runs only headless. For headed(), --headed and --debug, set CDP_BROWSER_CHROME to a Chrome with a window, such as /usr/bin/google-chrome, and CDP_BROWSER_CHROMEDRIVER to its ChromeDriver.',
+            $noDisplay." ended with exit code 1 before it responded on its DevTools pipe.\nBrowser logs:\n\n".$box,
+            'started',
+            // The end of the output, from a whole line, as the recent logs of Playwright.
+            $chatty." ended with exit code 1 before it responded on its DevTools pipe.\nBrowser logs:\n\n".implode("\n", $shown),
+            $silent.' ended with exit code 3 before it responded on its DevTools pipe.',
+            $bin."/aligned/chrome ended with exit code 1 before it responded on its DevTools pipe.\nBrowser logs:\n\n".str_repeat('Y', 2_000)."\n".str_repeat('Z', 2_095),
+            $bin."/wide/chrome ended with exit code 1 before it responded on its DevTools pipe.\nBrowser logs:\n\n".str_repeat('é', 2_048).'a',
+        ])
+        ->and(count($shown))->toBeGreaterThan(100)->toBeLessThan(300)
+        ->and($output)->toBe('closed')
+        ->and($window === null || ($window[0] === 'Fixture' && array_intersect($window[1], $windowless) === []))->toBeTrue(json_encode($window, JSON_THROW_ON_ERROR));
 });
 
 it('ships only the profile Minimal, which gives only flags to the driver, and the README gives each difference from Playwright an id, a reason, a measured cost and a test with that id', function (): void {

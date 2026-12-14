@@ -329,6 +329,16 @@ final class Context
     }
 
     /**
+     * The page that the context opened last and that is still open, if any.
+     */
+    public function lastPage(): ?Page
+    {
+        $open = array_filter($this->pages, static fn (Page $page): bool => $page->isOpen());
+
+        return $open === [] ? null : $open[array_key_last($open)];
+    }
+
+    /**
      * Closes the context and its pages. A call after the browser ended does nothing.
      */
     public function close(): void
@@ -514,7 +524,7 @@ final class Context
 
     /**
      * Gives each credential of the keys a new pair, made on an origin that WebCrypto takes, then
-     * runs `storage.js` on each origin.
+     * runs `storage.js` on each origin. Its navigations are not actions, so slowMo does not wait.
      *
      * @param  list<array{origin: string}>  $origins
      * @param  list<int>  $keys  the credentials without keys
@@ -524,7 +534,7 @@ final class Context
     private function restore(Page $page, array $origins, array $keys, array $credentials): array
     {
         if ($keys !== []) {
-            $page->goto('http://localhost/');
+            $page->frame()->goto('http://localhost/');
             /** @var list<array{string, string}> $pairs */
             $pairs = $page->call(self::KEY_PAIRS, [count($keys)]);
 
@@ -535,7 +545,7 @@ final class Context
         }
 
         foreach ($origins as $origin) {
-            $page->goto($origin['origin']);
+            $page->frame()->goto($origin['origin']);
             $error = $page->call((string) file_get_contents(__DIR__.'/storage.js'), [$origin]);
 
             if (is_string($error)) {

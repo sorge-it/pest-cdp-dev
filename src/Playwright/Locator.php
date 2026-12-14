@@ -268,18 +268,20 @@ final class Locator
             });
         };
 
-        if ($options->timeout === null) {
-            $click();
+        $this->page->action(function () use ($click, $options): void {
+            if ($options->timeout === null) {
+                $click();
 
-            return;
-        }
+                return;
+            }
 
-        // As in Playwright, a timeout of 0 is none, and one below 0 runs out at once.
-        if ($options->timeout < 0) {
-            throw TimeoutException::waiting(sprintf('The click on `%s`', $this->name()), $this->page->url(), $options->timeout);
-        }
+            // As in Playwright, a timeout of 0 is none, and one below 0 runs out at once.
+            if ($options->timeout < 0) {
+                throw TimeoutException::waiting(sprintf('The click on `%s`', $this->name()), $this->page->url(), $options->timeout);
+            }
 
-        Defaults::usingCallTimeout($options->timeout, $click);
+            Defaults::usingCallTimeout($options->timeout, $click);
+        });
     }
 
     /**
@@ -288,9 +290,9 @@ final class Locator
      */
     public function hover(): void
     {
-        $this->pointAt('The hover over', ['action' => 'hover'], function (float $x, float $y): void {
+        $this->page->action(fn () => $this->pointAt('The hover over', ['action' => 'hover'], function (float $x, float $y): void {
             $this->page->mouse()->move($x, $y);
-        });
+        }));
     }
 
     /**
@@ -300,19 +302,21 @@ final class Locator
      */
     public function dragTo(self $target): void
     {
-        $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
-        $mouse = $this->page->mouse();
+        $this->page->action(function () use ($target): void {
+            $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
+            $mouse = $this->page->mouse();
 
-        $this->pointAt('The drag of', ['action' => 'drag'], static function (float $x, float $y) use ($mouse): void {
-            $mouse->move($x, $y);
-            $mouse->down();
-        }, $deadline);
+            $this->pointAt('The drag of', ['action' => 'drag'], static function (float $x, float $y) use ($mouse): void {
+                $mouse->move($x, $y);
+                $mouse->down();
+            }, $deadline);
 
-        // As Playwright: a target that fails leaves the button down.
-        $target->pointAt('The drop onto', ['action' => 'drop'], static function (float $x, float $y) use ($mouse): void {
-            $mouse->move($x, $y);
-            $mouse->up();
-        }, $deadline);
+            // As Playwright: a target that fails leaves the button down.
+            $target->pointAt('The drop onto', ['action' => 'drop'], static function (float $x, float $y) use ($mouse): void {
+                $mouse->move($x, $y);
+                $mouse->up();
+            }, $deadline);
+        });
     }
 
     /**
@@ -323,7 +327,7 @@ final class Locator
      */
     public function fill(string $value): void
     {
-        $this->fillAs('The fill of', $value);
+        $this->page->action(fn () => $this->fillAs('The fill of', $value));
     }
 
     /**
@@ -331,7 +335,7 @@ final class Locator
      */
     public function clear(): void
     {
-        $this->fillAs('The clear of', '');
+        $this->page->action(fn () => $this->fillAs('The clear of', ''));
     }
 
     /**
@@ -345,7 +349,7 @@ final class Locator
     {
         $values = array_map(static fn (string|int $each): string => (string) $each, is_array($value) ? array_values($value) : [$value]);
 
-        $this->act('The select of', 'select', $values);
+        $this->page->action(fn (): array => $this->act('The select of', 'select', $values));
     }
 
     /**
@@ -353,7 +357,7 @@ final class Locator
      */
     public function check(): void
     {
-        $this->setChecked('The check of', true);
+        $this->page->action(fn () => $this->setChecked('The check of', true));
     }
 
     /**
@@ -361,7 +365,7 @@ final class Locator
      */
     public function uncheck(): void
     {
-        $this->setChecked('The uncheck of', false);
+        $this->page->action(fn () => $this->setChecked('The uncheck of', false));
     }
 
     /**
@@ -370,14 +374,16 @@ final class Locator
      */
     public function type(string $text, int $delay = 0): void
     {
-        $timeout = Defaults::callTimeout();
-        $deadline = hrtime(true) + $timeout * 1_000_000;
+        $this->page->action(function () use ($text, $delay): void {
+            $timeout = Defaults::callTimeout();
+            $deadline = hrtime(true) + $timeout * 1_000_000;
 
-        $this->act('The typing into', 'focus', deadline: $deadline);
+            $this->act('The typing into', 'focus', deadline: $deadline);
 
-        if (! $this->page->keyboard()->type($text, $delay, $deadline)) {
-            throw TimeoutException::waiting(sprintf('The typing into `%s`', $this->name()), $this->page->url(), $timeout);
-        }
+            if (! $this->page->keyboard()->type($text, $delay, $deadline)) {
+                throw TimeoutException::waiting(sprintf('The typing into `%s`', $this->name()), $this->page->url(), $timeout);
+            }
+        });
     }
 
     /**
@@ -401,8 +407,10 @@ final class Locator
         ]];
 
         // The wait checks the field without the file, so the file goes to the page once.
-        $this->act('The upload into', 'file input');
-        $this->act('The upload into', 'files', $payloads);
+        $this->page->action(function () use ($payloads): void {
+            $this->act('The upload into', 'file input');
+            $this->act('The upload into', 'files', $payloads);
+        });
     }
 
     /**
@@ -427,8 +435,10 @@ final class Locator
             throw new InvalidArgumentException(sprintf("`%s` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.", $key));
         }
 
-        $this->act('The press of '.$key.' on', 'focus');
-        $this->page->keyboard()->press($key);
+        $this->page->action(function () use ($key): void {
+            $this->act('The press of '.$key.' on', 'focus');
+            $this->page->keyboard()->press($key);
+        });
     }
 
     /**

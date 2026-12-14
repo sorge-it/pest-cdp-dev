@@ -20,6 +20,7 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Memory;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Support\JavaScriptSerializer;
@@ -57,6 +58,30 @@ final class Page
             .filter(img => img.complete && img.naturalWidth === 0)
             .map(img => img.src)
         JS;
+
+    /**
+     * As `waitForFunctionExpression()` of Playwright with the polling `raf`: true once the document
+     * is complete, checked at once and then at each frame. After the milliseconds left, it gives
+     * false and stops, as Playwright stops its poll at the timeout.
+     */
+    private const string READY = <<<'JS'
+        new Promise((resolve) => {
+            const end = Date.now() + %d;
+            const next = () => document.readyState === 'complete' ? resolve(true) : Date.now() >= end ? resolve(false) : requestAnimationFrame(next);
+            next();
+        })
+        JS;
+
+    /**
+     * axe-core takes the answers of its own origin only, so it would skip each frame of another
+     * origin, as it does in pest-plugin-browser.
+     */
+    private const string ALL_ORIGINS = 'axe.configure({ allowedOrigins: ["<unsafe_all_origins>"] })';
+
+    /**
+     * The source of axe-core, read once for the process.
+     */
+    private static ?string $axe = null;
 
     private bool $strictLocators = true;
 
@@ -400,6 +425,59 @@ final class Page
     }
 
     /**
+     * Waits until the document is complete, in the isolated world: a `requestAnimationFrame` of the
+     * page, such as one of fake timers, does not hold the wait. A navigation starts the check again
+     * in the new document, as in Playwright.
+     */
+    public function waitForReadyState(): void
+    {
+        $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
+
+        $this->waitFor('The ready state `complete`', function () use ($deadline): bool {
+            // Each check has the time left, so the wait ends at the timeout that it names.
+            $left = max(1, (int) ceil(($deadline - hrtime(true)) / 1_000_000));
+
+            try {
+                return Playwright::usingTimeout($left, fn (): mixed => $this->frame->evaluateRaw(sprintf(self::READY, $left), isolated: true)) === true;
+            } catch (BrowserException $browserException) {
+                return preg_match('/Inspected target navigated or closed|Execution context was destroyed/', $browserException->getMessage()) === 1 ? false : throw $browserException;
+            }
+        }, $deadline);
+    }
+
+    /**
+     * Loads axe-core into the frame and each frame inside it, where the page runs, as
+     * pest-plugin-browser does: a frame that has `window.axe` keeps it. Each axe it loads takes the
+     * answers of a frame of another origin too. Each frame waits for its document; as axe-core, it
+     * skips a frame inside that the page removes meanwhile.
+     */
+    public function injectAxe(): void
+    {
+        foreach ($this->frames->inside($this->frame) as $frame) {
+            try {
+                $this->loadAxe($frame);
+            } catch (BrowserException|GoneException $exception) {
+                $frame === $this->frame || $this->frames->frame($frame->id()) instanceof Frame ? throw $exception : null;
+            }
+        }
+    }
+
+    /**
+     * The violations of `axe.run()` in the frame, where the page runs, as pest-plugin-browser
+     * asks for them: the run has the timeout, but at least 5000 ms.
+     */
+    public function axe(): mixed
+    {
+        $timeout = max(5_000, Playwright::timeout());
+
+        try {
+            return Playwright::usingTimeout($timeout, fn (): mixed => $this->evaluate('async () => ((await window.axe.run()).violations)'));
+        } catch (TimeoutException $timeoutException) {
+            throw TimeoutException::waiting('The run of `window.axe`', $this->frame->url(), $timeout, $timeoutException);
+        }
+    }
+
+    /**
      * As `title()` of Playwright: `document.title`, read in the isolated world.
      */
     public function title(): string
@@ -511,6 +589,17 @@ final class Page
     public function sendAll(array $calls): void
     {
         $this->tab()->frame->sendAll($calls);
+    }
+
+    /**
+     * Loads axe-core into the frame unless it has `window.axe`.
+     */
+    private function loadAxe(Frame $frame): void
+    {
+        if ($frame->evaluateRaw('typeof window.axe === "undefined"') === true) {
+            $frame->evaluateRaw(self::$axe ??= (string) file_get_contents(dirname(__DIR__, 2).'/resources/js/axe.min.js'));
+            $frame->evaluateRaw(self::ALL_ORIGINS);
+        }
     }
 
     /**

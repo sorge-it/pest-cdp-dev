@@ -77,15 +77,15 @@ function spdxFiles(): array
 it('reads each row of its tables', function (): void {
     preg_match_all('/^\| `/m', (string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md'), $rows);
 
-    expect(count(noticeRows('pest-plugin-browser')) + count(noticeRows('Playwright')))->toBe(count($rows[0]));
+    expect(count(noticeRows('pest-plugin-browser')) + count(noticeRows('Playwright')) + count(noticeRows('axe-core')))->toBe(count($rows[0]));
 });
 
 it('names only files that exist', function (string $heading): void {
-    $files = array_values(array_filter(array_keys(noticeRows($heading)), static fn (string $path): bool => str_starts_with($path, 'src/')));
+    $files = array_values(array_filter(array_keys(noticeRows($heading)), static fn (string $path): bool => str_starts_with($path, 'src/') || str_starts_with($path, 'resources/')));
 
     expect($files)->not->toBeEmpty()
         ->and(array_values(array_filter($files, static fn (string $file): bool => ! is_file(PACKAGE.'/'.$file))))->toBe([]);
-})->with(['pest-plugin-browser', 'Playwright']);
+})->with(['pest-plugin-browser', 'Playwright', 'axe-core']);
 
 it('gives the copyright notice of pest-plugin-browser', function (): void {
     expect((string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md'))
@@ -133,6 +133,29 @@ it('has the text of each license it names, and of no other', function (): void {
     preg_match_all('/[A-Za-z0-9.-]+/', str_replace(' AND ', ' ', $composer['license']), $named);
     $texts = array_map(static fn (string $path): string => basename($path, '.txt'), glob(PACKAGE.'/LICENSES/*.txt') ?: []);
 
-    expect($named[0])->toEqualCanonicalizing(['MIT', 'Apache-2.0'])
+    expect($named[0])->toEqualCanonicalizing(['MIT', 'Apache-2.0', 'MPL-2.0', 'ISC'])
         ->and($texts)->toEqualCanonicalizing($named[0]);
+});
+
+it('pins axe-core to the file of its release, and names its version, its source and its licenses', function (): void {
+    $file = PACKAGE.'/resources/js/axe.min.js';
+    $notices = (string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md');
+    $hash = 'sha256-iAlwwIFwc2DmTzTOol/5GJL1vJVnWwd2kluXCd2KaLs=';
+    preg_match('/\A\/\*! axe v(\S+)\n \* (Copyright .+)\n/', (string) file_get_contents($file, length: 256), $banner);
+    preg_match_all('/^\| `[^`]+` \| (\S+) \| Copyright /m', $notices, $packages);
+
+    // The SHA-256 that `sri-history.json` of axe-core gives for `axe.min.js` of 4.10.3.
+    expect('sha256-'.base64_encode((string) hash_file('sha256', $file, true)))->toBe($hash)
+        ->and(array_slice($banner, 1))->toBe(['4.10.3', 'Copyright (c) 2015 - 2025 Deque Systems, Inc.'])
+        ->and($notices)->toContain("| `resources/js/axe.min.js` | All, unchanged | `axe.min.js` |\n")
+        ->toContain('[`axe-core@4.10.3`](https://www.npmjs.com/package/axe-core/v/4.10.3)')
+        ->toContain('`'.$hash.'`')
+        ->toContain('[dequelabs/axe-core](https://github.com/dequelabs/axe-core) at tag `v4.10.3` (commit')
+        ->toContain("\n- License: MPL-2.0, see [`LICENSES/MPL-2.0.txt`](LICENSES/MPL-2.0.txt).\n")
+        ->toContain("\n- Copyright notice, word for word: Copyright (c) 2015 - 2025 Deque Systems, Inc.\n")
+        // The packages in the file, from its `LICENSE-3RD-PARTY.txt`.
+        ->and(array_count_values($packages[1]))->toBe(['MIT' => 12, 'ISC' => 9])
+        ->and(PACKAGE.'/LICENSES/MPL-2.0.txt')->toBeFile()
+        ->and(PACKAGE.'/LICENSES/ISC.txt')->toBeFile()
+        ->and(composerJson()['license'])->toBe('(MIT AND Apache-2.0 AND MPL-2.0 AND ISC)');
 });

@@ -467,23 +467,24 @@ Do not use it for:
   `assertDisabled()`, `assertDontSee()`, `assertDontSeeIn()`, `assertDontSeeLink()`,
   `assertEnabled()`, `assertFocused()`, `assertFragmentBeginsWith()`, `assertFragmentIs()`,
   `assertFragmentIsNot()`, `assertHostIs()`, `assertHostIsNot()`, `assertIndeterminate()`,
-  `assertMissing()`, `assertNoBrokenImages()`, `assertNoConsoleLogs()`,
-  `assertNoJavaScriptErrors()`, `assertNoMissingImages()`, `assertNoSmoke()`, `assertNotChecked()`,
-  `assertNotFocused()`, `assertNotPresent()`, `assertNotSelected()`, `assertPathBeginsWith()`,
-  `assertPathContains()`, `assertPathEndsWith()`, `assertPathIs()`, `assertPathIsNot()`,
-  `assertPortIs()`, `assertPortIsNot()`, `assertPresent()`, `assertQueryStringHas()`,
-  `assertQueryStringMissing()`, `assertRadioNotSelected()`, `assertRadioSelected()`,
-  `assertRoute()`, `assertSchemeIs()`, `assertSchemeIsNot()`, `assertScript()`, `assertSee()`,
-  `assertSeeAnythingIn()`, `assertSeeIn()`, `assertSeeLink()`, `assertSeeNothingIn()`,
-  `assertSelected()`, `assertSourceHas()`, `assertSourceInHas()`, `assertSourceInMissing()`,
-  `assertSourceMissing()`, `assertTitle()`, `assertTitleContains()`, `assertUrlIs()`,
-  `assertValue()`, `assertValueIsNot()`, `assertVisible()`, `attach()`, `attribute()`, `back()`,
-  `check()`, `clear()`, `click()`, `content()`, `drag()`, `fill()`, `forward()`, `hover()`,
-  `keys()`, `navigate()`, `offline()`, `online()`, `press()`, `pressAndWaitFor()`, `radio()`,
-  `refresh()`, `resize()`, `rightClick()`, `screenshot()`, `script()`, `select()`, `submit()`,
-  `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`, `value()`, `wait()`, `waitForEvent()`,
-  `waitForKey()`, `waitForText()`, `withKeyDown()` and `withinFrame()`. Every other method throws a
-  `NotImplementedException` that names it, at run time. `press()` is `click()`, as in the original.
+  `assertMissing()`, `assertNoAccessibilityIssues()`, `assertNoBrokenImages()`,
+  `assertNoConsoleLogs()`, `assertNoJavaScriptErrors()`, `assertNoMissingImages()`,
+  `assertNoSmoke()`, `assertNotChecked()`, `assertNotFocused()`, `assertNotPresent()`,
+  `assertNotSelected()`, `assertPathBeginsWith()`, `assertPathContains()`, `assertPathEndsWith()`,
+  `assertPathIs()`, `assertPathIsNot()`, `assertPortIs()`, `assertPortIsNot()`, `assertPresent()`,
+  `assertQueryStringHas()`, `assertQueryStringMissing()`, `assertRadioNotSelected()`,
+  `assertRadioSelected()`, `assertRoute()`, `assertSchemeIs()`, `assertSchemeIsNot()`,
+  `assertScript()`, `assertSee()`, `assertSeeAnythingIn()`, `assertSeeIn()`, `assertSeeLink()`,
+  `assertSeeNothingIn()`, `assertSelected()`, `assertSourceHas()`, `assertSourceInHas()`,
+  `assertSourceInMissing()`, `assertSourceMissing()`, `assertTitle()`, `assertTitleContains()`,
+  `assertUrlIs()`, `assertValue()`, `assertValueIsNot()`, `assertVisible()`, `attach()`,
+  `attribute()`, `back()`, `check()`, `clear()`, `click()`, `content()`, `drag()`, `fill()`,
+  `forward()`, `hover()`, `keys()`, `navigate()`, `offline()`, `online()`, `press()`,
+  `pressAndWaitFor()`, `radio()`, `refresh()`, `resize()`, `rightClick()`, `screenshot()`,
+  `script()`, `select()`, `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`,
+  `value()`, `wait()`, `waitForEvent()`, `waitForKey()`, `waitForText()`, `withKeyDown()` and
+  `withinFrame()`. Every other method throws a `NotImplementedException` that names it, at run time.
+  `press()` is `click()`, as in the original.
 - **`fill()` and `type()`** take any text for a text field, a textarea or an element with
   `contenteditable`; `type()` is `fill()`, as in the original. A text field is an input without a
   type, of a type that the browser does not know, or of the type `text`, `email`, `password`,
@@ -502,14 +503,13 @@ Do not use it for:
   fails and names the method. livewire/livewire
   [3.8.12](https://github.com/livewire/livewire/blob/v3.8.12/src/LivewireManager.php) always uses
   Dusk.
-- **These classes of the original, among others, have no counterpart here:**
-  `Enums\BrowserType`, `Enums\AccessibilityIssueLevel`, `Execution`, and the
-  exceptions `BrowserAlreadyClosedException`, `BrowserNotSupportedException`,
+- **These classes of the original, among others, have no counterpart here:** `Enums\BrowserType`,
+  `Execution`, and the exceptions `BrowserAlreadyClosedException`, `BrowserNotSupportedException`,
   `OptionNotSupportedInParallelException`, `PlaywrightNotInstalledException`,
   `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException`, each in the
-  `Pest\Browser` namespace. A test that loads one, such as `BrowserType::CHROME`, fails with
-  `Class "Pest\Browser\Enums\BrowserType" not found`; a `catch` of one of these exceptions catches
-  nothing.
+  `Pest\Browser` namespace. A test that loads one, such as `BrowserType::CHROME`, fails
+  with `Class "Pest\Browser\Enums\BrowserType" not found`; a `catch` of one of these exceptions
+  catches nothing.
 - **`click()` does not wait for a navigation that it starts,** as Playwright does without
   `noWaitAfter`.
 - **Command-line options.** `--browser`, `--debug`, `--diff`, `--headed`, `--slow-mo` and `--trace` throw a
@@ -771,7 +771,7 @@ classes of the package.
 | `Webpage::assertHostIsNot()` | built |
 | `Webpage::assertIndeterminate()` | built |
 | `Webpage::assertMissing()` | built |
-| `Webpage::assertNoAccessibilityIssues()` | not yet |
+| `Webpage::assertNoAccessibilityIssues()` | built |
 | `Webpage::assertNoBrokenImages()` | built |
 | `Webpage::assertNoConsoleLogs()` | built |
 | `Webpage::assertNoJavaScriptErrors()` | built |
@@ -1158,6 +1158,17 @@ the cookies of the host are missing
 ([`PendingAwaitablePage` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Api/PendingAwaitablePage.php)).
 This fixes a fault in the code of 5.3.0.
 
+`assertNoAccessibilityIssues()` also finds the violations of a frame of another origin. 5.3.0 loads
+axe-core into such a frame too, but axe-core takes the answers of its own origin only, unless
+`allowedOrigins` names others. So 5.3.0 skips that frame without a word
+([`injectAxe()` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Page.php)).
+Here each axe-core that the package loads takes the answers of every origin. A page with its own
+`window.axe` keeps its settings. The report names an element in a shadow root by the selector of
+each host and of the element, joined by a space, as it joins the selectors of the frames on the
+way. axe-core gives that target as a list inside the list, and 5.3.0 fails on it with a `TypeError`
+([`AccessibilityFormatter` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Support/AccessibilityFormatter.php)).
+Each fixes a fault in the code of 5.3.0.
+
 In the callback of `withinFrame()`, the calls that Playwright has only on a page go to the tab: the
 keyboard, the mouse, `screenshot()`, `resize()`, `refresh()`, `back()` and `forward()`. 5.3.0
 makes a `Page` from the GUID of the frame and sends these calls to the frame, which has no such
@@ -1334,7 +1345,7 @@ package does not have, because it speaks CDP over a pipe without Node.
 | C4 | A wait waits for its state, such as `networkidle`, from the events of the page; `Page::waitForFunction()` and `Page::waitForURL()` are out of [scope](#scope). 5.3.0 makes `Page::waitForFunction()` wait (#333); its `waitForEvent()` and `waitForURL()` still return at once, as in 5.2.0. | Playwright | [pest-plugin-browser #273](https://github.com/pestphp/pest-plugin-browser/pull/273), [pest-plugin-browser #256](https://github.com/pestphp/pest-plugin-browser/pull/256), [pest-plugin-browser #333](https://github.com/pestphp/pest-plugin-browser/pull/333) |
 | C5 | A call or a wait fails at once, without spinning, when the browser ends or the pipe closes. 5.3.0 fails a call when the connection to the Node server closes, and connects again for the next test (#319). | Playwright | [pest-plugin-browser #277](https://github.com/pestphp/pest-plugin-browser/pull/277), [pest-plugin-browser #282](https://github.com/pestphp/pest-plugin-browser/pull/282), [pest-plugin-browser #319](https://github.com/pestphp/pest-plugin-browser/pull/319), [Playwright #43200](https://github.com/microsoft/playwright/issues/43200) |
 | C6 | A call that gets no response fails at its timeout and names the page. | Playwright | [pest-plugin-browser #301](https://github.com/pestphp/pest-plugin-browser/pull/301), [Pest #1855](https://github.com/pestphp/pest/issues/1855) |
-| C7 | One browser serves the tests of a worker, with a new context for each page; the context closes after the test. The script in each page carries no axe-core, as in 5.3.0. | Playwright | [pest-plugin-browser #290](https://github.com/pestphp/pest-plugin-browser/pull/290), [Pest #1480](https://github.com/pestphp/pest/issues/1480), [Playwright #6319](https://github.com/microsoft/playwright/issues/6319) |
+| C7 | One browser serves the tests of a worker, with a new context for each page; the context closes after the test. The script in each page carries no axe-core; `assertNoAccessibilityIssues()` loads it, as in 5.3.0. | Playwright | [pest-plugin-browser #290](https://github.com/pestphp/pest-plugin-browser/pull/290), [Pest #1480](https://github.com/pestphp/pest/issues/1480), [Playwright #6319](https://github.com/microsoft/playwright/issues/6319) |
 | C8 | The error of a browser that cannot start names its binary and its exit code. Installing on other platforms, such as Linux arm64 or Alpine Linux, belongs to `sorge-it/cdp-browser-installer`. | Playwright | [Pest #1563](https://github.com/pestphp/pest/issues/1563), [Playwright #9199](https://github.com/microsoft/playwright/issues/9199), [Playwright #43998](https://github.com/microsoft/playwright/issues/43998) |
 
 ### Selectors, actions and screenshots
@@ -1586,6 +1597,18 @@ message names the `src` of each, as the browser resolves it. `assertNoMissingIma
 `assertNoBrokenImages()`, as in the original. Each of these assertions is repeated until it holds
 or the timeout has passed, as in the original, so an image that a script replaces later passes.
 
+`assertNoAccessibilityIssues()` waits for `networkidle` and for a `document.readyState` of
+`complete`. Then it loads axe-core 4.10.3, the version of 5.3.0, into the document and into each
+frame inside it, also a frame of another site. A page without the assertion never gets axe-core. A
+frame with its own `window.axe` keeps it, and that axe runs, as in 5.3.0. Each frame waits for its
+document, as in 5.3.0; only a frame inside that the page removes meanwhile is skipped, as axe-core
+skips it. `axe.run()` has the timeout, but at least 5000 ms. The level counts the violations up to
+an impact: 0 `critical`, 1 `serious`, the default, 2 `moderate` and 3 `minor`. Another level throws
+an `InvalidArgumentException` after the waits, as in 5.3.0. A violation without an impact counts at
+each level. The message is the report of 5.3.0: the number of violations, then the impact, the help
+and its link of each, and for each element its selector, its HTML, the messages of its checks and
+the related elements. The assertion runs once and is not repeated until the timeout, as in 5.3.0.
+
 `screenshot()` takes one pixel for each CSS pixel, as Playwright does with `scale: 'css'`. Before
 the capture it ends each finite animation and starts each infinite one again; after it, the infinite
 ones run on. A failed assertion saves a screenshot of the whole page under the name of the test, as
@@ -1653,11 +1676,14 @@ checks and what a pull request needs. Report a vulnerability privately, as
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE), except for the parts that come from pest-plugin-browser (MIT) and
-from Playwright (Apache-2.0). [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists each of
-these files with its origin and copyright; [`LICENSES/`](LICENSES) holds the texts of both
-licenses, and [`NOTICE`](NOTICE) the notice of Playwright. Each file with code from Playwright
-starts with SPDX tags. For the package as a whole, `composer.json` declares `(MIT AND Apache-2.0)`.
+MIT, see [`LICENSE`](LICENSE), except for the parts that come from pest-plugin-browser (MIT), from
+Playwright (Apache-2.0) and from axe-core 4.10.3 (MPL-2.0, with parts under MIT and ISC).
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists each of these files with its origin and
+copyright; [`LICENSES/`](LICENSES) holds the texts of the licenses, and [`NOTICE`](NOTICE) the
+notice of Playwright. Each file with code from Playwright starts with SPDX tags.
+`resources/js/axe.min.js` is the file of axe-core, unchanged, with its notice; its source code is
+[dequelabs/axe-core](https://github.com/dequelabs/axe-core/tree/v4.10.3) at tag `v4.10.3`. For the
+package as a whole, `composer.json` declares `(MIT AND Apache-2.0 AND MPL-2.0 AND ISC)`.
 
 ### Trademarks
 

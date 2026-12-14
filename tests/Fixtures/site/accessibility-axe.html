@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Own axe</title>
+</head>
+<body>
+<main>
+    <h1>Own axe</h1>
+</main>
+<script>
+    // The page brings its own axe: its run gives `window.violations` after the milliseconds of
+    // `ms`, or never without them.
+    const ms = new URLSearchParams(location.search).get('ms');
+    window.runs = 0;
+    window.axe = {
+        run: () => new Promise((resolve) => {
+            window.runs++;
+
+            if (ms !== null) {
+                setTimeout(() => resolve({violations: window.violations}), Number(ms));
+            }
+        }),
+    };
+</script>
+</body>
+</html>

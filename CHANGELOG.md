@@ -143,6 +143,18 @@
   JavaScript errors, and each image that is broken after `load`.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
+- `assertNoAccessibilityIssues()` checks the page and each frame inside it with axe-core 4.10.3, as
+  in pest-plugin-browser 5.3.0, with its levels and its report. axe-core comes into the page with
+  the assertion only. `Pest\Browser\Enums\AccessibilityIssueLevel` and
+  `Pest\Browser\Support\AccessibilityFormatter` exist. Unlike in 5.3.0, a frame of another origin
+  counts, and the report names an element in a shadow root;
+  [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names why.
+- The package holds `resources/js/axe.min.js` of axe-core 4.10.3, unchanged, under MPL-2.0, with
+  parts under MIT and ISC; `composer.json` declares `(MIT AND Apache-2.0 AND MPL-2.0 AND ISC)`.
+  [License](https://github.com/sorge-it/pest-plugin-browser-cdp#license) and
+  [`THIRD-PARTY-NOTICES.md`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/THIRD-PARTY-NOTICES.md)
+  name each.
 
 ## 0.1.1 - 2026-12-11
 

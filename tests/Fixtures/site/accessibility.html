@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Accessibility</title>
+</head>
+<body>
+<main>
+    <h1>Accessibility</h1>
+    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Logo">
+</main>
+<script>
+    const params = new URLSearchParams(location.search);
+    const main = document.querySelector('main');
+
+    // A violation of each impact: an image without `alt` is critical, a link without a name
+    // serious, a skipped heading level moderate, and an empty heading minor.
+    if (params.has('issues')) {
+        main.insertAdjacentHTML('beforeend', '<img id="no-alt" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><a id="no-name" href="second.html"></a><h3>Skipped</h3><h4 id="empty"></h4>');
+    }
+
+    // The image without `alt` in a shadow root.
+    if (params.has('shadow')) {
+        const host = document.createElement('div');
+        host.id = 'host';
+        host.attachShadow({mode: 'open'}).innerHTML = '<img id="shadowed" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">';
+        main.append(host);
+    }
+
+    // The frame of the same origin, or of another site: the same server under another host name.
+    // With `gone`, the frame removes itself at its first read of `window.axe`. With `blank`, the
+    // frame has no source, and the page writes an image without `alt` into its body.
+    if (params.has('frame')) {
+        const frame = document.createElement('iframe');
+        const kind = params.get('frame');
+        frame.title = 'Embedded';
+
+        if (kind !== 'blank') {
+            frame.src = kind === 'cross' ? `${location.protocol}//localhost:${location.port}/accessibility-frame.html` : `accessibility-frame.html${kind === 'gone' ? '?gone' : ''}`;
+        }
+
+        main.append(frame);
+
+        if (kind === 'blank') {
+            frame.contentDocument.body.innerHTML = '<img id="blank" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">';
+        }
+    }
+
+    // After `load`, with the document complete, a request that takes the milliseconds of `fetch`
+    // adds an image without `alt` when it ends.
+    if (params.has('fetch')) {
+        addEventListener('load', () => fetch(`/hang.php?ms=${Number(params.get('fetch'))}`).then(() => {
+            main.insertAdjacentHTML('beforeend', '<img id="fetched" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">');
+        }));
+    }
+
+    // After `load`, `document.open()` starts the document again: it stays `loading` until
+    // `document.close()` after the milliseconds of `close`, which first writes an image without
+    // `alt`.
+    if (params.has('open')) {
+        addEventListener('load', () => setTimeout(() => {
+            const close = params.get('close');
+            document.open();
+            document.write('<!DOCTYPE html><html lang="en"><head><title>Opened</title></head><body><main><h1>Opened</h1>');
+
+            if (close !== null) {
+                setTimeout(() => {
+                    document.write('<img id="late" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></main></body></html>');
+                    document.close();
+                }, Number(close));
+            }
+        }, 100));
+    }
+</script>
+</body>
+</html>

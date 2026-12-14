@@ -278,13 +278,14 @@ final class Context
 
         $page = new Page($cdpPage, $this, $host);
         // chrome-php enables the network, and each event of a request then carries its whole body:
-        // a form post of 25 MB took more than 128 MB of memory to read. Nothing here listens to
-        // it; `networkidle` comes from `Page.lifecycleEvent`.
+        // a form post of 25 MB took more than 128 MB of memory to read. A trace turns it on again
+        // without the bodies; `networkidle` comes from `Page.lifecycleEvent`.
         $page->send('Network.disable');
         // For `Inspector.targetCrashed`: a crashed page then fails at once, not at the timeout.
         $page->send('Inspector.enable');
 
         $this->network->listen($session, $forStorageState);
+        $this->tracing()?->listenNetwork($session, $page);
 
         foreach ($this->network->setup(blank: $forStorageState) as [$method, $params]) {
             $page->send($method, $params);
@@ -325,7 +326,9 @@ final class Context
      */
     public function trace(string $title): Tracing
     {
-        return $this->tracing = Tracing::start($title, $this->options);
+        $this->network->trace();
+
+        return $this->tracing = Tracing::start($title, $this->options, $this->untrace(...));
     }
 
     /**
@@ -394,11 +397,13 @@ final class Context
      * page: it answers the requests for credentials, and gets the calls of the network, the
      * emulation, the binding of the reports and the init scripts.
      *
+     * @param  Page  $page  the tab of the frame
      * @return list<array{string, array<string, mixed>}>
      */
-    public function frameSetup(Session $session): array
+    public function frameSetup(Session $session, Page $page): array
     {
         $this->network->listen($session);
+        $this->tracing()?->listenNetwork($session, $page);
 
         return [
             ...$this->network->setup(),
@@ -412,11 +417,13 @@ final class Context
      * Sets up a dedicated worker of a page, as `_initializeWorker()`: the user agent when the options
      * set it, then the network of the page.
      *
+     * @param  Page  $page  the tab of the worker, whose main frame its requests belong to
      * @return list<array{string, array<string, mixed>}>
      */
-    public function workerSetup(Session $session): array
+    public function workerSetup(Session $session, Page $page): array
     {
         $this->network->listen($session);
+        $this->tracing()?->listenNetwork($session, $page, $page->frames()->main()->id());
 
         return [...(isset($this->options['userAgent']) || isset($this->options['locale']) ? [$this->userAgent()] : []), ...$this->network->setup()];
     }
@@ -430,6 +437,7 @@ final class Context
     public function serviceWorkerSetup(Session $session): array
     {
         $this->network->listen($session);
+        $this->tracing()?->listenNetwork($session, null, serviceWorker: 'worker@'.$session->getTargetId());
 
         return [$this->userAgent(), ...$this->network->setup(merged: false)];
     }
@@ -459,6 +467,37 @@ final class Context
         $loopback = array_intersect(self::LOOPBACK, array_map(trim(...), explode(',', $bypass))) === [];
 
         return ['proxyServer' => $proxy['server'], 'proxyBypassList' => $loopback ? '<-loopback>'.($bypass === '' ? '' : ','.$bypass) : $bypass];
+    }
+
+    /**
+     * The trace has stopped: each open page and each worker of the context stop the events of the
+     * network, which nothing reads any more. Nothing waits for the answers, so a page that does not
+     * answer does not hold up the end of the trace.
+     */
+    private function untrace(): void
+    {
+        $calls = $this->network->untrace();
+        $sessions = $this->workers->sessions($this->id);
+
+        foreach ($this->pages as $page) {
+            if (! $page->isOpen()) {
+                continue;
+            }
+
+            foreach ($calls as [$method, $params]) {
+                $page->notify($method, $params);
+            }
+
+            $sessions = [...$sessions, ...$page->frames()->sessions(), ...$page->frames()->workers()];
+        }
+
+        $connection = $this->chrome->connection();
+
+        foreach ($sessions as $session) {
+            foreach ($calls as [$method, $params]) {
+                $connection->sendWithoutAnswer($session, new Message($method, $params));
+            }
+        }
     }
 
     /**

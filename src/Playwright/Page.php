@@ -14,6 +14,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 use Closure;
 use HeadlessChromium\Communication\Connection;
 use HeadlessChromium\Communication\Message;
+use HeadlessChromium\Communication\Session;
 use HeadlessChromium\Page as CdpPage;
 use JsonException;
 use Pest\Support\Container;
@@ -182,7 +183,11 @@ final class Page
         private readonly ?string $host = null,
     ) {
         $this->connection = $this->page->getSession()->getConnection();
-        $this->frames = new FrameManager($this->page, $this->context->frameSetup(...), $this->context->workerSetup(...));
+        $this->frames = new FrameManager(
+            $this->page,
+            fn (Session $session): array => $this->context->frameSetup($session, $this),
+            fn (Session $session): array => $this->context->workerSetup($session, $this),
+        );
         $this->frame = $this->frames->main();
         $this->keyboard = new Keyboard($this);
         $this->mouse = new Mouse($this);
@@ -725,7 +730,18 @@ final class Page
     {
         $tracing = $this->context->tracing();
 
-        return $tracing instanceof Tracing ? $tracing->call($class, $method, $params, $call) : $call();
+        return $tracing instanceof Tracing ? $tracing->call($this, $class, $method, $params, $call) : $call();
+    }
+
+    /**
+     * The action of the trace that runs reaches the page now, as `onBeforeInputAction()`: the event
+     * `input` and the snapshot at the action, for a call of the class, or of the method of it.
+     *
+     * @param  array{x: float, y: float}|null  $point  in CSS pixels of the viewport of the page
+     */
+    public function input(string $class, ?string $method = null, ?array $point = null): void
+    {
+        $this->context->tracing()?->input($class, $method, $point);
     }
 
     /**

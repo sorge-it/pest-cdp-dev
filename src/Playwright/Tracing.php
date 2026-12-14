@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use HeadlessChromium\Communication\Session;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
@@ -20,14 +21,13 @@ use SorgeIt\PestPluginBrowserCdp\Support\Files;
 use SorgeIt\PestPluginBrowserCdp\Support\Trace;
 use SplFileInfo;
 use SplFileObject;
-use SplTempFileObject;
 use stdClass;
 use Throwable;
 
 /**
  * The trace of a context in the format 10 of Playwright, as `tracing.ts` 1.65.1 records it with a
- * screencast: the calls of the protocol, the groups of the test, the log, the console, the events
- * and the frames.
+ * screencast and snapshots: the calls, the groups, the log, the console, the events, the frames,
+ * the DOM of each frame around each call, and the requests.
  *
  * @internal
  */
@@ -45,6 +45,59 @@ final class Tracing
      * `unthrottleDuration`.
      */
     private const int UNTHROTTLE_DURATION = 500;
+
+    /**
+     * The milliseconds of the snapshot after a call, as the timeout of `onAfterCall()`.
+     */
+    private const int AFTER_TIMEOUT = 3_000;
+
+    /**
+     * The most milliseconds of the snapshot before a call. The call then has its own full timeout,
+     * so a page that does not answer delays it by this much at most.
+     */
+    private const int BEFORE_TIMEOUT = 1_000;
+
+    /**
+     * The methods with the flag `input` in `protocolMetainfo.ts`, true for those that also wait
+     * for the element (`isAutoWaiting`) and so have a snapshot before the call too.
+     */
+    private const array INPUT = [
+        'Frame.check' => true, 'Frame.click' => true, 'Frame.dragAndDrop' => true, 'Frame.fill' => true,
+        'Frame.hover' => true, 'Frame.press' => true, 'Frame.selectOption' => true, 'Frame.setInputFiles' => true,
+        'Frame.type' => true, 'Frame.uncheck' => true, 'Page.keyboardDown' => false, 'Page.keyboardUp' => false,
+        'Page.keyboardInsertText' => false, 'Page.keyboardType' => false, 'Page.keyboardPress' => false,
+        'Page.mouseMove' => false, 'Page.mouseDown' => false, 'Page.mouseUp' => false, 'Page.mouseClick' => false,
+    ];
+
+    /**
+     * The methods without the flag `snapshot` in `protocolMetainfo.ts`.
+     */
+    private const array WITHOUT_SNAPSHOT = ['Frame.title', 'Tracing.tracingGroup'];
+
+    /**
+     * As `_captureFrameSnapshot()`: the streamer of `snapshotter.js` in the frame, from its first
+     * snapshot on, gives the snapshot; its HTML stays a text of JSON, so `{}` stays an object.
+     */
+    private const string CAPTURE = <<<'SCRIPT'
+        (name, removeNoScript, reset) => {
+            if (!window[name])
+                (%s)(name, removeNoScript);
+            const data = window[name].captureSnapshot(reset);
+            return { ...data, html: JSON.stringify(data.html) };
+        }
+        SCRIPT;
+
+    /**
+     * As `_annotateFrameHierarchy()`, on the `iframe` of a frame: the snapshot of its parent links
+     * to the snapshot of the frame.
+     */
+    private const string MARK = <<<'JS'
+        function (name, removeNoScript, frameId) {
+            if (!window[name])
+                (%s)(name, removeNoScript);
+            window[name].markIframe(this, frameId);
+        }
+        JS;
 
     /**
      * The traces that record, in the order their contexts opened.
@@ -65,6 +118,11 @@ final class Tracing
     private static string $temporary = '';
 
     /**
+     * The source of `snapshotter.js`, read once for the process.
+     */
+    private static ?string $snapshotter = null;
+
+    /**
      * The path of the ZIP if the test fails; null once the trace has stopped.
      */
     private ?string $path;
@@ -78,6 +136,33 @@ final class Tracing
      * The events, each as a line of JSON; null once the trace has stopped.
      */
     private ?SplFileObject $events;
+
+    /**
+     * The requests, each as a line of JSON; null once the trace has stopped.
+     */
+    private ?SplFileObject $network;
+
+    private readonly HarTracer $harTracer;
+
+    /**
+     * The global of the streamer of the snapshots in each frame, as `_snapshotStreamer`.
+     */
+    private readonly string $streamer;
+
+    /**
+     * The frames whose `iframe` their parent has marked, by their id.
+     *
+     * @var array<string, true>
+     */
+    private array $marked = [];
+
+    /**
+     * The frames whose last snapshot did not reach the trace, as `kNeedsResetSymbol`: their next
+     * snapshot starts a new history.
+     *
+     * @var array<string, true>
+     */
+    private array $needsReset = [];
 
     /**
      * The file of each frame of the screencast by its name in the ZIP.
@@ -100,6 +185,13 @@ final class Tracing
     private ?string $call = null;
 
     /**
+     * The page of the call that runs, the name of its method, and its deadline of `hrtime(true)`.
+     *
+     * @var array{Page, string, int}|null
+     */
+    private ?array $running = null;
+
+    /**
      * The frames of PHP of each call and group, by its id.
      *
      * @var array<string, list<array{file: string, line: int, function: string}>>
@@ -115,8 +207,9 @@ final class Tracing
 
     /**
      * @param  array<string, mixed>  $options  of the context, as `ContextOptions::context()` gives them
+     * @param  (Closure(): void)|null  $onStop  runs when the trace stops
      */
-    private function __construct(string $title, private readonly array $options)
+    private function __construct(string $title, private readonly array $options, private readonly ?Closure $onStop)
     {
         $this->path = Trace::path($title, count(self::$recording));
         $this->directory = (self::$temporary === '' ? sys_get_temp_dir() : self::$temporary).'/cdp-trace-'.bin2hex(random_bytes(8));
@@ -124,11 +217,18 @@ final class Tracing
         try {
             Files::directoryOf($this->directory.'/trace.trace');
             $this->events = new SplFileObject($this->directory.'/trace.trace', 'wb');
+            $this->network = new SplFileObject($this->directory.'/trace.network', 'wb');
         } catch (RuntimeException) {
             Files::remove($this->directory);
 
             throw new BrowserException(sprintf('The trace of the test could not be started: its temporary directory %s could not be written.', $this->directory));
         }
+
+        $this->streamer = '__playwright_snapshot_streamer_'.bin2hex(random_bytes(16));
+        // As `onEntryFinished()`: each request as the event `resource-snapshot` in `trace.network`.
+        $this->harTracer = new HarTracer($this->resource(...), function (array $entry): void {
+            Quietly::run(fn (): int|false|null => $this->network?->fwrite($this->json(['type' => 'resource-snapshot', 'snapshot' => $entry])."\n"));
+        }, $this->now(...));
 
         $this->append([
             'version' => self::VERSION,
@@ -156,10 +256,11 @@ final class Tracing
      * `tracingStartChunk` of 5.3.0.
      *
      * @param  array<string, mixed>  $options  of the context
+     * @param  (Closure(): void)|null  $onStop  runs when the trace stops
      */
-    public static function start(string $title, array $options): self
+    public static function start(string $title, array $options, ?Closure $onStop = null): self
     {
-        $tracing = new self($title, $options);
+        $tracing = new self($title, $options, $onStop);
         self::$recording[] = $tracing;
 
         return $tracing;
@@ -228,25 +329,36 @@ final class Tracing
     }
 
     /**
-     * Records the call as an action, as `onBeforeCall()` and `onAfterCall()`.
+     * Records the call as an action, as `onBeforeCall()` and `onAfterCall()`, with a snapshot of
+     * the page before and after it.
      *
      * @template T
      *
+     * @param  Page  $page  the page of the call
      * @param  string  $class  the class of the protocol, such as `Frame`
      * @param  string  $method  the method of the protocol, such as `click`
      * @param  array<string, mixed>  $params  the parameters as 5.3.0 sends them
      * @param  Closure(): T  $call
      * @return T
      */
-    public function call(string $class, string $method, array $params, Closure $call): mixed
+    public function call(Page $page, string $class, string $method, array $params, Closure $call): mixed
     {
         if ($this->call !== null) {
             return $call();
         }
 
-        $id = $this->begin(['class' => $class, 'method' => $method, 'params' => [...$params, 'timeout' => $params['timeout'] ?? Defaults::callTimeout()]]);
+        $timeout = $params['timeout'] ?? Defaults::callTimeout();
+        $id = $this->begin(['class' => $class, 'method' => $method, 'params' => [...$params, 'timeout' => $timeout]]);
+        $name = $class.'.'.$method;
+        $snapshot = ! in_array($name, self::WITHOUT_SNAPSHOT, true);
         $this->call = $id;
+        $this->running = [$page, $name, hrtime(true) + (is_int($timeout) && $timeout > 0 ? $timeout : Defaults::NO_TIMEOUT) * 1_000_000];
         $error = null;
+
+        // As `_shouldCaptureAtPhase()`: before an action only if it waits for its element.
+        if ($snapshot && (self::INPUT[$name] ?? true)) {
+            $this->snapshot($page, $id, 'before', min($this->running[2], hrtime(true) + self::BEFORE_TIMEOUT * 1_000_000));
+        }
 
         try {
             return $call();
@@ -255,10 +367,50 @@ final class Tracing
 
             throw $throwable;
         } finally {
-            $this->call = null;
+            [$this->call, $this->running] = [null, null];
             $this->unthrottledUntil = $this->now() + self::UNTHROTTLE_DURATION;
             $this->append(['type' => 'after', 'callId' => $id, 'endTime' => $this->now(), ...($error === null ? [] : ['error' => $error])]);
+
+            // A call that timed out has waited for the page long enough.
+            if ($snapshot && ($error['name'] ?? null) !== 'TimeoutError') {
+                $this->snapshot($page, $id, 'after', hrtime(true) + self::AFTER_TIMEOUT * 1_000_000);
+            }
         }
+    }
+
+    /**
+     * The action reaches the page, as `onBeforeInputAction()`: the event `input` with the point,
+     * and the snapshot at the action. Only the call of the class, or of the method of it, counts:
+     * a call inside it is part of it.
+     *
+     * @param  array{x: float, y: float}|null  $point
+     */
+    public function input(string $class, ?string $method, ?array $point): void
+    {
+        // A page acts only inside a call, so a call runs.
+        [$page, $name, $deadline] = $this->running ?? [null, '', 0];
+
+        if (! $page instanceof Page || ! isset(self::INPUT[$name]) || ! str_starts_with($name, $class.'.') || ($method !== null && $name !== $class.'.'.$method)) {
+            return;
+        }
+
+        $id = (string) $this->call;
+        $this->unthrottledUntil = $this->now() + self::UNTHROTTLE_DURATION;
+        // As `roundPoint()`.
+        $this->append(['type' => 'input', 'callId' => $id, ...($point === null ? [] : ['point' => ['x' => (int) ($point['x'] * 100) / 100, 'y' => (int) ($point['y'] * 100) / 100]])]);
+        $this->snapshot($page, $id, 'action', $deadline);
+    }
+
+    /**
+     * Records the requests of the session, as the `HarTracer` of `tracing.ts`.
+     *
+     * @param  Page|null  $page  the tab of the session; null for a service worker
+     * @param  string|null  $workerFrame  for a dedicated worker, the frame that its requests belong to
+     * @param  string|null  $serviceWorker  for a service worker, its id in the trace
+     */
+    public function listenNetwork(Session $session, ?Page $page, ?string $workerFrame = null, ?string $serviceWorker = null): void
+    {
+        $this->harTracer->listen($session, $page, $workerFrame, $serviceWorker);
     }
 
     /**
@@ -354,14 +506,15 @@ final class Tracing
     private function stop(bool $save): ?string
     {
         $path = $this->path;
+        $this->harTracer->stop($save && $path !== null);
         $entries = [
             'trace.trace' => new SplFileInfo($this->directory.'/trace.trace'),
-            'trace.network' => new SplTempFileObject,
+            'trace.network' => new SplFileInfo($this->directory.'/trace.network'),
             ...array_map(static fn (string $file): SplFileInfo => new SplFileInfo($file), $this->resources),
         ];
         $stacks = $this->stacks;
         // The context may live on after its test; the trace does not.
-        [$this->path, $this->events, $this->resources, $this->stacks] = [null, null, [], []];
+        [$this->path, $this->events, $this->network, $this->resources, $this->stacks] = [null, null, null, [], []];
 
         try {
             if (! $save || $path === null) {
@@ -373,6 +526,12 @@ final class Tracing
             return $path;
         } finally {
             Files::remove($this->directory);
+
+            try {
+                $this->onStop?->__invoke();
+            } catch (Throwable) {
+                // A browser that has ended has no network to turn off.
+            }
         }
     }
 
@@ -537,9 +696,112 @@ final class Tracing
     }
 
     /**
-     * @param  array<string, mixed>  $event
+     * A snapshot of each frame of the page, as `captureSnapshot()` of `snapshotter.ts`, within the
+     * time to the deadline, as `progress.race()`. A frame that fails gets a new history next time;
+     * a snapshot never fails the call.
      */
-    private function append(array $event): void
+    private function snapshot(Page $page, string $callId, string $phase, int $deadline): void
+    {
+        $left = static fn (): int => intdiv($deadline - hrtime(true), 1_000_000);
+        $source = self::$snapshotter ??= (string) file_get_contents(__DIR__.'/snapshotter.js');
+        [$mark, $capture] = [str_replace('%s', $source, self::MARK), str_replace('%s', $source, self::CAPTURE)];
+        $removeNoScript = ($this->options['javaScriptEnabled'] ?? true) !== false;
+
+        try {
+            $frames = $page->frames()->all();
+            $groups = [];
+
+            foreach ($frames as $frame) {
+                $id = $frame->id();
+
+                try {
+                    if (! isset($this->marked[$id]) && $left() > 0) {
+                        Defaults::usingCallTimeout($left(), fn (): mixed => $frame->callOnOwner($mark, [$this->streamer, $removeNoScript, 'frame@'.$id]));
+                        $this->marked[$id] = true;
+                    }
+                } catch (Throwable) {
+                    // The next snapshot marks the frame again; until then its parent shows it empty.
+                }
+
+                $groups[isset($this->needsReset[$id]) ? 'history' : ($phase === 'before' ? 'targets' : '')][] = $frame;
+            }
+
+            foreach ($groups as $reset => $group) {
+                $results = $left() > 0 ? Defaults::usingCallTimeout($left(), fn (): array => Frame::callEach($group, $capture, [$this->streamer, $removeNoScript, $reset === '' ? null : $reset], userGesture: false)) : [];
+
+                foreach ($group as $index => $frame) {
+                    $data = $results[$index] ?? null;
+                    unset($this->needsReset[$frame->id()]);
+
+                    if (is_array($data) && is_string($data['html'] ?? null)) {
+                        $this->frameSnapshot($page, $frame, $callId, $phase, $data);
+                    } else {
+                        $this->needsReset[$frame->id()] = true;
+                    }
+                }
+            }
+        } catch (Throwable) {
+            // The page or a frame went; its next snapshot starts a new history.
+        }
+    }
+
+    /**
+     * The event `frame-snapshot`, as `onFrameSnapshot()`; each style sheet that the page changed
+     * goes to `resources/`, as `onSnapshotterBlob()`.
+     *
+     * @param  array<array-key, mixed>  $data  the answer of `captureSnapshot()`
+     */
+    private function frameSnapshot(Page $page, Frame $frame, string $callId, string $phase, array $data): void
+    {
+        $overrides = [];
+
+        foreach (is_array($data['resourceOverrides'] ?? null) ? $data['resourceOverrides'] : [] as $override) {
+            $override = is_array($override) ? $override : [];
+            $content = $override['content'] ?? null;
+            $overrides[] = ['url' => self::text($override, 'url') ?? '', ...(is_string($content) ? ['file' => $this->resource(sha1($content).'.css', $content)] : (is_int($content) ? ['ref' => $content] : []))];
+        }
+
+        $number = static fn (string $key): mixed => is_int($data[$key] ?? null) || is_float($data[$key] ?? null) ? $data[$key] : 0;
+        $viewport = is_array($data['viewport'] ?? null) ? $data['viewport'] : [];
+        $doctype = self::text($data, 'doctype');
+        $this->append(['type' => 'frame-snapshot', 'snapshot' => [
+            'callId' => $callId,
+            'phase' => $phase,
+            'pageId' => $page->guid(),
+            'frameId' => 'frame@'.$frame->id(),
+            'frameUrl' => self::text($data, 'url') ?? '',
+            ...($doctype === null ? [] : ['doctype' => $doctype]),
+            'viewport' => ['width' => $viewport['width'] ?? 0, 'height' => $viewport['height'] ?? 0],
+            'timestamp' => $this->now(),
+            'wallTime' => $number('wallTime'),
+            'collectionTime' => $number('collectionTime'),
+            'resourceOverrides' => $overrides,
+            'isMainFrame' => $frame === $page->frames()->main(),
+        ]], self::text($data, 'html'));
+    }
+
+    /**
+     * Keeps the bytes as the file of the name in `resources/` of the ZIP, once, as
+     * `_appendResource()`. The file goes to disk at once.
+     *
+     * @return string the name in the ZIP
+     */
+    private function resource(string $name, string $bytes): string
+    {
+        $file = 'resources/'.$name;
+
+        if (! isset($this->resources[$file]) && Quietly::run(fn (): int|false => file_put_contents($this->directory.'/'.$name, $bytes)) !== false) {
+            $this->resources[$file] = $this->directory.'/'.$name;
+        }
+
+        return $file;
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     * @param  string|null  $html  the HTML of a snapshot as JSON, which goes last into `snapshot`
+     */
+    private function append(array $event, ?string $html = null): void
     {
         // An empty object of JSON, not an empty list.
         foreach (['params', 'options'] as $key) {
@@ -548,9 +810,20 @@ final class Tracing
             }
         }
 
-        // A value that JSON cannot carry, such as INF, becomes 0. A call after the end of the trace,
-        // and an event that cannot be written, count for nothing.
-        Quietly::run(fn (): int|false|null => $this->events?->fwrite(json_encode($event, JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION)."\n"));
+        $json = $this->json($event);
+
+        // A call after the end of the trace, and an event that cannot be written, count for nothing.
+        Quietly::run(fn (): int|false|null => $this->events?->fwrite(($html === null ? $json : substr($json, 0, -2).',"html":'.$html.'}}')."\n"));
+    }
+
+    /**
+     * A value that JSON cannot carry, such as INF, becomes 0.
+     *
+     * @param  array<string, mixed>  $event
+     */
+    private function json(array $event): string
+    {
+        return (string) json_encode($event, JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION);
     }
 
     /**

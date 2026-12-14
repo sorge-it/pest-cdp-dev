@@ -676,15 +676,18 @@ each worker. `withHost()` of a page and the option `host` of `visit()` win over 
 
 With `--trace` or `trace()`, each URL that a browser test passes to `visit()` records a trace in
 the format of Playwright 1.65.1: each call of the test as a step with its line, the calls to the
-browser in it, their log, a screencast, the console, the errors of the page, and the PHP stack of
-each call with its source. A failed test keeps its traces in `tests/Browser/Traces`: `<test>.zip`
-for its first URL, `<test>-2.zip` for its second, and so on. Its failure names the file; a passed
-test keeps none, and the first browser test of a run removes the traces of the run before. Once
-the run has ended, it opens [trace.playwright.dev](https://trace.playwright.dev), the trace viewer
-of Playwright, with `open` or `xdg-open`; drop the file onto the page, which reads it in the
-browser and uploads nothing. `trace(false)` keeps the traces and opens nothing. On CI, the run
-opens nothing and lists each trace in the summary of the job of GitHub Actions; upload
-`tests/Browser/Traces` as an artifact to keep them.
+browser in it, their log, a screencast, a snapshot of the DOM of each frame, each request of the
+page with its response and its body, the console, the errors of the page, and the PHP stack of each
+call with its source. The snapshots come before and after each call, and at the input of a click, a
+key or another input; a call of the keyboard or the mouse has none before it, and `title()` has
+none. A failed test keeps its traces in `tests/Browser/Traces`: `<test>.zip` for its first URL,
+`<test>-2.zip` for its second, and so on. Its failure names the file; a passed test keeps none,
+and the first browser test of a run removes the traces of the run before. Once the run has ended,
+it opens [trace.playwright.dev](https://trace.playwright.dev), the trace viewer of Playwright, with
+`open` or `xdg-open`; drop the file onto the page, which reads it in the browser and uploads
+nothing. `trace(false)` keeps the traces and opens nothing. On CI, the run opens nothing and lists
+each trace in the summary of the job of GitHub Actions; upload `tests/Browser/Traces` as an
+artifact to keep them.
 
 ## The API of pest-plugin-browser
 
@@ -981,7 +984,8 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. There, as the builtins of Playwright, it keeps the `requestAnimationFrame` of the page from its first call in the document, and its state is no global of the page. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [differences on purpose](#differences-on-purpose). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds five things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the path of the trace with `--trace`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets no screenshot, console logs or JavaScript errors, so the failure does not wait twice. With `--debug` or `debug()` of the configuration, it saves no screenshot, as in 5.3.0. |
-| `Playwright\Tracing` | Records the trace of a context in the format 10 of Playwright 1.65.1, as `tracing.ts`. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it the title of Playwright. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, else one in 200 ms, as `screencast.ts`. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no extension `zip`, and takes ZIP64 past 65 535 entries or 4 GB. |
+| `Playwright\Tracing` | Records the trace of a context in the format 10 of Playwright 1.65.1, as `tracing.ts`. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it the title of Playwright. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, else one in 200 ms, as `screencast.ts`. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no extension `zip`, and takes ZIP64 past 65 535 entries or 4 GB. Before, at and after each call, as the flags of its method in `protocolMetainfo.ts` say, each frame gives a snapshot of its DOM through `snapshotter.js`, the streamer of `snapshotterInjected.ts`, also a frame of another site; the snapshot of a frame names only what changed since its last one, and the `iframe` of a frame links to its snapshot. |
+| `Playwright\HarTracer` | Records each request of the pages and the service workers of a traced context as an entry of HAR in `trace.network`, after `harTracer.ts` of Playwright 1.65.1: the response, the redirect, the failure, the cookies, the timings and the sizes. The body of a response, except of a script, and the body of a request go to `resources/` at once, up to 5 MB each; see [differences on purpose](#differences-on-purpose). A trace turns on the domain `Network` in each session of its context, and its end turns it off again. |
 | `Support\JavaScriptSerializer` | Returns the value of `script()` as pest-plugin-browser does: a date as `DateTimeImmutable`, a BigInt as a string, `NaN` and `Infinity` as floats. |
 | `Drivers\LaravelHttpServer` | Serves the app of the test to the browser from the test process, as pest-plugin-browser does with amphp. `visit('/path')` loads from the same app. So the page sees the `RefreshDatabase` transaction, the user of `actingAs()`, `config()` set at run time, and the fakes. Before each browser test, it points `app.url` and the URL generator at the server and calls `forceScheme('http')`; at each request, it points them at the host of the request (A10). It sends the files in `public/` directly. For a page that `visit()` opens, it clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does. |
 | `Drivers\FormBody` | Reads the fields and files of a request body as PHP does (A9). A test sends each body of a set to `php -S` and compares what the app gets. |
@@ -1111,7 +1115,7 @@ from the private app that [measurements](#measurements) describes:
 
 | Difference | Why | Playwright's way costs |
 |---|---|---|
-| `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: Chrome stops a `fetch()` of the page and sends the extra headers only then. Its events carry no body, and offline, its requests end before the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
+| `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: Chrome stops a `fetch()` of the page and sends the extra headers only then. A trace has it on while it records, because it keeps each request. Its events carry no body, and offline, its requests end before the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
 | The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is about 110 KB. | 9 s of browser CPU time in the runs of 2026-10-28, against the smaller locator of that time |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
@@ -1238,6 +1242,23 @@ A failed test with `--trace` names [trace.playwright.dev](https://trace.playwrig
 failure and in the summary of GitHub Actions, and a run outside CI opens that page with `open` or
 `xdg-open`; the file of the trace is dropped onto it. 5.3.0 opens the trace with
 `npx playwright show-trace` and names that command. The reason: no Node.
+
+A trace takes the snapshot of the DOM in the isolated world of each frame, from the first call of
+the document on; Playwright takes it in the world of the page, from an init script. A style sheet
+that the page changes through the CSSOM, such as with `insertRule()`, keeps its text from the
+document, and a custom element keeps no state of its own in the snapshot. The reason: the code of
+the package stays apart from the page ([classes and aliases](#classes-and-aliases)).
+
+The snapshot at the input of an action does not mark its target, so the trace viewer shows no
+highlight of the element. The snapshot before a call has at most one second; on a page that does
+not answer, a call can fail up to one second after its timeout, and a call that timed out has no
+snapshot after it. Playwright takes the time of the snapshot from the timeout of the call. The
+reason: a call measures its timeout from its own start, as in 5.3.0, and its message names it.
+
+A trace keeps no frames of a WebSocket. It keeps no body of a request or a response above 5 MB, or
+whose size it cannot know before it fetches the body, such as a compressed body from the cache; the
+entry keeps the size that it knows. Playwright keeps each body. The reason: Chrome gives a body whole, and PHP holds it several times while it decodes it, so
+an upload of 25 MB would take more than 128 MB of memory.
 
 `headed()`, `--headed`, `--debug` and a test with `debug()` start the Chrome of
 `CDP_BROWSER_CHROME`, as [configuration](#configuration) shows. Playwright starts its `chromium`

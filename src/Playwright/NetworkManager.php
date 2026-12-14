@@ -18,8 +18,8 @@ use stdClass;
 
 /**
  * The network of a context in each of its sessions, as `CRNetworkManager` of Playwright 1.65.1:
- * offline, extra headers and credentials. The domain `Network` is on only offline or with extra
- * headers, which Chrome sends only then (P1).
+ * offline, extra headers and credentials. The domain `Network` is on only offline, with extra
+ * headers, which Chrome sends only then (P1), or while a trace records the requests.
  *
  * @internal
  */
@@ -46,6 +46,8 @@ final class NetworkManager
      */
     private array $attempts = [];
 
+    private bool $traced = false;
+
     /**
      * @param  list<array{name: string, value: string}>  $headers  the option `extraHTTPHeaders`
      * @param  list<array{username: string, password: string, origin: ?string, send: ?string}>  $credentials  the option `httpCredentials`
@@ -67,7 +69,7 @@ final class NetworkManager
      */
     public function setup(bool $merged = true, bool $blank = false): array
     {
-        $calls = $this->offline || $this->headers !== [] ? [self::NETWORK] : [];
+        $calls = $this->offline || $this->headers !== [] || ($this->traced && ! $blank) ? [self::NETWORK] : [];
 
         if ($blank || $this->credentials !== [] || $this->proxyCredentials !== null) {
             $calls[] = ['Network.setCacheDisabled', ['cacheDisabled' => true]];
@@ -85,6 +87,28 @@ final class NetworkManager
         return $calls;
     }
 
+    /**
+     * A trace records the requests of each session from now on, as `tracing.ts` of Playwright does
+     * with the events of the domain `Network`.
+     */
+    public function trace(): void
+    {
+        $this->traced = true;
+    }
+
+    /**
+     * The trace has stopped: the calls that turn the domain `Network` off again in each session,
+     * unless the context is offline or sends extra headers.
+     *
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function untrace(): array
+    {
+        $this->traced = false;
+
+        return $this->offline || $this->headers !== [] ? [] : [['Network.disable', []]];
+    }
+
     public function isOffline(): bool
     {
         return $this->offline;
@@ -92,14 +116,15 @@ final class NetworkManager
 
     /**
      * Sets the state and gives the calls for each session, as `setOffline()`. Chrome stops a
-     * `fetch()` of the page only while the domain `Network` is on; with extra headers it stays on.
+     * `fetch()` of the page only while the domain `Network` is on; with extra headers or a trace it
+     * stays on.
      *
      * @return list<array{string, array<string, mixed>}>
      */
     public function setOffline(bool $offline): array
     {
         $this->offline = $offline;
-        $domain = $this->headers === [];
+        $domain = $this->headers === [] && ! $this->traced;
 
         return match (true) {
             $offline && $domain => [self::NETWORK, $this->conditions()],

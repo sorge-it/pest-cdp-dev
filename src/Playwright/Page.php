@@ -13,12 +13,14 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
 use HeadlessChromium\Communication\Connection;
+use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Page as CdpPage;
 use JsonException;
 use Pest\Support\Container;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Connection as CdpConnection;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Memory;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
@@ -107,6 +109,11 @@ final class Page
      * origin, as it does in pest-plugin-browser.
      */
     private const string ALL_ORIGINS = 'axe.configure({ allowedOrigins: ["<unsafe_all_origins>"] })';
+
+    /**
+     * The options of a picture that 5.3.0 sends with `screenshot` and `expectScreenshot`.
+     */
+    private const array SCREENSHOT = ['type' => 'png', 'caret' => 'hide', 'animations' => 'disabled', 'scale' => 'css'];
 
     /**
      * The source of axe-core, read once for the process.
@@ -312,7 +319,7 @@ final class Page
      */
     public function picture(bool $fullPage): string
     {
-        return $this->screenshotter->capture($fullPage, $this->tab()->viewport);
+        return $this->trace('Page', 'screenshot', [...self::SCREENSHOT, 'fullPage' => $fullPage], fn (): string => $this->screenshotter->capture($fullPage, $this->tab()->viewport));
     }
 
     /**
@@ -326,12 +333,16 @@ final class Page
     {
         $locator = $this->locator($selector);
 
-        // As 5.3.0, whose `querySelector()` finds no element: no wait.
-        if ($locator->count() === 0) {
-            throw new RuntimeException(sprintf('Element not found: no element matches the selector `%s` on %s.', $selector, $this->url()));
-        }
+        $picture = $this->trace('ElementHandle', 'screenshot', [], function () use ($locator, $selector): string {
+            // As 5.3.0, whose `querySelector()` finds no element: no wait.
+            if ($locator->count() === 0) {
+                throw new RuntimeException(sprintf('Element not found: no element matches the selector `%s` on %s.', $selector, $this->url()));
+            }
 
-        return Screenshot::save($this->screenshotter->element($locator->box(...), $this->tab()->viewport, $locator->frame(...)), $filename);
+            return $this->screenshotter->element($locator->box(...), $this->tab()->viewport, $locator->frame(...));
+        });
+
+        return Screenshot::save($picture, $filename);
     }
 
     /**
@@ -340,7 +351,7 @@ final class Page
      */
     public function addStyleTag(string $content): void
     {
-        $this->frame->call(self::ADD_STYLE, [$content]);
+        $this->trace('Frame', 'addStyleTag', ['content' => $content], fn (): mixed => $this->frame->call(self::ADD_STYLE, [$content]));
     }
 
     /**
@@ -355,32 +366,9 @@ final class Page
      */
     public function expectScreenshot(bool $fullPage, string $expected, string $name, bool $openDiff = false, int $timeout = 30_000): void
     {
-        $comparator = new ImageComparator;
-        $deadline = hrtime(true) + $timeout * 1_000_000;
-        $intervals = [0, 100, 250, 500];
-        $actual = null;
-
-        try {
-            do {
-                $previous = $actual;
-                $actual = $this->rafrafPicture($fullPage, array_shift($intervals) ?? 1_000, $deadline);
-                $failure = $comparator->compare($actual, $previous ?? $expected);
-
-                if ($failure !== null && hrtime(true) >= $deadline) {
-                    throw $previous === null
-                        ? TimeoutException::waiting('A picture that matches the snapshot', $this->url(), $timeout)
-                        : $this->mismatch('Failed to take two consecutive stable screenshots.', $previous, $actual, $failure, $name, $openDiff);
-                }
-            } while ($failure !== null);
-
-            $failure = $previous === null ? null : $comparator->compare($actual, $expected);
-        } catch (UnexpectedValueException $unexpectedValueException) {
-            throw new ExpectationFailedException($unexpectedValueException->getMessage(), null, $unexpectedValueException);
-        }
-
-        if ($failure !== null) {
-            throw $this->mismatch($failure['message'], $expected, $actual, $failure, $name, $openDiff);
-        }
+        $this->trace('Page', 'expectScreenshot', [...self::SCREENSHOT, 'fullPage' => $fullPage, 'timeout' => $timeout], function () use ($fullPage, $expected, $name, $openDiff, $timeout): void {
+            $this->compareScreenshot($fullPage, $expected, $name, $openDiff, $timeout);
+        });
     }
 
     /**
@@ -468,19 +456,21 @@ final class Page
     /**
      * Runs the action, then waits the milliseconds of `Playwright::slowMo()` while the app answers
      * the page, also after a failure, as `_doSlowMo()` of Playwright after each call with `slowMo`
-     * in `protocolMetainfo.ts`. An action inside another one does not wait.
+     * in `protocolMetainfo.ts`. An action inside another one does not wait. The trace has it as
+     * the method of the protocol, as `trace()`.
      *
      * @template T
      *
+     * @param  array<string, mixed>  $params
      * @param  Closure(): T  $action
      * @return T
      */
-    public function action(Closure $action): mixed
+    public function action(string $class, string $method, array $params, Closure $action): mixed
     {
         self::$acting++;
 
         try {
-            return $action();
+            return $this->trace($class, $method, $params, $action);
         } finally {
             self::$acting--;
             $this->slowDown();
@@ -495,14 +485,15 @@ final class Page
      */
     public function goto(string $url, array $options = []): self
     {
-        $this->action(fn () => $this->frame->goto($url, $options));
+        $params = ['url' => $url, 'waitUntil' => 'load', ...array_intersect_key($options, ['waitUntil' => true, 'referer' => true])];
+        $this->action('Frame', 'goto', $params, fn () => $this->frame->goto($url, $options));
 
         return $this;
     }
 
     public function reload(): self
     {
-        $this->action(fn () => $this->tab()->frame->reload());
+        $this->action('Page', 'reload', ['waitUntil' => 'load'], fn () => $this->tab()->frame->reload());
 
         return $this;
     }
@@ -513,7 +504,7 @@ final class Page
      */
     public function back(): self
     {
-        $this->action(fn () => $this->tab()->frame->back());
+        $this->action('Page', 'goBack', [], fn () => $this->tab()->frame->back());
 
         return $this;
     }
@@ -524,7 +515,7 @@ final class Page
      */
     public function forward(): self
     {
-        $this->action(fn () => $this->tab()->frame->forward());
+        $this->action('Page', 'goForward', [], fn () => $this->tab()->frame->forward());
 
         return $this;
     }
@@ -557,7 +548,7 @@ final class Page
 
     public function content(): string
     {
-        $content = $this->frame->evaluateRaw(self::CONTENT, isolated: true);
+        $content = $this->trace('Frame', 'content', [], fn (): mixed => $this->frame->evaluateRaw(self::CONTENT, isolated: true));
 
         return is_string($content) ? $content : '';
     }
@@ -570,7 +561,7 @@ final class Page
      */
     public function brokenImages(): array
     {
-        $sources = $this->frame->evaluateRaw(self::BROKEN_IMAGES, isolated: true);
+        $sources = $this->trace('Frame', 'evaluateExpression', ['expression' => self::BROKEN_IMAGES], fn (): mixed => $this->frame->evaluateRaw(self::BROKEN_IMAGES, isolated: true));
 
         return is_array($sources) ? array_values(array_filter($sources, is_string(...))) : [];
     }
@@ -633,14 +624,15 @@ final class Page
      */
     public function title(): string
     {
-        $title = $this->frame->evaluateRaw('document.title', isolated: true);
+        $title = $this->trace('Frame', 'title', [], fn (): mixed => $this->frame->evaluateRaw('document.title', isolated: true));
 
         return is_string($title) ? $title : '';
     }
 
     public function url(): string
     {
-        $url = $this->frame->evaluateRaw('location.href', isolated: true);
+        // 5.3.0 evaluates `() => window.location.href`.
+        $url = $this->trace('Frame', 'evaluateExpression', ['expression' => '() => window.location.href'], fn (): mixed => $this->frame->evaluateRaw('location.href', isolated: true));
 
         return is_string($url) ? $url : $this->frame->url();
     }
@@ -652,37 +644,14 @@ final class Page
      */
     public function evaluate(string $pageFunction): mixed
     {
-        $code = trim($pageFunction);
-
-        if (preg_match('/^(async)?\s*function(\s|\()/', $code) === 1) {
-            $code = '('.$code.')';
-        }
-
-        $serialized = $this->frame->evaluateRaw(sprintf(
-            "(async () => {\nlet value = globalThis.eval(%s);\nif (typeof value === 'function') value = await value(null);\nreturn (%s)(await value);\n})()",
-            json_encode($code, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-            JavaScriptSerializer::SERIALIZE,
-        ));
-
-        // The value comes as JSON in a string, where its objects cost what the answer did not.
-        $why = is_string($serialized) ? Memory::unfit($serialized) : null;
-
-        if ($why !== null) {
-            throw new LimitException(sprintf('The value of the script on %s %s', $this->frame->url(), $why));
-        }
-
-        try {
-            $value = is_string($serialized) ? json_decode(Json::wellFormed($serialized), true, 100_000, JSON_THROW_ON_ERROR) : null;
-        } catch (JsonException $jsonException) {
-            throw new BrowserException(sprintf('The value of the script on %s is not valid JSON: %s', $this->frame->url(), $jsonException->getMessage()), previous: $jsonException);
-        }
-
-        return JavaScriptSerializer::parse($value);
+        return $this->trace('Frame', 'evaluateExpression', ['expression' => $pageFunction], fn (): mixed => $this->evaluateInPage($pageFunction));
     }
 
     public function setViewportSize(int $width, int $height): void
     {
-        $this->emulateViewport($width, $height);
+        $this->trace('Page', 'setViewportSize', ['viewportSize' => ['width' => $width, 'height' => $height]], function () use ($width, $height): void {
+            $this->emulateViewport($width, $height);
+        });
     }
 
     /**
@@ -743,6 +712,95 @@ final class Page
     }
 
     /**
+     * Runs the call as the method of the protocol that 5.3.0 sends for it: an action of the trace
+     * of the context while it records.
+     *
+     * @template T
+     *
+     * @param  array<string, mixed>  $params
+     * @param  Closure(): T  $call
+     * @return T
+     */
+    public function trace(string $class, string $method, array $params, Closure $call): mixed
+    {
+        $tracing = $this->context->tracing();
+
+        return $tracing instanceof Tracing ? $tracing->call($class, $method, $params, $call) : $call();
+    }
+
+    /**
+     * Adds the line to the log of the action of the trace that runs.
+     */
+    public function log(string $message): void
+    {
+        $this->context->tracing()?->log($message);
+    }
+
+    /**
+     * The id of the tab in a trace, as the guid of a page of Playwright.
+     */
+    public function guid(): string
+    {
+        return 'page@'.$this->tab()->page->getSession()->getTargetId();
+    }
+
+    /**
+     * Calls the listener with the parameters of each event of the method in the session of the tab.
+     *
+     * @param  Closure(array<array-key, mixed>): void  $listener
+     */
+    public function listen(string $method, Closure $listener): void
+    {
+        $this->tab()->page->getSession()->on('method:'.$method, $listener);
+    }
+
+    /**
+     * Sends the call to the tab without a wait for its answer.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function notify(string $method, array $params): void
+    {
+        $session = $this->tab()->page->getSession();
+        $connection = $session->getConnection();
+        assert($connection instanceof CdpConnection);
+        $connection->sendWithoutAnswer($session, new Message($method, $params));
+    }
+
+    /**
+     * The loop of `expectScreenshot()`.
+     */
+    private function compareScreenshot(bool $fullPage, string $expected, string $name, bool $openDiff, int $timeout): void
+    {
+        $comparator = new ImageComparator;
+        $deadline = hrtime(true) + $timeout * 1_000_000;
+        $intervals = [0, 100, 250, 500];
+        $actual = null;
+
+        try {
+            do {
+                $previous = $actual;
+                $actual = $this->rafrafPicture($fullPage, array_shift($intervals) ?? 1_000, $deadline);
+                $failure = $comparator->compare($actual, $previous ?? $expected);
+
+                if ($failure !== null && hrtime(true) >= $deadline) {
+                    throw $previous === null
+                        ? TimeoutException::waiting('A picture that matches the snapshot', $this->url(), $timeout)
+                        : $this->mismatch('Failed to take two consecutive stable screenshots.', $previous, $actual, $failure, $name, $openDiff);
+                }
+            } while ($failure !== null);
+
+            $failure = $previous === null ? null : $comparator->compare($actual, $expected);
+        } catch (UnexpectedValueException $unexpectedValueException) {
+            throw new ExpectationFailedException($unexpectedValueException->getMessage(), null, $unexpectedValueException);
+        }
+
+        if ($failure !== null) {
+            throw $this->mismatch($failure['message'], $expected, $actual, $failure, $name, $openDiff);
+        }
+    }
+
+    /**
      * Waits for `Playwright::slowMo()` after the outermost action. As the timer of Playwright, the
      * wait does not fail, so a failed action keeps its own error.
      */
@@ -797,6 +855,39 @@ final class Page
         }
 
         return new ExpectationFailedException(sprintf('%s The diff has been saved to %s.', $message, $named));
+    }
+
+    /**
+     * The value of `evaluate()`.
+     */
+    private function evaluateInPage(string $pageFunction): mixed
+    {
+        $code = trim($pageFunction);
+
+        if (preg_match('/^(async)?\s*function(\s|\()/', $code) === 1) {
+            $code = '('.$code.')';
+        }
+
+        $serialized = $this->frame->evaluateRaw(sprintf(
+            "(async () => {\nlet value = globalThis.eval(%s);\nif (typeof value === 'function') value = await value(null);\nreturn (%s)(await value);\n})()",
+            json_encode($code, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            JavaScriptSerializer::SERIALIZE,
+        ));
+
+        // The value comes as JSON in a string, where its objects cost what the answer did not.
+        $why = is_string($serialized) ? Memory::unfit($serialized) : null;
+
+        if ($why !== null) {
+            throw new LimitException(sprintf('The value of the script on %s %s', $this->frame->url(), $why));
+        }
+
+        try {
+            $value = is_string($serialized) ? json_decode(Json::wellFormed($serialized), true, 100_000, JSON_THROW_ON_ERROR) : null;
+        } catch (JsonException $jsonException) {
+            throw new BrowserException(sprintf('The value of the script on %s is not valid JSON: %s', $this->frame->url(), $jsonException->getMessage()), previous: $jsonException);
+        }
+
+        return JavaScriptSerializer::parse($value);
     }
 
     /**

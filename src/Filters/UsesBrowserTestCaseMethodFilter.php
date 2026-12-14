@@ -13,6 +13,7 @@ use Pest\Support\Backtrace;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\BrowserTestIdentifier;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
+use SorgeIt\PestPluginBrowserCdp\Support\Trace;
 
 /**
  * Runs `__markAsBrowserTest()` before each browser test, so the app of that test serves the
@@ -24,6 +25,15 @@ use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 final class UsesBrowserTestCaseMethodFilter implements TestCaseMethodFilter
 {
     private static bool $cleaned = false;
+
+    /**
+     * Whether this run, not a worker of it, has a browser test, and so removed the traces of the
+     * run before.
+     */
+    public static function ran(): bool
+    {
+        return self::$cleaned;
+    }
 
     #[Override]
     public function accept(TestCaseMethodFactory $factory): bool
@@ -43,10 +53,11 @@ final class UsesBrowserTestCaseMethodFilter implements TestCaseMethodFilter
 
         $factory->proxies->add($factory->filename, Backtrace::line(), '__markAsBrowserTest', []);
 
-        // As pest-plugin-browser: the run removes the screenshots of the run before, once.
+        // As pest-plugin-browser: the run removes the screenshots and traces of the run before, once.
         if (! self::$cleaned && ! Parallel::isWorker()) {
             self::$cleaned = true;
             Screenshot::cleanup();
+            Trace::cleanup();
         }
 
         return true;

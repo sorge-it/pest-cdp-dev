@@ -129,4 +129,15 @@ final readonly class Configuration
 
         return $this;
     }
+
+    /**
+     * Records a trace of each test, and keeps that of a failed test. With `$open`, the run opens
+     * the trace viewer when a test failed, except on CI.
+     */
+    public function trace(bool $open = true): self
+    {
+        Playwright::setShouldTrace($open);
+
+        return $this;
+    }
 }

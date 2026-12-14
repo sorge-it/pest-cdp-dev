@@ -95,6 +95,24 @@ final readonly class ClickOptions
     }
 
     /**
+     * The options that differ from their default, as the parameters of the call in the trace.
+     *
+     * @return array<string, mixed>
+     */
+    public function params(): array
+    {
+        return array_filter([
+            'button' => $this->button === 'left' ? null : $this->button,
+            'clickCount' => $this->clickCount === 1 ? null : $this->clickCount,
+            'delay' => $this->delay > 0 ? $this->delay : null,
+            'modifiers' => $this->modifiers === [] ? null : $this->modifiers,
+            'position' => $this->position,
+            'force' => $this->force ?: null,
+            'trial' => $this->trial ?: null,
+        ], static fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
      * As the type `Point` of Playwright: an object with the floats `x` and `y`. A list is an array
      * of JavaScript, which has no `x`.
      *

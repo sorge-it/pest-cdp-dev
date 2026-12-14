@@ -19,7 +19,7 @@ it('takes a test that calls visit(), also of Livewire, as a browser test, as pes
         ->and($browserTest(strlen(...)))->toBeFalse();
 });
 
-it('runs __markAsBrowserTest() before each browser test, and removes the screenshots of the run before once, not in a worker', function (): void {
+it('runs __markAsBrowserTest() before each browser test, and removes the screenshots and traces of the run before once, not in a worker', function (): void {
     $suite = TestSuite::getInstance();
     $root = $suite->rootPath;
     $cleaned = new ReflectionProperty(UsesBrowserTestCaseMethodFilter::class, 'cleaned');
@@ -27,8 +27,11 @@ it('runs __markAsBrowserTest() before each browser test, and removes the screens
     $paratest = array_key_exists('PARATEST', $_SERVER) ? [$_SERVER['PARATEST']] : [];
     $directory = userDataDirectories();
     $screenshots = $directory.'/'.$suite->testPath.'/Browser/Screenshots';
+    $traces = $directory.'/'.$suite->testPath.'/Browser/Traces';
     mkdir($screenshots, 0o755, true);
+    mkdir($traces, 0o755, true);
     touch($screenshots.'/before.png');
+    touch($traces.'/before.zip');
     $browser = new TestCaseMethodFactory($directory.'/'.$suite->testPath.'/Browser/ExampleTest.php', static fn (): int => 1);
     $other = new TestCaseMethodFactory(__FILE__, static fn (): int => 1);
 
@@ -39,19 +42,21 @@ it('runs __markAsBrowserTest() before each browser test, and removes the screens
 
         $_SERVER['PARATEST'] = '1';
         $accepted = [$filter->accept($browser)];
-        $inWorker = entries($screenshots);
+        $inWorker = [...entries($screenshots), ...entries($traces)];
+        $ranInWorker = UsesBrowserTestCaseMethodFilter::ran();
 
         unset($_SERVER['PARATEST']);
         $accepted[] = $filter->accept($other);
         $accepted[] = $filter->accept($browser);
-        $first = file_exists($screenshots);
+        $first = [file_exists($screenshots), file_exists($traces), UsesBrowserTestCaseMethodFilter::ran()];
         mkdir($screenshots, 0o755, true);
         touch($screenshots.'/later.png');
         $accepted[] = $filter->accept($browser);
 
         expect($accepted)->toBe([true, true, true, true])
-            ->and($inWorker)->toBe(['before.png'])
-            ->and($first)->toBeFalse()
+            ->and($inWorker)->toBe(['before.png', 'before.zip'])
+            ->and($ranInWorker)->toBeFalse()
+            ->and($first)->toBe([false, false, true])
             ->and(entries($screenshots))->toBe(['later.png'])
             ->and($browser->proxies->count('__markAsBrowserTest'))->toBe(3)
             ->and($other->proxies->count('__markAsBrowserTest'))->toBe(0);

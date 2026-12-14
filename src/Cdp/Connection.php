@@ -113,11 +113,13 @@ final class Connection extends ChromePhpConnection
     }
 
     /**
-     * @internal for the tests: how many answers are given up and still awaited
+     * @internal for the tests: the ids of the answers that are given up and still awaited
+     *
+     * @return list<int>
      */
-    public function abandoned(): int
+    public function abandoned(): array
     {
-        return count($this->abandoned);
+        return array_keys($this->abandoned);
     }
 
     /**

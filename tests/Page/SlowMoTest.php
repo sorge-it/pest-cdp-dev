@@ -119,14 +119,14 @@ it('waits the time of slowMo after each action that Playwright slows down, set b
         $kill = static fn (): bool => posix_kill(workerChrome()->pid(), 9);
         $ending = visit(site().'/form.html')->page();
         $ended = [
-            thrown(fn (): mixed => $ending->action(static function () use ($kill): never {
+            thrown(fn (): mixed => $ending->action('Page', 'evaluate', [], static function () use ($kill): never {
                 $kill();
 
                 throw new RuntimeException('The action failed.');
             })),
         ];
         $ending = visit(site().'/form.html')->page();
-        $ended[] = thrown(fn (): mixed => $ending->action($kill));
+        $ended[] = thrown(fn (): mixed => $ending->action('Page', 'evaluate', [], $kill));
         $ended[] = thrown(fn (): mixed => $ending->evaluate('1'));
     } finally {
         Playwright::setSlowMo(0);

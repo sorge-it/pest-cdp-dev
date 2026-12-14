@@ -7,7 +7,6 @@ use SorgeIt\PestPluginBrowserCdp\Configuration;
 use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\OptionNotSupportedInParallelException;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
 use SorgeIt\PestPluginBrowserCdp\Playwright\BrowserFactory;
@@ -26,11 +25,6 @@ it('takes --dark and --light of pest-plugin-browser', function (string $option, 
     'dark' => ['--dark', ColorScheme::DARK],
     'light' => ['--light', ColorScheme::LIGHT],
 ]);
-
-it('names each other option of pest-plugin-browser as not built', function (string $option): void {
-    expect(fn (): array => (new Plugin)->handleArguments(['pest', $option]))
-        ->toThrow(NotImplementedException::class, 'The option `'.$option.'` is not built');
-})->with(['--trace']);
 
 it('hands --dark of a run with --parallel to the workers, which take it, and keeps it from a run without', function (): void {
     $global = 'PEST_PARALLEL_GLOBAL_BROWSER_ARGUMENTS';
@@ -57,6 +51,40 @@ it('hands --dark of a run with --parallel to the workers, which take it, and kee
         unset($_SERVER['PARATEST'], $_ENV[$global]);
         Playwright::setColorScheme(ColorScheme::LIGHT);
     }
+});
+
+it('hands --trace of a run with --parallel to the workers', function (): void {
+    $argv = $_SERVER['argv'];
+
+    try {
+        $_SERVER['argv'] = ['pest', '--parallel', '--trace', '--dark'];
+        (new Plugin)->handleOriginalArguments(['pest', '--parallel', '--trace', '--dark']);
+        $handed = Parallel::getGlobal('BROWSER_ARGUMENTS');
+
+        // A worker gets the arguments of PHPUnit only, and the global of the run.
+        $_SERVER['PARATEST'] = '1';
+        $arguments = (new Plugin)->handleArguments(['pest', '--filter=x']);
+        $traces = [Playwright::shouldTrace(), Playwright::shouldOpenTraces()];
+    } finally {
+        $_SERVER['argv'] = $argv;
+        unset($_SERVER['PARATEST'], $_ENV['PEST_PARALLEL_GLOBAL_BROWSER_ARGUMENTS']);
+        Playwright::setColorScheme(ColorScheme::LIGHT);
+        new ReflectionProperty(Playwright::class, 'shouldTrace')->setValue(null, false);
+    }
+
+    // A run of Pest: the worker of the failed test saves its trace and names it in the failure;
+    // the run names it once all workers have ended.
+    $trace = 'tests/Browser/Traces/it_fails_with_a_trace.zip';
+    $run = traceRun(['--parallel', '--processes=2', '--trace']);
+
+    expect($handed)->toBe('["--trace","--dark"]')
+        ->and($arguments)->toBe(['pest', '--filter=x'])
+        ->and($traces)->toBe([true, true])
+        ->and($run['output'])->toContain('Tests:    1 failed, 1 passed')
+        ->toContain(' A trace of the test has been saved to ['.$trace.'], view it on https://trace.playwright.dev')
+        ->toContain('Opening https://trace.playwright.dev for the trace of the failed test.')
+        ->and($run['traces'])->toBe([$trace])
+        ->and($run['opened'])->toBe(['https://trace.playwright.dev']);
 });
 
 it('takes --browser chrome, and refuses another browser and a missing value with the BrowserNotSupportedException of 5.3.0', function (): void {

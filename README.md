@@ -411,7 +411,7 @@ Search for a part of the message:
 
 | Message, in part | Cause | Fix |
 |---|---|---|
-| `is not built in pest-plugin-browser-cdp yet` | The test uses a method or a command-line option that is not built. | Change the test or the command, or mark the test with `->todo()`. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser) lists each method, [what it does not do yet](#what-it-does-not-do-yet) the command-line options. |
+| `is not built in pest-plugin-browser-cdp yet` | The test uses a method that is not built. | Change the test, or mark it with `->todo()`. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser) lists each method. |
 | `There is no pin file at …` | Pest runs in a directory without `.chrome-version`. | Run Pest where `.chrome-version` is, or write it with `vendor/bin/cdp-browser pin <version>`. |
 | `Another install in …` | Another install of the same version in the same cache, such as one by another worker of `--parallel`, by another run or by `vendor/bin/cdp-browser install`, held its lock longer than `CDP_BROWSER_LOCK_TIMEOUT`. | Run `vendor/bin/cdp-browser install` as a step of its own before the tests, as step 4 of [installation](#installation) says, or raise `CDP_BROWSER_LOCK_TIMEOUT`. |
 | `The installer of the browser did not start` | PHP could not start a `php` process on `PHP_BINARY` for the installer or its watchdog, or they did not lead process groups of their own within 5 s. | Check that `PHP_BINARY` runs and that no debugger such as Xdebug stops it. Check the limits on processes and open files. |
@@ -458,7 +458,7 @@ Do not use it for:
 - serving an app other than Laravel from the test process: the app server serves Laravel only.
   Start your app yourself and give `visit()` its full URL, as
   [a test without Laravel](#a-test-without-laravel) shows.
-- tests that need a method, an option or an argument that is not built yet:
+- tests that need a method or an argument that is not built yet:
   [what it does not do yet](#what-it-does-not-do-yet) lists them. Mark those tests with
   `->todo()`, or use pest-plugin-browser for the whole project.
 
@@ -488,8 +488,6 @@ Do not use it for:
   Dusk.
 - **`click()` does not wait for a navigation that it starts,** as Playwright does without
   `noWaitAfter`.
-- **Command-line options.** `--trace` throws a `NotImplementedException`. `--browser`, `--dark`,
-  `--debug`, `--diff`, `--headed`, `--light`, `--slow-mo` and `--parallel` work.
 
 ### Scope
 
@@ -544,7 +542,7 @@ documentation and source; the demo numbers come from [measurements](#measurement
 | PHP | 8.4 or later; 8.3 or later with 4.3.1 | 8.2 or later | 8.4 or later | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
 | Test runner | 5.3.0 needs Pest 5.2.1 or later; 4.3.1 needs Pest 4.4.5 or later | PHPUnit or Pest, through `php artisan dusk` | Pest 4.4 or later, or Pest 5 | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
 | Platforms | those of Playwright, as its docs list them as of 2026-11-16: Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04 on x64 or arm64, Windows 11 or later, Windows Server 2019 or later, WSL, macOS 14 or later | those of ChromeDriver; the docs list no supported platform | macOS (tested on arm64), and Linux with glibc; Alpine Linux with the system's Chromium; no Windows | [Playwright docs](https://playwright.dev/docs/intro), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
-| Debugging | `--headed`, `--debug` and `--trace` | a screenshot of a failed test and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | `--headed`, `--debug` and `--slow-mo`, with a Chrome that has a window for the first two; a failure saves a screenshot and adds the console logs | [Pest docs](https://pestphp.com/docs/browser-testing), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [Configuration](#configuration) |
+| Debugging | `--headed`, `--debug` and `--trace` | a screenshot of a failed test and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | `--headed`, `--debug`, `--slow-mo` and `--trace`, with a Chrome that has a window for the first two; a failure saves a screenshot and adds the console logs, and with `--trace` a trace for the trace viewer of Playwright | [Pest docs](https://pestphp.com/docs/browser-testing), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [Configuration](#configuration) |
 | Node and npm | needed: `npm install playwright@latest` and `npx playwright install` | not needed | not needed | [Pest docs](https://pestphp.com/docs/browser-testing), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
 | Serves the app of the test | from the test process, with amphp | a server in another process, such as `php artisan serve` | from the test process, with `sorge-it/http-server` | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [How it works](#how-it-works) |
 | The page sees `RefreshDatabase` | yes | no: "your Dusk tests should never use the `RefreshDatabase` trait" | yes | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [A test with Laravel](#a-test-with-laravel) |
@@ -651,6 +649,7 @@ To watch the tests, set one of these in `tests/Pest.php`, or give its option to 
 pest()->browser()->headed();                  // --headed: each browser starts with a window
 pest()->browser()->slowMo();                  // --slow-mo [ms]: each action then waits 500 ms
 pest()->browser()->debug();                   // --debug: a window; a failed test waits for a key
+pest()->browser()->trace();                   // --trace: a failed test keeps a trace of Playwright
 pest()->browser()->withHost('app.localhost'); // each path of visit() opens on this host
 ```
 
@@ -671,9 +670,21 @@ A test that calls `debug()` on its page runs alone, with a window, and waits the
 Pest, which needs the Laravel app of the test. The actions that wait for `slowMo` are those that
 Playwright slows down, such as `click()`, `fill()`, `hover()`, a key and `navigate()`; a read or an
 assertion does not wait. `--headed`, `--debug`, `--diff` and `--slow-mo` with a number above 0 do
-not run with `--parallel`, as in 5.3.0; `--browser chrome`, `--dark` and `--light` reach each
-worker. `withHost()` of a page and the option `host` of `visit()` win over the host of
+not run with `--parallel`, as in 5.3.0; `--browser chrome`, `--dark`, `--light` and `--trace` reach
+each worker. `withHost()` of a page and the option `host` of `visit()` win over the host of
 `pest()->browser()->withHost()`, and `withHost(null)` takes it back.
+
+With `--trace` or `trace()`, each URL that a browser test passes to `visit()` records a trace in
+the format of Playwright 1.65.1: each call of the test as a step with its line, the calls to the
+browser in it, their log, a screencast, the console, the errors of the page, and the PHP stack of
+each call with its source. A failed test keeps its traces in `tests/Browser/Traces`: `<test>.zip`
+for its first URL, `<test>-2.zip` for its second, and so on. Its failure names the file; a passed
+test keeps none, and the first browser test of a run removes the traces of the run before. Once
+the run has ended, it opens [trace.playwright.dev](https://trace.playwright.dev), the trace viewer
+of Playwright, with `open` or `xdg-open`; drop the file onto the page, which reads it in the
+browser and uploads nothing. `trace(false)` keeps the traces and opens nothing. On CI, the run
+opens nothing and lists each trace in the summary of the job of GitHub Actions; upload
+`tests/Browser/Traces` as an artifact to keep them.
 
 ## The API of pest-plugin-browser
 
@@ -875,7 +886,7 @@ classes of the package.
 | `Configuration::inSafari()` | out of scope |
 | `Configuration::slowMo()` | built |
 | `Configuration::timeout()` | built |
-| `Configuration::trace()` | not yet |
+| `Configuration::trace()` | built |
 | `Configuration::userAgent()` | built |
 | `Configuration::withHost()` | built |
 | `Playwright::browser()` | built |
@@ -893,14 +904,14 @@ classes of the package.
 | `Playwright::setHost()` | built |
 | `Playwright::setShouldDebugAssertions()` | built |
 | `Playwright::setShouldDiffOnScreenshotAssertions()` | built |
-| `Playwright::setShouldTrace()` | not yet |
+| `Playwright::setShouldTrace()` | built |
 | `Playwright::setSlowMo()` | built |
 | `Playwright::setTimeout()` | built |
 | `Playwright::setUserAgent()` | built |
 | `Playwright::shouldDebugAssertions()` | built |
-| `Playwright::shouldOpenTraces()` | not yet |
+| `Playwright::shouldOpenTraces()` | built |
 | `Playwright::shouldShowDiffOnScreenshotAssertions()` | built |
-| `Playwright::shouldTrace()` | not yet |
+| `Playwright::shouldTrace()` | built |
 | `Playwright::slowMo()` | built |
 | `Playwright::timeout()` | built |
 | `Playwright::usingTimeout()` | built |
@@ -969,7 +980,8 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Playwright\Locator` | Finds the elements of a selector again at each call. It knows the selector engines of Playwright 1.65.1 and their chains with `>>`, and matches text, roles, labels and the layout of the page as Playwright does. A click waits until the element is visible, enabled, stable and on top. Then it clicks with the CDP mouse. |
 | `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. There, as the builtins of Playwright, it keeps the `requestAnimationFrame` of the page from its first call in the document, and its state is no global of the page. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [differences on purpose](#differences-on-purpose). |
-| `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds four things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets none of the first three, so the failure does not wait twice. With `--debug` or `debug()` of the configuration, it saves no screenshot, as in 5.3.0. |
+| `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds five things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the path of the trace with `--trace`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets no screenshot, console logs or JavaScript errors, so the failure does not wait twice. With `--debug` or `debug()` of the configuration, it saves no screenshot, as in 5.3.0. |
+| `Playwright\Tracing` | Records the trace of a context in the format 10 of Playwright 1.65.1, as `tracing.ts`. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it the title of Playwright. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, else one in 200 ms, as `screencast.ts`. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no extension `zip`, and takes ZIP64 past 65 535 entries or 4 GB. |
 | `Support\JavaScriptSerializer` | Returns the value of `script()` as pest-plugin-browser does: a date as `DateTimeImmutable`, a BigInt as a string, `NaN` and `Infinity` as floats. |
 | `Drivers\LaravelHttpServer` | Serves the app of the test to the browser from the test process, as pest-plugin-browser does with amphp. `visit('/path')` loads from the same app. So the page sees the `RefreshDatabase` transaction, the user of `actingAs()`, `config()` set at run time, and the fakes. Before each browser test, it points `app.url` and the URL generator at the server and calls `forceScheme('http')`; at each request, it points them at the host of the request (A10). It sends the files in `public/` directly. For a page that `visit()` opens, it clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does. |
 | `Drivers\FormBody` | Reads the fields and files of a request body as PHP does (A9). A test sends each body of a set to `php -S` and compares what the app gets. |
@@ -1221,6 +1233,11 @@ Node server to the host. The reason: no Node.
 one. In 5.3.0 the browser belongs to the Node server, and `forget()` leaves it running there. Here
 the package owns the process, and a forgotten one would run until the end of the run. The reason:
 a known problem, processes that stay ([the browser process](#the-browser-process)).
+
+A failed test with `--trace` names [trace.playwright.dev](https://trace.playwright.dev) in its
+failure and in the summary of GitHub Actions, and a run outside CI opens that page with `open` or
+`xdg-open`; the file of the trace is dropped onto it. 5.3.0 opens the trace with
+`npx playwright show-trace` and names that command. The reason: no Node.
 
 `headed()`, `--headed`, `--debug` and a test with `debug()` start the Chrome of
 `CDP_BROWSER_CHROME`, as [configuration](#configuration) shows. Playwright starts its `chromium`

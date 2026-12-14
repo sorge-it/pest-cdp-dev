@@ -98,7 +98,7 @@ it('gives no name to a class the original does not have, and none the package la
     expect(class_exists($name))->toBeFalse();
 })->with([
     'an inner class of this package' => 'Pest\Browser\Cdp\Chrome',
-    'a class of the original that is not built' => 'Pest\Browser\Support\TraceReporter',
+    'a class of the original that is out of scope' => 'Pest\Browser\Playwright\Client',
     'a class of this package the original does not have' => 'Pest\Browser\Playwright\Keyboard',
 ]);
 

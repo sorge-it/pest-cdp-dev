@@ -38,21 +38,12 @@ function built(string $class): array
     return array_values(array_intersect(PestPluginBrowser::METHODS[$class], $names));
 }
 
-/**
- * @return list<string>
- */
-function notBuilt(string $class): array
-{
-    return array_values(array_diff(PestPluginBrowser::METHODS[$class], built($class), PestPluginBrowser::OUT_OF_SCOPE[$class] ?? []));
-}
-
-it('names the table of the README in the message of a method that is not built, the section What it does not do yet for a command-line option, and the section Scope for one out of scope', function (): void {
+it('names the table of the README in the message of a method that is not built, and the section Scope for one out of scope', function (): void {
     $anchors = headingAnchors((string) file_get_contents(__DIR__.'/../../README.md'));
 
     expect(NotImplementedException::method('Webpage', 'screenshotElement')->getMessage())->toEndWith(NotImplementedException::TABLE)
         ->and(NotImplementedException::method('Configuration', 'httpServer')->getMessage())->toEndWith(NotImplementedException::SCOPE)
-        ->and(NotImplementedException::commandOption('--trace')->getMessage())->toEndWith(NotImplementedException::OPTIONS)
-        ->and($anchors)->toContain(parse_url(NotImplementedException::TABLE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::SCOPE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::OPTIONS, PHP_URL_FRAGMENT));
+        ->and($anchors)->toContain(parse_url(NotImplementedException::TABLE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::SCOPE, PHP_URL_FRAGMENT));
 });
 
 it('marks each class @internal but the public ones of pest-plugin-browser and the settings of this package', function (): void {
@@ -128,13 +119,6 @@ it('replaces pest-plugin-browser 4.x and 5.x up to the last version whose method
         ->and(Semver::satisfies('6.0.0', $range))->toBeFalse();
 });
 
-it('throws for each setting of Playwright that is not built', function (string $method): void {
-    $name = substr($method, strlen('static '));
-
-    expect(fn (): mixed => Playwright::{$name}())
-        ->toThrow(NotImplementedException::class, 'Playwright::'.$name.'() of pest-plugin-browser is not built');
-})->with(notBuilt('Playwright\Playwright'));
-
 it('throws for each method of a class of the API that is not built yet, and calls another one undefined', function (string $class): void {
     $ours = 'SorgeIt\\PestPluginBrowserCdp\\Api\\'.$class;
     $original = 'Pest\\Browser\\Api\\'.$class;
@@ -155,11 +139,6 @@ it('throws for each method of a class of the API that is not built yet, and call
         ->and(built('Api\\'.$class))->toBe([])
         ->and($undefined)->toThrow(BadMethodCallException::class, 'Call to undefined method '.$ours.'::visit()');
 })->with(['Livewire', 'TestableLivewire']);
-
-it('throws for each setting of pest()->browser() that is not built', function (string $method): void {
-    expect(fn (): mixed => pest()->browser()->{$method}())
-        ->toThrow(NotImplementedException::class, 'Configuration::'.$method.'() of pest-plugin-browser is not built');
-})->with(notBuilt('Configuration'));
 
 it('gives the settings of pest()->browser() to Playwright, as pest-plugin-browser does', function (): void {
     try {

@@ -8,15 +8,9 @@ use BadMethodCallException;
 use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
-use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 
 /**
- * The settings of pest-plugin-browser, under its name. A setting that is not built throws.
- *
- * @method static never setShouldTrace(mixed ...$arguments)
- * @method static never shouldOpenTraces()
- * @method static never shouldTrace()
+ * The settings of pest-plugin-browser, under its name.
  *
  * @internal
  */
@@ -38,6 +32,10 @@ final class Playwright
 
     private static bool $shouldDiffOnScreenshotAssertions = false;
 
+    private static bool $shouldTrace = false;
+
+    private static bool $shouldOpenTraces = true;
+
     private static BrowserType $defaultBrowserType = BrowserType::CHROME;
 
     private static ColorScheme $defaultColorScheme = ColorScheme::LIGHT;
@@ -53,10 +51,6 @@ final class Playwright
      */
     public static function __callStatic(string $name, array $arguments): never
     {
-        if (PestPluginBrowser::has('Playwright\Playwright', $name)) {
-            throw NotImplementedException::method('Playwright', $name);
-        }
-
         throw new BadMethodCallException(sprintf('Call to undefined method %s::%s()', self::class, $name));
     }
 
@@ -187,6 +181,26 @@ final class Playwright
     public static function shouldDebugAssertions(): bool
     {
         return self::$shouldDebugAssertions;
+    }
+
+    /**
+     * Records a trace of each test, and keeps that of a failed test, as `--trace` does. With
+     * `$open`, the run opens the trace viewer when a test failed, except on CI; null keeps it.
+     */
+    public static function setShouldTrace(?bool $open = null): void
+    {
+        self::$shouldTrace = true;
+        self::$shouldOpenTraces = $open ?? self::$shouldOpenTraces;
+    }
+
+    public static function shouldTrace(): bool
+    {
+        return self::$shouldTrace;
+    }
+
+    public static function shouldOpenTraces(): bool
+    {
+        return self::$shouldOpenTraces;
     }
 
     /**

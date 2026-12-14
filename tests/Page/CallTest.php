@@ -159,7 +159,7 @@ it('keeps the user agent of the browser for a page with a locale, without asking
 it('sends the move, the press and the release of a click before it reads an answer, then reads the answer to each, as Playwright does', function (): void {
     $page = visit(site().'/elements.html')->assertSee('Arrived late');
     $connection = workerChrome()->connection();
-    $before = $connection->abandoned();
+    $before = abandonedIds();
     /** @var ArrayObject<int, string> $log */
     $log = new ArrayObject;
     /** @var ArrayObject<int, string> $types */
@@ -195,15 +195,14 @@ it('sends the move, the press and the release of a click before it reads an answ
     // move at once.
     expect($log->getArrayCopy())->toBe(['sent mouseMoved', 'sent mousePressed', 'sent mouseReleased', 'answered mouseMoved', 'answered mousePressed', 'answered mouseReleased'])
         ->and($page->script('window.clicks'))->toBe(1)
-        ->and($connection->abandoned())->toBe($before)
+        ->and(array_diff(abandonedIds(), $before))->toBe([])
         ->and(bufferedAnswers())->toBe(0);
 });
 
 it('fails with the error of the first failing call of those sent together, and drops the answers to the calls after it', function (): void {
     $page = visit(site().'/elements.html');
     $frame = (fn (): Frame => $this->frame)->call($page->page());
-    $connection = workerChrome()->connection();
-    $before = $connection->abandoned();
+    $before = abandonedIds();
 
     expect(fn (): array => $frame->sendAll([
         ['Runtime.evaluate', ['expression' => 'window.first = true']],
@@ -214,7 +213,7 @@ it('fails with the error of the first failing call of those sent together, and d
 
     // The calls after the failing one ran; their answers are dropped when they arrive.
     expect($page->script('[window.first, window.third]'))->toBe([true, true])
-        ->and($connection->abandoned())->toBe($before)
+        ->and(array_diff(abandonedIds(), $before))->toBe([])
         ->and(bufferedAnswers())->toBe(0);
 });
 
@@ -224,7 +223,7 @@ it('settles each call of those sent together on its own, until one deadline, and
     assert($cdpPage instanceof CdpPage);
     $session = $cdpPage->getSession();
     $connection = workerChrome()->connection();
-    $before = $connection->abandoned();
+    $before = abandonedIds();
     $closed = new Session('gone', 'gone', $connection);
     $closed->destroy();
 
@@ -253,5 +252,6 @@ it('settles each call of those sent together on its own, until one deadline, and
         'answer' => ['result' => ['type' => 'number', 'value' => 2, 'description' => '2']],
     ])
         ->and($elapsed)->toBeLessThan(1_300)
-        ->and($connection->abandoned())->toBe($before + 3);
+        // detached, never and later
+        ->and(array_diff(abandonedIds(), $before))->toHaveCount(3);
 });

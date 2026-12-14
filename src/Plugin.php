@@ -19,11 +19,12 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\OptionNotSupportedInParallelException;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
 use SorgeIt\PestPluginBrowserCdp\Support\Aliases;
+use SorgeIt\PestPluginBrowserCdp\Support\TraceReporter;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
@@ -37,11 +38,6 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
     use HandleArguments;
 
     /**
-     * The options of pest-plugin-browser 4.3.1 and 5.3.0 that are not built.
-     */
-    private const array NOT_BUILT = ['--trace'];
-
-    /**
      * The options of the colour scheme; `--light` wins over `--dark`, as in pest-plugin-browser.
      */
     private const array SCHEMES = ['--dark' => ColorScheme::DARK, '--light' => ColorScheme::LIGHT];
@@ -52,13 +48,21 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
     private const string PARALLEL_ARGUMENTS_GLOBAL = 'BROWSER_ARGUMENTS';
 
     /**
+     * Whether the run has ended: Pest 4.4 ends the plugins twice, at the end of the run and once
+     * more in its shutdown function.
+     */
+    private bool $terminated = false;
+
+    /**
      * Ends the pages and the server of the test that ended. With `--debug`, a failed test with a
-     * page first waits for a key on its last open page, as 5.3.0 does.
+     * page first waits for a key on its last open page, as 5.3.0 does; then the trace of a failed
+     * test is saved.
      */
     public static function afterEach(): void
     {
         try {
             self::debug();
+            self::stopTracing();
         } finally {
             self::cleanUp();
         }
@@ -92,12 +96,6 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
      */
     public function handleArguments(array $arguments): array
     {
-        foreach (self::NOT_BUILT as $option) {
-            if ($this->hasArgument($option, $arguments)) {
-                throw NotImplementedException::commandOption($option);
-            }
-        }
-
         if (Parallel::isWorker()) {
             $arguments = [...$arguments, ...$this->parallelRunArguments()];
         }
@@ -115,6 +113,11 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
         if ($this->hasArgument('--debug', $arguments)) {
             Playwright::setShouldDebugAssertions();
             $arguments = $this->popArgument('--debug', $arguments);
+        }
+
+        if ($this->hasArgument('--trace', $arguments)) {
+            Playwright::setShouldTrace();
+            $arguments = $this->popArgument('--trace', $arguments);
         }
 
         foreach (self::SCHEMES as $option => $scheme) {
@@ -164,8 +167,22 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
 
     public function terminate(): void
     {
+        if ($this->terminated) {
+            return;
+        }
+
+        $this->terminated = true;
+        // A trace that no `afterEach()` stopped, as after a fatal error, which Pest ends through its
+        // shutdown function, leaves no temporary files.
+        Tracing::stopAll(false);
         Worker::close();
         ServerManager::instance()->stop();
+
+        // As 5.3.0: only a run with a browser test removed the traces of the run before, so only
+        // such a run names its own.
+        if (! Parallel::isWorker() && Playwright::shouldTrace() && UsesBrowserTestCaseMethodFilter::ran()) {
+            TraceReporter::report(Playwright::shouldOpenTraces());
+        }
     }
 
     /**
@@ -182,6 +199,16 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
         if ($browsed) {
             gc_collect_cycles();
         }
+    }
+
+    /**
+     * Stops the traces of the test, and saves them if the test failed.
+     */
+    private static function stopTracing(): void
+    {
+        $status = TestSuite::getInstance()->test?->status();
+
+        Tracing::stopAll($status instanceof TestStatus && ($status->isFailure() || $status->isError()));
     }
 
     /**
@@ -245,7 +272,7 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
             $forwarded = ['--browser', $arguments[$index + 1]];
         }
 
-        foreach (array_keys(self::SCHEMES) as $option) {
+        foreach (['--trace', ...array_keys(self::SCHEMES)] as $option) {
             if ($this->hasArgument($option, $arguments)) {
                 $forwarded[] = $option;
             }

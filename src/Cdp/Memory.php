@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Cdp;
 
 /**
- * Whether PHP can read a JSON text in the memory it has left. Read, JSON costs about twice its
- * bytes and 600 bytes for each object: the value of a script with 20 000 rows, 1.2 MB, took 56 MB.
+ * Whether PHP can read a JSON text, or decode a picture, in the memory it has left. Read, JSON
+ * costs about twice its bytes and 600 bytes for each object: the value of a script with 20 000
+ * rows, 1.2 MB, took 56 MB.
  *
  * @internal
  */
@@ -22,11 +23,21 @@ final class Memory
             return null;
         }
 
+        return self::over(2 * strlen($json) + 600 * substr_count($json, '{"'), 'to read');
+    }
+
+    /**
+     * Why a task that needs the bytes would not fit, or null when it fits or PHP has no
+     * `memory_limit`.
+     *
+     * @param  string  $task  such as `to read`
+     */
+    public static function over(int $need, string $task): ?string
+    {
         $limit = self::bytes(ini_get('memory_limit'));
-        $need = 2 * strlen($json) + 600 * substr_count($json, '{"');
 
         return $limit > 0 && $need > $limit - memory_get_usage()
-            ? sprintf('would take about %d MB of memory to read, more than the memory_limit of %d MB leaves.', $need >> 20, $limit >> 20)
+            ? sprintf('would take about %d MB of memory %s, more than the memory_limit of %d MB leaves.', $need >> 20, $task, $limit >> 20)
             : null;
     }
 

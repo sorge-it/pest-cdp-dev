@@ -8,6 +8,7 @@ use Closure;
 use HeadlessChromium\Communication\Connection as ChromePhpConnection;
 use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Response;
+use HeadlessChromium\Communication\ResponseReader;
 use HeadlessChromium\Communication\Session;
 use HeadlessChromium\Exception\CommunicationException;
 use HeadlessChromium\Exception\TargetDestroyed;
@@ -53,52 +54,60 @@ final class Call
         $timeout ??= Defaults::callTimeout();
         $deadline = hrtime(true) + max($timeout, 1) * 1_000_000;
         $readers = [];
-        $answered = 0;
         $results = [];
-        $method = $calls[0][0];
 
         try {
             foreach ($calls as [$method, $params]) {
-                $readers[] = $channel->sendMessage(new Message($method, $params));
+                $readers[] = self::post($channel, $method, $params);
             }
 
             foreach ($readers as $index => $reader) {
-                $method = $calls[$index][0];
-                $connection = $reader->getConnection();
-
-                while (! $reader->checkForResponse()) {
-                    $reason = self::reason($connection, $broken);
-
-                    if ($reason !== null) {
-                        throw new GoneException(sprintf('%s failed: %s.', $method, $reason));
-                    }
-
-                    $left = $deadline - hrtime(true);
-
-                    if ($left <= 0) {
-                        throw TimeoutException::unanswered($method, $timeout, $page);
-                    }
-
-                    $connection->waitForData(min($left / 1e9, 0.05));
-                }
-
-                $answered++;
-                $results[] = self::result($reader->getResponse(), $method);
+                $results[] = self::answer($reader, $calls[$index][0], $deadline, $timeout, $broken, $page);
             }
-        } catch (TargetDestroyed) {
-            throw new GoneException(sprintf('%s failed: the page is closed.', $method));
-        } catch (CommunicationException $exception) {
-            throw self::failure($channel instanceof Session ? $channel->getConnection() : $channel, $method, $exception);
         } finally {
             // The answers not read yet may still come after a failure; kept, each would stay for the
             // whole run.
-            foreach (array_slice($readers, $answered) as $reader) {
-                $connection = $reader->getConnection();
+            array_map(self::abandon(...), $readers);
+        }
 
-                if ($connection instanceof Connection) {
-                    $connection->abandon($reader->getMessage()->getId());
+        return $results;
+    }
+
+    /**
+     * Sends each call on its own channel, then waits for every answer until one deadline, as
+     * Playwright evaluates in each frame in parallel. A failure fails only its own call; a call
+     * without an answer by then gets a `TimeoutException`, and its answer is dropped.
+     *
+     * @param  array<array-key, array{ChromePhpConnection|Session, string, array<string, mixed>, (Closure(): ?string)|null, string|null}>  $calls  channel, method and params of each call, what names why no answer can come for it, and its page
+     * @param  int  $deadline  of `hrtime(true)`
+     * @param  int  $timeout  milliseconds, the timeout that the deadline ends, for the message
+     * @return array<array-key, array<array-key, mixed>|BrowserException|GoneException|LimitException|TimeoutException> the `result` of each answer, or its failure, under the key of its call
+     */
+    public static function settleAll(array $calls, int $deadline, int $timeout): array
+    {
+        $readers = [];
+        $results = [];
+
+        try {
+            foreach ($calls as $key => [$channel, $method, $params]) {
+                try {
+                    $readers[$key] = self::post($channel, $method, $params);
+                } catch (BrowserException|GoneException $exception) {
+                    $results[$key] = $exception;
                 }
             }
+
+            foreach ($readers as $key => $reader) {
+                [, $method, , $broken, $page] = $calls[$key];
+
+                try {
+                    $results[$key] = self::answer($reader, $method, $deadline, $timeout, $broken, $page);
+                } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
+                    $results[$key] = $exception;
+                }
+            }
+        } finally {
+            array_map(self::abandon(...), $readers);
         }
 
         return $results;
@@ -141,6 +150,77 @@ final class Call
         }
 
         return $value;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    private static function post(ChromePhpConnection|Session $channel, string $method, array $params): ResponseReader
+    {
+        return self::guarded($channel, $method, static fn (): ResponseReader => $channel->sendMessage(new Message($method, $params)));
+    }
+
+    /**
+     * Waits for the answer until the deadline of `hrtime(true)`.
+     *
+     * @param  int  $timeout  milliseconds, for the message
+     * @param  (Closure(): ?string)|null  $broken
+     * @return array<array-key, mixed>
+     */
+    private static function answer(ResponseReader $reader, string $method, int $deadline, int $timeout, ?Closure $broken, ?string $page): array
+    {
+        $connection = $reader->getConnection();
+
+        self::guarded($connection, $method, static function () use ($reader, $connection, $method, $deadline, $timeout, $broken, $page): void {
+            while (! $reader->checkForResponse()) {
+                $reason = self::reason($connection, $broken);
+
+                if ($reason !== null) {
+                    throw new GoneException(sprintf('%s failed: %s.', $method, $reason));
+                }
+
+                $left = $deadline - hrtime(true);
+
+                if ($left <= 0) {
+                    throw TimeoutException::unanswered($method, $timeout, $page);
+                }
+
+                $connection->waitForData(min($left / 1e9, 0.05));
+            }
+        });
+
+        return self::result($reader->getResponse(), $method);
+    }
+
+    /**
+     * Runs the step of the call; a closed page or a broken pipe fails it with the method.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $step
+     * @return T
+     */
+    private static function guarded(ChromePhpConnection|Session $channel, string $method, Closure $step): mixed
+    {
+        try {
+            return $step();
+        } catch (TargetDestroyed) {
+            throw new GoneException(sprintf('%s failed: the page is closed.', $method));
+        } catch (CommunicationException $exception) {
+            throw self::failure($channel instanceof Session ? $channel->getConnection() : $channel, $method, $exception);
+        }
+    }
+
+    /**
+     * Drops the answer to the message when it arrives, unless it is read already.
+     */
+    private static function abandon(ResponseReader $reader): void
+    {
+        $connection = $reader->getConnection();
+
+        if (! $reader->hasResponse() && $connection instanceof Connection) {
+            $connection->abandon($reader->getMessage()->getId());
+        }
     }
 
     /**

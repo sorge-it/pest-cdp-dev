@@ -1,0 +1,1756 @@
+{
+    "playwright": "1.65.1",
+    "options": {
+        "threshold": 0.3,
+        "maxDiffPixels": 300,
+        "maxDiffPixelRatio": 0.01
+    },
+    "strict": {
+        "threshold": 0.3,
+        "maxDiffPixels": 0,
+        "maxDiffPixelRatio": 0
+    },
+    "pairs": [
+        {
+            "name": "same bytes",
+            "why": "the same file",
+            "expected": "plain.png",
+            "actual": "plain.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "same pixels, other bytes",
+            "why": "a tEXt chunk and other filters",
+            "expected": "plain.png",
+            "actual": "plain-text.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "300 pixels",
+            "why": "as many pixels as maxDiffPixels",
+            "expected": "grey-200.png",
+            "actual": "dots-300.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": "300 pixels (ratio 0.01 of all image pixels) are different.",
+                "diff": "07c85080e8b38af7a2721c4a8029c16c1af97a5fd40f423b75d661084596c15b"
+            }
+        },
+        {
+            "name": "301 pixels",
+            "why": "one pixel over maxDiffPixels",
+            "expected": "grey-200.png",
+            "actual": "dots-301.png",
+            "options": {
+                "message": "301 pixels (ratio 0.01 of all image pixels) are different.",
+                "diff": "7a636d5c275f7a58c1ca0318d657bd5bcb6d2de26fd0a8a37e7c8d724d1701a0"
+            },
+            "strict": {
+                "message": "301 pixels (ratio 0.01 of all image pixels) are different.",
+                "diff": "7a636d5c275f7a58c1ca0318d657bd5bcb6d2de26fd0a8a37e7c8d724d1701a0"
+            }
+        },
+        {
+            "name": "1 percent",
+            "why": "as many pixels as maxDiffPixelRatio",
+            "expected": "grey-50.png",
+            "actual": "dots-25.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": "25 pixels (ratio 0.01 of all image pixels) are different.",
+                "diff": "a672e309e56f4b4e7685921c19ff0ab127d48920ff9a90c5a6b35816a4646e4e"
+            }
+        },
+        {
+            "name": "1 percent and 1 pixel",
+            "why": "one pixel over maxDiffPixelRatio",
+            "expected": "grey-50.png",
+            "actual": "dots-26.png",
+            "options": {
+                "message": "26 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "9f126471ffc090e847fb4411f9ea57ea70efbb9faa25507886fa71d674ae43c1"
+            },
+            "strict": {
+                "message": "26 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "9f126471ffc090e847fb4411f9ea57ea70efbb9faa25507886fa71d674ae43c1"
+            }
+        },
+        {
+            "name": "threshold",
+            "why": "a colour distance just under and just over 0.3",
+            "expected": "level-50.png",
+            "actual": "steps-50.png",
+            "options": {
+                "message": "30 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "ff134a53551140555809e0ef39f4380464ca7433a3f34bdfa20fa23ee8ee9294"
+            },
+            "strict": {
+                "message": "30 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "ff134a53551140555809e0ef39f4380464ca7433a3f34bdfa20fa23ee8ee9294"
+            }
+        },
+        {
+            "name": "anti-aliasing",
+            "why": "soft edges that move",
+            "expected": "circle.png",
+            "actual": "circle-moved.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "a real change",
+            "why": "a larger circle",
+            "expected": "circle-small.png",
+            "actual": "circle-large.png",
+            "options": {
+                "message": "664 pixels (ratio 0.19 of all image pixels) are different.",
+                "diff": "0f10ec682afb450943ce4c63501effd3d3e4d2bb631dcfef3761e890c4edd8ea"
+            },
+            "strict": {
+                "message": "664 pixels (ratio 0.19 of all image pixels) are different.",
+                "diff": "0f10ec682afb450943ce4c63501effd3d3e4d2bb631dcfef3761e890c4edd8ea"
+            }
+        },
+        {
+            "name": "other height",
+            "why": "one more white row",
+            "expected": "white-40x30.png",
+            "actual": "white-40x31.png",
+            "options": {
+                "message": "Expected an image 40px by 30px, received 40px by 31px. ",
+                "diff": "736456ee6c920e290a934682e19efb213ed2448e00c9a32823b175bc2b480767"
+            },
+            "strict": {
+                "message": "Expected an image 40px by 30px, received 40px by 31px. ",
+                "diff": "736456ee6c920e290a934682e19efb213ed2448e00c9a32823b175bc2b480767"
+            }
+        },
+        {
+            "name": "other size",
+            "why": "more columns and rows of colour",
+            "expected": "pattern-40x30.png",
+            "actual": "pattern-44x33.png",
+            "options": {
+                "message": "Expected an image 40px by 30px, received 44px by 33px. 243 pixels (ratio 0.17 of all image pixels) are different.",
+                "diff": "571c94f6a51f48649405e150e219b8800deca44d2e4da90cc2521c23cdbbfd6a"
+            },
+            "strict": {
+                "message": "Expected an image 40px by 30px, received 44px by 33px. 243 pixels (ratio 0.17 of all image pixels) are different.",
+                "diff": "571c94f6a51f48649405e150e219b8800deca44d2e4da90cc2521c23cdbbfd6a"
+            }
+        },
+        {
+            "name": "other size, swapped",
+            "why": "fewer columns and rows of colour",
+            "expected": "pattern-44x33.png",
+            "actual": "pattern-40x30.png",
+            "options": {
+                "message": "Expected an image 44px by 33px, received 40px by 30px. 243 pixels (ratio 0.17 of all image pixels) are different.",
+                "diff": "1507faa3cbc4d78c256cab8a56565706184d8fe986e4f2fbc67650d709b5b6b6"
+            },
+            "strict": {
+                "message": "Expected an image 44px by 33px, received 40px by 30px. 243 pixels (ratio 0.17 of all image pixels) are different.",
+                "diff": "1507faa3cbc4d78c256cab8a56565706184d8fe986e4f2fbc67650d709b5b6b6"
+            }
+        },
+        {
+            "name": "alpha",
+            "why": "other opacity",
+            "expected": "glass.png",
+            "actual": "glass-shifted.png",
+            "options": {
+                "message": "369 pixels (ratio 0.24 of all image pixels) are different.",
+                "diff": "95fecc0748d9fe44e556d4737c21433e258dbb8f388599cb4ac6fd6ac24cac78"
+            },
+            "strict": {
+                "message": "369 pixels (ratio 0.24 of all image pixels) are different.",
+                "diff": "95fecc0748d9fe44e556d4737c21433e258dbb8f388599cb4ac6fd6ac24cac78"
+            }
+        },
+        {
+            "name": "grey-1",
+            "why": "a PNG of the kind grey-1",
+            "expected": "grey-1.png",
+            "actual": "grey-1-changed.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "grey-1, swapped",
+            "why": "a PNG of the kind grey-1 as the actual picture",
+            "expected": "grey-1-changed.png",
+            "actual": "grey-1.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "grey-1-interlaced",
+            "why": "a PNG of the kind grey-1-interlaced",
+            "expected": "grey-1-interlaced.png",
+            "actual": "grey-1-interlaced-changed.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "grey-1-interlaced, swapped",
+            "why": "a PNG of the kind grey-1-interlaced as the actual picture",
+            "expected": "grey-1-interlaced-changed.png",
+            "actual": "grey-1-interlaced.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "grey-2",
+            "why": "a PNG of the kind grey-2",
+            "expected": "grey-2.png",
+            "actual": "grey-2-changed.png",
+            "options": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "68db6661f3d0e8cc9275d57aa802d48027b414ebdd4536faae9e2a70f78db643"
+            },
+            "strict": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "68db6661f3d0e8cc9275d57aa802d48027b414ebdd4536faae9e2a70f78db643"
+            }
+        },
+        {
+            "name": "grey-2, swapped",
+            "why": "a PNG of the kind grey-2 as the actual picture",
+            "expected": "grey-2-changed.png",
+            "actual": "grey-2.png",
+            "options": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "ae57b6df02d0d4b4747795f2d969a1909ed11da44a48e9a057eaedcfde25155a"
+            },
+            "strict": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "ae57b6df02d0d4b4747795f2d969a1909ed11da44a48e9a057eaedcfde25155a"
+            }
+        },
+        {
+            "name": "grey-4",
+            "why": "a PNG of the kind grey-4",
+            "expected": "grey-4.png",
+            "actual": "grey-4-changed.png",
+            "options": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "b25120f79da3dfc1e459500a31c9f029ab7d946bfd8233e36f26c505a76043a7"
+            },
+            "strict": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "b25120f79da3dfc1e459500a31c9f029ab7d946bfd8233e36f26c505a76043a7"
+            }
+        },
+        {
+            "name": "grey-4, swapped",
+            "why": "a PNG of the kind grey-4 as the actual picture",
+            "expected": "grey-4-changed.png",
+            "actual": "grey-4.png",
+            "options": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "733309232dd71eac5f2ae52a183e0ab5071da6c2cd347dc9f8a63fc6af029c25"
+            },
+            "strict": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "733309232dd71eac5f2ae52a183e0ab5071da6c2cd347dc9f8a63fc6af029c25"
+            }
+        },
+        {
+            "name": "grey-4-interlaced",
+            "why": "a PNG of the kind grey-4-interlaced",
+            "expected": "grey-4-interlaced.png",
+            "actual": "grey-4-interlaced-changed.png",
+            "options": {
+                "message": "9 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "2c870caf56bd4a492e61b5b6a39e6eb46cacde0aea81ac873efd54845e58a973"
+            },
+            "strict": {
+                "message": "9 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "2c870caf56bd4a492e61b5b6a39e6eb46cacde0aea81ac873efd54845e58a973"
+            }
+        },
+        {
+            "name": "grey-4-interlaced, swapped",
+            "why": "a PNG of the kind grey-4-interlaced as the actual picture",
+            "expected": "grey-4-interlaced-changed.png",
+            "actual": "grey-4-interlaced.png",
+            "options": {
+                "message": "9 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "70ce39b431fa37c3dbc58166bcb65199ad5cd45f1e283550361154a2de727a6c"
+            },
+            "strict": {
+                "message": "9 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "70ce39b431fa37c3dbc58166bcb65199ad5cd45f1e283550361154a2de727a6c"
+            }
+        },
+        {
+            "name": "grey-8",
+            "why": "a PNG of the kind grey-8",
+            "expected": "grey-8.png",
+            "actual": "grey-8-changed.png",
+            "options": {
+                "message": "21 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "dbd3243303a26d1a9c4373ab0c6aa3a9a8a46c9ef4644599f578cd2277b93d32"
+            },
+            "strict": {
+                "message": "21 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "dbd3243303a26d1a9c4373ab0c6aa3a9a8a46c9ef4644599f578cd2277b93d32"
+            }
+        },
+        {
+            "name": "grey-8, swapped",
+            "why": "a PNG of the kind grey-8 as the actual picture",
+            "expected": "grey-8-changed.png",
+            "actual": "grey-8.png",
+            "options": {
+                "message": "21 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "7b037c7e45d37622d2481f4d739aee324e676987e5fc84ea09e142ad371aa6d9"
+            },
+            "strict": {
+                "message": "21 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "7b037c7e45d37622d2481f4d739aee324e676987e5fc84ea09e142ad371aa6d9"
+            }
+        },
+        {
+            "name": "grey-16",
+            "why": "a PNG of the kind grey-16",
+            "expected": "grey-16.png",
+            "actual": "grey-16-changed.png",
+            "options": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "1d01eb2fee2a290fce2274ae31191395ae40be4a19b32ddc43c76042a93b5b49"
+            },
+            "strict": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "1d01eb2fee2a290fce2274ae31191395ae40be4a19b32ddc43c76042a93b5b49"
+            }
+        },
+        {
+            "name": "grey-16, swapped",
+            "why": "a PNG of the kind grey-16 as the actual picture",
+            "expected": "grey-16-changed.png",
+            "actual": "grey-16.png",
+            "options": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "61c870e5dad3dd14343d1cd477465c6849b7651bc13162d8fdd677b6febb0892"
+            },
+            "strict": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "61c870e5dad3dd14343d1cd477465c6849b7651bc13162d8fdd677b6febb0892"
+            }
+        },
+        {
+            "name": "grey-2-trns",
+            "why": "a PNG of the kind grey-2-trns",
+            "expected": "grey-2-trns.png",
+            "actual": "grey-2-trns-changed.png",
+            "options": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "03bd9bc577bfb18c90e99a83a68e08dded9a21c4f9991e07f06ba765db7ad179"
+            },
+            "strict": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "03bd9bc577bfb18c90e99a83a68e08dded9a21c4f9991e07f06ba765db7ad179"
+            }
+        },
+        {
+            "name": "grey-2-trns, swapped",
+            "why": "a PNG of the kind grey-2-trns as the actual picture",
+            "expected": "grey-2-trns-changed.png",
+            "actual": "grey-2-trns.png",
+            "options": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "7828d741ddff1cede73273ceb7fc2d0a2043658d47230f46ae28137964d43641"
+            },
+            "strict": {
+                "message": "23 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "7828d741ddff1cede73273ceb7fc2d0a2043658d47230f46ae28137964d43641"
+            }
+        },
+        {
+            "name": "grey-8-trns",
+            "why": "a PNG of the kind grey-8-trns",
+            "expected": "grey-8-trns.png",
+            "actual": "grey-8-trns-changed.png",
+            "options": {
+                "message": "21 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "7b645222a67b736fb779ebe004736fb84a18d3ebe90486b92ae5b8669d74cc3f"
+            },
+            "strict": {
+                "message": "21 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "7b645222a67b736fb779ebe004736fb84a18d3ebe90486b92ae5b8669d74cc3f"
+            }
+        },
+        {
+            "name": "grey-8-trns, swapped",
+            "why": "a PNG of the kind grey-8-trns as the actual picture",
+            "expected": "grey-8-trns-changed.png",
+            "actual": "grey-8-trns.png",
+            "options": {
+                "message": "21 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "f05b7eaf3c608e685ec1403ee47710e1fab835f8aa7288c815559ecb76866955"
+            },
+            "strict": {
+                "message": "21 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "f05b7eaf3c608e685ec1403ee47710e1fab835f8aa7288c815559ecb76866955"
+            }
+        },
+        {
+            "name": "grey-16-trns",
+            "why": "a PNG of the kind grey-16-trns",
+            "expected": "grey-16-trns.png",
+            "actual": "grey-16-trns-changed.png",
+            "options": {
+                "message": "24 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "0ed75b7ef74b589d299e37cbf86ff1c4caebd261c5601e58d1b566afe649ff63"
+            },
+            "strict": {
+                "message": "24 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "0ed75b7ef74b589d299e37cbf86ff1c4caebd261c5601e58d1b566afe649ff63"
+            }
+        },
+        {
+            "name": "grey-16-trns, swapped",
+            "why": "a PNG of the kind grey-16-trns as the actual picture",
+            "expected": "grey-16-trns-changed.png",
+            "actual": "grey-16-trns.png",
+            "options": {
+                "message": "24 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "01aa47db2573158c163f3aa61836bdad2dc9b9f74ce10ee7727a7aac6e98a41d"
+            },
+            "strict": {
+                "message": "24 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "01aa47db2573158c163f3aa61836bdad2dc9b9f74ce10ee7727a7aac6e98a41d"
+            }
+        },
+        {
+            "name": "grey-16-trns-interlaced",
+            "why": "a PNG of the kind grey-16-trns-interlaced",
+            "expected": "grey-16-trns-interlaced.png",
+            "actual": "grey-16-trns-interlaced-changed.png",
+            "options": {
+                "message": "8 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "8a484d72e3b86304a968c7ef08f5d24ccee87fb4d02d3d51e182bc032ed1836d"
+            },
+            "strict": {
+                "message": "8 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "8a484d72e3b86304a968c7ef08f5d24ccee87fb4d02d3d51e182bc032ed1836d"
+            }
+        },
+        {
+            "name": "grey-16-trns-interlaced, swapped",
+            "why": "a PNG of the kind grey-16-trns-interlaced as the actual picture",
+            "expected": "grey-16-trns-interlaced-changed.png",
+            "actual": "grey-16-trns-interlaced.png",
+            "options": {
+                "message": "8 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "25006f58daa888cd4915ea1bc4066ce68c9f9958ec99ee8d1504150f7043a9cc"
+            },
+            "strict": {
+                "message": "8 pixels (ratio 0.06 of all image pixels) are different.",
+                "diff": "25006f58daa888cd4915ea1bc4066ce68c9f9958ec99ee8d1504150f7043a9cc"
+            }
+        },
+        {
+            "name": "grey-alpha-8",
+            "why": "a PNG of the kind grey-alpha-8",
+            "expected": "grey-alpha-8.png",
+            "actual": "grey-alpha-8-changed.png",
+            "options": {
+                "message": "6 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "32fb16d4c33f2f38c79e12a75bf9ee2a80662933f090684f2e35febd03ed4684"
+            },
+            "strict": {
+                "message": "6 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "32fb16d4c33f2f38c79e12a75bf9ee2a80662933f090684f2e35febd03ed4684"
+            }
+        },
+        {
+            "name": "grey-alpha-8, swapped",
+            "why": "a PNG of the kind grey-alpha-8 as the actual picture",
+            "expected": "grey-alpha-8-changed.png",
+            "actual": "grey-alpha-8.png",
+            "options": {
+                "message": "6 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "17891d8901c55a9a9f4af8bfd688dc01735f0347eeb1094bc1e529975b6fbcab"
+            },
+            "strict": {
+                "message": "6 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "17891d8901c55a9a9f4af8bfd688dc01735f0347eeb1094bc1e529975b6fbcab"
+            }
+        },
+        {
+            "name": "grey-alpha-8-interlaced",
+            "why": "a PNG of the kind grey-alpha-8-interlaced",
+            "expected": "grey-alpha-8-interlaced.png",
+            "actual": "grey-alpha-8-interlaced-changed.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": "1 pixels (ratio 0.01 of all image pixels) are different.",
+                "diff": "52ee098f3d0fe39bd44270921509d256eb3061910137955793b1bd3c071e9668"
+            }
+        },
+        {
+            "name": "grey-alpha-8-interlaced, swapped",
+            "why": "a PNG of the kind grey-alpha-8-interlaced as the actual picture",
+            "expected": "grey-alpha-8-interlaced-changed.png",
+            "actual": "grey-alpha-8-interlaced.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": "1 pixels (ratio 0.01 of all image pixels) are different.",
+                "diff": "8a02e8e57efbc33c46892f1b8691103208dbd1f50aed6eefd860b014d8664b56"
+            }
+        },
+        {
+            "name": "grey-alpha-16",
+            "why": "a PNG of the kind grey-alpha-16",
+            "expected": "grey-alpha-16.png",
+            "actual": "grey-alpha-16-changed.png",
+            "options": {
+                "message": "5 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "2cdb900e67a56f6c753e912f367dd67ceef496708e821c3c6b878be8cec36170"
+            },
+            "strict": {
+                "message": "5 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "2cdb900e67a56f6c753e912f367dd67ceef496708e821c3c6b878be8cec36170"
+            }
+        },
+        {
+            "name": "grey-alpha-16, swapped",
+            "why": "a PNG of the kind grey-alpha-16 as the actual picture",
+            "expected": "grey-alpha-16-changed.png",
+            "actual": "grey-alpha-16.png",
+            "options": {
+                "message": "5 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "b286236f6a795a0cda4136a97a10d0c6bf56f3e67f505db5fa5a99fdbc993314"
+            },
+            "strict": {
+                "message": "5 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "b286236f6a795a0cda4136a97a10d0c6bf56f3e67f505db5fa5a99fdbc993314"
+            }
+        },
+        {
+            "name": "rgb-8",
+            "why": "a PNG of the kind rgb-8",
+            "expected": "rgb-8.png",
+            "actual": "rgb-8-changed.png",
+            "options": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "91cc55bf5bc563c749c262f349e0873b7519260a877483ea526502a28067f9b1"
+            },
+            "strict": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "91cc55bf5bc563c749c262f349e0873b7519260a877483ea526502a28067f9b1"
+            }
+        },
+        {
+            "name": "rgb-8, swapped",
+            "why": "a PNG of the kind rgb-8 as the actual picture",
+            "expected": "rgb-8-changed.png",
+            "actual": "rgb-8.png",
+            "options": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "c0824b608d4dd3151141ed88c5bc01ba4cc7c9e4a4c741e1021f5d94c6017b2c"
+            },
+            "strict": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "c0824b608d4dd3151141ed88c5bc01ba4cc7c9e4a4c741e1021f5d94c6017b2c"
+            }
+        },
+        {
+            "name": "rgb-8-trns",
+            "why": "a PNG of the kind rgb-8-trns",
+            "expected": "rgb-8-trns.png",
+            "actual": "rgb-8-trns-changed.png",
+            "options": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "7405b8af22ecaf2251a3b23b1db73ebf3ba1f90e1458146ddade1752baf120b7"
+            },
+            "strict": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "7405b8af22ecaf2251a3b23b1db73ebf3ba1f90e1458146ddade1752baf120b7"
+            }
+        },
+        {
+            "name": "rgb-8-trns, swapped",
+            "why": "a PNG of the kind rgb-8-trns as the actual picture",
+            "expected": "rgb-8-trns-changed.png",
+            "actual": "rgb-8-trns.png",
+            "options": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "5b18d52857003de502e73ec87838a590c2d9edf4cc9b09bcedbc629aabb5188e"
+            },
+            "strict": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "5b18d52857003de502e73ec87838a590c2d9edf4cc9b09bcedbc629aabb5188e"
+            }
+        },
+        {
+            "name": "rgb-16",
+            "why": "a PNG of the kind rgb-16",
+            "expected": "rgb-16.png",
+            "actual": "rgb-16-changed.png",
+            "options": {
+                "message": "28 pixels (ratio 0.08 of all image pixels) are different.",
+                "diff": "1025fec3b5cfa27fb7168b3349919caa2b39d0165c7958f041c0b5df92d59c3a"
+            },
+            "strict": {
+                "message": "28 pixels (ratio 0.08 of all image pixels) are different.",
+                "diff": "1025fec3b5cfa27fb7168b3349919caa2b39d0165c7958f041c0b5df92d59c3a"
+            }
+        },
+        {
+            "name": "rgb-16, swapped",
+            "why": "a PNG of the kind rgb-16 as the actual picture",
+            "expected": "rgb-16-changed.png",
+            "actual": "rgb-16.png",
+            "options": {
+                "message": "28 pixels (ratio 0.08 of all image pixels) are different.",
+                "diff": "0061ff11e0e6bd7d258384c22f6b88e7f33c4020522e52cfff74a6a6b61d5730"
+            },
+            "strict": {
+                "message": "28 pixels (ratio 0.08 of all image pixels) are different.",
+                "diff": "0061ff11e0e6bd7d258384c22f6b88e7f33c4020522e52cfff74a6a6b61d5730"
+            }
+        },
+        {
+            "name": "rgb-16-interlaced",
+            "why": "a PNG of the kind rgb-16-interlaced",
+            "expected": "rgb-16-interlaced.png",
+            "actual": "rgb-16-interlaced-changed.png",
+            "options": {
+                "message": "10 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "85a8321c7e34c844f0af3d592ffd29626fd1310bb03ab56e842892d06a59f0a1"
+            },
+            "strict": {
+                "message": "10 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "85a8321c7e34c844f0af3d592ffd29626fd1310bb03ab56e842892d06a59f0a1"
+            }
+        },
+        {
+            "name": "rgb-16-interlaced, swapped",
+            "why": "a PNG of the kind rgb-16-interlaced as the actual picture",
+            "expected": "rgb-16-interlaced-changed.png",
+            "actual": "rgb-16-interlaced.png",
+            "options": {
+                "message": "10 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "a831700dd3946273be13bb313ff12ffd3f4f8c87fc7f1356124398bdef7955fb"
+            },
+            "strict": {
+                "message": "10 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "a831700dd3946273be13bb313ff12ffd3f4f8c87fc7f1356124398bdef7955fb"
+            }
+        },
+        {
+            "name": "rgb-16-trns",
+            "why": "a PNG of the kind rgb-16-trns",
+            "expected": "rgb-16-trns.png",
+            "actual": "rgb-16-trns-changed.png",
+            "options": {
+                "message": "28 pixels (ratio 0.08 of all image pixels) are different.",
+                "diff": "1789d06e5e6115d874fe7e93727315e13c0c35fe33424d92c81d36a252376cfd"
+            },
+            "strict": {
+                "message": "28 pixels (ratio 0.08 of all image pixels) are different.",
+                "diff": "1789d06e5e6115d874fe7e93727315e13c0c35fe33424d92c81d36a252376cfd"
+            }
+        },
+        {
+            "name": "rgb-16-trns, swapped",
+            "why": "a PNG of the kind rgb-16-trns as the actual picture",
+            "expected": "rgb-16-trns-changed.png",
+            "actual": "rgb-16-trns.png",
+            "options": {
+                "message": "28 pixels (ratio 0.08 of all image pixels) are different.",
+                "diff": "1fd69468b97f989bee5bd9056a976b63447a1b5bce82dfd8ee7e82b1f9bf685e"
+            },
+            "strict": {
+                "message": "28 pixels (ratio 0.08 of all image pixels) are different.",
+                "diff": "1fd69468b97f989bee5bd9056a976b63447a1b5bce82dfd8ee7e82b1f9bf685e"
+            }
+        },
+        {
+            "name": "rgba-16",
+            "why": "a PNG of the kind rgba-16",
+            "expected": "rgba-16.png",
+            "actual": "rgba-16-changed.png",
+            "options": {
+                "message": "5 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "af99bef4849f8dd5ba05a672fcf6322db763d21c7dc6b77e40731aa28cf53efd"
+            },
+            "strict": {
+                "message": "5 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "af99bef4849f8dd5ba05a672fcf6322db763d21c7dc6b77e40731aa28cf53efd"
+            }
+        },
+        {
+            "name": "rgba-16, swapped",
+            "why": "a PNG of the kind rgba-16 as the actual picture",
+            "expected": "rgba-16-changed.png",
+            "actual": "rgba-16.png",
+            "options": {
+                "message": "5 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "2854e903130085e495b24a724f60b2fde3d86b94e9ddb4b3177e105d947bdade"
+            },
+            "strict": {
+                "message": "5 pixels (ratio 0.02 of all image pixels) are different.",
+                "diff": "2854e903130085e495b24a724f60b2fde3d86b94e9ddb4b3177e105d947bdade"
+            }
+        },
+        {
+            "name": "rgba-16-interlaced",
+            "why": "a PNG of the kind rgba-16-interlaced",
+            "expected": "rgba-16-interlaced.png",
+            "actual": "rgba-16-interlaced-changed.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "rgba-16-interlaced, swapped",
+            "why": "a PNG of the kind rgba-16-interlaced as the actual picture",
+            "expected": "rgba-16-interlaced-changed.png",
+            "actual": "rgba-16-interlaced.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "palette-1",
+            "why": "a PNG of the kind palette-1",
+            "expected": "palette-1.png",
+            "actual": "palette-1-changed.png",
+            "options": {
+                "message": "27 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "70de9b8fc0980bc51f5e0cbdcb0773b17afb4f4b65f68d2c6d03279726638d94"
+            },
+            "strict": {
+                "message": "27 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "70de9b8fc0980bc51f5e0cbdcb0773b17afb4f4b65f68d2c6d03279726638d94"
+            }
+        },
+        {
+            "name": "palette-1, swapped",
+            "why": "a PNG of the kind palette-1 as the actual picture",
+            "expected": "palette-1-changed.png",
+            "actual": "palette-1.png",
+            "options": {
+                "message": "27 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "70de9b8fc0980bc51f5e0cbdcb0773b17afb4f4b65f68d2c6d03279726638d94"
+            },
+            "strict": {
+                "message": "27 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "70de9b8fc0980bc51f5e0cbdcb0773b17afb4f4b65f68d2c6d03279726638d94"
+            }
+        },
+        {
+            "name": "palette-2",
+            "why": "a PNG of the kind palette-2",
+            "expected": "palette-2.png",
+            "actual": "palette-2-changed.png",
+            "options": {
+                "message": "45 pixels (ratio 0.12 of all image pixels) are different.",
+                "diff": "6a7236d620f55424b294fc0eaa982f9c26478c263cd3d12b52c581b68e244c6d"
+            },
+            "strict": {
+                "message": "45 pixels (ratio 0.12 of all image pixels) are different.",
+                "diff": "6a7236d620f55424b294fc0eaa982f9c26478c263cd3d12b52c581b68e244c6d"
+            }
+        },
+        {
+            "name": "palette-2, swapped",
+            "why": "a PNG of the kind palette-2 as the actual picture",
+            "expected": "palette-2-changed.png",
+            "actual": "palette-2.png",
+            "options": {
+                "message": "45 pixels (ratio 0.12 of all image pixels) are different.",
+                "diff": "6a7236d620f55424b294fc0eaa982f9c26478c263cd3d12b52c581b68e244c6d"
+            },
+            "strict": {
+                "message": "45 pixels (ratio 0.12 of all image pixels) are different.",
+                "diff": "6a7236d620f55424b294fc0eaa982f9c26478c263cd3d12b52c581b68e244c6d"
+            }
+        },
+        {
+            "name": "palette-2-interlaced",
+            "why": "a PNG of the kind palette-2-interlaced",
+            "expected": "palette-2-interlaced.png",
+            "actual": "palette-2-interlaced-changed.png",
+            "options": {
+                "message": "18 pixels (ratio 0.13 of all image pixels) are different.",
+                "diff": "55bec87dc1cb37223247c894478968c63f2b74537cac5f0614975f009858a1b2"
+            },
+            "strict": {
+                "message": "18 pixels (ratio 0.13 of all image pixels) are different.",
+                "diff": "55bec87dc1cb37223247c894478968c63f2b74537cac5f0614975f009858a1b2"
+            }
+        },
+        {
+            "name": "palette-2-interlaced, swapped",
+            "why": "a PNG of the kind palette-2-interlaced as the actual picture",
+            "expected": "palette-2-interlaced-changed.png",
+            "actual": "palette-2-interlaced.png",
+            "options": {
+                "message": "18 pixels (ratio 0.13 of all image pixels) are different.",
+                "diff": "55bec87dc1cb37223247c894478968c63f2b74537cac5f0614975f009858a1b2"
+            },
+            "strict": {
+                "message": "18 pixels (ratio 0.13 of all image pixels) are different.",
+                "diff": "55bec87dc1cb37223247c894478968c63f2b74537cac5f0614975f009858a1b2"
+            }
+        },
+        {
+            "name": "palette-4",
+            "why": "a PNG of the kind palette-4",
+            "expected": "palette-4.png",
+            "actual": "palette-4-changed.png",
+            "options": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "8555763bc3e2fc069a89dfd781727c772b891fb442d0e7960f9dc788643b8b53"
+            },
+            "strict": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "8555763bc3e2fc069a89dfd781727c772b891fb442d0e7960f9dc788643b8b53"
+            }
+        },
+        {
+            "name": "palette-4, swapped",
+            "why": "a PNG of the kind palette-4 as the actual picture",
+            "expected": "palette-4-changed.png",
+            "actual": "palette-4.png",
+            "options": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "a81efb8f6b8776137f50316baffc801cdda7732f84163dd8577f7b28a2c61476"
+            },
+            "strict": {
+                "message": "25 pixels (ratio 0.07 of all image pixels) are different.",
+                "diff": "a81efb8f6b8776137f50316baffc801cdda7732f84163dd8577f7b28a2c61476"
+            }
+        },
+        {
+            "name": "palette-8",
+            "why": "a PNG of the kind palette-8",
+            "expected": "palette-8.png",
+            "actual": "palette-8-changed.png",
+            "options": {
+                "message": "18 pixels (ratio 0.05 of all image pixels) are different.",
+                "diff": "308fdfa0178eba49451227b8a80d6166ce8506b5c18d7aa93778a303a434f347"
+            },
+            "strict": {
+                "message": "18 pixels (ratio 0.05 of all image pixels) are different.",
+                "diff": "308fdfa0178eba49451227b8a80d6166ce8506b5c18d7aa93778a303a434f347"
+            }
+        },
+        {
+            "name": "palette-8, swapped",
+            "why": "a PNG of the kind palette-8 as the actual picture",
+            "expected": "palette-8-changed.png",
+            "actual": "palette-8.png",
+            "options": {
+                "message": "18 pixels (ratio 0.05 of all image pixels) are different.",
+                "diff": "8437b7396a25b91f0e58fc88bf9ca30475b82bf41b7f5d7d0273e43d1fdc0238"
+            },
+            "strict": {
+                "message": "18 pixels (ratio 0.05 of all image pixels) are different.",
+                "diff": "8437b7396a25b91f0e58fc88bf9ca30475b82bf41b7f5d7d0273e43d1fdc0238"
+            }
+        },
+        {
+            "name": "palette-8-trns",
+            "why": "a PNG of the kind palette-8-trns",
+            "expected": "palette-8-trns.png",
+            "actual": "palette-8-trns-changed.png",
+            "options": {
+                "message": "15 pixels (ratio 0.04 of all image pixels) are different.",
+                "diff": "eb9b89c2c6bd2a3f23129acb3ae0f4bc5120fd35f6c34dfc780c050c1869ba6a"
+            },
+            "strict": {
+                "message": "15 pixels (ratio 0.04 of all image pixels) are different.",
+                "diff": "eb9b89c2c6bd2a3f23129acb3ae0f4bc5120fd35f6c34dfc780c050c1869ba6a"
+            }
+        },
+        {
+            "name": "palette-8-trns, swapped",
+            "why": "a PNG of the kind palette-8-trns as the actual picture",
+            "expected": "palette-8-trns-changed.png",
+            "actual": "palette-8-trns.png",
+            "options": {
+                "message": "15 pixels (ratio 0.04 of all image pixels) are different.",
+                "diff": "a9567267e2fe68bcf1884a7f24d0b6a7fd053b3c612899fb5c16964b902709c2"
+            },
+            "strict": {
+                "message": "15 pixels (ratio 0.04 of all image pixels) are different.",
+                "diff": "a9567267e2fe68bcf1884a7f24d0b6a7fd053b3c612899fb5c16964b902709c2"
+            }
+        },
+        {
+            "name": "palette-8-trns-interlaced",
+            "why": "a PNG of the kind palette-8-trns-interlaced",
+            "expected": "palette-8-trns-interlaced.png",
+            "actual": "palette-8-trns-interlaced-changed.png",
+            "options": {
+                "message": "6 pixels (ratio 0.05 of all image pixels) are different.",
+                "diff": "febd3b35398a452798fb7059d1462cec21ab96e4495f35392ee4994a95d21470"
+            },
+            "strict": {
+                "message": "6 pixels (ratio 0.05 of all image pixels) are different.",
+                "diff": "febd3b35398a452798fb7059d1462cec21ab96e4495f35392ee4994a95d21470"
+            }
+        },
+        {
+            "name": "palette-8-trns-interlaced, swapped",
+            "why": "a PNG of the kind palette-8-trns-interlaced as the actual picture",
+            "expected": "palette-8-trns-interlaced-changed.png",
+            "actual": "palette-8-trns-interlaced.png",
+            "options": {
+                "message": "6 pixels (ratio 0.05 of all image pixels) are different.",
+                "diff": "a155b82e91aecdb7b227ce57ae260195ab8de74aba6a744eff7ddf4f8cf2d7c5"
+            },
+            "strict": {
+                "message": "6 pixels (ratio 0.05 of all image pixels) are different.",
+                "diff": "a155b82e91aecdb7b227ce57ae260195ab8de74aba6a744eff7ddf4f8cf2d7c5"
+            }
+        },
+        {
+            "name": "3 × 2, interlaced",
+            "why": "an interlaced picture with empty passes",
+            "expected": "tiny-interlaced.png",
+            "actual": "tiny.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "not a png",
+            "why": "a text",
+            "expected": "broken-not-a-png.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Could not decode expected image as PNG."
+            },
+            "strict": {
+                "error": "Could not decode expected image as PNG."
+            }
+        },
+        {
+            "name": "short",
+            "why": "half the signature",
+            "expected": "broken-short.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Could not decode expected image as PNG."
+            },
+            "strict": {
+                "error": "Could not decode expected image as PNG."
+            }
+        },
+        {
+            "name": "signature only",
+            "why": "nothing after the signature",
+            "expected": "broken-signature-only.png",
+            "actual": "good.png",
+            "options": {
+                "error": "There are some read requests waitng on finished stream"
+            },
+            "strict": {
+                "error": "There are some read requests waitng on finished stream"
+            }
+        },
+        {
+            "name": "truncated",
+            "why": "the end missing",
+            "expected": "broken-truncated.png",
+            "actual": "good.png",
+            "options": {
+                "error": "There are some read requests waitng on finished stream"
+            },
+            "strict": {
+                "error": "There are some read requests waitng on finished stream"
+            }
+        },
+        {
+            "name": "trailing bytes",
+            "why": "bytes after IEND",
+            "expected": "broken-trailing-bytes.png",
+            "actual": "good.png",
+            "options": {
+                "error": "unrecognised content at end of stream"
+            },
+            "strict": {
+                "error": "unrecognised content at end of stream"
+            }
+        },
+        {
+            "name": "crc of ihdr",
+            "why": "a wrong CRC of IHDR, with chunks after it",
+            "expected": "broken-crc-of-ihdr.png",
+            "actual": "good.png",
+            "options": {
+                "error": "unrecognised content at end of stream"
+            },
+            "strict": {
+                "error": "unrecognised content at end of stream"
+            }
+        },
+        {
+            "name": "crc of iend",
+            "why": "a wrong CRC of IEND, the last bytes",
+            "expected": "broken-crc-of-iend.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Crc error - -1371381635 - -1371381630"
+            },
+            "strict": {
+                "error": "Crc error - -1371381635 - -1371381630"
+            }
+        },
+        {
+            "name": "crc of an ancillary chunk",
+            "why": "a wrong CRC of a chunk that the reader skips",
+            "expected": "broken-crc-of-an-ancillary-chunk.png",
+            "actual": "good.png",
+            "options": {
+                "message": null,
+                "diff": null
+            },
+            "strict": {
+                "message": null,
+                "diff": null
+            }
+        },
+        {
+            "name": "no ihdr",
+            "why": "IEND first, at the end",
+            "expected": "broken-no-ihdr.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Expected IHDR on beggining"
+            },
+            "strict": {
+                "error": "Expected IHDR on beggining"
+            }
+        },
+        {
+            "name": "no ihdr, then more",
+            "why": "IEND first, then its CRC",
+            "expected": "broken-no-ihdr-then-more.png",
+            "actual": "good.png",
+            "options": {
+                "error": "unrecognised content at end of stream"
+            },
+            "strict": {
+                "error": "unrecognised content at end of stream"
+            }
+        },
+        {
+            "name": "bit depth",
+            "why": "a bit depth of 3",
+            "expected": "broken-bit-depth.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Unsupported bit depth 3"
+            },
+            "strict": {
+                "error": "Unsupported bit depth 3"
+            }
+        },
+        {
+            "name": "colour type",
+            "why": "the colour type 5",
+            "expected": "broken-colour-type.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Unsupported color type"
+            },
+            "strict": {
+                "error": "Unsupported color type"
+            }
+        },
+        {
+            "name": "compression",
+            "why": "the compression method 1",
+            "expected": "broken-compression.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Unsupported compression method"
+            },
+            "strict": {
+                "error": "Unsupported compression method"
+            }
+        },
+        {
+            "name": "filter method",
+            "why": "the filter method 1",
+            "expected": "broken-filter-method.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Unsupported filter method"
+            },
+            "strict": {
+                "error": "Unsupported filter method"
+            }
+        },
+        {
+            "name": "interlace method",
+            "why": "the interlace method 2",
+            "expected": "broken-interlace-method.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Unsupported interlace method"
+            },
+            "strict": {
+                "error": "Unsupported interlace method"
+            }
+        },
+        {
+            "name": "critical chunk",
+            "why": "an unknown critical chunk",
+            "expected": "broken-critical-chunk.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Unsupported critical chunk type ABCD"
+            },
+            "strict": {
+                "error": "Unsupported critical chunk type ABCD"
+            }
+        },
+        {
+            "name": "no palette",
+            "why": "a palette picture without PLTE",
+            "expected": "broken-no-palette.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Expected palette not found"
+            },
+            "strict": {
+                "error": "Expected palette not found"
+            }
+        },
+        {
+            "name": "trns before plte",
+            "why": "tRNS before PLTE",
+            "expected": "broken-trns-before-plte.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Transparency chunk must be after palette"
+            },
+            "strict": {
+                "error": "Transparency chunk must be after palette"
+            }
+        },
+        {
+            "name": "trns too long",
+            "why": "more alpha values than colours",
+            "expected": "broken-trns-too-long.png",
+            "actual": "good.png",
+            "options": {
+                "error": "More transparent colors than palette size"
+            },
+            "strict": {
+                "error": "More transparent colors than palette size"
+            }
+        },
+        {
+            "name": "index outside the palette",
+            "why": "the index 1 of a palette of one colour",
+            "expected": "broken-index-outside-the-palette.png",
+            "actual": "good.png",
+            "options": {
+                "error": "index 1 not in palette"
+            },
+            "strict": {
+                "error": "index 1 not in palette"
+            }
+        },
+        {
+            "name": "filter type",
+            "why": "the filter type 7",
+            "expected": "broken-filter-type.png",
+            "actual": "good.png",
+            "options": {
+                "error": "Unrecognised filter type - 7"
+            },
+            "strict": {
+                "error": "Unrecognised filter type - 7"
+            }
+        },
+        {
+            "name": "rows missing",
+            "why": "one row of two",
+            "expected": "broken-rows-missing.png",
+            "actual": "good.png",
+            "options": {
+                "error": "There are some read requests waitng on finished stream"
+            },
+            "strict": {
+                "error": "There are some read requests waitng on finished stream"
+            }
+        },
+        {
+            "name": "rows over",
+            "why": "a row more",
+            "expected": "broken-rows-over.png",
+            "actual": "good.png",
+            "options": {
+                "error": "unrecognised content at end of stream"
+            },
+            "strict": {
+                "error": "unrecognised content at end of stream"
+            }
+        },
+        {
+            "name": "no data",
+            "why": "an empty stream",
+            "expected": "broken-no-data.png",
+            "actual": "good.png",
+            "options": {
+                "error": "bad png - invalid inflate data response"
+            },
+            "strict": {
+                "error": "bad png - invalid inflate data response"
+            }
+        }
+    ],
+    "decoded": {
+        "plain.png": {
+            "width": 60,
+            "height": 40,
+            "data": "725bff82d06db271be9c39334c7166adbe16e18b7badd3f7e1ef617e9b150432"
+        },
+        "plain-text.png": {
+            "width": 60,
+            "height": 40,
+            "data": "725bff82d06db271be9c39334c7166adbe16e18b7badd3f7e1ef617e9b150432"
+        },
+        "grey-200.png": {
+            "width": 200,
+            "height": 200,
+            "data": "b5284eab9519e048b10301bd4c6131612f029be6975eaf375549e32bcad946aa"
+        },
+        "dots-300.png": {
+            "width": 200,
+            "height": 200,
+            "data": "aa147957b7fa64ead8cb9cdfdc5cb584f7717ed80dc343faa09fbd8538bd0930"
+        },
+        "dots-301.png": {
+            "width": 200,
+            "height": 200,
+            "data": "ab7b725355397305771720aebd423e7a2996f02f40e9841418abd0cb147bc341"
+        },
+        "grey-50.png": {
+            "width": 50,
+            "height": 50,
+            "data": "c24bd029c2e60536a10ca938cd1438d4f8df22937a5f78c52e70ff6f12c3cd35"
+        },
+        "dots-25.png": {
+            "width": 50,
+            "height": 50,
+            "data": "9fcd15f7f54a9ad8973cbdb7b06c87db866655cb5631962612fed950984d32ec"
+        },
+        "dots-26.png": {
+            "width": 50,
+            "height": 50,
+            "data": "35e7fc745319f1277bc6e169bd686ef92359f01c11f3289ba54bdcb656e9a495"
+        },
+        "level-50.png": {
+            "width": 50,
+            "height": 50,
+            "data": "63bc3dd146fd112b0c43d16029810699b2f206e9fd5b8f5920b1eb7feef23cd9"
+        },
+        "steps-50.png": {
+            "width": 50,
+            "height": 50,
+            "data": "1946b04741ba52c66b0c10cc56eb83ce7865772450046c1e24416d2f90a9a563"
+        },
+        "circle.png": {
+            "width": 60,
+            "height": 60,
+            "data": "92355f796cc1f884ff126b9a99caa62aa24988ff8ad4ea9247a4610c3a20b3ae"
+        },
+        "circle-moved.png": {
+            "width": 60,
+            "height": 60,
+            "data": "4d213f4297ea853ea2b73827d5394864b46643bf51fab3eb02a246c559c314a9"
+        },
+        "circle-small.png": {
+            "width": 60,
+            "height": 60,
+            "data": "60b0a9a779cbf42dfeeaded10ac42acb22642f03a2c52f8fbd8c151fb82f76c5"
+        },
+        "circle-large.png": {
+            "width": 60,
+            "height": 60,
+            "data": "c2cc1eb93e7e5bea0b169f84e736ddf0914002d116cdae5e35c429ae46c48920"
+        },
+        "white-40x30.png": {
+            "width": 40,
+            "height": 30,
+            "data": "09e99f4973f0e70d5214b6f40ca74070fbfc18627880ff90803b4174e36d3b96"
+        },
+        "white-40x31.png": {
+            "width": 40,
+            "height": 31,
+            "data": "736456ee6c920e290a934682e19efb213ed2448e00c9a32823b175bc2b480767"
+        },
+        "pattern-40x30.png": {
+            "width": 40,
+            "height": 30,
+            "data": "9d4fa3020798d5b87b2d52931c5b733a4836528447983964707fb1feb61af540"
+        },
+        "pattern-44x33.png": {
+            "width": 44,
+            "height": 33,
+            "data": "8cb968aa88535ece93bfd459eba0991ddae681138ab01f029da1a3e894f281a6"
+        },
+        "glass.png": {
+            "width": 40,
+            "height": 40,
+            "data": "ad68ddd9ef5219c5bd126dc9779bb832b5c4f4437c0c992ee46422a50389f4e5"
+        },
+        "glass-shifted.png": {
+            "width": 40,
+            "height": 40,
+            "data": "741c62983e992763b6c073d06e94e33ee1dc960c0ca6ff0884c9ce1594875966"
+        },
+        "grey-1.png": {
+            "width": 23,
+            "height": 17,
+            "data": "ebe4e1768bfd10b12125b0adff0513572bda6d3824426351edeed509917276e5"
+        },
+        "grey-1-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "492dc87829e4b5bdd3571d9987bde553f34b42c965d2166e3eba1bcb65a1a45a"
+        },
+        "grey-1-interlaced.png": {
+            "width": 13,
+            "height": 11,
+            "data": "07acdfff6ef24447a67412a7547c15a162830f3432d33a42b84f41b787ab49d4"
+        },
+        "grey-1-interlaced-changed.png": {
+            "width": 13,
+            "height": 11,
+            "data": "0647d49da0e6ae0c47c053bbf060f23a33c447c9809b181dec4a0624a7bac93b"
+        },
+        "grey-2.png": {
+            "width": 23,
+            "height": 17,
+            "data": "fc7657115a717d866000c56c5ea34671848856897ac909be69f6a459f5a86f0e"
+        },
+        "grey-2-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "8116378ef5c311c7a09eee49574e3f23b8b659a39258a8bd713c58e38c02edaf"
+        },
+        "grey-4.png": {
+            "width": 23,
+            "height": 17,
+            "data": "bac81ba25c31f50585b76ac9e5ee7374717fda98b027d0f7b5f59b92af5c18b9"
+        },
+        "grey-4-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "571b1f7ad01b24b97bff103ada813b2642d0d194138eb775ce191f50f39983c5"
+        },
+        "grey-4-interlaced.png": {
+            "width": 13,
+            "height": 11,
+            "data": "dc3f1f172132080dbd5cee4712589bcb75675029f3ba24e414a834b7f99ccc99"
+        },
+        "grey-4-interlaced-changed.png": {
+            "width": 13,
+            "height": 11,
+            "data": "8ec12c18a6b848a09b44e1e280e6cad3b347430a812563c7af7f55cef15518f2"
+        },
+        "grey-8.png": {
+            "width": 23,
+            "height": 17,
+            "data": "eb81838c5946987b8beb64800d6798626458750ec525bcb1efc5cf806a195af6"
+        },
+        "grey-8-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "4d9b12c5634940fc9ce1057153ca11f7c12e108ffd58cf4b19067c10c468a987"
+        },
+        "grey-16.png": {
+            "width": 23,
+            "height": 17,
+            "data": "ca9ce2f8aca53d9845466b55d34aaaff7957ef08ae98ff7ee8e63a3608c61950"
+        },
+        "grey-16-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "d204532c174eebc1fc60bc4070495786ec7602ed9393bc4d23cc090523d75ac9"
+        },
+        "grey-2-trns.png": {
+            "width": 23,
+            "height": 17,
+            "data": "e2b9110a941b9ef7e1e150d85c97ab9e83aef9e1ba61ea3950af808e553b2d37"
+        },
+        "grey-2-trns-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "01e65952c7d97eb1f332f7beac610bb184f816eb2962f0a7f3c90e46678cfddf"
+        },
+        "grey-8-trns.png": {
+            "width": 23,
+            "height": 17,
+            "data": "03e721b79a73780ef1cb34dd38f7f92d8ded1f2a8ac17a7b9619996e3b027eeb"
+        },
+        "grey-8-trns-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "8b0c2e793a04f1e113067947a91a02831280b9b24976491a1b439deab661f26d"
+        },
+        "grey-16-trns.png": {
+            "width": 23,
+            "height": 17,
+            "data": "2fcf90b2cbdf29f908b37c28017dd3fa2a0a5980fefc42a432b244270d61f46e"
+        },
+        "grey-16-trns-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "6ba1ec0c2aabd977955e8045f0705257d95e8d65b3cc237cf34da7bd3e2577eb"
+        },
+        "grey-16-trns-interlaced.png": {
+            "width": 13,
+            "height": 11,
+            "data": "c810f06078ad761069d89553030ac21cfe87855566eecfd5a396fd4ff3135b96"
+        },
+        "grey-16-trns-interlaced-changed.png": {
+            "width": 13,
+            "height": 11,
+            "data": "327042284ff3526d72e2e9b10627b7cbce6c083f2dbe5fe69fa5119742b99bb8"
+        },
+        "grey-alpha-8.png": {
+            "width": 23,
+            "height": 17,
+            "data": "c34cdb7420ef3b07530084960eb6f4916f5ddc682f41a976a25301ab812e3b18"
+        },
+        "grey-alpha-8-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "d66e6694bc2d147ea4153c5d0d87d62122763409cf6d50ad37461748c5c65d4a"
+        },
+        "grey-alpha-8-interlaced.png": {
+            "width": 13,
+            "height": 11,
+            "data": "58c8ff85970f738907c508d199f7f135bd4c72eb383a2f51dc21cb031e0fc4d3"
+        },
+        "grey-alpha-8-interlaced-changed.png": {
+            "width": 13,
+            "height": 11,
+            "data": "e3fa4fea33ca2425612342b94cf5e610fc86cce37ce233460a287f400439a60b"
+        },
+        "grey-alpha-16.png": {
+            "width": 23,
+            "height": 17,
+            "data": "662d76621978d7a7cc8b058a46cf618b20e35ee7d6f43513e398019213ee81c5"
+        },
+        "grey-alpha-16-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "aa6b50af230b5a5427b6882132f121b9843a2b5182b920fa2001115b56265b6b"
+        },
+        "rgb-8.png": {
+            "width": 23,
+            "height": 17,
+            "data": "a30eab8d3117dd2a86970479d4f5edfe8c051dc640c7d8cfcf0e499fa8561bfa"
+        },
+        "rgb-8-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "ba30c752916523a4a9b593f0d0be6987b89139fb206d4216f0d52257b729b11a"
+        },
+        "rgb-8-trns.png": {
+            "width": 23,
+            "height": 17,
+            "data": "372b6d3e6e44c8ba06232eed9c79cf2a861d915c03eaa36ef65f2d194e800660"
+        },
+        "rgb-8-trns-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "daf024c1fc85ca923fb312c7acbf0be0b56517be3d003926c74ab79e10cb0fe5"
+        },
+        "rgb-16.png": {
+            "width": 23,
+            "height": 17,
+            "data": "145690b608c4ecf0f32916711d1fe53cbe974b8fd4ce1ef793ddf3bab8721828"
+        },
+        "rgb-16-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "472c2ab703371e80c1e374caa8af178273c3bef81d640e1dc9242bd497c80439"
+        },
+        "rgb-16-interlaced.png": {
+            "width": 13,
+            "height": 11,
+            "data": "ce8d971c78a51e20c7369efc50f45551662305aedc4a80b1093e96b0cdc02064"
+        },
+        "rgb-16-interlaced-changed.png": {
+            "width": 13,
+            "height": 11,
+            "data": "80ce8fac4707e93e15832deff77713f966a9dabf54b046b0fed6a60525fdf03a"
+        },
+        "rgb-16-trns.png": {
+            "width": 23,
+            "height": 17,
+            "data": "31c9e69af2ee498b30eb50c39da562e6bbb7a0f18f22a2b7692a7f434346a697"
+        },
+        "rgb-16-trns-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "21e8822e596fb0156b7a0c2ead3a103f74f9e447592072269d382964699284be"
+        },
+        "rgba-16.png": {
+            "width": 23,
+            "height": 17,
+            "data": "b3a8edb8121f161021c3b53d226b4301845facd642ea266e68a29dce783299ba"
+        },
+        "rgba-16-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "d6d4cf9dc425dc4e436e1d8382fd37294ba2108a5790b5bbfa0a5f1ffeb4de2a"
+        },
+        "rgba-16-interlaced.png": {
+            "width": 13,
+            "height": 11,
+            "data": "572eb33b3e13ff3d03e956fd6394cffc17bf6bcd491ae74589888835d9b68e4f"
+        },
+        "rgba-16-interlaced-changed.png": {
+            "width": 13,
+            "height": 11,
+            "data": "e9aaeb3e7a8219fb964cb14c940422996a35fe2f673b875ba207489486e31975"
+        },
+        "palette-1.png": {
+            "width": 23,
+            "height": 17,
+            "data": "6056fa489c194227b55cf03330e47fdbb6f66fafcb3253a14719a99c26417c3e"
+        },
+        "palette-1-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "37774bec6c54aadd55a0cda2e14b2b0fc852c9eaa1f006c072157b81e24b8848"
+        },
+        "palette-2.png": {
+            "width": 23,
+            "height": 17,
+            "data": "567f8a1bf788621be2e8d438b4265e91bc3f2cf8e561fa7c2b41d79f25f71877"
+        },
+        "palette-2-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "b2f10cd2e49788a57c020ea344c8d0d45ef0ba897896009d8ac1e9c416ab37c9"
+        },
+        "palette-2-interlaced.png": {
+            "width": 13,
+            "height": 11,
+            "data": "6b84d24888df4d1d18f63b68a2c94ea6abdefcaaf5a72d106e46ecd9fec2f598"
+        },
+        "palette-2-interlaced-changed.png": {
+            "width": 13,
+            "height": 11,
+            "data": "c3d66133a89ef85b0f8bc89b88e44a7dbafa646f14bd2c30c347873d67f7a04e"
+        },
+        "palette-4.png": {
+            "width": 23,
+            "height": 17,
+            "data": "94784f11f013d52bd1f191e4cb1296fca78a21f2f991b5e2d7ab893dcdb86d23"
+        },
+        "palette-4-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "90086abcf599ba5a7cd81f5d9b75030703ba3e9de69d0d0a511e6197993afa33"
+        },
+        "palette-8.png": {
+            "width": 23,
+            "height": 17,
+            "data": "449614935ed3268153ee11950041e4dce8cff055bc6ddfe920ab095c627f95ad"
+        },
+        "palette-8-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "2e1ce9c5c0374f90723da5ce8af8ee79594a03139315bc707433ce17ecc6abdc"
+        },
+        "palette-8-trns.png": {
+            "width": 23,
+            "height": 17,
+            "data": "b3b822475f518679a1d326c4615f209fc9f62b6fd076768bbe4c811473fe4eae"
+        },
+        "palette-8-trns-changed.png": {
+            "width": 23,
+            "height": 17,
+            "data": "254967ebe3f65d1853edf480c547338f9f5b57e3e78381373c141e346bf282dc"
+        },
+        "palette-8-trns-interlaced.png": {
+            "width": 13,
+            "height": 11,
+            "data": "ae842b5e22b60b087eec3eb9a94496b15a795f8cb0d4f7e5591a93776b99813a"
+        },
+        "palette-8-trns-interlaced-changed.png": {
+            "width": 13,
+            "height": 11,
+            "data": "7b517018a75bc06db068ffee60632e1ba8ac36b3af38f5ddba91ccf6a5f54f81"
+        },
+        "tiny-interlaced.png": {
+            "width": 3,
+            "height": 2,
+            "data": "b011e9eeec6facab7f03299bea04cff37e81eeafcfb030903cf62400ba03413b"
+        },
+        "tiny.png": {
+            "width": 3,
+            "height": 2,
+            "data": "d72a69aa2291996094ee8613945aacfe00a946dc2ad04368624883b2df0fe3a0"
+        },
+        "good.png": {
+            "width": 4,
+            "height": 4,
+            "data": "ea95f2919bdf2ec0690f2d5faf4d9415dc56e2eeb6a4f79ee4bb24eba1e656e7"
+        },
+        "broken-not-a-png.png": {
+            "error": "unrecognised content at end of stream"
+        },
+        "broken-short.png": {
+            "error": "There are some read requests waitng on finished stream"
+        },
+        "broken-signature-only.png": {
+            "error": "There are some read requests waitng on finished stream"
+        },
+        "broken-truncated.png": {
+            "error": "There are some read requests waitng on finished stream"
+        },
+        "broken-trailing-bytes.png": {
+            "error": "unrecognised content at end of stream"
+        },
+        "broken-crc-of-ihdr.png": {
+            "error": "unrecognised content at end of stream"
+        },
+        "broken-crc-of-iend.png": {
+            "error": "Crc error - -1371381635 - -1371381630"
+        },
+        "broken-crc-of-an-ancillary-chunk.png": {
+            "width": 4,
+            "height": 4,
+            "data": "ea95f2919bdf2ec0690f2d5faf4d9415dc56e2eeb6a4f79ee4bb24eba1e656e7"
+        },
+        "broken-no-ihdr.png": {
+            "error": "Expected IHDR on beggining"
+        },
+        "broken-no-ihdr-then-more.png": {
+            "error": "unrecognised content at end of stream"
+        },
+        "broken-bit-depth.png": {
+            "error": "Unsupported bit depth 3"
+        },
+        "broken-colour-type.png": {
+            "error": "Unsupported color type"
+        },
+        "broken-compression.png": {
+            "error": "Unsupported compression method"
+        },
+        "broken-filter-method.png": {
+            "error": "Unsupported filter method"
+        },
+        "broken-interlace-method.png": {
+            "error": "Unsupported interlace method"
+        },
+        "broken-critical-chunk.png": {
+            "error": "Unsupported critical chunk type ABCD"
+        },
+        "broken-no-palette.png": {
+            "error": "Expected palette not found"
+        },
+        "broken-trns-before-plte.png": {
+            "error": "Transparency chunk must be after palette"
+        },
+        "broken-trns-too-long.png": {
+            "error": "More transparent colors than palette size"
+        },
+        "broken-index-outside-the-palette.png": {
+            "error": "index 1 not in palette"
+        },
+        "broken-filter-type.png": {
+            "error": "Unrecognised filter type - 7"
+        },
+        "broken-rows-missing.png": {
+            "error": "There are some read requests waitng on finished stream"
+        },
+        "broken-rows-over.png": {
+            "error": "unrecognised content at end of stream"
+        },
+        "broken-no-data.png": {
+            "error": "bad png - invalid inflate data response"
+        }
+    }
+}

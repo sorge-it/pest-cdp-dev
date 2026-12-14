@@ -311,6 +311,14 @@ function sourceClasses(): array
 }
 
 /**
+ * The colour of a pixel of a picture as `#rrggbb`.
+ */
+function pixel(GdImage $image, int $x, int $y): string
+{
+    return sprintf('#%06x', imagecolorat($image, $x, $y) & 0xFFFFFF);
+}
+
+/**
  * The name of the picture that a failure of the running test saved, and the picture removed;
  * null when there is none.
  */

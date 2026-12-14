@@ -20,6 +20,7 @@
         "php": "^8.4",
         "ext-fileinfo": "*",
         "ext-posix": "*",
+        "ext-zlib": "*",
         "chrome-php/chrome": "~1.17.1",
         "pestphp/pest": "^4.4|^5.0",
         "pestphp/pest-plugin": "^4.0|^5.0",

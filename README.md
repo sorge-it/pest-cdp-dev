@@ -130,8 +130,8 @@ others. This package solves these problems on Pest 4 too.
 
 ## Installation
 
-You need PHP 8.4 or later with `ext-fileinfo`, `ext-posix` and `ext-sockets`, macOS (tested on
-arm64) or Linux with glibc (on musl, with the system's Chromium), and
+You need PHP 8.4 or later with `ext-fileinfo`, `ext-posix`, `ext-sockets` and `ext-zlib`, macOS
+(tested on arm64) or Linux with glibc (on musl, with the system's Chromium), and
 [Pest](https://pestphp.com/docs/installation) 4.4 or later, or Pest 5; see
 [requirements](#requirements) and, before the first run, [security](#security).
 
@@ -474,16 +474,17 @@ Do not use it for:
   `assertPathIs()`, `assertPathIsNot()`, `assertPortIs()`, `assertPortIsNot()`, `assertPresent()`,
   `assertQueryStringHas()`, `assertQueryStringMissing()`, `assertRadioNotSelected()`,
   `assertRadioSelected()`, `assertRoute()`, `assertSchemeIs()`, `assertSchemeIsNot()`,
-  `assertScript()`, `assertSee()`, `assertSeeAnythingIn()`, `assertSeeIn()`, `assertSeeLink()`,
-  `assertSeeNothingIn()`, `assertSelected()`, `assertSourceHas()`, `assertSourceInHas()`,
-  `assertSourceInMissing()`, `assertSourceMissing()`, `assertTitle()`, `assertTitleContains()`,
-  `assertUrlIs()`, `assertValue()`, `assertValueIsNot()`, `assertVisible()`, `attach()`,
-  `attribute()`, `back()`, `check()`, `clear()`, `click()`, `content()`, `drag()`, `fill()`,
-  `forward()`, `hover()`, `keys()`, `navigate()`, `offline()`, `online()`, `press()`,
-  `pressAndWaitFor()`, `radio()`, `refresh()`, `resize()`, `rightClick()`, `screenshot()`,
-  `script()`, `select()`, `submit()`, `text()`, `type()`, `typeSlowly()`, `uncheck()`, `url()`,
-  `value()`, `wait()`, `waitForEvent()`, `waitForKey()`, `waitForText()`, `withKeyDown()` and
-  `withinFrame()`. Every other method throws a `NotImplementedException` that names it, at run time.
+  `assertScreenshotMatches()`, `assertScript()`, `assertSee()`, `assertSeeAnythingIn()`,
+  `assertSeeIn()`, `assertSeeLink()`, `assertSeeNothingIn()`, `assertSelected()`,
+  `assertSourceHas()`, `assertSourceInHas()`, `assertSourceInMissing()`, `assertSourceMissing()`,
+  `assertTitle()`, `assertTitleContains()`, `assertUrlIs()`, `assertValue()`, `assertValueIsNot()`,
+  `assertVisible()`, `attach()`, `attribute()`, `back()`, `check()`, `clear()`, `click()`,
+  `content()`, `drag()`, `fill()`, `forward()`, `hover()`, `keys()`, `navigate()`, `offline()`,
+  `online()`, `press()`, `pressAndWaitFor()`, `radio()`, `refresh()`, `resize()`, `rightClick()`,
+  `screenshot()`, `screenshotElement()`, `script()`, `select()`, `submit()`, `text()`, `type()`,
+  `typeSlowly()`, `uncheck()`, `url()`, `value()`, `wait()`, `waitForEvent()`, `waitForKey()`,
+  `waitForText()`, `withKeyDown()` and `withinFrame()`. Every other method throws a
+  `NotImplementedException` that names it, at run time.
   `press()` is `click()`, as in the original.
 - **`fill()` and `type()`** take any text for a text field, a textarea or an element with
   `contenteditable`; `type()` is `fill()`, as in the original. A text field is an input without a
@@ -796,7 +797,7 @@ classes of the package.
 | `Webpage::assertRoute()` | built |
 | `Webpage::assertSchemeIs()` | built |
 | `Webpage::assertSchemeIsNot()` | built |
-| `Webpage::assertScreenshotMatches()` | not yet |
+| `Webpage::assertScreenshotMatches()` | built |
 | `Webpage::assertScript()` | built |
 | `Webpage::assertSee()` | built |
 | `Webpage::assertSeeAnythingIn()` | built |
@@ -838,7 +839,7 @@ classes of the package.
 | `Webpage::resize()` | built |
 | `Webpage::rightClick()` | built |
 | `Webpage::screenshot()` | built |
-| `Webpage::screenshotElement()` | not yet |
+| `Webpage::screenshotElement()` | built |
 | `Webpage::script()` | built |
 | `Webpage::select()` | built |
 | `Webpage::shell()` | not yet |
@@ -1131,6 +1132,27 @@ from the private app that [measurements](#measurements) describes:
 | `--no-sandbox` | Starts the renderers without Chrome's sandbox. Most containers give Chrome no user namespace for it. | On Linux only, where most containers give Chrome no user namespace for its sandbox. On macOS, `chrome-headless-shell` 158 starts with its sandbox and renders (2026-12-08). | Playwright 1.60, packages/playwright-core/src/server/chromium/chromium.ts |
 
 ### Differences on purpose
+
+The comparison of `assertScreenshotMatches()` follows `expectScreenshot()` of Playwright 1.65.1,
+with these differences:
+
+- A picture that fails, such as during a navigation, fails the assertion with the error of the
+  browser. Playwright waits for a navigation before each picture and takes a failed one again.
+  The reason: to name the cause of a failure.
+- When the first picture still differs at the timeout, there is no picture before it. The
+  message is ``A picture that matches the snapshot did not happen within … ms on ….``, as each
+  timeout of the package says it, where Playwright says `Timeout 30000ms exceeded.`. The reason:
+  to name what the wait was for.
+- Image data that is not a whole zlib stream fails with
+  `The image data of the PNG is not a whole zlib stream.`, where pngjs gives the message of zlib in
+  Node. The reason: no Node, and PHP has no such message.
+- Image data shorter than the picture reads as zero bytes, as pngjs reads it under Node 24; so do
+  short data in `IHDR` or `tRNS`, where Node throws a `RangeError`. The reason: no Node, and one
+  result for each PNG.
+
+`screenshotElement()` with a selector without a match fails with ``Element not found: no element
+matches the selector `…` on ….``, where 5.3.0 says `Element not found`. The reason: to name the
+cause of a failure.
 
 A request for credentials that `httpCredentials` or `proxy` does not answer ends at the answer
 401 or 407 of the server or the proxy. Playwright 1.65.1 leaves it to the browser: its headless
@@ -1614,6 +1636,36 @@ the capture it ends each finite animation and starts each infinite one again; af
 ones run on. A failed assertion saves a screenshot of the whole page under the name of the test, as
 in 4.3.1, and the message names it.
 
+`screenshotElement()` takes the element of the selector as Playwright does with its defaults, which
+5.3.0 sends: once the element is visible and stable, scrolled into view, without a caret, with the
+animations running, and in device pixels, so 2 for each CSS pixel on the desktop. An element larger
+than the viewport is taken whole. The file goes under the name or the name of the test, as with
+`screenshot()`. A selector without a match fails at once, as in 5.3.0; the message names the
+selector. Two matches fail as a strict locator does. An element with `display: contents` fails with
+`Node is either not visible or not an HTMLElement`, as in Playwright. The protocol scrolls the
+element into view in each box and each frame around it, at once, also on a page with
+`scroll-behavior: smooth`.
+
+`assertScreenshotMatches()` prepares the page as 5.3.0 does: it adds the style of 5.3.0, word for
+word, which turns off transitions and animations and sets Arial; the style stays in the page. Then
+it waits for `networkidle`, for a `document.readyState` of `complete` and for 100 ms, and takes the
+whole page or the viewport as `screenshot()` does. The picture goes to `toMatchSnapshot()` of Pest
+as a PNG in base64, as in 5.3.0, so a snapshot of 5.3.0 holds here, and one of this package holds
+in 5.3.0. Pest stores the first picture, and `--update-snapshots` and a missing snapshot under CI
+behave as in Pest. When the bytes differ, the comparison of Playwright 1.65.1 follows: pictures
+after 0, 100, 250 and 500 ms, then each 1000 ms, the first against the snapshot and each later one
+against the one before it, until two in a row are equal; then that picture goes against the
+snapshot. pixelmatch compares them with the values of 5.3.0 that Playwright keeps: a threshold of
+0.3 and at most 300 different pixels, or 1 % of the snapshot if that is fewer. The message is that
+of Playwright, such as `1234 pixels (ratio 0.02 of all image pixels) are different.`, and the
+failure saves a screenshot of the page. A picture of another size always fails and names both
+sizes. A snapshot that is not a PNG fails with `Could not decode expected image as PNG.`, and a
+page that still changes after 30 seconds with `Failed to take two consecutive stable screenshots.`.
+The comparison runs in PHP with `ext-zlib`: it reads each kind of PNG as pngjs 7.0.0 does, with its
+messages. The same bytes need no decode. A comparison that would not fit into the `memory_limit`
+fails before the decode and names the limit; it takes about 40 bytes for each pixel of a picture of
+Chrome. The assertion runs once and is not repeated until the timeout, as in 5.3.0.
+
 ## Security
 
 The package runs the tests of your project. It trusts the code of the tests, your app and the
@@ -1645,7 +1697,7 @@ pages the tests visit. Report a vulnerability as [SECURITY.md](.github/SECURITY.
 
 ## Requirements
 
-- PHP 8.4 or later, with `ext-fileinfo`, `ext-posix`, `ext-sockets` and `proc_open()`.
+- PHP 8.4 or later, with `ext-fileinfo`, `ext-posix`, `ext-sockets`, `ext-zlib` and `proc_open()`.
 - Pest 4.4 or later, or Pest 5. The package replaces pest-plugin-browser
   `^4.0 || >=5.0 <5.4`. A project that requires pest-plugin-browser 5.4 or later gets a conflict
   from Composer.
@@ -1677,10 +1729,12 @@ checks and what a pull request needs. Report a vulnerability privately, as
 ## License
 
 MIT, see [`LICENSE`](LICENSE), except for the parts that come from pest-plugin-browser (MIT), from
-Playwright (Apache-2.0) and from axe-core 4.10.3 (MPL-2.0, with parts under MIT and ISC).
+Playwright (Apache-2.0), from its copy of pixelmatch (ISC), from pngjs 7.0.0 (MIT) and from
+axe-core 4.10.3 (MPL-2.0, with parts under MIT and ISC).
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists each of these files with its origin and
 copyright; [`LICENSES/`](LICENSES) holds the texts of the licenses, and [`NOTICE`](NOTICE) the
-notice of Playwright. Each file with code from Playwright starts with SPDX tags.
+notice of Playwright. Each file with code from Playwright, pixelmatch or pngjs starts with SPDX
+tags.
 `resources/js/axe.min.js` is the file of axe-core, unchanged, with its notice; its source code is
 [dequelabs/axe-core](https://github.com/dequelabs/axe-core/tree/v4.10.3) at tag `v4.10.3`. For the
 package as a whole, `composer.json` declares `(MIT AND Apache-2.0 AND MPL-2.0 AND ISC)`.

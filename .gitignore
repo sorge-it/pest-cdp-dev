@@ -1,3 +1,4 @@
 /.tmp/
 /tests/Browser/Screenshots/
 /vendor/
+/tests/.pest/

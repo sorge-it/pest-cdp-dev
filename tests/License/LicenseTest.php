@@ -77,7 +77,9 @@ function spdxFiles(): array
 it('reads each row of its tables', function (): void {
     preg_match_all('/^\| `/m', (string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md'), $rows);
 
-    expect(count(noticeRows('pest-plugin-browser')) + count(noticeRows('Playwright')) + count(noticeRows('axe-core')))->toBe(count($rows[0]));
+    $sections = ['pest-plugin-browser', 'Playwright', 'pixelmatch', 'pngjs', 'axe-core'];
+
+    expect(array_sum(array_map(static fn (string $heading): int => count(noticeRows($heading)), $sections)))->toBe(count($rows[0]));
 });
 
 it('names only files that exist', function (string $heading): void {
@@ -85,7 +87,7 @@ it('names only files that exist', function (string $heading): void {
 
     expect($files)->not->toBeEmpty()
         ->and(array_values(array_filter($files, static fn (string $file): bool => ! is_file(PACKAGE.'/'.$file))))->toBe([]);
-})->with(['pest-plugin-browser', 'Playwright', 'axe-core']);
+})->with(['pest-plugin-browser', 'Playwright', 'pixelmatch', 'pngjs', 'axe-core']);
 
 it('gives the copyright notice of pest-plugin-browser', function (): void {
     expect((string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md'))
@@ -107,7 +109,8 @@ it('starts each file with code of Playwright with its holders, its license and w
     $pest = noticeRows('pest-plugin-browser');
     $files = array_filter($rows, static fn (string $path): bool => str_starts_with($path, 'src/'), ARRAY_FILTER_USE_KEY);
 
-    expect(spdxFiles())->toEqualCanonicalizing(array_keys($files));
+    // pixelmatch and pngjs have their own tags.
+    expect(spdxFiles())->toEqualCanonicalizing([...array_keys($files), ...array_keys(noticeRows('pixelmatch')), ...array_keys(noticeRows('pngjs'))]);
 
     foreach ($files as $file => $sources) {
         preg_match_all('/Copyright (\d{4}) Google Inc\./', implode(' ', array_map(static fn (string $source): string => $rows[$source] ?? '', pathsIn($sources))), $years);
@@ -125,6 +128,24 @@ it('starts each file with code of Playwright with its holders, its license and w
         expect(array_slice($head, 0, count($holders)))->toBe($holders, $file)
             ->and($head[count($holders)] ?? '')->toStartWith('// Changed: ', $file)->toEndWith('THIRD-PARTY-NOTICES.md.');
     }
+});
+
+it('names pixelmatch and pngjs with their source, their copyright and their license', function (): void {
+    $notices = (string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md');
+    $holders = static fn (string $file): array => array_slice(headComments($file), 0, -1);
+    $changed = static fn (string $file): string => array_slice(headComments($file), -1)[0] ?? '';
+
+    expect(noticeRows('pixelmatch'))->toBe(['src/Support/Pixelmatch.php' => '`packages/utils/third_party/pixelmatch.js`'])
+        ->and(noticeRows('pngjs'))->toHaveKey('src/Support/Png.php')
+        ->and($notices)->toContain("\n- Origin: `packages/utils/third_party/pixelmatch.js` of\n  [microsoft/playwright](https://github.com/microsoft/playwright) at tag `v1.65.1` (commit\n")
+        ->toContain("\n- License: ISC, see [`LICENSES/ISC.txt`](LICENSES/ISC.txt).\n- Copyright notice, word for word: Copyright (c) 2019, Mapbox\n")
+        ->toContain("\n- Origin: the npm package [`pngjs@7.0.0`](https://www.npmjs.com/package/pngjs/v/7.0.0), integrity\n  `sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow==`,\n")
+        ->toContain("\n- Source code: [pngjs/pngjs](https://github.com/pngjs/pngjs).\n- License: MIT, see [`LICENSES/MIT.txt`](LICENSES/MIT.txt).\n")
+        ->toContain("\n- Copyright notice, word for word: pngjs original work Copyright (c) 2015 Luke Page & Original\n  Contributors; pngjs derived work Copyright (c) 2012 Kuba Niegowski\n")
+        ->and($holders('src/Support/Pixelmatch.php'))->toBe(['// SPDX-FileCopyrightText: 2019 Mapbox', '// SPDX-FileCopyrightText: 2026 Stefan Sorge', '// SPDX-License-Identifier: ISC'])
+        ->and($holders('src/Support/Png.php'))->toBe(['// SPDX-FileCopyrightText: 2015 Luke Page & Original Contributors', '// SPDX-FileCopyrightText: 2012 Kuba Niegowski', '// SPDX-FileCopyrightText: 2026 Stefan Sorge', '// SPDX-License-Identifier: MIT'])
+        ->and($changed('src/Support/Pixelmatch.php'))->toBe('// Changed: ported from JavaScript to PHP; see THIRD-PARTY-NOTICES.md.')
+        ->and($changed('src/Support/Png.php'))->toBe('// Changed: ported from JavaScript to PHP; see THIRD-PARTY-NOTICES.md.');
 });
 
 it('has the text of each license it names, and of no other', function (): void {

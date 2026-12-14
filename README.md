@@ -506,15 +506,14 @@ Do not use it for:
   Dusk.
 - **These classes of the original, among others, have no counterpart here:** `Enums\BrowserType`,
   `Execution`, and the exceptions `BrowserAlreadyClosedException`, `BrowserNotSupportedException`,
-  `OptionNotSupportedInParallelException`, `PlaywrightNotInstalledException`,
-  `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException`, each in the
-  `Pest\Browser` namespace. A test that loads one, such as `BrowserType::CHROME`, fails
-  with `Class "Pest\Browser\Enums\BrowserType" not found`; a `catch` of one of these exceptions
-  catches nothing.
+  `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and
+  `ServerNotFoundException`, each in the `Pest\Browser` namespace. A test that loads one, such as
+  `BrowserType::CHROME`, fails with `Class "Pest\Browser\Enums\BrowserType" not found`; a `catch` of
+  one of these exceptions catches nothing.
 - **`click()` does not wait for a navigation that it starts,** as Playwright does without
   `noWaitAfter`.
-- **Command-line options.** `--browser`, `--debug`, `--diff`, `--headed`, `--slow-mo` and `--trace` throw a
-  `NotImplementedException`. `--dark`, `--light` and `--parallel` work.
+- **Command-line options.** `--browser`, `--debug`, `--headed`, `--slow-mo` and `--trace` throw a
+  `NotImplementedException`. `--dark`, `--light`, `--diff` and `--parallel` work.
 
 ### Scope
 
@@ -859,7 +858,7 @@ classes of the package.
 | `Webpage::withinFrame()` | built |
 | `Browsable::visit()` | built |
 | `Configuration::debug()` | not yet |
-| `Configuration::diff()` | not yet |
+| `Configuration::diff()` | built |
 | `Configuration::headed()` | not yet |
 | `Configuration::httpServer()` | out of scope |
 | `Configuration::inChrome()` | built |
@@ -886,14 +885,14 @@ classes of the package.
 | `Playwright::setDefaultBrowserType()` | not yet |
 | `Playwright::setHost()` | not yet |
 | `Playwright::setShouldDebugAssertions()` | not yet |
-| `Playwright::setShouldDiffOnScreenshotAssertions()` | not yet |
+| `Playwright::setShouldDiffOnScreenshotAssertions()` | built |
 | `Playwright::setShouldTrace()` | not yet |
 | `Playwright::setSlowMo()` | not yet |
 | `Playwright::setTimeout()` | built |
 | `Playwright::setUserAgent()` | built |
 | `Playwright::shouldDebugAssertions()` | not yet |
 | `Playwright::shouldOpenTraces()` | not yet |
-| `Playwright::shouldShowDiffOnScreenshotAssertions()` | not yet |
+| `Playwright::shouldShowDiffOnScreenshotAssertions()` | built |
 | `Playwright::shouldTrace()` | not yet |
 | `Playwright::slowMo()` | not yet |
 | `Playwright::timeout()` | built |
@@ -1149,6 +1148,28 @@ with these differences:
 - Image data shorter than the picture reads as zero bytes, as pngjs reads it under Node 24; so do
   short data in `IHDR` or `tRNS`, where Node throws a `RangeError`. The reason: no Node, and one
   result for each PNG.
+
+Each comparison that fails with a diff writes the diff view, and the message names it:
+`The diff has been saved to [Tests/Browser/Screenshots/ImageDiffView/….html].`
+5.3.0 means to write it on each failure and to open it with `--diff`, but with Playwright 1.61 or
+later its client throws first, so 5.3.0 never writes it and `--diff` does nothing. The reason: a
+fault in the code of the original.
+
+`--diff`, or `diff()` in `tests/Pest.php`, with `--parallel` fails at the start with the
+`OptionNotSupportedInParallelException` of 5.3.0. 5.3.0 checks it in `handleArguments()` of its
+plugin, which a project that requires it does not reach under `--parallel`: the plugin of Pest for
+`--parallel` comes first there and hands the run to ParaTest. The check here runs in
+`handleOriginalArguments()`, before any plugin takes the arguments. The reason: a fault in the code
+of the original.
+
+The diff view opens with `open` or `xdg-open` and the path as its one argument, without a shell, and
+their output goes nowhere. 5.3.0 calls `exec()` with the path in double quotes: a `"` in the path
+of the project breaks the call, a shell runs a `$(…)` or a backtick in it, and the error output of
+the program shows in the run. The reason: a security hole of the original.
+
+The diff view has the tabs `Diff` and `Slider` of 5.3.0, but its slider is a range input with CSS,
+where 5.3.0 loads Alpine.js and `image-compare` of Cloud Four. The reason: a simpler build, with no
+script of others to license and pin.
 
 `screenshotElement()` with a selector without a match fails with ``Element not found: no element
 matches the selector `…` on ….``, where 5.3.0 says `Element not found`. The reason: to name the
@@ -1665,6 +1686,18 @@ The comparison runs in PHP with `ext-zlib`: it reads each kind of PNG as pngjs 7
 messages. The same bytes need no decode. A comparison that would not fit into the `memory_limit`
 fails before the decode and names the limit; it takes about 40 bytes for each pixel of a picture of
 Chrome. The assertion runs once and is not repeated until the timeout, as in 5.3.0.
+
+A comparison that fails with a diff writes a diff view, as 5.3.0 means to, to
+`tests/Browser/Screenshots/ImageDiffView/<snapshot>.html`, named after the snapshot, and the
+message names the file. A view that cannot be written leaves the failure of the comparison, with
+the reason. The page has two tabs: `Diff` shows the diff of pixelmatch, with each
+different pixel in red, and `Slider` lays the new picture over the snapshot, with a slider between
+them. Each picture is inside the page, so it opens without the snapshots. With `--diff`,
+`pest()->browser()->diff()` or `assertScreenshotMatches(openDiff: true)`, the run opens the view
+with `open` on macOS or `xdg-open` elsewhere, without a shell; `openDiff: false` keeps it closed.
+A missing program fails nothing. `--diff` or `diff()` with `--parallel` fails at the start with an
+`OptionNotSupportedInParallelException`; [differences on purpose](#differences-on-purpose) names
+both differences from 5.3.0.
 
 ## Security
 

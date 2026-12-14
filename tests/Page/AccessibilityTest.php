@@ -166,11 +166,16 @@ it('skips a frame that the page removes while axe-core loads, as axe-core skips 
     // The frame removes itself when the package asks it for `window.axe`.
     $gone->assertNoAccessibilityIssues();
 
-    // The browser tells of no document of a frame that the page adds, so the load waits for one.
+    // The browser tells of no document of a frame that the page adds, so the load waits for one,
+    // and of no navigation of it, so its URL stays `about:blank`.
     $restore = forgeMessages(workerChrome()->connection(), static function (array $message) use ($main): ?array {
-        $frame = data_get($message, 'params.context.auxData.frameId');
+        $frame = match ($message['method'] ?? null) {
+            'Runtime.executionContextCreated' => data_get($message, 'params.context.auxData.frameId'),
+            'Page.frameNavigated' => data_get($message, 'params.frame.id'),
+            default => null,
+        };
 
-        return ($message['method'] ?? null) === 'Runtime.executionContextCreated' && is_string($frame) && $frame !== $main ? null : $message;
+        return is_string($frame) && $frame !== $main ? null : $message;
     });
 
     try {
@@ -185,7 +190,7 @@ it('skips a frame that the page removes while axe-core loads, as axe-core skips 
         $removed = (hrtime(true) - $start) / 1e6;
 
         // A frame that stays and gets no document fails the assertion, as in 5.3.0. The wait names
-        // `about:blank`, the URL of a frame that the test did not navigate.
+        // `about:blank`, the URL of a frame whose navigation the browser did not tell of.
         Playwright::setTimeout(2_000);
         $page->script("document.querySelector('main').insertAdjacentHTML('beforeend', '<iframe title=\"Late\" src=\"accessibility-frame.html\"></iframe>')");
         $failure = failure(fn (): mixed => $page->assertNoAccessibilityIssues());

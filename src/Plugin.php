@@ -16,6 +16,7 @@ use SorgeIt\HttpServer\Server;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\OptionNotSupportedInParallelException;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\Aliases;
@@ -33,7 +34,7 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
     /**
      * The options of pest-plugin-browser 4.3.1 and 5.3.0 that are not built.
      */
-    private const array NOT_BUILT = ['--browser', '--debug', '--diff', '--headed', '--slow-mo', '--trace'];
+    private const array NOT_BUILT = ['--browser', '--debug', '--headed', '--slow-mo', '--trace'];
 
     /**
      * The options of the colour scheme; `--light` wins over `--dark`, as in pest-plugin-browser.
@@ -100,6 +101,11 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
             }
         }
 
+        if ($this->hasArgument('--diff', $arguments)) {
+            Playwright::setShouldDiffOnScreenshotAssertions();
+            $arguments = $this->popArgument('--diff', $arguments);
+        }
+
         $scheme = Parallel::isWorker() ? Parallel::getGlobal(self::SCHEME_GLOBAL) : null;
 
         if (is_string($scheme)) {
@@ -111,8 +117,8 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
 
     /**
      * A worker of `--parallel` gets only the arguments of PHPUnit, and the run ends before
-     * `handleArguments()` of this plugin, so the run hands the colour scheme to its workers here
-     * (pest-plugin-browser #308).
+     * `handleArguments()` of this plugin, so the run checks its options and hands the colour
+     * scheme to its workers here (pest-plugin-browser #308).
      *
      * @param  array<int, string>  $arguments
      */
@@ -121,6 +127,8 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
         if (! Parallel::isEnabled()) {
             return;
         }
+
+        $this->validateNonSupportedParallelFeatures($arguments);
 
         foreach (self::SCHEMES as $option => $scheme) {
             if ($this->hasArgument($option, $arguments)) {
@@ -133,5 +141,19 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
     {
         Worker::close();
         ServerManager::instance()->stop();
+    }
+
+    /**
+     * The options that `--parallel` does not support, with the messages of 5.3.0, which checks
+     * them in `handleArguments()` and so never in a run with `--parallel`. A setting of
+     * `tests/Pest.php`, such as `diff()`, counts too: Pest loads that file before.
+     *
+     * @param  array<int, string>  $arguments
+     */
+    private function validateNonSupportedParallelFeatures(array $arguments): void
+    {
+        if ($this->hasArgument('--diff', $arguments) || Playwright::shouldShowDiffOnScreenshotAssertions()) {
+            throw new OptionNotSupportedInParallelException('Showing the diff on screenshot assertions is not supported when running tests in parallel.');
+        }
     }
 }

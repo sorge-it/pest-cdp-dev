@@ -10,12 +10,13 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Support;
 
+use DeflateContext;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use UnexpectedValueException;
 
 /**
  * Reads each kind of PNG into RGBA of 8 bits as `PNG.sync.read()` of pngjs 7.0.0, which Playwright
- * uses, with its messages.
+ * uses, with its messages, and writes RGBA as its `PNG.sync.write()`.
  *
  * @phpstan-type Image array{width: int, height: int, data: string}
  * @phpstan-type Header array{width: int, height: int, depth: int, colorType: int, interlace: bool}
@@ -53,6 +54,32 @@ final class Png
     public static function read(string $png): array
     {
         return new self($png)->decode();
+    }
+
+    /**
+     * RGBA of 8 bits as a PNG, as `PNG.sync.write()` of pngjs writes it with its defaults: one IDAT,
+     * deflated at level 9 with the strategy RLE. Each row has the filter None, where pngjs tries
+     * each filter.
+     *
+     * @param  Image  $image
+     */
+    public static function write(array $image): string
+    {
+        $row = $image['width'] * 4;
+        $rows = [];
+
+        for ($y = 0; $y < $image['height']; $y++) {
+            $rows[] = "\0".substr($image['data'], $y * $row, $row);
+        }
+
+        $deflate = deflate_init(ZLIB_ENCODING_DEFLATE, ['level' => 9, 'strategy' => ZLIB_RLE]);
+        assert($deflate instanceof DeflateContext);
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+
+        return self::SIGNATURE
+            .$chunk('IHDR', pack('NNC5', $image['width'], $image['height'], 8, 6, 0, 0, 0))
+            .$chunk('IDAT', (string) deflate_add($deflate, implode('', $rows), ZLIB_FINISH))
+            .$chunk('IEND', '');
     }
 
     /**

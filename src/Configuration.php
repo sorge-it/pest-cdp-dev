@@ -59,6 +59,16 @@ final readonly class Configuration
     }
 
     /**
+     * Opens the diff view of each failed screenshot assertion.
+     */
+    public function diff(): self
+    {
+        Playwright::setShouldDiffOnScreenshotAssertions();
+
+        return $this;
+    }
+
+    /**
      * Chrome is the only browser; chrome-headless-shell is a Chromium.
      */
     public function inChrome(): self

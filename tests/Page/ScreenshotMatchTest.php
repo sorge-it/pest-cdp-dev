@@ -3,10 +3,8 @@
 declare(strict_types=1);
 
 use Pest\Plugins\Environment;
-use Pest\Plugins\Snapshot as SnapshotPlugin;
 use Pest\TestSuite;
 use PHPUnit\Framework\AssertionFailedError;
-use PHPUnit\Framework\TestCase;
 use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -16,72 +14,11 @@ use SorgeIt\PestPluginBrowserCdp\Support\Png;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 
 /**
- * The snapshot file of Pest for the call of `toMatchSnapshot()` with this number in the test.
- */
-function snapshotFile(int $call): string
-{
-    $suite = TestSuite::getInstance();
-
-    return sprintf('%s/%s/.pest/snapshots/Page/ScreenshotMatchTest/%s%s.snap', $suite->rootPath, $suite->testPath, $suite->getDescription(), $call > 1 ? '__'.$call : '');
-}
-
-/**
  * The snapshot file as Pest names it in a message: below the root of the project.
  */
 function snapshotName(int $call): string
 {
     return substr(snapshotFile($call), strlen(TestSuite::getInstance()->rootPath) + 1);
-}
-
-/**
- * Writes the snapshot of the call with this number.
- */
-function writeSnapshot(int $call, string $content): void
-{
-    if (! is_dir(dirname(snapshotFile($call)))) {
-        mkdir(dirname(snapshotFile($call)), 0o755, true);
-    }
-
-    file_put_contents(snapshotFile($call), $content);
-}
-
-/**
- * Runs the call as `--update-snapshots` does on Pest 5, so that a missing snapshot is created also
- * under CI; Pest 4 always creates it.
- *
- * @return list<string> the changes that Pest noted, which go
- */
-function creatingSnapshots(Closure $call): array
-{
-    $plugin = new ReflectionClass(SnapshotPlugin::class);
-    $update = $plugin->hasProperty('updateSnapshots') ? $plugin->getProperty('updateSnapshots') : null;
-    $before = $update?->getValue();
-    $update?->setValue(null, true);
-
-    try {
-        $call();
-    } finally {
-        $update?->setValue(null, $before);
-    }
-
-    return snapshotChanges();
-}
-
-/**
- * The changes of snapshots that the test noted, removed: Pest marks a test with changes incomplete.
- *
- * @return list<string>
- */
-function snapshotChanges(): array
-{
-    $test = TestSuite::getInstance()->test;
-    assert($test instanceof TestCase);
-    $changes = new ReflectionProperty($test, '__snapshotChanges');
-    /** @var list<string> $noted */
-    $noted = $changes->getValue($test);
-    $changes->setValue($test, []);
-
-    return $noted;
 }
 
 /**
@@ -101,22 +38,6 @@ function pngOf(array $chunks): string
 {
     return Png::SIGNATURE.implode('', array_map(static fn (array $chunk): string => pack('N', strlen($chunk[1])).$chunk[0].$chunk[1].pack('N', crc32($chunk[0].$chunk[1])), $chunks));
 }
-
-afterEach(function (): void {
-    $directory = dirname(snapshotFile(1));
-
-    foreach (is_dir($directory) ? entries($directory) : [] as $entry) {
-        if (str_starts_with($entry, TestSuite::getInstance()->getDescription())) {
-            unlink($directory.'/'.$entry);
-        }
-    }
-
-    // The empty directories up to `tests`, which another test may still use.
-    for ($level = 0; $level < 4 && is_dir($directory) && entries($directory) === []; $level++) {
-        rmdir($directory);
-        $directory = dirname($directory);
-    }
-});
 
 it('stores the first picture as a snapshot of Pest, and passes for the same pixels, of the whole page or of the viewport', function (): void {
     $page = smallPage('plain&tall');
@@ -248,17 +169,74 @@ it('fails a changed page with the message of Playwright, once two pictures in a 
     $restless = smallPage('plain&settle');
     $start = hrtime(true);
     $unstable = failure(static function () use ($restless, $snapshot): void {
-        $restless->page()->expectScreenshot(true, (string) base64_decode($snapshot, true), 2_000);
+        $restless->page()->expectScreenshot(true, (string) base64_decode($snapshot, true), basename(snapshotFile(4), '.snap'), timeout: 2_000);
     });
     $elapsed = (hrtime(true) - $start) / 1e6;
 
     // The failure saves a picture of the page, as each failed assertion.
-    expect($changed)->toBe('30000 pixels (ratio 0.25 of all image pixels) are different. A screenshot of the page has been saved to [Tests/Browser/Screenshots/'.Screenshot::name().'].')
+    expect($changed)->toBe('30000 pixels (ratio 0.25 of all image pixels) are different. The diff has been saved to [Tests/Browser/Screenshots/ImageDiffView/'.basename(snapshotFile(2), '.snap').'.html]. A screenshot of the page has been saved to [Tests/Browser/Screenshots/'.Screenshot::name().'].')
         ->and($picture)->toBe(Screenshot::name())
         ->and($settling->script('window.settled'))->toBeTrue()
         ->and($notPng)->toBe('Could not decode expected image as PNG.')
-        ->and($unstable)->toBe('Failed to take two consecutive stable screenshots.')
+        ->and($unstable)->toBe('Failed to take two consecutive stable screenshots. The diff has been saved to [Tests/Browser/Screenshots/ImageDiffView/'.basename(snapshotFile(4), '.snap').'.html].')
         ->and($elapsed)->toBeGreaterThan(1_900)->toBeLessThan(6_000);
+});
+
+it('writes the diff view of a failed comparison and names it in the message', function (): void {
+    creatingSnapshots(fn (): mixed => smallPage('plain')->assertScreenshotMatches());
+    $blue = (string) file_get_contents(snapshotFile(1));
+    writeSnapshot(2, $blue);
+    $name = basename(snapshotFile(2), '.snap');
+
+    $message = withoutPicture(failure(fn (): mixed => smallPage('plain&color=%23ff0000')->assertScreenshotMatches()));
+    $html = (string) file_get_contents(Screenshot::dir().'/ImageDiffView/'.$name.'.html');
+    preg_match_all('/<img (?:class="actual" )?alt="(\w+)" src="data:image\/png;base64,([^"]+)">/', $html, $images, PREG_SET_ORDER);
+    $pictures = [];
+
+    foreach ($images as [, $alt, $base64]) {
+        $pictures[$alt] = (string) base64_decode($base64, true);
+    }
+
+    $actual = imagecreatefromstring($pictures['Actual']);
+    $diff = imagecreatefromstring($pictures['Diff']);
+    assert($actual instanceof GdImage && $diff instanceof GdImage);
+
+    // The red box against the blue one: pixelmatch marks each of its pixels red, and greys the rest.
+    expect($message)->toBe('20000 pixels (ratio 0.17 of all image pixels) are different. The diff has been saved to [Tests/Browser/Screenshots/ImageDiffView/'.$name.'.html].')
+        ->and(array_keys($pictures))->toBe(['Diff', 'Expected', 'Actual'])
+        ->and(base64_encode($pictures['Expected']))->toBe($blue)
+        ->and(pixel($actual, 10, 10))->toBe('#ff0000')
+        ->and([pixel($diff, 10, 10), pixel($diff, 300, 200), imagesx($diff), imagesy($diff)])->toBe(['#ff0000', '#ffffff', 400, 300])
+        ->and($html)->toContain('<title>'.htmlspecialchars(Screenshot::name()).'</title>')
+        ->toContain('<label for="diff">Diff</label><label for="slider">Slider</label>')
+        ->toContain('<input type="range"')
+        ->not->toContain('<script');
+});
+
+it('keeps the failure of the comparison when its diff view cannot be saved', function (): void {
+    creatingSnapshots(fn (): mixed => smallPage('plain')->assertScreenshotMatches());
+    writeSnapshot(2, (string) file_get_contents(snapshotFile(1)));
+    $name = basename(snapshotFile(2), '.snap');
+    $red = smallPage('plain&color=%23ff0000');
+    $suite = TestSuite::getInstance();
+    $root = $suite->rootPath;
+    // Pest keeps the path of its snapshots; the screenshots go below the new root.
+    $suite->rootPath = userDataDirectories();
+
+    try {
+        // An error handler that throws for a warning, as that of Laravel, and a directory where the
+        // diff view goes.
+        set_error_handler(static fn (int $level, string $message): never => throw new ErrorException($message, 0, $level), E_WARNING);
+        mkdir(Screenshot::dir().'/ImageDiffView/'.$name.'.html', 0o755, true);
+        $message = withoutPicture(failure(fn (): mixed => $red->assertScreenshotMatches(true, true)));
+    } finally {
+        restore_error_handler();
+        $directory = $suite->rootPath.'/'.$suite->testPath;
+        $suite->rootPath = $root;
+        removeTree($directory);
+    }
+
+    expect($message)->toBe('20000 pixels (ratio 0.17 of all image pixels) are different. The diff view [Tests/Browser/Screenshots/ImageDiffView/'.$name.'.html] could not be written: Failed to open stream: Is a directory.');
 });
 
 it('prepares the page as 5.3.0 before the picture, and names the wait at the timeout', function (): void {
@@ -291,7 +269,7 @@ it('prepares the page as 5.3.0 before the picture, and names the wait at the tim
     $blue = smallPage('plain');
 
     expect(static function () use ($blue, $red): void {
-        $blue->page()->expectScreenshot(true, $red, 1);
+        $blue->page()->expectScreenshot(true, $red, 'red', timeout: 1);
     })->toThrow(TimeoutException::class, sprintf('A picture that matches the snapshot did not happen within 1 ms on %s/screenshot.html?plain. %s', site(), TimeoutException::RAISE));
 });
 

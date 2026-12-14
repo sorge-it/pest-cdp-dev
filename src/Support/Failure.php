@@ -8,9 +8,12 @@ use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\ExpectationFailedException;
 use ReflectionProperty;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
+use Throwable;
 
 /**
  * pest-plugin-browser reports every error of the browser as a failed expectation, so a test
@@ -23,6 +26,19 @@ final class Failure
     public static function from(BrowserException|GoneException|LimitException|TimeoutException $exception): ExpectationFailedException
     {
         return new ExpectationFailedException($exception->getMessage(), null, $exception);
+    }
+
+    /**
+     * The failure with what pest-plugin-browser adds to it, such as the screenshot of the page; the
+     * failure alone if that fails.
+     */
+    public static function onPage(Page $page, ExpectationFailedException $exception): ExpectationFailedException
+    {
+        try {
+            return BrowserExpectationFailedException::from($page, $exception);
+        } catch (Throwable) {
+            return $exception;
+        }
     }
 
     /**

@@ -591,14 +591,21 @@ it('refuses a request body limit below 0 and a message limit below 1 MB, names t
 ]);
 
 it('clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does', function (): void {
-    // None of the three is installed: each class as small as the clear needs it.
-    if (! class_exists(LivewireManager::class, false)) {
-        eval('namespace Livewire; final class LivewireManager { public int $flushes = 0; public function flushState(): void { $this->flushes++; } }');
+    // Inertia and Ziggy are not installed: each class as small as the clear needs it.
+    if (! class_exists(ResponseFactory::class, false)) {
         eval('namespace Inertia; final class ResponseFactory { public int $flushes = 0; public function flushShared(): void { $this->flushes++; } }');
         eval('namespace Tighten\Ziggy; final class BladeRouteGenerator { public static bool $generated = false; }');
     }
 
-    $livewire = new LivewireManager;
+    $livewire = new class extends LivewireManager
+    {
+        public int $flushes = 0;
+
+        public function flushState(): void
+        {
+            $this->flushes++;
+        }
+    };
     $inertia = new ResponseFactory;
     app()->instance(LivewireManager::class, $livewire);
     app()->instance(ResponseFactory::class, $inertia);

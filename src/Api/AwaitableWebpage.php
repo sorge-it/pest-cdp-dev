@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Api;
 
-use Closure;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\ExpectationFailedException;
-use ReflectionProperty;
 use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
@@ -20,8 +17,8 @@ use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use SorgeIt\PestPluginBrowserCdp\Support\Failure;
 use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
+use SorgeIt\PestPluginBrowserCdp\Support\Repeat;
 use SorgeIt\PestPluginBrowserCdp\Support\Step;
-use Throwable;
 
 /**
  * The open page of `visit()`. As in pest-plugin-browser, a call that fails, also a script that
@@ -92,7 +89,7 @@ final readonly class AwaitableWebpage
         $count = Assert::getCount();
         $run = fn (): mixed => in_array($name, PestPluginBrowser::NON_AWAITABLE, true) || Playwright::timeout() <= 1_000
             ? $call()
-            : $this->repeat($call, in_array($name, self::READ_ONLY, true));
+            : Repeat::untilTimeout($call, in_array($name, self::READ_ONLY, true));
         $tracing = $this->page->context()->tracing();
 
         try {
@@ -103,12 +100,12 @@ final readonly class AwaitableWebpage
             $server->throwLastThrowableIfNeeded();
             Failure::count($count);
 
-            throw $this->failure($exception);
+            throw Failure::onPage($this->page, $exception);
         } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
             $server->throwLastThrowableIfNeeded();
             Failure::count($count);
 
-            throw $this->failure(Failure::from($exception));
+            throw Failure::onPage($this->page, Failure::from($exception));
         }
 
         $server->throwLastThrowableIfNeeded();
@@ -147,69 +144,5 @@ final readonly class AwaitableWebpage
         }
 
         return $webpage;
-    }
-
-    /**
-     * The failure with what pest-plugin-browser adds to it; the failure alone if that fails.
-     */
-    private function failure(ExpectationFailedException $exception): ExpectationFailedException
-    {
-        try {
-            return BrowserExpectationFailedException::from($this->page, $exception);
-        } catch (Throwable) {
-            return $exception;
-        }
-    }
-
-    /**
-     * Repeats the call until the timeout has passed, then makes one last attempt, as
-     * pest-plugin-browser does. Each attempt has the time that is left, but at least one second and
-     * twice the time of the slowest attempt before it: an attempt late in the timeout still gets
-     * its answer from a slow page.
-     *
-     * @param  Closure(): mixed  $call
-     * @param  bool  $readOnly  whether the call changes nothing in the page
-     */
-    private function repeat(Closure $call, bool $readOnly): mixed
-    {
-        $count = Assert::getCount();
-        $timeout = Playwright::timeout();
-        $deadline = hrtime(true) + $timeout * 1_000_000;
-        $left = $timeout;
-        $slowest = 0;
-        $failure = null;
-
-        while (true) {
-            $started = hrtime(true);
-
-            try {
-                return Playwright::usingTimeout(max($left, min(1_000, $timeout), 2 * $slowest), $call);
-            } catch (ExpectationFailedException|BrowserException $exception) {
-                $failure = $exception;
-                $slowest = max($slowest, (int) ceil((hrtime(true) - $started) / 1_000_000));
-            } catch (TimeoutException $timeoutException) {
-                // A wait ran out, or the browser did not answer: the page may have run the call,
-                // so it is not repeated.
-                if (! $readOnly || ! $failure instanceof ExpectationFailedException) {
-                    throw $timeoutException;
-                }
-
-                // A read-only call had the time that was left, and ran without effect: its failure
-                // before is the message. The cause tells that the page stopped answering.
-                throw new ExpectationFailedException($failure->getMessage(), $failure->getComparisonFailure(), $timeoutException);
-            }
-
-            // A failed attempt may have counted assertions that the test never made.
-            if (Assert::getCount() !== $count) {
-                new ReflectionProperty(Assert::class, 'count')->setValue(null, $count);
-            }
-
-            if ($left <= 0) {
-                throw $failure;
-            }
-
-            usleep(10_000);
-            $left = max(0, (int) ceil(($deadline - hrtime(true)) / 1_000_000));
-        }
     }
 }

@@ -6,16 +6,22 @@ parameters:
     reportUnmatchedIgnoredErrors: true
     tmpDir: .tmp/phpstan
     ignoreErrors:
-        # Livewire, Inertia and Ziggy are not installed. The test declares their classes through
-        # eval(), which PHPStan does not run. Ignored: errors that name these classes, and the
-        # template of and(), which a value of an unknown class leaves open.
+        # Inertia and Ziggy are not installed. The test declares their classes through eval(),
+        # which PHPStan does not run. Ignored: errors that name these classes, and the template of
+        # and(), which a value of an unknown class leaves open.
         -
             identifiers:
                 - class.notFound
                 - argument.templateType
-            message: '#Livewire\\LivewireManager|Inertia\\ResponseFactory|Tighten\\Ziggy\\BladeRouteGenerator|template type TAndValue#'
+            message: '#Inertia\\ResponseFactory|Tighten\\Ziggy\\BladeRouteGenerator|template type TAndValue#'
             path: tests/App/AppServerTest.php
-        # Livewire is not installed: the closure never runs, the test reads only its source.
+        # The facade of Livewire names no `visit()`, which `LivewireManager` has.
+        -
+            identifier: staticMethod.notFound
+            message: '#^Call to an undefined static method Livewire\\Livewire::visit\(\)\.$#'
+            path: tests/App/LivewireTest.php
+        # `Livewire` is the alias of the facade in an app, not a class: the closure never runs,
+        # the test reads only its source.
         -
             identifier: class.notFound
             message: '#unknown class Livewire\.$#'
@@ -23,11 +29,11 @@ parameters:
         # Each test calls a method that the API does not have, to show that it fails as undefined.
         -
             identifier: method.notFound
-            message: '#::(assertSeeEverything|inFirefoxNightly|visit)\(\)\.$#'
+            message: '#::(assertSeeEverything|inFirefoxNightly)\(\)\.$#'
             path: tests/DropIn/ApiTest.php
         -
             identifier: staticMethod.notFound
-            message: '#::(visit|setHeadless)\(\)\.$#'
+            message: '#::setHeadless\(\)\.$#'
             path: tests/DropIn/ApiTest.php
 
 services:
@@ -53,6 +59,13 @@ services:
         class: SorgeIt\PestPluginBrowserCdp\Tests\PHPStan\WebpageChain
         arguments:
             class: SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage
+        tags:
+            - phpstan.broker.dynamicMethodReturnTypeExtension
+    -
+        class: SorgeIt\PestPluginBrowserCdp\Tests\PHPStan\WebpageChain
+        arguments:
+            class: SorgeIt\PestPluginBrowserCdp\Api\TestableLivewire
+            chain: SorgeIt\PestPluginBrowserCdp\Api\TestableLivewire
         tags:
             - phpstan.broker.dynamicMethodReturnTypeExtension
     # Pest's `visit()` returns the alias that Support\Aliases makes of PendingAwaitablePage.

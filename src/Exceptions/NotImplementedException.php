@@ -5,39 +5,19 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Exceptions;
 
 use BadMethodCallException;
-use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 
 /**
- * A method of pest-plugin-browser that this package does not have yet, or does not support.
+ * A usage of pest-plugin-browser or Playwright that the section Scope of the README leaves out.
  *
  * @internal
  */
 final class NotImplementedException extends BadMethodCallException
 {
-    /**
-     * The table of the README with each method of pest-plugin-browser and its state.
-     */
-    public const string TABLE = 'https://github.com/sorge-it/pest-plugin-browser-cdp#the-api-of-pest-plugin-browser';
-
     public const string SCOPE = 'https://github.com/sorge-it/pest-plugin-browser-cdp#scope';
 
-    public static function method(string $class, string $method): self
-    {
-        if (in_array($method, PestPluginBrowser::OUT_OF_SCOPE[$class] ?? [], true)) {
-            return self::outOfScope(sprintf('%s::%s() of pest-plugin-browser', $class, $method));
-        }
-
-        return new self(sprintf(
-            '%s::%s() of pest-plugin-browser is not built in pest-plugin-browser-cdp yet. Each method and its state: %s',
-            $class,
-            $method,
-            self::TABLE,
-        ));
-    }
-
     /**
-     * A usage that the scope of the README leaves out, such as an engine that only an API outside
-     * pest-plugin-browser reaches.
+     * A usage out of scope, such as a setting for a browser other than Chrome, or an engine that
+     * only an API outside pest-plugin-browser reaches.
      */
     public static function outOfScope(string $usage): self
     {

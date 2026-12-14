@@ -20,10 +20,8 @@ use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
  * @method static never setDefaultBrowserType(mixed ...$arguments)
  * @method static never setHost(mixed ...$arguments)
  * @method static never setShouldDebugAssertions()
- * @method static never setShouldDiffOnScreenshotAssertions()
  * @method static never setSlowMo(mixed ...$arguments)
  * @method static never shouldDebugAssertions()
- * @method static never shouldShowDiffOnScreenshotAssertions()
  * @method static never slowMo()
  *
  * @internal
@@ -38,6 +36,8 @@ final class Playwright
     private static ColorScheme $defaultColorScheme = ColorScheme::LIGHT;
 
     private static int $timeout = 5_000;
+
+    private static bool $shouldDiffOnScreenshotAssertions = false;
 
     /**
      * @param  array<array-key, mixed>  $arguments
@@ -87,6 +87,19 @@ final class Playwright
     public static function defaultColorScheme(): ColorScheme
     {
         return self::$defaultColorScheme;
+    }
+
+    /**
+     * Opens the diff view of each failed `assertScreenshotMatches()`, as `--diff` does.
+     */
+    public static function setShouldDiffOnScreenshotAssertions(): void
+    {
+        self::$shouldDiffOnScreenshotAssertions = true;
+    }
+
+    public static function shouldShowDiffOnScreenshotAssertions(): bool
+    {
+        return self::$shouldDiffOnScreenshotAssertions;
     }
 
     public static function setUserAgent(string $userAgent): void

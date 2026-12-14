@@ -26,9 +26,12 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Support\ImageComparator;
+use SorgeIt\PestPluginBrowserCdp\Support\ImageDiffView;
 use SorgeIt\PestPluginBrowserCdp\Support\JavaScriptSerializer;
+use SorgeIt\PestPluginBrowserCdp\Support\Png;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 use SorgeIt\PestPluginBrowserCdp\Support\Selector;
+use SorgeIt\PestPluginBrowserCdp\Support\Shell;
 use Symfony\Component\Console\Output\OutputInterface;
 use UnexpectedValueException;
 
@@ -325,10 +328,11 @@ final class Page
      * two are equal, the last goes against the snapshot again.
      *
      * @param  string  $expected  the PNG of the snapshot
+     * @param  string  $name  of the snapshot, for its diff view
      *
      * @throws ExpectationFailedException with the message of Playwright
      */
-    public function expectScreenshot(bool $fullPage, string $expected, int $timeout = 30_000): void
+    public function expectScreenshot(bool $fullPage, string $expected, string $name, bool $openDiff = false, int $timeout = 30_000): void
     {
         $comparator = new ImageComparator;
         $deadline = hrtime(true) + $timeout * 1_000_000;
@@ -344,7 +348,7 @@ final class Page
                 if ($failure !== null && hrtime(true) >= $deadline) {
                     throw $previous === null
                         ? TimeoutException::waiting('A picture that matches the snapshot', $this->url(), $timeout)
-                        : new ExpectationFailedException('Failed to take two consecutive stable screenshots.');
+                        : $this->mismatch('Failed to take two consecutive stable screenshots.', $previous, $actual, $failure, $name, $openDiff);
                 }
             } while ($failure !== null);
 
@@ -354,7 +358,7 @@ final class Page
         }
 
         if ($failure !== null) {
-            throw new ExpectationFailedException($failure['message']);
+            throw $this->mismatch($failure['message'], $expected, $actual, $failure, $name, $openDiff);
         }
     }
 
@@ -693,6 +697,32 @@ final class Page
     public function sendAll(array $calls): void
     {
         $this->tab()->frame->sendAll($calls);
+    }
+
+    /**
+     * The failure of a comparison, once its diff view is written and, with `$openDiff`, opened:
+     * the two pictures that were compared and their diff. A view that cannot be written leaves
+     * the failure of the comparison, with the reason.
+     *
+     * @param  array{width: int, height: int, diff: string}  $failure
+     */
+    private function mismatch(string $message, string $expected, string $actual, array $failure, string $name, bool $openDiff): ExpectationFailedException
+    {
+        $diff = Png::write(['width' => $failure['width'], 'height' => $failure['height'], 'data' => $failure['diff']]);
+        $named = sprintf('[Tests/Browser/Screenshots/ImageDiffView/%s.html]', $name);
+
+        try {
+            $view = ImageDiffView::save($name, ImageDiffView::generate(base64_encode($expected), base64_encode($actual), base64_encode($diff), Screenshot::name()));
+        } catch (BrowserException $browserException) {
+            // The message carries the reason; a cause would show it twice.
+            return new ExpectationFailedException(sprintf('%s The diff view %s could not be written: %s', $message, $named, $browserException->getMessage()));
+        }
+
+        if ($openDiff) {
+            Shell::open($view);
+        }
+
+        return new ExpectationFailedException(sprintf('%s The diff has been saved to %s.', $message, $named));
     }
 
     /**

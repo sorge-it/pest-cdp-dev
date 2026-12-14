@@ -7,11 +7,15 @@ use HeadlessChromium\Communication\Socket\SocketInterface;
 use HeadlessChromium\Communication\Socket\WaitForDataInterface;
 use Pest\Browser\Api\PendingAwaitablePage;
 use Pest\Mutate\Support\StreamWrapper;
+use Pest\Plugins\Snapshot as SnapshotPlugin;
+use Pest\TestSuite;
 use PHPUnit\Framework\ExpectationFailedException;
+use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use PHPUnit\Runner\CodeCoverage;
 use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
 use SorgeIt\HttpServer\Server;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
@@ -38,8 +42,9 @@ pest()->beforeEach(function (): void {
     Chromium::reset();
 })->afterEach(function (): void {
     // Many tests fail an assertion on purpose, and a failure saves a screenshot as in
-    // pest-plugin-browser; the suite leaves none behind.
+    // pest-plugin-browser; the suite leaves none behind, nor a snapshot or a diff view.
     failureScreenshot();
+    removeSnapshots();
 })->in('DropIn', 'Browser', 'Page', 'Resilience', 'App', 'Example');
 
 uses(AppTestCase::class)->in('App');
@@ -57,6 +62,12 @@ pest()->beforeEach(function (): void {
 // that started it writes there.
 if (getenv('CDP_WORKER_FIXTURES') === '1') {
     new ReflectionProperty(UsesBrowserTestCaseMethodFilter::class, 'cleaned')->setValue(null, true);
+}
+
+// A run that `tests/DropIn/OptionsTest.php` starts with `diff()` in this file, which Pest loads
+// before it hands the arguments to its plugins.
+if (getenv('CDP_WORKER_FIXTURES') === '1' && getenv('CDP_DIFF') === '1') {
+    pest()->browser()->diff();
 }
 
 // The fixtures need the options, signals and input of the run that starts them.
@@ -334,6 +345,94 @@ function failureScreenshot(): ?string
     unlink($path);
 
     return $name;
+}
+
+/**
+ * The snapshot file of Pest for the call of `toMatchSnapshot()` with this number in the test.
+ */
+function snapshotFile(int $call): string
+{
+    $suite = TestSuite::getInstance();
+    $tests = $suite->rootPath.'/'.$suite->testPath;
+    $file = substr($suite->getFilename(), strlen($tests) + 1, -strlen('.php'));
+
+    return sprintf('%s/.pest/snapshots/%s/%s%s.snap', $tests, $file, $suite->getDescription(), $call > 1 ? '__'.$call : '');
+}
+
+/**
+ * Writes the snapshot of the call with this number.
+ */
+function writeSnapshot(int $call, string $content): void
+{
+    if (! is_dir(dirname(snapshotFile($call)))) {
+        mkdir(dirname(snapshotFile($call)), 0o755, true);
+    }
+
+    file_put_contents(snapshotFile($call), $content);
+}
+
+/**
+ * Runs the call as `--update-snapshots` does on Pest 5, so that a missing snapshot is created also
+ * under CI; Pest 4 always creates it.
+ *
+ * @return list<string> the changes that Pest noted, which go
+ */
+function creatingSnapshots(Closure $call): array
+{
+    $plugin = new ReflectionClass(SnapshotPlugin::class);
+    $update = $plugin->hasProperty('updateSnapshots') ? $plugin->getProperty('updateSnapshots') : null;
+    $before = $update?->getValue();
+    $update?->setValue(null, true);
+
+    try {
+        $call();
+    } finally {
+        $update?->setValue(null, $before);
+    }
+
+    return snapshotChanges();
+}
+
+/**
+ * The changes of snapshots that the test noted, removed: Pest marks a test with changes incomplete.
+ *
+ * @return list<string>
+ */
+function snapshotChanges(): array
+{
+    $test = TestSuite::getInstance()->test;
+    assert($test instanceof PHPUnitTestCase);
+    $changes = new ReflectionProperty($test, '__snapshotChanges');
+    /** @var list<string> $noted */
+    $noted = $changes->getValue($test);
+    $changes->setValue($test, []);
+
+    return $noted;
+}
+
+/**
+ * Removes the snapshots and the diff views of the running test, by their exact names: workers of
+ * a parallel run share the directories. The empty snapshot directories go up to `tests`.
+ */
+function removeSnapshots(): void
+{
+    $own = '/^'.preg_quote(TestSuite::getInstance()->getDescription(), '/').'(?:__\d+)?\.(?:snap|html)$/';
+    $snapshots = dirname(snapshotFile(1));
+    $views = Screenshot::dir().'/ImageDiffView';
+
+    foreach ([$snapshots, $views] as $directory) {
+        foreach (is_dir($directory) ? entries($directory) : [] as $entry) {
+            if (preg_match($own, $entry) === 1) {
+                Quietly::run(static fn (): bool => unlink($directory.'/'.$entry));
+            }
+        }
+    }
+
+    // The directory of the diff views stays for another worker; the run after removes it. A
+    // snapshot directory that another test fills or removes meanwhile stays, or is gone.
+    for ($level = 0, $directory = $snapshots; $level < 4 && Quietly::run(static fn (): bool => rmdir($directory)); $level++) {
+        $directory = dirname($directory);
+    }
 }
 
 /**

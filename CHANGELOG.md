@@ -170,6 +170,19 @@
   pngjs 7.0.0 (MIT).
   [`THIRD-PARTY-NOTICES.md`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/THIRD-PARTY-NOTICES.md)
   names each.
+- An `assertScreenshotMatches()` that fails with a diff writes a diff view under
+  `tests/Browser/Screenshots/ImageDiffView`, with the tabs `Diff` and `Slider`, and the message
+  names it. 5.3.0 never writes it with Playwright 1.61 or later;
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names why it is written here.
+- `--diff`, `pest()->browser()->diff()` and `assertScreenshotMatches(openDiff: true)` open the
+  diff view with the program of the system, without a shell. As in pest-plugin-browser 5.3.0,
+  `Playwright::setShouldDiffOnScreenshotAssertions()` and
+  `Playwright::shouldShowDiffOnScreenshotAssertions()` set and read this.
+  `--diff` or `diff()` with `--parallel` fails at the start with an
+  `OptionNotSupportedInParallelException`.
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes the view.
 
 ## 0.1.1 - 2026-12-11
 

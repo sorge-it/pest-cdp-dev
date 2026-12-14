@@ -128,13 +128,14 @@ it('removes the screenshots of the run before, and keeps a directory of the user
 
     try {
         mkdir(Screenshot::dir().'/Sliders', 0o755, true);
+        mkdir(Screenshot::dir().'/ImageDiffView');
         mkdir(Screenshot::dir().'/mine');
         touch(Screenshot::dir().'/before.png');
         touch(Screenshot::dir().'/Sliders/before.png');
+        touch(Screenshot::dir().'/ImageDiffView/before.html');
 
         Screenshot::cleanup();
 
-        // There is no directory ImageDiffView, which leaves nothing to remove.
         expect(entries(Screenshot::dir()))->toBe(['mine']);
     } finally {
         $directory = $suite->rootPath.'/'.$suite->testPath;

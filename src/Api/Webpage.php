@@ -1294,6 +1294,7 @@ final readonly class Webpage
     /**
      * Prepares the page as pest-plugin-browser does, then asserts that its picture matches the
      * snapshot of Pest as Playwright compares two pictures. The first picture becomes the snapshot.
+     * A failure writes the diff view; `$openDiff`, by default `--diff`, opens it.
      */
     public function assertScreenshotMatches(bool $fullPage = true, ?bool $openDiff = null): self
     {
@@ -1308,8 +1309,13 @@ final readonly class Webpage
         try {
             expect($picture)->toMatchSnapshot();
         } catch (ExpectationFailedException) {
-            [, $snapshot] = TestSuite::getInstance()->snapshots->get();
-            $this->page->expectScreenshot($fullPage, (string) base64_decode($snapshot, true));
+            [$path, $snapshot] = TestSuite::getInstance()->snapshots->get();
+            $this->page->expectScreenshot(
+                $fullPage,
+                (string) base64_decode($snapshot, true),
+                pathinfo($path, PATHINFO_FILENAME),
+                $openDiff ?? Playwright::shouldShowDiffOnScreenshotAssertions(),
+            );
         }
 
         return $this;

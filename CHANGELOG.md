@@ -219,6 +219,13 @@
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
   and [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why the run opens no viewer of Node.
+- A trace keeps a snapshot of the DOM of each frame before and after each call and at the input of
+  an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of another site,
+  and each request of the page with its response and its body in `trace.network`. The domain
+  `Network` is on only while a trace records. [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration)
+  describes the trace, and
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names where its snapshots differ from those of Playwright.
 
 ## 0.1.1 - 2026-12-11
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Cdp;
 
+use Closure;
 use HeadlessChromium\Communication\Connection as ChromePhpConnection;
 use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
@@ -28,6 +29,11 @@ final class Connection extends ChromePhpConnection
      * @var array<int, int> the ids of messages whose answer nobody reads, and when they were given up
      */
     private array $abandoned = [];
+
+    /**
+     * @var array<int, Closure(array<array-key, mixed>|null): void> what takes the answer to each message, by its id
+     */
+    private array $callbacks = [];
 
     /**
      * Dispatches every message that has arrived, events and answers.
@@ -60,6 +66,11 @@ final class Connection extends ChromePhpConnection
                 if (isset($this->abandoned[$id])) {
                     $this->getResponseForId((string) $id);
                     unset($this->abandoned[$id]);
+                } elseif (isset($this->callbacks[$id])) {
+                    $callback = $this->callbacks[$id];
+                    unset($this->callbacks[$id]);
+                    $answer = $this->getResponseForId((string) $id);
+                    $callback(is_array($answer) && is_array($answer['result'] ?? null) ? $answer['result'] : null);
                 }
             }
         }
@@ -104,6 +115,7 @@ final class Connection extends ChromePhpConnection
      */
     public function abandon(int $id): void
     {
+        unset($this->callbacks[$id]);
         $now = (int) hrtime(true);
         $this->abandoned = array_filter($this->abandoned, static fn (int $since): bool => $now - $since < self::FORGET);
 
@@ -128,6 +140,21 @@ final class Connection extends ChromePhpConnection
     public function sendWithoutAnswer(Session $session, Message $message): void
     {
         $this->abandon($session->sendMessage($message)->getMessage()->getId());
+    }
+
+    /**
+     * Sends a message and hands its answer to the callback when a read dispatches it: its result,
+     * or null for an error. Until then nothing waits for it.
+     *
+     * @param  Closure(array<array-key, mixed>|null): void  $callback
+     * @return int the id of the message, to abandon it
+     */
+    public function sendWithCallback(Session $session, Message $message, Closure $callback): int
+    {
+        $id = $session->sendMessage($message)->getMessage()->getId();
+        $this->callbacks[$id] = $callback;
+
+        return $id;
     }
 
     /**

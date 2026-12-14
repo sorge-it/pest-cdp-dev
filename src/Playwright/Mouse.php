@@ -94,6 +94,7 @@ final class Mouse
     public function move(float $x, float $y, int $steps = 1, bool $forClick = false): void
     {
         $this->page->action('Page', 'mouseMove', ['x' => $x, 'y' => $y, 'steps' => $steps], function () use ($x, $y, $steps, $forClick): void {
+            $this->page->input('Page', 'mouseMove', ['x' => $x, 'y' => $y]);
             [$fromX, $fromY] = [$this->x, $this->y];
             [$this->x, $this->y] = [$x, $y];
 
@@ -117,6 +118,7 @@ final class Mouse
     public function down(string $button = 'left', int $clickCount = 1): void
     {
         $this->page->action('Page', 'mouseDown', ['button' => $button, 'clickCount' => $clickCount], function () use ($button, $clickCount): void {
+            $this->page->input('Page', 'mouseDown', ['x' => $this->x, 'y' => $this->y]);
             $call = $this->pressed($button, $clickCount);
 
             if ($call !== null) {
@@ -131,6 +133,7 @@ final class Mouse
     public function up(string $button = 'left', int $clickCount = 1): void
     {
         $this->page->action('Page', 'mouseUp', ['button' => $button, 'clickCount' => $clickCount], function () use ($button, $clickCount): void {
+            $this->page->input('Page', 'mouseUp', ['x' => $this->x, 'y' => $this->y]);
             $this->page->send(...$this->released($button, $clickCount));
         });
     }
@@ -145,6 +148,8 @@ final class Mouse
     public function click(float $x, float $y, string $button = 'left', int $clickCount = 1, float $delay = 0.0, ?int $steps = null): void
     {
         $this->page->action('Page', 'mouseClick', ['x' => $x, 'y' => $y, 'button' => $button, 'clickCount' => $clickCount, ...($delay > 0 ? ['delay' => $delay] : [])], function () use ($x, $y, $button, $clickCount, $delay, $steps): void {
+            $this->page->input('Page', 'mouseClick', ['x' => $x, 'y' => $y]);
+
             if ($delay !== 0.0) {
                 $this->move($x, $y, $steps ?? 1, forClick: true);
 

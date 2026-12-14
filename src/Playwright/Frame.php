@@ -175,9 +175,10 @@ final class Frame
      *
      * @param  list<self>  $frames
      * @param  list<mixed>  $arguments
+     * @param  bool  $userGesture  false for a call that must not give the page user activation
      * @return list<mixed> the value of each frame, or its failure, in the order of the frames
      */
-    public static function callEach(array $frames, string $function, array $arguments): array
+    public static function callEach(array $frames, string $function, array $arguments, bool $userGesture = true): array
     {
         $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
         $encoded = array_map(static fn (mixed $argument): string => json_encode($argument, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $arguments);
@@ -196,7 +197,7 @@ final class Frame
             }
 
             $answers = self::settle($pending, $results, $deadline, static fn (self $frame): ?array => $frame->isolatedWorld === null ? null
-                : ['Runtime.evaluate', ['expression' => $expression, 'contextId' => $frame->isolatedWorld, 'awaitPromise' => true, 'returnByValue' => true, 'userGesture' => true]]);
+                : ['Runtime.evaluate', ['expression' => $expression, 'contextId' => $frame->isolatedWorld, 'awaitPromise' => true, 'returnByValue' => true, 'userGesture' => $userGesture]]);
             $lost = [];
 
             foreach ($pending as $index => $frame) {
@@ -612,6 +613,17 @@ final class Frame
         }
 
         return $this->crashed ? sprintf('the page %s crashed', $this->url) : null;
+    }
+
+    /**
+     * Calls the function on the `iframe` of this frame in the isolated world of its parent; the
+     * main frame has none.
+     *
+     * @param  list<mixed>  $arguments
+     */
+    public function callOnOwner(string $function, array $arguments): mixed
+    {
+        return $this->parent instanceof self ? $this->ownerCall($this->parent, $function, $arguments) : null;
     }
 
     /**

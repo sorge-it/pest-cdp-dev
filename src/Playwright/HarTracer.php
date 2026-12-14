@@ -1,0 +1,802 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2017 Google Inc.
+// SPDX-FileCopyrightText: Microsoft Corporation
+// SPDX-FileCopyrightText: 2026 Stefan Sorge
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Changed: ported for CDP and PHP; see THIRD-PARTY-NOTICES.md.
+
+namespace SorgeIt\PestPluginBrowserCdp\Playwright;
+
+use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
+use HeadlessChromium\Communication\Message;
+use HeadlessChromium\Communication\Session;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
+use stdClass;
+use Throwable;
+
+/**
+ * Each request of the pages and the service workers of a context, with its response, as
+ * `harTracer.ts` of Playwright 1.65.1 records it for a trace, with the parts of
+ * `crNetworkManager.ts` that it reads. The bodies go to disk at once.
+ *
+ * @internal
+ *
+ * @phpstan-type Header array{name: string, value: string}
+ */
+final class HarTracer
+{
+    private const string FALLBACK_HTTP_VERSION = 'HTTP/1.1';
+
+    /**
+     * As `toResourceType()`; any other type is `other`.
+     */
+    private const array RESOURCE_TYPES = [
+        'Document' => 'document', 'Stylesheet' => 'stylesheet', 'Image' => 'image', 'Media' => 'media', 'Font' => 'font',
+        'Script' => 'script', 'TextTrack' => 'texttrack', 'XHR' => 'xhr', 'Fetch' => 'fetch', 'EventSource' => 'eventsource',
+        'WebSocket' => 'websocket', 'Manifest' => 'manifest', 'Ping' => 'ping', 'CSPViolationReport' => 'cspreport',
+    ];
+
+    /**
+     * The extension of a file of each common type, as `mime.getExtension()`; any other is `dat`.
+     */
+    private const array EXTENSIONS = [
+        'text/html' => 'html', 'text/css' => 'css', 'text/javascript' => 'js', 'application/javascript' => 'js',
+        'application/json' => 'json', 'text/plain' => 'txt', 'text/xml' => 'xml', 'application/xml' => 'xml',
+        'image/png' => 'png', 'image/jpeg' => 'jpeg', 'image/gif' => 'gif', 'image/svg+xml' => 'svg', 'image/webp' => 'webp',
+        'image/avif' => 'avif', 'image/x-icon' => 'ico', 'font/woff' => 'woff', 'font/woff2' => 'woff2',
+        'application/pdf' => 'pdf', 'application/octet-stream' => 'bin',
+    ];
+
+    /**
+     * The most bytes of a body that the trace keeps. Chrome gives a body whole, and PHP holds it
+     * several times while it decodes it; a larger body stays out. A test sets a smaller limit.
+     */
+    private static int $maxBodySize = 5_242_880;
+
+    private bool $stopped = false;
+
+    private int $serial = 0;
+
+    /**
+     * Each step of a request that has not reached the trace: the current step by its scope and its
+     * id, a step that a redirect ended by the same key with `#` and its serial.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    private array $exchanges = [];
+
+    /**
+     * The headers that Chrome sent on the wire for each step of a request, as `ResponseExtraInfoTracker`.
+     *
+     * @var array<string, array{request: list<list<Header>>, response: list<array{list<Header>, int|null}>, cache: bool}>
+     */
+    private array $extra = [];
+
+    /**
+     * The connection of each message whose answer has not come, by its id.
+     *
+     * @var array<int, Connection>
+     */
+    private array $waiting = [];
+
+    /**
+     * @param  Closure(string, string): string  $store  keeps the bytes under the name and gives the name in the ZIP
+     * @param  Closure(array<string, mixed>): void  $write  writes the entry to `trace.network`
+     * @param  Closure(): float  $now  the clock of the trace, in milliseconds
+     */
+    public function __construct(private readonly Closure $store, private readonly Closure $write, private readonly Closure $now) {}
+
+    /**
+     * Records the requests of the session: of a page, of a frame of another site in it, of a
+     * dedicated worker of the page, whose requests belong to its main frame, or of a service worker.
+     */
+    public function listen(Session $session, ?Page $page, ?string $workerFrame = null, ?string $serviceWorker = null): void
+    {
+        $scope = $page?->guid() ?? (string) $serviceWorker;
+        $handlers = [
+            'requestWillBeSent' => fn (array $params) => $this->requestWillBeSent($scope, $session, $page, $workerFrame, $serviceWorker, $params),
+            'requestWillBeSentExtraInfo' => fn (array $params) => $this->extraInfo($scope, $params, 'request'),
+            'responseReceivedExtraInfo' => fn (array $params) => $this->extraInfo($scope, $params, 'response'),
+            'requestServedFromCache' => fn (array $params) => $this->extraInfo($scope, $params, 'cache'),
+            'responseReceived' => fn (array $params) => $this->responseReceived($scope, $params),
+            'dataReceived' => fn (array $params) => $this->dataReceived($scope, $params),
+            'loadingFinished' => fn (array $params) => $this->loadingFinished($scope, $session, $params),
+            'loadingFailed' => fn (array $params) => $this->loadingFailed($scope, $params),
+        ];
+
+        foreach ($handlers as $method => $handler) {
+            $session->on('method:Network.'.$method, function (array $params) use ($handler): void {
+                if (! $this->stopped) {
+                    $handler($params);
+                }
+            });
+        }
+    }
+
+    /**
+     * Ends the record. To save it, the answers on their way get a second, as Node.js reads them
+     * meanwhile; then each request that has not ended goes as it is, as `flushHarEntries()`.
+     */
+    public function stop(bool $save): void
+    {
+        $deadline = hrtime(true) + 1_000_000_000;
+
+        // An answer of a browser that has ended does not come.
+        while ($save && hrtime(true) < $deadline && ($connection = $this->waiting[array_key_first($this->waiting) ?? 0] ?? null) instanceof Connection && $connection->isConnected()) {
+            if ($connection->waitForData(0.05)) {
+                $connection->readData();
+            }
+        }
+
+        $this->stopped = true;
+
+        foreach ($this->waiting as $id => $connection) {
+            $connection->abandon($id);
+        }
+
+        $entries = $save ? array_map($this->entry(...), array_values($this->exchanges)) : [];
+        [$this->exchanges, $this->extra, $this->waiting] = [[], [], []];
+
+        foreach ($entries as $entry) {
+            ($this->write)($entry);
+        }
+    }
+
+    /**
+     * As `parseCookie()`.
+     *
+     * @return array<string, string|bool>
+     */
+    private static function cookie(string $text): array
+    {
+        $pairs = preg_split('/; */', $text) ?: [];
+        $first = (string) array_shift($pairs);
+        $equals = strpos($first, '=');
+        $cookie = $equals === false ? ['name' => '', 'value' => trim($first)] : ['name' => trim(substr($first, 0, $equals)), 'value' => trim(substr($first, $equals + 1))];
+
+        foreach ($pairs as $pair) {
+            [$name, $value] = [...array_map(trim(...), explode('=', $pair, 2)), ''];
+
+            match (strtolower($name)) {
+                'domain' => $cookie['domain'] = $value,
+                'expires' => $cookie['expires'] = self::date($value),
+                'httponly' => $cookie['httpOnly'] = true,
+                'max-age' => $cookie['expires'] = self::iso(microtime(true) * 1_000 + (float) $value * 1_000),
+                'path' => $cookie['path'] = $value,
+                'samesite' => $cookie['sameSite'] = $value,
+                'secure' => $cookie['secure'] = true,
+                default => null,
+            };
+        }
+
+        return array_filter($cookie, static fn (string|bool|null $value): bool => $value !== null);
+    }
+
+    /**
+     * As `toISOString()` of JavaScript.
+     */
+    private static function iso(float $milliseconds): string
+    {
+        $date = DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', floor($milliseconds) / 1_000));
+
+        return $date === false ? '' : $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+    }
+
+    /**
+     * As `safeDateToISOString()` of a date in a cookie: null when the text is not a date.
+     */
+    private static function date(string $text): ?string
+    {
+        $time = strtotime($text);
+
+        return $time === false ? null : self::iso($time * 1_000.0);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     */
+    private static function number(array $values, string $key, float $default = 0.0): float
+    {
+        $value = $values[$key] ?? null;
+
+        return is_int($value) || is_float($value) ? (float) $value : $default;
+    }
+
+    /**
+     * As `_onRequest()`: a request of a frame of the page, or of the service worker. The step
+     * before a redirect ends without a body of its response.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function requestWillBeSent(string $scope, Session $session, ?Page $page, ?string $workerFrame, ?string $serviceWorker, array $params): void
+    {
+        $request = $this->object($params, 'request');
+        $url = $this->text($request, 'url');
+        $key = $scope.' '.$this->text($params, 'requestId');
+
+        if (str_starts_with($url, 'data:')) {
+            return;
+        }
+
+        $from = is_array($params['redirectResponse'] ?? null) ? $this->exchanges[$key] ?? null : null;
+        $ended = $key.'#'.$this->integer($from ?? [], 'serial');
+
+        // The step before the redirect keeps its own key until the body of its request has come.
+        if ($from !== null) {
+            unset($this->exchanges[$key]);
+            $this->exchanges[$ended] = [
+                ...$from,
+                'response' => $params['redirectResponse'],
+                'extraInfo' => ($params['redirectHasExtraInfo'] ?? null) === true,
+                'redirectURL' => $url,
+                'ended' => true,
+                'complete' => true,
+                'finished' => true,
+                'responseEnd' => (self::number($params, 'timestamp') - self::number($from, 'timestamp')) * 1_000,
+            ];
+        }
+
+        $frame = is_string($params['frameId'] ?? null) ? $params['frameId'] : $workerFrame;
+
+        if ($serviceWorker !== null || ($frame !== null && $page?->frames()->frame($frame) instanceof Frame)) {
+            $wallTime = self::number($params, 'wallTime') * 1_000;
+            $type = $params['type'] ?? null;
+            $this->exchanges[$key] = [
+                'key' => $key,
+                'requestId' => $this->text($params, 'requestId'),
+                'session' => $session,
+                'serial' => ++$this->serial,
+                'page' => $page?->guid(),
+                'frame' => $serviceWorker === null ? 'frame@'.$frame : null,
+                'worker' => $serviceWorker,
+                'started' => self::iso($wallTime),
+                // The event may wait in the pipe a moment: the time of the trace when Chrome sent it.
+                'monotonic' => ($this->now)() - max(0.0, microtime(true) * 1_000 - $wallTime),
+                'timestamp' => self::number($params, 'timestamp'),
+                'type' => self::RESOURCE_TYPES[is_string($type) ? $type : ''] ?? 'other',
+                'hop' => $from === null ? 0 : $this->integer($from, 'hop') + 1,
+                'method' => $this->text($request, 'method'),
+                'url' => $url,
+                'headers' => $this->headers($request['headers'] ?? null, false),
+                'awaitsBody' => ($request['hasPostData'] ?? null) === true,
+                'entries' => is_array($request['postDataEntries'] ?? null) ? array_sum(array_map(fn (mixed $entry): int => strlen(base64_decode($this->text(is_array($entry) ? $entry : [], 'bytes'), true) ?: ''), $request['postDataEntries'])) : null,
+                'postData' => null,
+                'bodySize' => 0,
+                'response' => null,
+                'extraInfo' => false,
+                'redirectURL' => '',
+                'ended' => false,
+                'complete' => false,
+                'finished' => false,
+                'responseEnd' => -1.0,
+                'encoded' => null,
+                'decoded' => 0,
+                'failure' => null,
+                'body' => null,
+                'asking' => 0,
+            ];
+            $this->requestBody($key);
+        } else {
+            $this->forget($key);
+        }
+
+        if ($from !== null) {
+            $this->settle($ended);
+        }
+    }
+
+    /**
+     * As `postDataBuffer()`: the body of the request, once the headers on the wire give its size.
+     * The events carry no body: `Network.enable` limits it to one byte. At the end of a request
+     * without them, the headers of the event or the parts of the body give the size. A body
+     * without a size, or above the limit, stays out.
+     *
+     * @param  string  $slot  the key of the step
+     * @param  bool  $ended  the request has ended, so no headers on the wire come any more
+     */
+    private function requestBody(string $slot, bool $ended = false): void
+    {
+        $exchange = $this->exchanges[$slot] ?? [];
+
+        if (($exchange['awaitsBody'] ?? null) !== true || ! $exchange['session'] instanceof Session) {
+            return;
+        }
+
+        $length = $this->header($this->extra[$this->text($exchange, 'key')]['request'][$this->integer($exchange, 'hop')] ?? [], 'content-length')
+            ?? ($ended ? $this->header($this->headerList($exchange['headers']), 'content-length') ?? $exchange['entries'] : null);
+
+        if (! is_numeric($length)) {
+            $this->exchanges[$slot]['awaitsBody'] = ! $ended;
+
+            return;
+        }
+
+        $this->exchanges[$slot]['awaitsBody'] = false;
+        $this->exchanges[$slot]['bodySize'] = (int) $length;
+
+        if ((int) $length > self::$maxBodySize) {
+            return;
+        }
+
+        $this->ask($slot, $exchange['session'], 'Network.getRequestPostData', ['requestId' => $this->text($exchange, 'requestId')], function (string $slot, array $result): void {
+            $data = $this->text($result, 'postData');
+            $bytes = ($result['base64Encoded'] ?? null) === true ? (string) base64_decode($data, true) : $data;
+            $type = $this->header($this->headerList($this->exchanges[$slot]['headers'] ?? null), 'content-type') ?? 'application/octet-stream';
+            $this->exchanges[$slot]['bodySize'] = strlen($bytes);
+            $this->exchanges[$slot]['postData'] = $bytes === '' ? null : [
+                'mimeType' => $type,
+                'text' => '',
+                'params' => $type === 'application/x-www-form-urlencoded' ? $this->params($bytes) : [],
+                '_file' => ($this->store)(sha1($bytes).'.'.$this->extension($type), $bytes),
+            ];
+        });
+    }
+
+    /**
+     * As `ResponseExtraInfoTracker`: the headers on the wire of each step, in their order. Chrome
+     * may send them before the request, so they stay until the request ends.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function extraInfo(string $scope, array $params, string $kind): void
+    {
+        $key = $scope.' '.$this->text($params, 'requestId');
+        $this->extra[$key] ??= ['request' => [], 'response' => [], 'cache' => false];
+        $text = $this->text($params, 'headersText');
+
+        match ($kind) {
+            'request' => $this->extra[$key]['request'][] = $this->headers($params['headers'] ?? null, true),
+            'response' => $this->extra[$key]['response'][] = [$this->headers($params['headers'] ?? null, true), $text === '' ? null : strlen($text)],
+            default => $this->extra[$key]['cache'] = true,
+        };
+
+        // The headers of a step may come after the redirect that ended it.
+        foreach ($kind === 'request' ? array_keys($this->exchanges) : [] as $slot) {
+            if ($this->exchanges[$slot]['key'] === $key && $this->exchanges[$slot]['hop'] === count($this->extra[$key]['request']) - 1) {
+                $this->requestBody($slot);
+                $this->settle($slot);
+            }
+        }
+    }
+
+    /**
+     * As `_onResponse()`.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function responseReceived(string $scope, array $params): void
+    {
+        $key = $scope.' '.$this->text($params, 'requestId');
+
+        if (isset($this->exchanges[$key]) && $this->exchanges[$key]['ended'] === false) {
+            $this->exchanges[$key]['response'] = $this->object($params, 'response');
+            $this->exchanges[$key]['extraInfo'] = ($params['hasExtraInfo'] ?? null) === true;
+        }
+    }
+
+    /**
+     * The bytes of the body as the page reads them, to know its size before it is fetched.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function dataReceived(string $scope, array $params): void
+    {
+        $key = $scope.' '.$this->text($params, 'requestId');
+
+        if (isset($this->exchanges[$key])) {
+            $this->exchanges[$key]['decoded'] = $this->integer($this->exchanges[$key], 'decoded') + $this->integer($params, 'dataLength');
+        }
+    }
+
+    /**
+     * As `_onRequestFinished()`: the body of the response, except of a script, a redirect or a body
+     * above the limit, then the entry. A request without a response waits for the end of the trace.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function loadingFinished(string $scope, Session $session, array $params): void
+    {
+        $key = $scope.' '.$this->text($params, 'requestId');
+        $exchange = $this->exchanges[$key] ?? null;
+
+        if ($exchange === null) {
+            $this->forget($key);
+
+            return;
+        }
+
+        if ($exchange['ended'] === true) {
+            return;
+        }
+
+        $response = is_array($exchange['response']) ? $exchange['response'] : null;
+        $encoded = $this->integer($params, 'encodedDataLength');
+        $this->exchanges[$key] = [
+            ...$exchange,
+            'ended' => true,
+            'complete' => $response !== null,
+            'finished' => $response !== null,
+            'encoded' => $encoded,
+            'responseEnd' => (int) ((self::number($params, 'timestamp') - self::number($exchange, 'timestamp')) * 1_000_000) / 1_000,
+        ];
+        $this->requestBody($key, true);
+        $status = $response === null ? 0 : $this->integer($response, 'status');
+        // The bytes as the page read them, else those on the wire or the size that the headers name;
+        // a body that is compressed or from the cache has no size without them.
+        $decoded = $this->integer($exchange, 'decoded');
+        $headers = $this->responseHeaders($this->exchanges[$key]);
+        $length = $this->header($headers, 'content-length');
+        $unknown = $decoded === 0 && ($this->header($headers, 'content-encoding') !== null || ($this->extra[$key]['cache'] ?? false));
+        $large = $unknown || ($decoded > 0 ? $decoded : max($encoded, is_numeric($length) ? (int) $length : 0)) > self::$maxBodySize;
+
+        if ($response === null || $exchange['type'] === 'script' || ($status >= 300 && $status <= 399) || $large) {
+            $this->exchanges[$key]['body'] = $large && $decoded > 0 ? ['size' => $decoded] : null;
+            $this->settle($key);
+
+            return;
+        }
+
+        $this->ask($key, $session, 'Network.getResponseBody', ['requestId' => $this->text($params, 'requestId')], function (string $slot, array $result): void {
+            $body = $this->text($result, 'body');
+            $bytes = ($result['base64Encoded'] ?? null) === true ? (string) base64_decode($body, true) : $body;
+            $type = $this->header($this->responseHeaders($this->exchanges[$slot]), 'content-type') ?? 'x-unknown';
+            $this->exchanges[$slot]['body'] = ['size' => strlen($bytes), 'file' => ($this->store)(sha1($bytes).'.'.$this->extension($type), $bytes)];
+        });
+    }
+
+    /**
+     * As `_onRequestFailed()`.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function loadingFailed(string $scope, array $params): void
+    {
+        $key = $scope.' '.$this->text($params, 'requestId');
+
+        if (! isset($this->exchanges[$key])) {
+            $this->forget($key);
+
+            return;
+        }
+
+        if ($this->exchanges[$key]['ended'] === true) {
+            return;
+        }
+
+        $error = $this->text($params, 'errorText');
+        $this->exchanges[$key]['failure'] = $error !== '' ? $error : $this->text($params, 'blockedReason');
+        $this->exchanges[$key]['ended'] = true;
+        $this->exchanges[$key]['complete'] = true;
+        $this->requestBody($key, true);
+        $this->settle($key);
+    }
+
+    /**
+     * Sends the call for the step of the request; its answer comes to the callback with the key
+     * of the step, an error counts for nothing. The step waits for the answer either way.
+     *
+     * @param  array<string, mixed>  $params
+     * @param  Closure(string, array<array-key, mixed>): void  $then
+     */
+    private function ask(string $key, Session $session, string $method, array $params, Closure $then): void
+    {
+        $serial = $this->integer($this->exchanges[$key], 'serial');
+        $this->exchanges[$key]['asking'] = $this->integer($this->exchanges[$key], 'asking') + 1;
+        $id = 0;
+        $answer = function (?array $result) use (&$id, $key, $serial, $then): void {
+            unset($this->waiting[$id]);
+            // A redirect has moved the step before it to a key of its own.
+            $slot = $this->integer($this->exchanges[$key] ?? [], 'serial') === $serial ? $key : $key.'#'.$serial;
+
+            // A request again under the same id, without a redirect, took the step over.
+            if (! isset($this->exchanges[$slot])) {
+                return;
+            }
+
+            $this->exchanges[$slot]['asking'] = $this->integer($this->exchanges[$slot], 'asking') - 1;
+
+            if ($result !== null) {
+                $then($slot, $result);
+            }
+
+            $this->settle($slot);
+        };
+
+        try {
+            $connection = $session->getConnection();
+            assert($connection instanceof Connection);
+            $id = $connection->sendWithCallback($session, new Message($method, $params), $answer);
+            $this->waiting[$id] = $connection;
+        } catch (Throwable) {
+            // The session has gone with its frame or its worker.
+            $answer(null);
+        }
+    }
+
+    /**
+     * Writes the entry of the step once it has ended, knows whether it has a body of the request,
+     * and no answer for it is on its way.
+     */
+    private function settle(string $slot): void
+    {
+        $exchange = $this->exchanges[$slot] ?? [];
+
+        if (($exchange['complete'] ?? null) === true && $exchange['asking'] === 0 && $exchange['awaitsBody'] === false) {
+            unset($this->exchanges[$slot]);
+            ($this->write)($this->entry($exchange));
+            $this->forget($this->text($exchange, 'key'));
+        }
+    }
+
+    /**
+     * Drops the headers on the wire of a request once no step of it waits, as the tracker stops
+     * tracking it.
+     */
+    private function forget(string $key): void
+    {
+        if (! in_array($key, array_column($this->exchanges, 'key'), true)) {
+            unset($this->extra[$key]);
+        }
+    }
+
+    /**
+     * The entry of HAR, as `createHarEntry()` and the handlers of `HarTracer` fill it.
+     *
+     * @param  array<string, mixed>  $exchange
+     * @return array<string, mixed>
+     */
+    private function entry(array $exchange): array
+    {
+        $response = is_array($exchange['response']) ? $exchange['response'] : null;
+        $finished = $exchange['finished'] === true;
+        $extra = $this->extra[$this->text($exchange, 'key')] ?? null;
+        $wire = $response !== null && $exchange['extraInfo'] === true && $extra !== null && ! $extra['cache'];
+        $hop = $this->integer($exchange, 'hop');
+        $method = $this->text($exchange, 'method');
+        $url = $this->text($exchange, 'url');
+        $requestHeaders = ($wire ? $extra['request'][$hop] ?? null : null) ?? $this->headerList($exchange['headers']);
+        $responseHeaders = $this->responseHeaders($exchange);
+        $headersText = $wire ? $extra['response'][$hop][1] ?? null : null;
+        $timing = $response !== null && ! ($extra['cache'] ?? false) ? $this->object($response, 'timing') : [];
+        $at = static fn (string $name): float => self::number($timing, $name, -1.0);
+        $responseEnd = self::number($exchange, 'responseEnd');
+        $timings = $response === null ? ['send' => -1, 'wait' => -1, 'receive' => -1] : [
+            'dns' => $at('dnsEnd') !== -1.0 ? $this->millis($at('dnsEnd') - $at('dnsStart')) : -1,
+            'connect' => $at('connectEnd') !== -1.0 ? $this->millis($at('connectEnd') - $at('connectStart')) : -1,
+            'ssl' => $at('connectEnd') !== -1.0 ? $this->millis($at('connectEnd') - $at('sslStart')) : -1,
+            'send' => 0,
+            'wait' => $at('receiveHeadersEnd') !== -1.0 ? $this->millis($at('receiveHeadersEnd') - $at('sendStart')) : -1,
+            'receive' => $finished && $responseEnd !== -1.0 ? $this->millis($responseEnd - $at('receiveHeadersEnd')) : -1,
+        ];
+        $time = match (true) {
+            $response !== null => array_sum(array_filter($timings, static fn (int|float $value): bool => $value > 0)),
+            $exchange['failure'] !== null => ($this->now)() - self::number($exchange, 'monotonic'),
+            default => -1,
+        };
+        $statusText = $response === null ? '' : $this->text($response, 'statusText', '');
+        $headersSize = $headersText ?? $this->responseHeadersSize($responseHeaders, $statusText);
+        $encoded = is_int($exchange['encoded']) ? $exchange['encoded'] : null;
+        $contentLength = $this->header($responseHeaders, 'content-length');
+        $bodySize = $encoded !== null ? $encoded - $headersSize : (is_numeric($contentLength) ? (int) $contentLength : 0);
+        $body = is_array($exchange['body']) ? $exchange['body'] : [];
+        $version = $finished ? $this->version($response['protocol'] ?? null) : self::FALLBACK_HTTP_VERSION;
+        $query = parse_url($url, PHP_URL_QUERY);
+        $security = $response === null ? [] : $this->object($response, 'securityDetails');
+        $address = $response['remoteIPAddress'] ?? null;
+        $port = $response['remotePort'] ?? null;
+        $failure = is_string($exchange['failure']) ? ['_failureText' => $exchange['failure']] : [];
+
+        return [
+            ...(is_string($exchange['page']) ? ['pageref' => $exchange['page']] : []),
+            'startedDateTime' => $exchange['started'],
+            'time' => $time,
+            'request' => [
+                'method' => $method,
+                'url' => $url,
+                'httpVersion' => $version,
+                'cookies' => array_merge([], ...array_map(static fn (array $header): array => array_map(self::cookie(...), explode(';', $header['value'])), $this->named($requestHeaders, 'cookie'))),
+                'headers' => $requestHeaders,
+                'queryString' => $this->params(is_string($query) ? $query : ''),
+                ...(is_array($exchange['postData']) ? ['postData' => $exchange['postData']] : []),
+                'headersSize' => $finished ? $this->requestHeadersSize($requestHeaders, $url, $method) : -1,
+                'bodySize' => $exchange['bodySize'],
+            ],
+            'response' => $response === null ? [
+                'status' => -1, 'statusText' => '', 'httpVersion' => self::FALLBACK_HTTP_VERSION, 'cookies' => [], 'headers' => [],
+                'content' => ['size' => -1, 'mimeType' => 'x-unknown'], 'headersSize' => -1, 'bodySize' => -1, 'redirectURL' => '', '_transferSize' => -1, ...$failure,
+            ] : [
+                'status' => $this->integer($response, 'status'),
+                'statusText' => $statusText,
+                'httpVersion' => $version,
+                'cookies' => array_map(static fn (array $header): array => self::cookie($header['value']), $this->named($responseHeaders, 'set-cookie')),
+                'headers' => $responseHeaders,
+                'content' => [
+                    'size' => $body['size'] ?? -1,
+                    'mimeType' => $this->header($responseHeaders, 'content-type') ?? 'x-unknown',
+                    ...($finished ? ['compression' => max(0, $this->integer($body, 'size') - $bodySize)] : []),
+                    ...(isset($body['file']) ? ['_file' => $body['file']] : []),
+                ],
+                'headersSize' => $finished ? $headersSize : -1,
+                'bodySize' => $finished ? $bodySize : -1,
+                'redirectURL' => $exchange['redirectURL'],
+                '_transferSize' => $finished ? $encoded ?? $headersSize + $bodySize : -1,
+                ...$failure,
+            ],
+            'cache' => new stdClass,
+            'timings' => $timings,
+            ...(is_string($exchange['frame']) ? ['_frameref' => $exchange['frame']] : []),
+            '_monotonicTime' => $exchange['monotonic'],
+            ...(is_string($exchange['worker']) ? ['_serviceWorkerRef' => $exchange['worker']] : []),
+            '_resourceType' => $exchange['type'],
+            ...($finished && is_string($address) && $address !== '' && is_int($port) ? ['serverIPAddress' => $address, '_serverPort' => $port] : []),
+            ...($finished ? ['_securityDetails' => (object) array_intersect_key($security, array_flip(['protocol', 'subjectName', 'issuer', 'validFrom', 'validTo']))] : []),
+        ];
+    }
+
+    /**
+     * The headers of the response: those on the wire once they came, else those of the event.
+     *
+     * @param  array<string, mixed>  $exchange
+     * @return list<Header>
+     */
+    private function responseHeaders(array $exchange): array
+    {
+        $response = is_array($exchange['response'] ?? null) ? $exchange['response'] : [];
+        $extra = $this->extra[$this->text($exchange, 'key')] ?? null;
+        $wire = ($exchange['extraInfo'] ?? null) === true && $extra !== null && ! $extra['cache'] ? $extra['response'][$this->integer($exchange, 'hop')][0] ?? null : null;
+
+        return $wire ?? $this->headers($response['headers'] ?? null, false);
+    }
+
+    /**
+     * As `headersObjectToArray()`: with `$split`, a value of several lines is a header per line.
+     *
+     * @return list<Header>
+     */
+    private function headers(mixed $object, bool $split): array
+    {
+        $headers = [];
+
+        foreach (is_array($object) ? $object : [] as $name => $value) {
+            foreach ($split ? explode("\n", is_string($value) ? $value : '') : [is_string($value) ? $value : ''] as $line) {
+                $headers[] = ['name' => (string) $name, 'value' => $split ? trim($line) : $line];
+            }
+        }
+
+        return $headers;
+    }
+
+    /**
+     * @return list<Header>
+     */
+    private function headerList(mixed $headers): array
+    {
+        /** @var list<Header> $headers the headers that `headers()` gave */
+        $headers = is_array($headers) ? $headers : [];
+
+        return $headers;
+    }
+
+    /**
+     * @param  list<Header>  $headers
+     * @return list<Header>
+     */
+    private function named(array $headers, string $name): array
+    {
+        return array_values(array_filter($headers, static fn (array $header): bool => strtolower($header['name']) === $name));
+    }
+
+    /**
+     * @param  list<Header>  $headers
+     */
+    private function header(array $headers, string $name): ?string
+    {
+        return $this->named($headers, $name)[0]['value'] ?? null;
+    }
+
+    /**
+     * As `URLSearchParams`: each pair of the query or the form.
+     *
+     * @return list<Header>
+     */
+    private function params(string $query): array
+    {
+        $params = [];
+
+        foreach (explode('&', $query) as $pair) {
+            if ($pair !== '') {
+                [$name, $value] = [...explode('=', $pair, 2), ''];
+                $params[] = ['name' => urldecode($name), 'value' => urldecode($value)];
+            }
+        }
+
+        return $params;
+    }
+
+    /**
+     * As `requestHeadersSize()`.
+     *
+     * @param  list<Header>  $headers
+     */
+    private function requestHeadersSize(array $headers, string $url, string $method): int
+    {
+        $path = parse_url($url, PHP_URL_PATH);
+
+        return 4 + strlen($method) + (is_string($path) && $path !== '' ? strlen($path) : 1) + 8 + $this->headersSize($headers);
+    }
+
+    /**
+     * As `responseHeadersSize()`.
+     *
+     * @param  list<Header>  $headers
+     */
+    private function responseHeadersSize(array $headers, string $statusText): int
+    {
+        return 4 + 8 + 3 + strlen($statusText) + $this->headersSize($headers) + 2;
+    }
+
+    /**
+     * @param  list<Header>  $headers
+     */
+    private function headersSize(array $headers): int
+    {
+        return array_sum(array_map(static fn (array $header): int => strlen($header['name']) + strlen($header['value']) + 4, $headers));
+    }
+
+    /**
+     * As `internalHttpVersion()`.
+     */
+    private function version(mixed $protocol): string
+    {
+        return match ($protocol) {
+            null, '', 'http/1.1' => self::FALLBACK_HTTP_VERSION,
+            'h2' => 'HTTP/2.0',
+            default => is_string($protocol) ? $protocol : self::FALLBACK_HTTP_VERSION,
+        };
+    }
+
+    private function extension(string $type): string
+    {
+        return self::EXTENSIONS[strtolower(trim(explode(';', $type)[0]))] ?? 'dat';
+    }
+
+    /**
+     * As `millisToRoundishMillis()`.
+     */
+    private function millis(float $value): float
+    {
+        return (int) ($value * 1_000) / 1_000;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @return array<array-key, mixed>
+     */
+    private function object(array $values, string $key): array
+    {
+        return is_array($values[$key] ?? null) ? $values[$key] : [];
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     */
+    private function text(array $values, string $key, string $default = ''): string
+    {
+        return is_string($values[$key] ?? null) ? $values[$key] : $default;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     */
+    private function integer(array $values, string $key): int
+    {
+        $value = $values[$key] ?? null;
+
+        return is_int($value) || is_float($value) ? (int) $value : 0;
+    }
+}

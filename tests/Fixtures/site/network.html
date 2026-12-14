@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Network</title>
+    <script src="network.js"></script>
+</head>
+<body>
+<h1>Network</h1>
+<img alt="dot" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+<p id="text"></p>
+<p id="form"></p>
+<p id="aborted"></p>
+<iframe id="cross" title="cross"></iframe>
+<script>
+    // A redirect, a form post and a request that the page aborts, each in its own request.
+    fetch('network.php?redirect').then((response) => response.text()).then((text) => document.getElementById('text').textContent = text);
+    fetch('network.php?form', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'name=Ada&city=London',
+    }).then((response) => response.text()).then((text) => document.getElementById('form').textContent = text);
+    const controller = new AbortController();
+    fetch('hang.php?ms=2000', { signal: controller.signal }).catch(() => document.getElementById('aborted').textContent = 'aborted');
+    setTimeout(() => controller.abort(), 100);
+    // The frame of another site: the same server under another host name.
+    document.getElementById('cross').src = `${location.protocol}//localhost:${location.port}/frame.html?name=cross`;
+</script>
+</body>
+</html>

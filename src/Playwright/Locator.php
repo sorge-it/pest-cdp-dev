@@ -355,7 +355,11 @@ final class Locator
     {
         $values = array_map(static fn (string|int $each): string => (string) $each, is_array($value) ? array_values($value) : [$value]);
 
-        $this->page->action('Frame', 'selectOption', $this->params(['options' => array_map(static fn (string $each): array => ['valueOrLabel' => $each], $values)]), fn (): array => $this->act('The select of', 'select', $values));
+        $this->page->action('Frame', 'selectOption', $this->params(['options' => array_map(static fn (string $each): array => ['valueOrLabel' => $each], $values)]), function () use ($values): array {
+            $this->page->input('Frame');
+
+            return $this->act('The select of', 'select', $values);
+        });
     }
 
     /**
@@ -381,6 +385,7 @@ final class Locator
     public function type(string $text, int $delay = 0): void
     {
         $this->page->action('Frame', 'type', $this->params(['text' => $text, ...($delay > 0 ? ['delay' => $delay] : [])]), function () use ($text, $delay): void {
+            $this->page->input('Frame');
             $timeout = Defaults::callTimeout();
             $deadline = hrtime(true) + $timeout * 1_000_000;
 
@@ -415,6 +420,7 @@ final class Locator
         // The wait checks the field without the file, so the file goes to the page once.
         $this->page->action('Frame', 'setInputFiles', $this->params(['payloads' => [['name' => basename($path), 'mimeType' => $payloads[0]['mimeType'], 'buffer' => '<Buffer>']]]), function () use ($payloads): void {
             $this->act('The upload into', 'file input');
+            $this->page->input('Frame');
             $this->act('The upload into', 'files', $payloads);
         });
     }
@@ -442,6 +448,7 @@ final class Locator
         }
 
         $this->page->action('Frame', 'press', $this->params(['key' => $key]), function () use ($key): void {
+            $this->page->input('Frame');
             $this->act('The press of '.$key.' on', 'focus');
             $this->page->keyboard()->press($key);
         });
@@ -522,6 +529,7 @@ final class Locator
      */
     private function fillAs(string $what, string $value): void
     {
+        $this->page->input('Frame');
         $answer = $this->act($what, 'fill', $value);
 
         if (($answer['input'] ?? false) !== true) {
@@ -631,6 +639,8 @@ final class Locator
 
                 return false;
             }
+
+            $this->page->input('Frame', point: ['x' => $onPage[0], 'y' => $onPage[1]]);
 
             try {
                 $blocked = $this->sendAt($onPage[0], $onPage[1], $send);

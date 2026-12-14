@@ -2,11 +2,18 @@
 
 declare(strict_types=1);
 
+use HeadlessChromium\Communication\Session;
 use Pest\Support\Container;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
+use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
+use SorgeIt\PestPluginBrowserCdp\Playwright\FrameManager;
+use SorgeIt\PestPluginBrowserCdp\Playwright\HarTracer;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
 use SorgeIt\PestPluginBrowserCdp\Plugin;
@@ -17,11 +24,12 @@ use SorgeIt\PestPluginBrowserCdp\Support\TraceReporter;
 use SorgeIt\PestPluginBrowserCdp\Support\Zip;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Process\Process;
 
 /**
- * The keys of each type of event that this package writes, as `traceV10.ts` of Playwright 1.65.1
- * types them: `s` a string, `n` a number, `o` an object, `a` a list, `*` any value; `?` marks a
- * key that may be missing.
+ * The keys of each type of event that this package writes, as `traceV10.ts` and `har.ts` of
+ * Playwright 1.65.1 type them: `s` a string, `n` a number, `b` a boolean, `o` an object, `a` a
+ * list, `*` any value; `?` marks a key that may be missing.
  */
 const TRACE_EVENT_KEYS = [
     'context-options' => ['version' => 'n', 'type' => 's', 'origin' => 's', 'browserName' => 's', 'channel' => '?s', 'platform' => 's', 'playwrightVersion' => '?s', 'wallTime' => 'n', 'monotonicTime' => 'n', 'title' => '?s', 'options' => 'o', 'sdkLanguage' => '?s', 'testIdAttributeName' => '?s', 'testTimeout' => '?n', 'annotations' => '?a'],
@@ -31,6 +39,9 @@ const TRACE_EVENT_KEYS = [
     'log' => ['type' => 's', 'callId' => 's', 'time' => 'n', 'message' => 's'],
     'event' => ['type' => 's', 'time' => 'n', 'class' => 's', 'method' => 's', 'params' => '*', 'pageId' => '?s'],
     'console' => ['type' => 's', 'time' => 'n', 'pageId' => '?s', 'messageType' => 's', 'text' => 's', 'args' => '?a', 'location' => 'o'],
+    'input' => ['type' => 's', 'callId' => 's', 'point' => '?o', 'box' => '?o'],
+    'frame-snapshot' => ['type' => 's', 'snapshot' => 'o'],
+    'resource-snapshot' => ['type' => 's', 'snapshot' => 'o'],
 ];
 
 /**
@@ -42,6 +53,19 @@ const TRACE_OBJECT_KEYS = [
     'location' => ['url' => 's', 'lineNumber' => 'n', 'columnNumber' => 'n'],
     'arg' => ['preview' => 's', 'value' => '*'],
     'frame' => ['file' => 's', 'line' => 'n', 'column' => 'n', 'function' => '?s'],
+    'point' => ['x' => 'n', 'y' => 'n'],
+    'snapshot' => ['phase' => '?s', 'callId' => 's', 'pageId' => 's', 'frameId' => 's', 'frameUrl' => 's', 'timestamp' => 'n', 'wallTime' => '?n', 'collectionTime' => 'n', 'doctype' => '?s', 'html' => 'a', 'resourceOverrides' => 'a', 'viewport' => 'o', 'isMainFrame' => 'b'],
+    'viewport' => ['width' => 'n', 'height' => 'n'],
+    'override' => ['url' => 's', 'file' => '?s', 'ref' => '?n'],
+    'entry' => ['pageref' => '?s', 'startedDateTime' => 's', 'time' => 'n', 'request' => 'o', 'response' => 'o', 'cache' => 'o', 'timings' => 'o', 'serverIPAddress' => '?s', '_frameref' => '?s', '_monotonicTime' => '?n', '_serverPort' => '?n', '_securityDetails' => '?o', '_serviceWorkerRef' => '?s', '_resourceType' => '?s'],
+    'request' => ['method' => 's', 'url' => 's', 'httpVersion' => 's', 'cookies' => 'a', 'headers' => 'a', 'queryString' => 'a', 'postData' => '?o', 'headersSize' => 'n', 'bodySize' => 'n'],
+    'response' => ['status' => 'n', 'statusText' => 's', 'httpVersion' => 's', 'cookies' => 'a', 'headers' => 'a', 'content' => 'o', 'redirectURL' => 's', 'headersSize' => 'n', 'bodySize' => 'n', '_transferSize' => '?n', '_failureText' => '?s'],
+    'content' => ['size' => 'n', 'compression' => '?n', 'mimeType' => 's', '_file' => '?s'],
+    'postData' => ['mimeType' => 's', 'params' => 'a', 'text' => 's', '_file' => '?s'],
+    'timings' => ['dns' => '?n', 'connect' => '?n', 'send' => 'n', 'wait' => 'n', 'receive' => 'n', 'ssl' => '?n'],
+    'security' => ['protocol' => '?s', 'subjectName' => '?s', 'issuer' => '?s', 'validFrom' => '?n', 'validTo' => '?n'],
+    'header' => ['name' => 's', 'value' => 's'],
+    'cookie' => ['name' => 's', 'value' => 's', 'path' => '?s', 'domain' => '?s', 'expires' => '?s', 'httpOnly' => '?b', 'secure' => '?b', 'sameSite' => '?s'],
 ];
 
 /**
@@ -101,6 +125,7 @@ function traceTypeErrors(string $where, mixed $value, array $keys): array
         $ok = match (ltrim($type, '?')) {
             's' => is_string($values[$key]),
             'n' => is_int($values[$key]) || is_float($values[$key]),
+            'b' => is_bool($values[$key]),
             'o' => $values[$key] instanceof stdClass,
             'a' => is_array($values[$key]),
             default => true,
@@ -154,13 +179,21 @@ function traceFormatErrors(array $events): array
             'before' => [...$each($where.' frame', $event->stack ?? null, 'frame'), ...(in_array($method, TRACE_METHODS, true) ? [] : [$where.' names the method '.$method])],
             'after' => isset($event->error) ? traceTypeErrors($where.'.error', $event->error, TRACE_OBJECT_KEYS['error']) : [],
             'console' => [...traceTypeErrors($where.'.location', $event->location ?? null, TRACE_OBJECT_KEYS['location']), ...$each($where.' arg', $event->args ?? null, 'arg')],
+            'input' => isset($event->point) ? traceTypeErrors($where.'.point', $event->point, TRACE_OBJECT_KEYS['point']) : [],
+            'frame-snapshot' => [
+                ...traceTypeErrors($where.'.snapshot', $event->snapshot ?? null, TRACE_OBJECT_KEYS['snapshot']),
+                ...traceTypeErrors($where.'.viewport', data_get($event, 'snapshot.viewport'), TRACE_OBJECT_KEYS['viewport']),
+                ...$each($where.' override', data_get($event, 'snapshot.resourceOverrides'), 'override'),
+                ...(isset($started[traceText(data_get($event, 'snapshot.callId'))]) ? [] : [$where.' names a call that did not begin']),
+            ],
+            'resource-snapshot' => traceEntryErrors($where, $event->snapshot ?? null),
             default => [],
         }];
 
-        // Each call ends after it began, once; a log belongs to a call that runs.
+        // Each call ends after it began, once; a log and an input belong to a call that runs.
         if ($type === 'before') {
             $started[$id] = isset($started[$id]) ? 'twice' : 'running';
-        } elseif (in_array($type, ['after', 'log'], true) && ($started[$id] ?? null) !== 'running') {
+        } elseif (in_array($type, ['after', 'log', 'input'], true) && ($started[$id] ?? null) !== 'running') {
             $errors[] = $where.' names the call '.$id.', which does not run';
         } elseif ($type === 'after') {
             $started[$id] = 'ended';
@@ -177,6 +210,36 @@ function traceFormatErrors(array $events): array
 }
 
 /**
+ * What in the entry of HAR differs from `har.ts` of Playwright 1.65.1.
+ *
+ * @return list<string>
+ */
+function traceEntryErrors(string $where, mixed $entry): array
+{
+    $request = data_get($entry, 'request');
+    $response = data_get($entry, 'response');
+    $each = static fn (string $name, mixed $values, string $keys): array => array_merge([], ...array_map(
+        static fn (mixed $value): array => traceTypeErrors($where.' '.$name, $value, TRACE_OBJECT_KEYS[$keys]),
+        is_array($values) ? $values : [],
+    ));
+
+    return [
+        ...traceTypeErrors($where.'.snapshot', $entry, TRACE_OBJECT_KEYS['entry']),
+        ...traceTypeErrors($where.'.request', $request, TRACE_OBJECT_KEYS['request']),
+        ...traceTypeErrors($where.'.response', $response, TRACE_OBJECT_KEYS['response']),
+        ...traceTypeErrors($where.'.content', data_get($response, 'content'), TRACE_OBJECT_KEYS['content']),
+        ...traceTypeErrors($where.'.timings', data_get($entry, 'timings'), TRACE_OBJECT_KEYS['timings']),
+        ...(data_get($entry, '_securityDetails') !== null ? traceTypeErrors($where.'._securityDetails', data_get($entry, '_securityDetails'), TRACE_OBJECT_KEYS['security']) : []),
+        ...(data_get($request, 'postData') !== null ? [...traceTypeErrors($where.'.postData', data_get($request, 'postData'), TRACE_OBJECT_KEYS['postData']), ...$each('param', data_get($request, 'postData.params'), 'header')] : []),
+        ...$each('request header', data_get($request, 'headers'), 'header'),
+        ...$each('query', data_get($request, 'queryString'), 'header'),
+        ...$each('request cookie', data_get($request, 'cookies'), 'cookie'),
+        ...$each('response header', data_get($response, 'headers'), 'header'),
+        ...$each('response cookie', data_get($response, 'cookies'), 'cookie'),
+    ];
+}
+
+/**
  * The events of the type, each as an array of its keys, and the first one whose key has the
  * value.
  *
@@ -189,6 +252,43 @@ function eventsOf(array $events, string $type, ?string $key = null, mixed $value
     $found = json_decode((string) json_encode(array_values(array_filter($events, static fn (stdClass $event): bool => $event->type === $type))), true);
 
     return $key === null ? $found : array_values(array_filter($found, static fn (array $event): bool => ($event[$key] ?? null) === $value));
+}
+
+/**
+ * The entry of each request of `trace.network`, by its URL.
+ *
+ * @param  list<stdClass>  $network
+ * @return array<string, mixed>
+ */
+function traceEntriesByUrl(array $network): array
+{
+    $byUrl = [];
+
+    foreach (eventsOf($network, 'resource-snapshot') as $event) {
+        $byUrl[traceText(data_get($event, 'snapshot.request.url'))] = $event['snapshot'] ?? null;
+    }
+
+    return $byUrl;
+}
+
+/**
+ * The DOM snapshots of the events, each with the keys that the tests read.
+ *
+ * @param  list<stdClass>  $events
+ * @return list<array{callId: string, phase: string, pageId: string, frameId: string, frameUrl: string, isMainFrame: bool, html: mixed, resourceOverrides: mixed}>
+ */
+function snapshotsOf(array $events): array
+{
+    return array_map(static fn (array $event): array => [
+        'callId' => traceText(data_get($event, 'snapshot.callId')),
+        'phase' => traceText(data_get($event, 'snapshot.phase')),
+        'pageId' => traceText(data_get($event, 'snapshot.pageId')),
+        'frameId' => traceText(data_get($event, 'snapshot.frameId')),
+        'frameUrl' => traceText(data_get($event, 'snapshot.frameUrl')),
+        'isMainFrame' => data_get($event, 'snapshot.isMainFrame') === true,
+        'html' => data_get($event, 'snapshot.html'),
+        'resourceOverrides' => data_get($event, 'snapshot.resourceOverrides'),
+    ], eventsOf($events, 'frame-snapshot'));
 }
 
 /**
@@ -622,4 +722,420 @@ it('keeps the screencast of a long test on disk, not in memory, and removes it w
         ->and($files)->toBeGreaterThan(40)
         ->and($saved)->toBe([])
         ->and(is_dir($directory))->toBeFalse();
+});
+
+it('keeps a DOM snapshot before, at and after each action, in each frame, as Playwright does', function (): void {
+    Playwright::setShouldTrace(false);
+    $page = framesPage();
+    $page->withinFrame('#cross', static function (AwaitableWebpage $cross): void {
+        $cross->click('#button')->type('#field', 'Ada');
+    });
+    $page->assertVisible('#plain')->assertTitle('Frames');
+    Playwright::setTimeout(1_500);
+    $message = failure(fn (): mixed => $page->click('#missing'));
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $snapshots = snapshotsOf($events);
+    $calls = array_map(traceText(...), array_column(eventsOf($events, 'before'), 'method', 'callId'));
+    // The phases of each call, each with the URL of each frame that it holds, in the order of the URLs.
+    $phases = [];
+    $byUrl = $snapshots;
+    usort($byUrl, static fn (array $one, array $other): int => strcmp($one['frameUrl'], $other['frameUrl']));
+
+    foreach ($byUrl as $snapshot) {
+        $phases[$calls[$snapshot['callId']] ?? ''][$snapshot['callId']][$snapshot['phase']][] = $snapshot['frameUrl'];
+    }
+
+    $site = site();
+    $port = (string) parse_url($site, PHP_URL_PORT);
+    $frames = [
+        $site.'/frames.html',
+        $site.'/frame.html?name=same&inner=1',
+        'http://localhost:'.$port.'/frame.html?name=cross&inner=1',
+        $site.'/frame.html?name=inner',
+        'http://localhost:'.$port.'/frame.html?name=inner',
+    ];
+    sort($frames);
+    $cross = array_values(array_filter($snapshots, static fn (array $snapshot): bool => $snapshot['frameUrl'] === 'http://localhost:'.$port.'/frame.html?name=cross&inner=1'));
+    $filled = array_values(array_filter($cross, static fn (array $snapshot): bool => ($calls[$snapshot['callId']] ?? '') === 'fill' && $snapshot['phase'] === 'after'));
+    $main = array_values(array_filter($snapshots, static fn (array $snapshot): bool => $snapshot['isMainFrame']));
+    $inputs = eventsOf($events, 'input');
+
+    expect(traceFormatErrors($events))->toBe([])
+        // An action that waits for its element: before, at its input and after, in each frame; a
+        // call that timed out has no snapshot after it.
+        ->and(array_values($phases['click'] ?? []))->toBe([['before' => $frames, 'action' => $frames, 'after' => $frames], ['before' => $frames]])
+        ->and(array_values($phases['fill'] ?? []))->toBe([['before' => $frames, 'action' => $frames, 'after' => $frames]])
+        // A read has no input; the title has no snapshot, as in `protocolMetainfo.ts`.
+        ->and(array_values($phases['isVisible'] ?? []))->toBe([['before' => $frames, 'after' => $frames]])
+        ->and($phases)->not->toHaveKey('title')
+        // The point of the click is on the page, the fill has none.
+        ->and(array_map(static fn (array $input): string => ($calls[traceText($input['callId'] ?? null)] ?? '').(isset($input['point']) ? ' at a point' : ''), $inputs))->toBe(['click at a point', 'fill'])
+        // The frame of the other site keeps its value, and its `iframe` in the page links to it.
+        ->and(json_encode($filled[0]['html'] ?? null))->toContain('"__playwright_value_":"Ada"')
+        ->and(json_encode(array_column($main, 'html'), JSON_UNESCAPED_SLASHES))->toContain('"src":"/snapshot/'.$cross[0]['frameId'].'"')
+        // A later snapshot of a frame refers to each node that has not changed, as `[[n, i]]`.
+        ->and(json_encode($cross[0]['html']))->not->toMatch('/\[\[\d+,\d+\]\]/')
+        ->and(json_encode(array_slice($cross, -1)[0]['html'] ?? null))->toMatch('/\[\[\d+,\d+\]\]/')
+        ->and(array_unique(array_column($main, 'frameUrl')))->toBe(['about:blank', $site.'/frames.html'])
+        ->and(array_unique(array_column($snapshots, 'pageId')))->toHaveCount(1)
+        ->and($message)->toContain(' A trace of the test has been saved to [tests/Browser/Traces/'.Screenshot::name().'.zip]');
+});
+
+it('keeps each request of the page with its response in the trace, as Playwright does', function (): void {
+    Chromium::addArguments('--site-per-process');
+    visit(site().'/index.html')->assertSee('Hello');
+    /** @var ArrayObject<int, array{mixed, mixed}> $sent */
+    $sent = new ArrayObject;
+    $restore = interceptSocket(workerChrome()->connection(), static function (string $data) use ($sent): void {
+        $call = json_decode($data, true);
+        $method = is_array($call) ? $call['method'] ?? null : null;
+
+        if ($method === 'Network.disable' || ($method === 'Network.enable' && data_get($call, 'params.maxPostDataSize') === 1)) {
+            $sent[] = [$method, $call['sessionId'] ?? null];
+        }
+    }, static fn (array $received): array => $received);
+    // The sessions that got the call of the method, from the call with the index on.
+    $sessions = static function (string $method, int $from) use ($sent): array {
+        $found = array_unique(array_map(static fn (array $call): string => traceText($call[1]), array_filter(array_slice($sent->getArrayCopy(), $from), static fn (array $call): bool => $call[0] === $method)));
+        sort($found);
+
+        return $found;
+    };
+
+    try {
+        // Without a trace the domain `Network` stays off.
+        visit(site().'/index.html')->assertSee('Hello');
+        $untraced = $sessions('Network.enable', 0);
+        $start = count($sent);
+        Playwright::setShouldTrace(false);
+        $page = visit(site().'/network.html')->assertSeeIn('#text', 'Hello network')->assertSeeIn('#form', 'London')->assertSeeIn('#aborted', 'aborted');
+        $traced = $sessions('Network.enable', $start);
+        Playwright::setTimeout(1_500);
+        $message = failure(fn (): mixed => $page->click('#missing'));
+        $start = count($sent);
+        $entries = zipEntries(Tracing::stopAll(true)[0]);
+        // Once the trace has stopped, each session turns the domain off, and a new one keeps it off.
+        $stopped = $sessions('Network.disable', $start);
+        $start = count($sent);
+        $page->navigate(site().'/frames.html')->withinFrame('#cross', static function (AwaitableWebpage $cross): void {
+            $cross->assertVisible('#button');
+        });
+        $later = $sessions('Network.enable', $start);
+    } finally {
+        $restore();
+    }
+
+    $network = traceEvents($entries['trace.network']);
+    $events = traceEvents($entries['trace.trace']);
+    $byUrl = traceEntriesByUrl($network);
+    $site = site();
+    $cross = 'http://localhost:'.parse_url($site, PHP_URL_PORT).'/frame.html?name=cross';
+    $frameOf = array_column(snapshotsOf($events), 'frameId', 'frameUrl');
+    $entry = static fn (string $url, string $key): mixed => data_get($byUrl[$site.$url] ?? $byUrl[$url] ?? null, $key);
+    $file = static fn (string $url, string $key): ?string => $entries[traceText($entry($url, $key.'._file'))] ?? null;
+
+    // The page and its frame of another site at least; the number of sessions depends on the build of Chrome.
+    expect([$untraced, $later])->toBe([[], []])
+        ->and([count($traced) >= 2, count($stopped) >= 2, array_values(array_diff($stopped, $traced))])->toBe([true, true, []])
+        ->and(traceFormatErrors($network))->toBe([])
+        ->and(array_keys($byUrl))->toContain($site.'/network.html', $site.'/network.js', $site.'/network.php?redirect', $site.'/network.php?text', $site.'/network.php?form', $site.'/hang.php?ms=2000', $cross)
+        // A URL of `data:` makes no request.
+        ->and(array_filter(array_keys($byUrl), static fn (string $url): bool => str_starts_with($url, 'data:')))->toBe([])
+        // The document with its body, in the frame and the page of its snapshots.
+        ->and(array_map(static fn (string $key): mixed => $entry('/network.html', $key), ['request.method', 'response.status', '_resourceType', 'pageref']))->toBe(['GET', 200, 'document', data_get(eventsOf($events, 'event')[0] ?? null, 'params.pageId')])
+        ->and($file('/network.html', 'response.content'))->toBe(file_get_contents(__DIR__.'/../Fixtures/site/network.html'))
+        ->and($entry('/network.html', '_frameref'))->toBe($frameOf[$site.'/network.html'] ?? null)
+        ->and($entry($cross, '_frameref'))->toBe($frameOf[$cross] ?? null)
+        // A script keeps no body, as `omitScripts`.
+        ->and(array_map(static fn (string $key): mixed => $entry('/network.js', $key), ['_resourceType', 'response.content.size', 'response.content._file']))->toBe(['script', -1, null])
+        // The redirect, then its target with the body and the cookie.
+        ->and([$entry('/network.php?redirect', 'response.status'), $entry('/network.php?redirect', 'response.redirectURL')])->toBe([302, $site.'/network.php?text'])
+        ->and($file('/network.php?text', 'response.content'))->toBe('Hello network')
+        ->and($entry('/network.php?text', 'response.cookies'))->toBe([['name' => 'probe', 'value' => '1', 'path' => '/', 'httpOnly' => true]])
+        // The form with its body and its fields.
+        ->and(array_map(static fn (string $key): mixed => $entry('/network.php?form', $key), ['request.method', 'request.bodySize', 'request.postData.mimeType', 'request.postData.params']))->toBe(['POST', 20, 'application/x-www-form-urlencoded', [['name' => 'name', 'value' => 'Ada'], ['name' => 'city', 'value' => 'London']]])
+        ->and($file('/network.php?form', 'request.postData'))->toBe('name=Ada&city=London')
+        ->and($file('/network.php?form', 'response.content'))->toBe('{"name":"Ada","city":"London"}')
+        // The request that the page aborted has no response.
+        ->and([$entry('/hang.php?ms=2000', 'response.status'), $entry('/hang.php?ms=2000', 'response._failureText')])->toBe([-1, 'net::ERR_ABORTED'])
+        ->and($message)->toContain(' A trace of the test has been saved to [tests/Browser/Traces/'.Screenshot::name().'.zip]');
+});
+
+it('records each kind of request as harTracer.ts does, also those that a page seldom makes, and never fails a call for a snapshot', function (): void {
+    $page = opened(site().'/frames.html')->page();
+    $connection = workerChrome()->connection();
+    $written = [];
+    $stored = [];
+    $tracer = new HarTracer(static function (string $name, string $bytes) use (&$stored): string {
+        $stored[$name] = $bytes;
+
+        return 'resources/'.$name;
+    }, static function (array $entry) use (&$written): void {
+        $written[] = $entry;
+    }, static fn (): float => 1_000.0);
+    // Sessions that Chrome does not know: each call on them fails, and the last one is gone.
+    [$session, $worker, $gone] = [$connection->createSession('t1', 'cdp-probe-1'), $connection->createSession('t2', 'cdp-probe-2'), $connection->createSession('t3', 'cdp-probe-3')];
+    $gone->destroy();
+    $tracer->listen($session, $page);
+    $tracer->listen($worker, null, serviceWorker: 'worker@t2');
+    $tracer->listen($gone, $page);
+
+    $main = $page->frames()->main()->id();
+    $request = static fn (string $id, array $more = [], array $request = []): array => ['requestId' => $id, 'timestamp' => 10.0, 'wallTime' => 1_800_000_000.0, 'type' => 'Fetch', 'frameId' => $main, ...$more, 'request' => ['url' => 'http://probe.test/'.$id.'?a=1&b', 'method' => 'GET', 'headers' => ['Cookie' => 'a=1; b=2'], ...$request]];
+    $emit = static function (Session $session, string $method, array $params): void {
+        $session->emit('method:Network.'.$method, [$params]);
+    };
+    // Chrome answers the call for the body of the requests `moved` and `late` as if it knew the session.
+    /** @var ArrayObject<int, mixed> $asks */
+    $asks = new ArrayObject;
+    $restore = interceptSocket($connection, static function (string $data) use ($asks): void {
+        $call = json_decode($data, true);
+
+        if (is_array($call) && ($call['method'] ?? null) === 'Network.getRequestPostData' && in_array(data_get($call, 'params.requestId'), ['moved', 'late'], true)) {
+            $asks[] = $call['id'] ?? null;
+        }
+    }, static fn (array $received): array => array_map(static function (string $message) use ($asks): string {
+        $id = data_get(json_decode($message, true), 'id');
+
+        return in_array($id, $asks->getArrayCopy(), true) ? (string) json_encode(['id' => $id, 'result' => ['postData' => 'a=1&b=2', 'base64Encoded' => false]]) : $message;
+    }, $received));
+
+    // A frame that the page does not hold has no request, and its headers on the wire go at its end.
+    $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'unknown', 'headers' => ['Host' => 'probe.test']]);
+    $emit($session, 'requestWillBeSent', $request('unknown', ['frameId' => 'nowhere']));
+    $emit($session, 'loadingFinished', ['requestId' => 'unknown', 'timestamp' => 10.5, 'encodedDataLength' => 0]);
+    $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'unknown', 'headers' => ['Host' => 'probe.test']]);
+    $emit($session, 'loadingFailed', ['requestId' => 'unknown', 'timestamp' => 10.5, 'errorText' => 'gone']);
+    // A cached answer of 304, its second end and its late response.
+    $emit($session, 'requestWillBeSent', $request('cached'));
+    $emit($session, 'requestServedFromCache', ['requestId' => 'cached']);
+    $emit($session, 'responseReceived', ['requestId' => 'cached', 'hasExtraInfo' => true, 'response' => ['status' => 304, 'statusText' => 'Not Modified', 'headers' => ['Set-Cookie' => 'c=3; Domain=probe.test; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Max-Age=60; SameSite=Lax; Secure; Other'], 'protocol' => 'h2', 'timing' => ['dnsStart' => 1.0, 'dnsEnd' => 2.0]]]);
+    $emit($session, 'loadingFinished', ['requestId' => 'cached', 'timestamp' => 10.5, 'encodedDataLength' => 0]);
+    $emit($session, 'loadingFailed', ['requestId' => 'cached', 'timestamp' => 11.0, 'errorText' => 'late']);
+    $emit($session, 'responseReceived', ['requestId' => 'cached', 'response' => ['status' => 200]]);
+    // A body of a request whose answer comes after the redirect that ends its step.
+    $emit($session, 'requestWillBeSent', $request('moved', [], ['method' => 'POST', 'hasPostData' => true, 'headers' => ['Content-Type' => 'application/x-www-form-urlencoded']]));
+    $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'moved', 'headers' => ['Content-Length' => '7']]);
+    $emit($session, 'requestWillBeSent', $request('moved', ['redirectResponse' => ['status' => 307, 'statusText' => 'Temporary Redirect', 'headers' => ['Location' => '/next', 'Content-Length' => '5'], 'protocol' => 'quic']], ['url' => 'http://probe.test/next']));
+    // A request without a response, which only the end of the trace writes, and one that a policy blocked.
+    $emit($session, 'loadingFinished', ['requestId' => 'moved', 'timestamp' => 12.0, 'encodedDataLength' => 0]);
+    // Its second end and a late failure change nothing.
+    $emit($session, 'loadingFinished', ['requestId' => 'moved', 'timestamp' => 13.0, 'encodedDataLength' => 9]);
+    $emit($session, 'loadingFailed', ['requestId' => 'moved', 'timestamp' => 13.0, 'errorText' => 'late']);
+    $emit($session, 'requestWillBeSent', $request('blocked'));
+    $emit($session, 'loadingFailed', ['requestId' => 'blocked', 'timestamp' => 10.1, 'errorText' => '', 'blockedReason' => 'csp']);
+    // A request of a service worker, and a call on a session that is gone.
+    $emit($worker, 'requestWillBeSent', [...$request('worker'), 'frameId' => null]);
+    $emit($gone, 'requestWillBeSent', $request('gone', [], ['method' => 'POST', 'hasPostData' => true]));
+    $emit($gone, 'requestWillBeSentExtraInfo', ['requestId' => 'gone', 'headers' => ['Content-Length' => '3']]);
+    // A step whose headers on the wire come after the redirect that ended it waits for them.
+    $emit($session, 'requestWillBeSent', $request('late', [], ['method' => 'POST', 'hasPostData' => true, 'headers' => ['Content-Type' => 'application/x-www-form-urlencoded']]));
+    $emit($session, 'requestWillBeSent', $request('late', ['redirectResponse' => ['status' => 307, 'statusText' => 'Temporary Redirect', 'headers' => []]], ['url' => 'http://probe.test/later']));
+    $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'late', 'headers' => ['Content-Length' => '7']]);
+    $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'late', 'headers' => ['Host' => 'probe.test']]);
+    // The same id again without a redirect takes the step over; the answer for the first counts for nothing.
+    $emit($session, 'requestWillBeSent', $request('repeat', [], ['method' => 'POST', 'hasPostData' => true]));
+    $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'repeat', 'headers' => ['Content-Length' => '4']]);
+    $emit($session, 'requestWillBeSent', $request('repeat'));
+    // A body of a request without headers on the wire: the size of the event, of its parts, or none.
+    $emit($session, 'requestWillBeSent', $request('answered', [], ['method' => 'POST', 'hasPostData' => true, 'headers' => ['Content-Length' => '4']]));
+    $emit($session, 'responseReceived', ['requestId' => 'answered', 'response' => ['status' => 200, 'headers' => []]]);
+    $emit($session, 'dataReceived', ['requestId' => 'answered', 'dataLength' => 6_000_000]);
+    $emit($session, 'loadingFinished', ['requestId' => 'answered', 'timestamp' => 10.5, 'encodedDataLength' => 100]);
+    $emit($session, 'requestWillBeSent', $request('parts', [], ['method' => 'POST', 'hasPostData' => true, 'postDataEntries' => [['bytes' => base64_encode('xy')], ['bytes' => base64_encode('z')]]]));
+    $emit($session, 'loadingFailed', ['requestId' => 'parts', 'timestamp' => 10.5, 'errorText' => 'net::ERR_FAILED']);
+    $emit($session, 'requestWillBeSent', $request('unsized', [], ['method' => 'POST', 'hasPostData' => true]));
+    $emit($session, 'loadingFailed', ['requestId' => 'unsized', 'timestamp' => 10.5, 'errorText' => 'net::ERR_FAILED']);
+    // A body of a response that is compressed, from the cache or too large by its headers stays out at once.
+    $emit($session, 'requestWillBeSent', $request('zipped'));
+    $emit($session, 'responseReceived', ['requestId' => 'zipped', 'response' => ['status' => 200, 'headers' => ['Content-Encoding' => 'gzip']]]);
+    $emit($session, 'loadingFinished', ['requestId' => 'zipped', 'timestamp' => 10.5, 'encodedDataLength' => 10]);
+    $emit($session, 'requestWillBeSent', $request('stored'));
+    $emit($session, 'requestServedFromCache', ['requestId' => 'stored']);
+    $emit($session, 'responseReceived', ['requestId' => 'stored', 'response' => ['status' => 200, 'headers' => []]]);
+    $emit($session, 'loadingFinished', ['requestId' => 'stored', 'timestamp' => 10.5, 'encodedDataLength' => 0]);
+    $emit($session, 'requestWillBeSent', $request('sized'));
+    $emit($session, 'responseReceived', ['requestId' => 'sized', 'response' => ['status' => 200, 'headers' => ['Content-Length' => '9999999']]]);
+    $emit($session, 'loadingFinished', ['requestId' => 'sized', 'timestamp' => 10.5, 'encodedDataLength' => 10]);
+    $early = array_map(static fn (array $entry): string => basename((string) parse_url(traceText(data_get($entry, 'request.url')), PHP_URL_PATH)), $written);
+    $waiting = new ReflectionProperty(HarTracer::class, 'waiting');
+    $pending = $waiting->getValue($tracer);
+    $pending = is_array($pending) ? count($pending) : -1;
+
+    $extra = new ReflectionProperty(HarTracer::class, 'extra')->getValue($tracer);
+    $extra = array_map(static fn (string $key): string => explode(' ', $key)[1] ?? '', array_keys(is_array($extra) ? $extra : []));
+
+    try {
+        $tracer->stop(true);
+    } finally {
+        $restore();
+    }
+
+    $tracer->listen($session, $page);
+    $emit($session, 'requestWillBeSent', $request('stopped'));
+    // A record that is not saved drops the answers on their way and writes nothing.
+    $dropped = new HarTracer(static fn (string $name, string $bytes): string => $name, static function (array $entry) use (&$written): void {
+        $written[] = $entry;
+    }, static fn (): float => 1_000.0);
+    $dropped->listen($session, $page);
+    $emit($session, 'requestWillBeSent', $request('dropped', [], ['method' => 'POST', 'hasPostData' => true]));
+    $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'dropped', 'headers' => ['Content-Length' => '1']]);
+    $asked = $waiting->getValue($dropped);
+    $asked = is_array($asked) ? array_keys($asked) : [];
+
+    $dropped->stop(false);
+    $callbacks = new ReflectionProperty($connection, 'callbacks')->getValue($connection);
+    $byId = [];
+
+    foreach ($written as $entry) {
+        $byId[basename((string) parse_url(traceText(data_get($entry, 'request.url')), PHP_URL_PATH))] = $entry;
+    }
+
+    /** @var list<stdClass> $encoded */
+    $encoded = json_decode((string) json_encode(array_map(static fn (mixed $entry): array => ['type' => 'resource-snapshot', 'snapshot' => $entry], $written)), false);
+    $of = static fn (string $id, string ...$keys): array => array_map(static fn (string $key): mixed => data_get($byId[$id] ?? null, $key), $keys);
+    $started = data_get($byId['blocked'] ?? null, '_monotonicTime');
+    $started = is_float($started) ? $started : 0.0;
+
+    $version = new ReflectionMethod(HarTracer::class, 'version');
+
+    expect(array_keys($byId))->toEqualCanonicalizing(['cached', 'moved', 'next', 'blocked', 'worker', 'gone', 'late', 'later', 'repeat', 'answered', 'parts', 'unsized', 'zipped', 'stored', 'sized'])
+        ->and($early)->toBe(['cached', 'blocked', 'unsized', 'zipped', 'stored', 'sized'])
+        ->and(array_filter($written, static fn (array $entry): bool => str_contains(traceText(data_get($entry, 'request.url')), '/repeat')))->toHaveCount(1)
+        ->and($of('late', 'request.bodySize', 'request.postData.params'))->toBe([7, [['name' => 'a', 'value' => '1'], ['name' => 'b', 'value' => '2']]])
+        ->and([...$of('answered', 'request.bodySize', 'response.content.size', 'response.content._file'), ...$of('parts', 'request.bodySize'), ...$of('unsized', 'request.bodySize')])->toBe([4, 6_000_000, null, 3, 0])
+        ->and([...$of('zipped', 'response.content.size'), ...$of('stored', 'response.content.size'), ...$of('sized', 'response.content.size')])->toBe([-1, -1, -1])
+        ->and(traceFormatErrors($encoded))->toBe([])
+        ->and([$pending, $waiting->getValue($tracer), $extra])->toBe([5, [], ['moved', 'gone', 'late', 'repeat']])
+        ->and([count($asked), $waiting->getValue($dropped), array_intersect_key(is_array($callbacks) ? $callbacks : [], array_flip($asked))])->toBe([1, [], []])
+        ->and($of('cached', 'response.cookies.0')[0])->toMatchArray(['name' => 'c', 'value' => '3', 'domain' => 'probe.test', 'sameSite' => 'Lax', 'secure' => true])
+        ->and($of('cached', 'response.cookies.0.expires')[0])->toMatch('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/')
+        ->and($of('cached', 'response.httpVersion', 'timings.dns', 'response.content.size', 'response.content.mimeType'))->toBe(['HTTP/2.0', -1, -1, 'x-unknown'])
+        ->and($of('cached', 'request.cookies', 'request.queryString'))->toBe([[['name' => 'a', 'value' => '1'], ['name' => 'b', 'value' => '2']], [['name' => 'a', 'value' => '1'], ['name' => 'b', 'value' => '']]])
+        ->and($of('moved', 'response.status', 'response.httpVersion', 'response.bodySize', 'response.redirectURL'))->toBe([307, 'quic', 5, 'http://probe.test/next'])
+        // The step that the redirect ended keeps the body of its request, which came after it.
+        ->and($of('moved', 'request.bodySize', 'request.postData.params', 'request.postData._file'))->toBe([7, [['name' => 'a', 'value' => '1'], ['name' => 'b', 'value' => '2']], 'resources/'.sha1('a=1&b=2').'.dat'])
+        ->and($stored[sha1('a=1&b=2').'.dat'] ?? null)->toBe('a=1&b=2')
+        ->and($of('gone', 'request.bodySize', 'request.postData'))->toBe([3, null])
+        ->and($of('next', 'time', 'response.status', 'response._failureText'))->toBe([-1, -1, null])
+        ->and($of('blocked', 'response._failureText', 'time'))->toBe(['csp', 1_000.0 - $started])
+        ->and($of('worker', '_serviceWorkerRef', 'time', '_frameref', 'pageref'))->toBe(['worker@t2', -1, null, null])
+        ->and($version->invoke($tracer, null))->toBe('HTTP/1.1')
+        ->and($version->invoke($tracer, 42))->toBe('HTTP/1.1')
+        ->and(new ReflectionMethod(HarTracer::class, 'cookie')->invoke(null, 'plain'))->toBe(['name' => '', 'value' => 'plain'])
+        ->and(new ReflectionMethod(HarTracer::class, 'cookie')->invoke(null, 'a=1; Expires=never'))->toBe(['name' => 'a', 'value' => '1']);
+
+    // A snapshot of a frame that Chrome does not know fails alone, and a closed page fails no call.
+    Playwright::setShouldTrace(false);
+    $traced = opened(site().'/frames.html');
+    $tab = $traced->page();
+    $tracing = $tab->context()->tracing();
+    assert($tracing instanceof Tracing);
+    $parents = new ReflectionProperty(FrameManager::class, 'parents');
+    $parents->setValue($tab->frames(), [...(array) $parents->getValue($tab->frames()), 'cdp-probe' => $tab->frames()->main()->id()]);
+
+    $tracing->call($tab, 'Frame', 'evaluateExpression', [], static fn (): null => null);
+    $tracing->call($tab, 'Frame', 'evaluateExpression', [], static fn (): null => null);
+
+    $reset = new ReflectionProperty(Tracing::class, 'needsReset')->getValue($tracing);
+    $snapshot = new ReflectionMethod(Tracing::class, 'frameSnapshot');
+    $snapshot->invoke($tracing, $tab, $tab->frames()->main(), 'call@0', 'after', ['html' => '["HTML"]', 'resourceOverrides' => [['url' => 'http://probe.test/a.css', 'content' => 'a{}'], ['url' => 'http://probe.test/b.css', 'content' => 2], 'not an override']]);
+
+    workerChrome()->send('Target.closeTarget', ['targetId' => substr($tab->guid(), 5)]);
+    $result = $tracing->call($tab, 'Frame', 'evaluateExpression', [], static fn (): string => 'kept');
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $probe = array_values(array_filter(snapshotsOf($events), static fn (array $snapshot): bool => $snapshot['callId'] === 'call@0'));
+
+    expect($reset)->toBe(['cdp-probe' => true])
+        ->and($result)->toBe('kept')
+        ->and($probe[0]['resourceOverrides'] ?? null)->toBe([['url' => 'http://probe.test/a.css', 'file' => 'resources/'.sha1('a{}').'.css'], ['url' => 'http://probe.test/b.css', 'ref' => 2], ['url' => '']])
+        // Only the snapshot of the probe names a call that did not begin.
+        ->and(traceFormatErrors($events))->toHaveCount(1)
+        ->and(traceFormatErrors($events)[0] ?? '')->toEndWith('frame-snapshot names a call that did not begin');
+});
+
+it('fails a traced call on a page that does not answer within its timeout and the second of the snapshot before it', function (): void {
+    Playwright::setShouldTrace(false);
+    $page = visit(site().'/index.html')->assertSee('Hello');
+    $page->script('setTimeout(() => { const end = Date.now() + 4000; while (Date.now() < end); }, 100)');
+    usleep(300_000);
+    Playwright::setTimeout(1_000);
+    $started = hrtime(true);
+    $message = failure(fn (): mixed => $page->click('#missing'));
+    $elapsed = intdiv(hrtime(true) - $started, 1_000_000);
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $click = eventsOf($events, 'before', 'method', 'click')[0]['callId'] ?? null;
+
+    // The timeout, one second for the snapshot before, and headroom for a slow host; no snapshot after.
+    expect($elapsed)->toBeLessThan(1_000 + 1_000 + 1_000)
+        ->and($message)->toContain('did not happen within 1000 ms')
+        ->and(array_column(array_filter(snapshotsOf($events), static fn (array $snapshot): bool => $snapshot['callId'] === $click), 'phase'))->not->toContain('after');
+});
+
+it('gives the page no user activation with the snapshots of a trace, as Playwright evaluates them without a user gesture', function (): void {
+    Playwright::setShouldTrace(false);
+    $tab = opened(site().'/frames.html')->page();
+    $tracing = $tab->context()->tracing();
+    assert($tracing instanceof Tracing);
+    // A frame that only the snapshots reach: the calls of the visit already made the page active.
+    $evaluate = static fn (string $expression): mixed => data_get($tab->send('Runtime.evaluate', ['expression' => $expression, 'awaitPromise' => true, 'returnByValue' => true]), 'result.value');
+    $evaluate("new Promise((resolve) => document.body.append(Object.assign(document.createElement('iframe'), { id: 'fresh', srcdoc: '<p>Fresh</p>', onload: () => resolve(true) })))");
+    $active = static fn (): mixed => $evaluate("document.getElementById('fresh').contentWindow.navigator.userActivation.hasBeenActive");
+    $before = $active();
+    $tracing->call($tab, 'Frame', 'isVisible', [], static fn (): null => null);
+    $tracing->call($tab, 'Frame', 'textContent', [], static fn (): null => null);
+
+    $after = $active();
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $calls = array_map(traceText(...), array_column(eventsOf($events, 'before'), 'method', 'callId'));
+    $phases = array_map(static fn (array $snapshot): string => ($calls[$snapshot['callId']] ?? '').' '.$snapshot['phase'], array_filter(snapshotsOf($events), static fn (array $snapshot): bool => $snapshot['frameUrl'] === 'about:srcdoc'));
+
+    expect([$before, $after])->toBe([false, false])
+        ->and(array_values(array_unique($phases)))->toBe(['isVisible before', 'isVisible after', 'textContent before', 'textContent after']);
+});
+
+it('keeps no body above the limit in the trace, so a large upload or download takes no memory', function (): void {
+    $limit = new ReflectionProperty(HarTracer::class, 'maxBodySize');
+    $default = $limit->getValue();
+    $limit->setValue(null, 15);
+
+    try {
+        Playwright::setShouldTrace(false);
+        $page = visit(site().'/network.html')->assertSeeIn('#text', 'Hello network')->assertSeeIn('#form', 'London');
+        Playwright::setTimeout(1_500);
+        failure(fn (): mixed => $page->click('#missing'));
+        $byUrl = traceEntriesByUrl(traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.network']));
+    } finally {
+        $limit->setValue(null, $default);
+    }
+
+    $site = site();
+    $entry = static fn (string $url, string $key): mixed => data_get($byUrl[$site.$url] ?? null, $key);
+
+    // A body of 13 bytes stays; the post of 20 bytes keeps its size, the rest goes.
+    expect($entry('/network.php?text', 'response.content.size'))->toBe(13)
+        ->and($entry('/network.php?text', 'response.content._file'))->toBeString()
+        ->and([$entry('/network.php?form', 'request.bodySize'), $entry('/network.php?form', 'request.postData'), $entry('/network.php?form', 'response.content._file'), $entry('/network.php?form', 'response.content.size')])->toBe([20, null, null, 30])
+        ->and($entry('/network.html', 'response.content._file'))->toBeNull();
+});
+
+it('saves the trace and removes its directory when the browser has ended before the end of the trace', function (): void {
+    $chrome = Chrome::start(Worker::binary(), 30_000, userDataDirectories());
+
+    try {
+        $context = Context::create($chrome, []);
+        $tracing = $context->trace('ended browser');
+        $context->newPage()->goto(site().'/index.html');
+        $directory = new ReflectionProperty(Tracing::class, 'directory')->getValue($tracing);
+        new Process(['kill', '-9', (string) $chrome->pid()])->run();
+        // The pipe to the browser closes with its process.
+        usleep(500_000);
+        $paths = Tracing::stopAll(true);
+
+        expect($paths)->toHaveCount(1)
+            ->and(zipEntries($paths[0]))->toHaveKey('trace.network')
+            ->and(is_string($directory) && is_dir($directory))->toBeFalse();
+    } finally {
+        $chrome->close();
+    }
 });

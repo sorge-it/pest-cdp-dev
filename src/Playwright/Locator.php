@@ -120,7 +120,7 @@ final class Locator
     public function count(): int
     {
         // As `queryCount()` of Playwright: a frame on the way may match more than one `iframe`.
-        return $this->query('count', strict: false)['count'];
+        return $this->page->trace('Frame', 'queryCount', ['selector' => $this->name()], fn (): int => $this->query('count', strict: false)['count']);
     }
 
     /**
@@ -147,7 +147,7 @@ final class Locator
      */
     public function isAnyVisible(): bool
     {
-        return ($this->query('visible', strict: false)['visible'] ?? false) === true;
+        return $this->read('isVisible', [], fn (): bool => ($this->query('visible', strict: false)['visible'] ?? false) === true, strict: false);
     }
 
     /**
@@ -156,14 +156,16 @@ final class Locator
      */
     public function isVisible(): bool
     {
-        $answer = $this->query('first visible');
+        return $this->read('isVisible', [], function (): bool {
+            $answer = $this->query('first visible');
 
-        return $answer['count'] > 0 && $this->matched($answer['count']) && ($answer['visible'] ?? false) === true;
+            return $answer['count'] > 0 && $this->matched($answer['count']) && ($answer['visible'] ?? false) === true;
+        });
     }
 
     public function getAttribute(string $name): ?string
     {
-        $value = $this->act('Reading the attribute '.$name.' of', 'attribute', $name)['value'] ?? null;
+        $value = $this->read('getAttribute', ['name' => $name], fn (): mixed => $this->act('Reading the attribute '.$name.' of', 'attribute', $name)['value'] ?? null);
 
         return is_string($value) ? $value : null;
     }
@@ -174,7 +176,7 @@ final class Locator
      */
     public function textContent(): ?string
     {
-        $value = $this->act('Reading the text of', 'text')['value'] ?? null;
+        $value = $this->read('textContent', [], fn (): mixed => $this->act('Reading the text of', 'text')['value'] ?? null);
 
         return is_string($value) ? $value : null;
     }
@@ -185,7 +187,7 @@ final class Locator
      */
     public function innerHTML(): string
     {
-        $value = $this->act('Reading the HTML of', 'inner html')['value'] ?? null;
+        $value = $this->read('innerHTML', [], fn (): mixed => $this->act('Reading the HTML of', 'inner html')['value'] ?? null);
 
         return is_string($value) ? $value : '';
     }
@@ -196,7 +198,7 @@ final class Locator
      */
     public function isChecked(): bool
     {
-        return ($this->act('Reading the checked state of', 'checked')['checked'] ?? null) === true;
+        return $this->read('isChecked', [], fn (): bool => ($this->act('Reading the checked state of', 'checked')['checked'] ?? null) === true);
     }
 
     /**
@@ -205,7 +207,7 @@ final class Locator
      */
     public function isIndeterminate(): bool
     {
-        return ($this->act('Reading the checked state of', 'checked')['indeterminate'] ?? null) === true;
+        return $this->read('isChecked', [], fn (): bool => ($this->act('Reading the checked state of', 'checked')['indeterminate'] ?? null) === true);
     }
 
     /**
@@ -214,13 +216,15 @@ final class Locator
      */
     public function isAnyChecked(): bool
     {
-        $answer = $this->query('any checked', strict: false);
+        return $this->read('isChecked', [], function (): bool {
+            $answer = $this->query('any checked', strict: false);
 
-        if (is_string($answer['error'] ?? null)) {
-            throw $this->failed('Reading the checked state of', $answer['error']);
-        }
+            if (is_string($answer['error'] ?? null)) {
+                throw $this->failed('Reading the checked state of', $answer['error']);
+            }
 
-        return ($answer['checked'] ?? null) === true;
+            return ($answer['checked'] ?? null) === true;
+        }, strict: false);
     }
 
     /**
@@ -228,7 +232,7 @@ final class Locator
      */
     public function isEnabled(): bool
     {
-        return ! $this->isDisabled();
+        return $this->read('isEnabled', [], fn (): bool => ! $this->isDisabled());
     }
 
     /**
@@ -237,7 +241,7 @@ final class Locator
      */
     public function isDisabled(): bool
     {
-        return ($this->act('Reading the enabled state of', 'enabled')['disabled'] ?? null) === true;
+        return $this->read('isDisabled', [], fn (): bool => ($this->act('Reading the enabled state of', 'enabled')['disabled'] ?? null) === true);
     }
 
     /**
@@ -246,7 +250,9 @@ final class Locator
      */
     public function isAnyFocused(): bool
     {
-        return ($this->query('focused', strict: false)['focused'] ?? false) === true;
+        $expression = 'elements => elements.some(element => element.getRootNode().activeElement === element)';
+
+        return $this->read('evalOnSelectorAll', ['expression' => $expression], fn (): bool => ($this->query('focused', strict: false)['focused'] ?? false) === true, strict: false);
     }
 
     /**
@@ -268,7 +274,7 @@ final class Locator
             });
         };
 
-        $this->page->action(function () use ($click, $options): void {
+        $this->page->action('Frame', 'click', $this->params($options->params()), function () use ($click, $options): void {
             if ($options->timeout === null) {
                 $click();
 
@@ -290,7 +296,7 @@ final class Locator
      */
     public function hover(): void
     {
-        $this->page->action(fn () => $this->pointAt('The hover over', ['action' => 'hover'], function (float $x, float $y): void {
+        $this->page->action('Frame', 'hover', $this->params(), fn () => $this->pointAt('The hover over', ['action' => 'hover'], function (float $x, float $y): void {
             $this->page->mouse()->move($x, $y);
         }));
     }
@@ -302,7 +308,7 @@ final class Locator
      */
     public function dragTo(self $target): void
     {
-        $this->page->action(function () use ($target): void {
+        $this->page->action('Frame', 'dragAndDrop', ['source' => $this->name(), 'target' => $target->name(), 'strict' => $this->strict], function () use ($target): void {
             $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
             $mouse = $this->page->mouse();
 
@@ -327,7 +333,7 @@ final class Locator
      */
     public function fill(string $value): void
     {
-        $this->page->action(fn () => $this->fillAs('The fill of', $value));
+        $this->page->action('Frame', 'fill', $this->params(['value' => $value]), fn () => $this->fillAs('The fill of', $value));
     }
 
     /**
@@ -335,7 +341,7 @@ final class Locator
      */
     public function clear(): void
     {
-        $this->page->action(fn () => $this->fillAs('The clear of', ''));
+        $this->page->action('Frame', 'fill', $this->params(['value' => '']), fn () => $this->fillAs('The clear of', ''));
     }
 
     /**
@@ -349,7 +355,7 @@ final class Locator
     {
         $values = array_map(static fn (string|int $each): string => (string) $each, is_array($value) ? array_values($value) : [$value]);
 
-        $this->page->action(fn (): array => $this->act('The select of', 'select', $values));
+        $this->page->action('Frame', 'selectOption', $this->params(['options' => array_map(static fn (string $each): array => ['valueOrLabel' => $each], $values)]), fn (): array => $this->act('The select of', 'select', $values));
     }
 
     /**
@@ -357,7 +363,7 @@ final class Locator
      */
     public function check(): void
     {
-        $this->page->action(fn () => $this->setChecked('The check of', true));
+        $this->page->action('Frame', 'check', $this->params(), fn () => $this->setChecked('The check of', true));
     }
 
     /**
@@ -365,7 +371,7 @@ final class Locator
      */
     public function uncheck(): void
     {
-        $this->page->action(fn () => $this->setChecked('The uncheck of', false));
+        $this->page->action('Frame', 'uncheck', $this->params(), fn () => $this->setChecked('The uncheck of', false));
     }
 
     /**
@@ -374,7 +380,7 @@ final class Locator
      */
     public function type(string $text, int $delay = 0): void
     {
-        $this->page->action(function () use ($text, $delay): void {
+        $this->page->action('Frame', 'type', $this->params(['text' => $text, ...($delay > 0 ? ['delay' => $delay] : [])]), function () use ($text, $delay): void {
             $timeout = Defaults::callTimeout();
             $deadline = hrtime(true) + $timeout * 1_000_000;
 
@@ -407,7 +413,7 @@ final class Locator
         ]];
 
         // The wait checks the field without the file, so the file goes to the page once.
-        $this->page->action(function () use ($payloads): void {
+        $this->page->action('Frame', 'setInputFiles', $this->params(['payloads' => [['name' => basename($path), 'mimeType' => $payloads[0]['mimeType'], 'buffer' => '<Buffer>']]]), function () use ($payloads): void {
             $this->act('The upload into', 'file input');
             $this->act('The upload into', 'files', $payloads);
         });
@@ -419,7 +425,7 @@ final class Locator
      */
     public function inputValue(): string
     {
-        $value = $this->act('Reading the value of', 'input value')['value'] ?? null;
+        $value = $this->read('inputValue', [], fn (): mixed => $this->act('Reading the value of', 'input value')['value'] ?? null);
 
         return is_string($value) ? $value : '';
     }
@@ -435,7 +441,7 @@ final class Locator
             throw new InvalidArgumentException(sprintf("`%s` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.", $key));
         }
 
-        $this->page->action(function () use ($key): void {
+        $this->page->action('Frame', 'press', $this->params(['key' => $key]), function () use ($key): void {
             $this->act('The press of '.$key.' on', 'focus');
             $this->page->keyboard()->press($key);
         });
@@ -473,6 +479,32 @@ final class Locator
     public function frame(): Frame
     {
         return $this->frame ?? $this->page->frame();
+    }
+
+    /**
+     * The parameters of a call of `Frame` that 5.3.0 sends for this locator: its selector and its
+     * strictness, then those of the call.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function params(array $params = [], ?bool $strict = null): array
+    {
+        return ['selector' => $this->name(), 'strict' => $strict ?? $this->strict, ...$params];
+    }
+
+    /**
+     * Runs the read as the call of `Frame` that 5.3.0 sends for it, as `Page::trace()`.
+     *
+     * @template T
+     *
+     * @param  array<string, mixed>  $params
+     * @param  Closure(): T  $read
+     * @return T
+     */
+    private function read(string $method, array $params, Closure $read, ?bool $strict = null): mixed
+    {
+        return $this->page->trace('Frame', $method, $this->params($params, $strict), $read);
     }
 
     /**
@@ -721,8 +753,20 @@ final class Locator
      */
     private function until(string $what, callable $done, ?int $deadline): void
     {
+        $this->page->log(sprintf('waiting for locator(%s)', $this->name()));
+        $logged = null;
+
         try {
-            $this->page->waitFor(sprintf('%s `%s`', $what, $this->name()), $done(...), $deadline);
+            $this->page->waitFor(sprintf('%s `%s`', $what, $this->name()), function () use ($done, &$logged): bool {
+                $met = $done();
+
+                if (! $met && $this->reason !== null && $this->reason !== $logged) {
+                    $logged = $this->reason;
+                    $this->page->log('  - '.$logged);
+                }
+
+                return $met;
+            }, $deadline);
         } catch (TimeoutException $timeoutException) {
             throw $this->reason === null ? $timeoutException : $timeoutException->because($this->reason);
         } finally {

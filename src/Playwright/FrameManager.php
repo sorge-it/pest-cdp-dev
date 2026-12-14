@@ -38,9 +38,10 @@ final class FrameManager
     private const array WORKER_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'worker', 'exclude' => false]]];
 
     /**
-     * The events of a navigation that a wait of `Frame` reads, from every session of the tab.
+     * The events of a navigation that a wait of `Frame` reads, and the console and errors that the
+     * trace records, from every session of the tab.
      */
-    private const array RELAYED = ['Page.lifecycleEvent', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument'];
+    private const array RELAYED = ['Page.lifecycleEvent', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument', 'Runtime.consoleAPICalled', 'Runtime.exceptionThrown'];
 
     private readonly Frame $main;
 

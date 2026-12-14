@@ -22,6 +22,8 @@ use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
+use SorgeIt\PestPluginBrowserCdp\Support\Trace;
+use SorgeIt\PestPluginBrowserCdp\Support\TraceReporter;
 use SorgeIt\PestPluginBrowserCdp\Tests\App\TestCase as AppTestCase;
 use SorgeIt\PestPluginBrowserCdp\Tests\Example\TestCase as ExampleTestCase;
 use SorgeIt\PestPluginBrowserCdp\Tests\TestCase;
@@ -45,6 +47,7 @@ pest()->beforeEach(function (): void {
     // pest-plugin-browser; the suite leaves none behind, nor a snapshot or a diff view.
     failureScreenshot();
     removeSnapshots();
+    Trace::cleanup();
 })->in('DropIn', 'Browser', 'Page', 'Resilience', 'App', 'Example');
 
 uses(AppTestCase::class)->in('App');
@@ -68,6 +71,11 @@ if (getenv('CDP_WORKER_FIXTURES') === '1') {
 // before it hands the arguments to its plugins.
 if (getenv('CDP_WORKER_FIXTURES') === '1' && getenv('CDP_DIFF') === '1') {
     pest()->browser()->diff();
+}
+
+// A run that `tests/Page/TraceTest.php` starts with `trace()` or `trace(false)` in this file.
+if (getenv('CDP_WORKER_FIXTURES') === '1' && in_array(getenv('CDP_TRACE'), ['open', 'closed'], true)) {
+    pest()->browser()->trace(getenv('CDP_TRACE') === 'open');
 }
 
 // A run that `tests/DropIn/DebugTest.php` starts with `debug()` in this file.
@@ -509,6 +517,87 @@ function entries(string $directory): array
 }
 
 /**
+ * The entries of a ZIP archive by their names, read as the trace viewer reads them: through the
+ * central directory, also of ZIP64, each entry stored or compressed with deflate, its CRC-32
+ * checked.
+ *
+ * @return array<string, string>
+ */
+function zipEntries(string $file): array
+{
+    $bytes = (string) file_get_contents($file);
+    $end = strrpos($bytes, "PK\x05\x06");
+    assert($end !== false, 'The file '.$file.' has no end of a central directory.');
+    /** @var array{count: int, offset: int} $directory */
+    $directory = unpack('x10/vcount/x4/Voffset', $bytes, $end);
+
+    // ZIP64: the locator before the end names the record with the count and the offset.
+    if ($directory['count'] === 0xFFFF || $directory['offset'] === 0xFFFFFFFF) {
+        /** @var array{signature: int, record: int} $locator */
+        $locator = unpack('Vsignature/x4/Precord', $bytes, $end - 20);
+        assert($locator['signature'] === 0x07064B50);
+        /** @var array{signature: int, count: int, offset: int} $directory */
+        $directory = unpack('Vsignature/x28/Pcount/x8/Poffset', $bytes, $locator['record']);
+        assert($directory['signature'] === 0x06064B50);
+    }
+
+    $entries = [];
+    $at = $directory['offset'];
+
+    for ($index = 0; $index < $directory['count']; $index++) {
+        /** @var array{signature: int, method: int, crc: int, compressed: int, size: int, name: int, extra: int, comment: int, local: int} $entry */
+        $entry = unpack('Vsignature/x6/vmethod/x4/Vcrc/Vcompressed/Vsize/vname/vextra/vcomment/x8/Vlocal', $bytes, $at);
+        assert($entry['signature'] === 0x02014B50);
+        $name = substr($bytes, $at + 46, $entry['name']);
+        $entry = [...$entry, ...zip64Fields($entry, substr($bytes, $at + 46 + $entry['name'], $entry['extra']))];
+        /** @var array{signature: int, name: int, extra: int} $local */
+        $local = unpack('Vsignature/x22/vname/vextra', $bytes, $entry['local']);
+        assert($local['signature'] === 0x04034B50);
+        $data = substr($bytes, $entry['local'] + 30 + $local['name'] + $local['extra'], $entry['compressed']);
+        $content = $entry['method'] === 8 ? gzinflate($data) : $data;
+        assert(is_string($content) && strlen($content) === $entry['size'] && crc32($content) === $entry['crc'], 'The entry '.$name.' is broken.');
+        $entries[$name] = $content;
+        $at += 46 + $entry['name'] + $entry['extra'] + $entry['comment'];
+    }
+
+    return $entries;
+}
+
+/**
+ * The size, the compressed size and the offset of an entry of a central directory that its extra
+ * field of ZIP64 holds: each field of four bytes that is 0xFFFFFFFF, in that order.
+ *
+ * @param  array{size: int, compressed: int, local: int}  $entry
+ * @return array<string, int>
+ */
+function zip64Fields(array $entry, string $extra): array
+{
+    $fields = [];
+
+    for ($at = 0; $at + 4 <= strlen($extra); $at += 4 + $length) {
+        /** @var array{id: int, length: int} $block */
+        $block = unpack('vid/vlength', $extra, $at);
+        $length = $block['length'];
+
+        if ($block['id'] !== 1) {
+            continue;
+        }
+
+        $values = array_values((array) unpack('P*', substr($extra, $at + 4, $length)));
+
+        foreach (['size', 'compressed', 'local'] as $key) {
+            if ($entry[$key] === 0xFFFFFFFF) {
+                $value = array_shift($values);
+                assert(is_int($value));
+                $fields[$key] = $value;
+            }
+        }
+    }
+
+    return $fields;
+}
+
+/**
  * Removes a directory that a test made, with all it holds. It removes a link, never what the link
  * points to: the tree of `phpCopy()` holds links to the entries of `/`.
  */
@@ -726,7 +815,7 @@ function appendChildCoverage(string $coverage, string $output): void
  * `appendChildCoverage()` takes them.
  *
  * @param  list<string>  $arguments
- * @param  array<string, string>  $env
+ * @param  array<string, string|false>  $env  false removes a variable
  */
 function pestRun(array $arguments, array $env = [], ?string $coverage = null): Process
 {
@@ -748,6 +837,56 @@ function pestRun(array $arguments, array $env = [], ?string $coverage = null): P
         [...array_map(static fn (): false => false, $inherited), 'CDP_WORKER_FIXTURES' => '1', ...$env],
         timeout: 120,
     );
+}
+
+/**
+ * A run of `tests/Fixtures/trace`, whose second test fails, with an `open` and an `xdg-open` that
+ * note the address they get, and with a summary of GitHub Actions of its own. It runs outside CI
+ * unless `$env` names a variable of CI.
+ *
+ * @param  list<string>  $arguments
+ * @param  array<string, string>  $env
+ * @return array{output: string, exit: int, opened: list<string>, summary: string, traces: list<string>}
+ */
+function traceRun(array $arguments, array $env = []): array
+{
+    $bin = sys_get_temp_dir().'/cdp-trace-'.bin2hex(random_bytes(6));
+    mkdir($bin);
+    touch($bin.'/summary');
+
+    foreach (['open', 'xdg-open'] as $program) {
+        file_put_contents($bin.'/'.$program, "#!/bin/sh\nprintf '%s\\n' \"\$1\" >> '".$bin."/opened'\n");
+        chmod($bin.'/'.$program, 0o755);
+    }
+
+    /** @var list<string> $ci */
+    $ci = new ReflectionClassConstant(TraceReporter::class, 'CI')->getValue();
+    $coverage = childCoverage();
+    Trace::cleanup();
+
+    try {
+        $run = pestRun([...$arguments, 'tests/Fixtures/trace'], [...array_fill_keys($ci, false), 'PATH' => $bin.':'.getenv('PATH'), 'GITHUB_STEP_SUMMARY' => $bin.'/summary', ...$env], $coverage);
+        // A run of two tests takes seconds, more under coverage; a run that hangs fails the test,
+        // not the job.
+        $run->setTimeout($coverage === null ? 60 : 120);
+        $run->run();
+
+        if ($coverage !== null) {
+            appendChildCoverage($coverage, plainOutput($run));
+        }
+
+        return [
+            'output' => plainOutput($run),
+            'exit' => (int) $run->getExitCode(),
+            'opened' => is_file($bin.'/opened') ? (file($bin.'/opened', FILE_IGNORE_NEW_LINES) ?: []) : [],
+            'summary' => (string) file_get_contents($bin.'/summary'),
+            'traces' => array_map(Trace::relative(...), Trace::saved()),
+        ];
+    } finally {
+        removeTree($bin);
+        // The failed test of the run saved a screenshot too.
+        Quietly::run(static fn (): bool => unlink(Screenshot::path('it_fails_with_a_trace')));
+    }
 }
 
 /**
@@ -890,6 +1029,18 @@ function bufferedAnswers(): int
     assert(is_array($buffer));
 
     return count($buffer);
+}
+
+/**
+ * The ids of the calls whose answer the connection of this worker gives up. A test compares the
+ * ids, not their count: an answer to a call that an earlier test gave up may come in meanwhile
+ * and take its id out.
+ *
+ * @return list<int>
+ */
+function abandonedIds(): array
+{
+    return workerChrome()->connection()->abandoned();
 }
 
 /**

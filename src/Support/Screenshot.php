@@ -46,26 +46,14 @@ final class Screenshot
      */
     public static function save(string $binary, string $filename): string
     {
-        self::write(self::path($filename), (string) base64_decode($binary, true), 'The screenshot');
+        $path = self::path($filename);
+        Files::directoryOf($path);
+
+        if (file_put_contents($path, (string) base64_decode($binary, true)) === false) {
+            throw new BrowserException(sprintf('The screenshot %s could not be written.', $path));
+        }
 
         return $filename;
-    }
-
-    /**
-     * Writes the file below the directory of the screenshots, and makes its directory.
-     *
-     * @param  string  $what  the name of the file in the message, such as `The screenshot`
-     */
-    public static function write(string $path, string $bytes, string $what): void
-    {
-        // Another worker may make it at the same time.
-        if (! is_dir(dirname($path)) && ! Quietly::run(static fn (): bool => mkdir(dirname($path), 0o755, true)) && ! is_dir(dirname($path))) {
-            throw new BrowserException(sprintf('The directory of %s could not be created.', $path));
-        }
-
-        if (file_put_contents($path, $bytes) === false) {
-            throw new BrowserException(sprintf('%s %s could not be written.', $what, $path));
-        }
     }
 
     /**

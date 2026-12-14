@@ -16,6 +16,7 @@ use SorgeIt\PestPluginBrowserCdp\Playwright\InitScript;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use SorgeIt\PestPluginBrowserCdp\Support\Failure;
+use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 use SorgeIt\PestPluginBrowserCdp\Support\Url;
 
 /**
@@ -165,6 +166,10 @@ final class PendingAwaitablePage
             ...$options,
         ]);
         $context->addInitScript(InitScript::get());
+
+        if (Playwright::shouldTrace()) {
+            $context->trace(Screenshot::name());
+        }
 
         if ($host !== null) {
             ServerManager::instance()->http()->allowHost($host);

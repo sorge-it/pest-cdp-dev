@@ -16,9 +16,11 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use SorgeIt\PestPluginBrowserCdp\Support\Failure;
 use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
+use SorgeIt\PestPluginBrowserCdp\Support\Step;
 use Throwable;
 
 /**
@@ -88,11 +90,14 @@ final readonly class AwaitableWebpage
         }
 
         $count = Assert::getCount();
+        $run = fn (): mixed => in_array($name, PestPluginBrowser::NON_AWAITABLE, true) || Playwright::timeout() <= 1_000
+            ? $call()
+            : $this->repeat($call, in_array($name, self::READ_ONLY, true));
+        $tracing = $this->page->context()->tracing();
 
         try {
-            $result = in_array($name, PestPluginBrowser::NON_AWAITABLE, true) || Playwright::timeout() <= 1_000
-                ? $call()
-                : $this->repeat($call, in_array($name, self::READ_ONLY, true));
+            // As 5.3.0: the trace groups the calls of the step under its title and the line of the test.
+            $result = $tracing instanceof Tracing ? $tracing->group(Step::title($name, $arguments), Tracing::frames()[0] ?? null, $run) : $run();
         } catch (ExpectationFailedException $exception) {
             // As in pest-plugin-browser: under `withoutExceptionHandling()` the app's own error wins.
             $server->throwLastThrowableIfNeeded();

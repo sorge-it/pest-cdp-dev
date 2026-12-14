@@ -114,6 +114,8 @@ final class Context
      */
     private ?string $downloads = null;
 
+    private ?Tracing $tracing = null;
+
     /**
      * @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them
      */
@@ -311,8 +313,27 @@ final class Context
         // thread of their own, each a target, which `FrameManager` sets up and lets run.
         $page->send('Target.setAutoAttach', FrameManager::AUTO_ATTACH);
         $this->pages[] = $page;
+        $this->tracing()?->onPageOpen($page);
 
         return $page;
+    }
+
+    /**
+     * Starts the trace of the context, as `tracingStart` of 5.3.0 before the first page.
+     *
+     * @param  string  $title  the name of the test
+     */
+    public function trace(string $title): Tracing
+    {
+        return $this->tracing = Tracing::start($title, $this->options);
+    }
+
+    /**
+     * The trace of the context while it records, or null.
+     */
+    public function tracing(): ?Tracing
+    {
+        return $this->tracing?->path() === null ? null : $this->tracing;
     }
 
     /**

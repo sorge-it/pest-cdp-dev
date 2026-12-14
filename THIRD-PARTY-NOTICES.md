@@ -21,7 +21,7 @@ licenses are in [`LICENSES/`](LICENSES).
 | `src/Drivers/LaravelHttpServer.php` | The request to the app, its answer and its last error; from `v5.1.2`, the flush of the queued cookies before a request; from `v5.2.0`, the flush of the scoped instances after it; from `v5.3.0`, `app.url` and the origins of the URL generator at the host of each request, and the URL of a path on the host of `withHost()`, and `syncGeneratedUrls()` with the host of `Playwright::host()` | `src/Drivers/LaravelHttpServer.php` |
 | `src/Drivers/FormBody.php` | From `v5.1.2`, the fields and files of a multipart body | `src/Drivers/LaravelHttpServer.php` |
 | `src/Support/BrowserTestIdentifier.php` | Which test is a browser test; from `v5.3.0`, which test calls `debug()` | `src/Support/BrowserTestIdentifier.php` |
-| `src/Filters/UsesBrowserTestCaseMethodFilter.php` | The mark of a browser test; from `v5.3.0`, the window and `only()` of a test that calls `debug()`, and the window of `--debug` | `src/Filters/UsesBrowserTestCaseMethodFilter.php` |
+| `src/Filters/UsesBrowserTestCaseMethodFilter.php` | The mark of a browser test; from `v5.3.0`, the window and `only()` of a test that calls `debug()`, the window of `--debug`, and the cleanup of the traces | `src/Filters/UsesBrowserTestCaseMethodFilter.php` |
 | `src/GlobalState.php` | The list of cleanables and their call | `src/GlobalState.php` |
 | `src/Cleanables/Inertia.php` | All | `src/Cleanables/Inertia.php` |
 | `src/Cleanables/Livewire.php` | All | `src/Cleanables/Livewire.php` |
@@ -36,13 +36,13 @@ licenses are in [`LICENSES/`](LICENSES).
 | `src/Support/GuessLocator.php` | The order in which a selector is guessed, and its message | `src/Support/GuessLocator.php` |
 | `src/Support/Url.php` | The URL of `visit()` | `src/Support/ComputeUrl.php` |
 | `src/Support/Screenshot.php` | The directory and the names of the screenshots, and their cleanup | `src/Support/Screenshot.php` |
-| `src/Exceptions/BrowserExpectationFailedException.php` | The texts of the message; from `v5.3.0`, no screenshot with `--debug` | `src/Exceptions/BrowserExpectationFailedException.php` |
+| `src/Exceptions/BrowserExpectationFailedException.php` | The texts of the message; from `v5.3.0`, no screenshot with `--debug`, and the path of the trace | `src/Exceptions/BrowserExpectationFailedException.php` |
 | `src/Api/Webpage.php` | The assertions and their messages, also `assertNoSmoke()`, `assertNoConsoleLogs()`, `assertNoBrokenImages()` with its wait for `load`, `assertNoMissingImages()`, and `assertNoAccessibilityIssues()` with its waits, its levels, its filter and its message; the reads `value()`, `text()` and `attribute()`; the actions `click()`, `press()`, `fill()`, `type()`, `typeSlowly()` and the growth of its timeout, `append()`, `clear()`, `select()`, `radio()`, `check()`, `uncheck()`, `attach()`, `submit()`, `hover()` and `keys()`; `back()` and `forward()`; from `v5.3.0`, `offline()` and `online()`, the options of `click()` and `press()`, `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()`, `waitForKey()`, `wait()` without seconds, `withinFrame()` with its message, `screenshotElement()`, and `assertScreenshotMatches()` with its style, word for word, its waits before the picture, the name of its snapshot and `openDiff`, and `dd()`, `debug()`, `shell()` and `tinker()` | `src/Api/Concerns/InteractsWithFrames.php`, `src/Api/Concerns/InteractsWithScreen.php`, `src/Api/Concerns/MakesScreenshotAssertions.php`, `src/Api/Concerns/MakesElementAssertions.php`, `src/Api/Concerns/MakesConsoleAssertions.php`, `src/Api/Concerns/MakesUrlAssertions.php`, `src/Api/Concerns/InteractsWithElements.php`, `src/Api/Concerns/InteractsWithToolbar.php`, `src/Api/Concerns/InteractsWithTab.php`, `src/Api/Concerns/InteractsWithNetwork.php`, `src/Api/Webpage.php` |
-| `src/Api/AwaitableWebpage.php` | The repetition of a failing call | `src/Api/AwaitableWebpage.php`, `src/Execution.php` |
+| `src/Api/AwaitableWebpage.php` | The repetition of a failing call; from `v5.3.0`, the group of each call in the trace | `src/Api/AwaitableWebpage.php`, `src/Execution.php` |
 | `src/Support/PestPluginBrowser.php` | From `v5.3.0`, the calls that `AwaitableWebpage` makes once | `src/Api/AwaitableWebpage.php` |
 | `src/Playwright/Locator.php` | From `v5.3.0`, each option of `selectOption()` as a value or a label, and the file of `setInputFiles()` as its content, name and MIME type, with the message of a file it cannot read; `isAnyChecked()`, which reads the radios of a group as `assertRadioNotSelected()` does | `src/Playwright/Locator.php`, `src/Api/Concerns/MakesElementAssertions.php` |
 | `src/Playwright/locator.js` | From `v5.3.0`, `anyChecked()`, which asks each match in turn as `assertRadioNotSelected()` does, and the expression of `assertFocused()` in the operation `focused` | `src/Api/Concerns/MakesElementAssertions.php` |
-| `src/Api/PendingAwaitablePage.php` | The settings of a new page; from `v5.3.0`, `withCookie()`, `withCookies()` and the URL of a cookie without `url` and `domain`, `withHost()`, `geolocation()` and `from()`, and the host of `Playwright::host()` for a path | `src/Api/PendingAwaitablePage.php` |
+| `src/Api/PendingAwaitablePage.php` | The settings of a new page; from `v5.3.0`, `withCookie()`, `withCookies()` and the URL of a cookie without `url` and `domain`, `withHost()`, `geolocation()` and `from()`, and the host of `Playwright::host()` for a path, and the start of the trace | `src/Api/PendingAwaitablePage.php` |
 | `src/Api/From.php` | From `v5.3.0`, the cities and the settings of each | `src/Api/From.php` |
 | `src/Api/ArrayablePendingAwaitablePage.php` | From `v5.3.0`, all, with its message | `src/Api/ArrayablePendingAwaitablePage.php` |
 | `src/Browsable.php` | From `v5.3.0`, `visit()` with a list of URLs | `src/Browsable.php` |
@@ -51,12 +51,16 @@ licenses are in [`LICENSES/`](LICENSES).
 | `src/Support/ImageDiffView.php` | From `v5.3.0`, the page of `generate()`: its title, the tabs `Diff` and `Slider`, and the pictures in base64 | `src/Support/ImageDiffView.php` |
 | `src/Support/Shell.php` | From `v5.3.0`, `open()` with `open` on macOS and `xdg-open` elsewhere | `src/Support/Shell.php` |
 | `src/Exceptions/OptionNotSupportedInParallelException.php` | From `v5.3.0`, all | `src/Exceptions/OptionNotSupportedInParallelException.php` |
-| `src/Plugin.php` | From `v5.3.0`, the options `--headed`, `--diff`, `--debug`, `--browser` and `--slow-mo` in their order, with their messages, their checks with `--parallel` and their messages, the options for the workers, and the lines of a failed test with `--debug` | `src/Plugin.php`, `src/Execution.php` |
-| `src/Configuration.php` | From `v5.3.0`, `diff()`, `headed()`, `slowMo()` with its default, `debug()` and `withHost()` | `src/Configuration.php` |
-| `src/Playwright/Playwright.php` | From `v5.3.0`, `setShouldDiffOnScreenshotAssertions()` and `shouldShowDiffOnScreenshotAssertions()`, and `browser()`, `forget()`, `headed()`, `isHeadless()`, `setSlowMo()`, `slowMo()`, `setHost()`, `host()`, `setShouldDebugAssertions()`, `shouldDebugAssertions()`, `hasContexts()`, `setDefaultBrowserType()` and `defaultBrowserType()` with their defaults | `src/Playwright/Playwright.php` |
+| `src/Plugin.php` | From `v5.3.0`, the options `--headed`, `--diff`, `--debug`, `--trace`, `--browser` and `--slow-mo` in their order, with their messages, their checks with `--parallel` and their messages, the options for the workers, the lines of a failed test with `--debug`, the stop of the traces after each test and their report at the end of the run | `src/Plugin.php`, `src/Execution.php` |
+| `src/Configuration.php` | From `v5.3.0`, `diff()`, `headed()`, `slowMo()` with its default, `debug()`, `withHost()` and `trace()` | `src/Configuration.php` |
+| `src/Playwright/Playwright.php` | From `v5.3.0`, `setShouldDiffOnScreenshotAssertions()` and `shouldShowDiffOnScreenshotAssertions()`, and `browser()`, `forget()`, `headed()`, `isHeadless()`, `setSlowMo()`, `slowMo()`, `setHost()`, `host()`, `setShouldDebugAssertions()`, `shouldDebugAssertions()`, `hasContexts()`, `setDefaultBrowserType()`, `defaultBrowserType()`, `setShouldTrace()`, `shouldTrace()` and `shouldOpenTraces()` with their defaults | `src/Playwright/Playwright.php` |
 | `src/Playwright/BrowserFactory.php` | From `v5.3.0`, `close()`, `hasContexts()` and `reset()` of the browser | `src/Playwright/BrowserFactory.php` |
 | `src/Enums/BrowserType.php` | From `v5.3.0`, all | `src/Enums/BrowserType.php` |
 | `src/Exceptions/BrowserNotSupportedException.php` | From `v5.3.0`, all, with the message of a browser that is not supported | `src/Exceptions/BrowserNotSupportedException.php`, `src/Plugin.php` |
+| `src/Support/Step.php` | From `v5.3.0`, all: the title of a step with its arguments | `src/Support/Step.php` |
+| `src/Support/Trace.php` | From `v5.3.0`, the directory and the names of the traces, their order, the stacks of PHP with their sources in the archive, and their cleanup | `src/Support/Trace.php` |
+| `src/Support/TraceReporter.php` | From `v5.3.0`, the report at the end of the run: the summary of GitHub Actions with its heading and its list, and the lines of the traces that open | `src/Support/TraceReporter.php` |
+| `src/Playwright/Tracing.php` | From `v5.3.0`, the start of a trace named after the test, `stopAll()`, which saves the trace of a failed test, the groups of the steps with the file and the line of the test, and the stacks of PHP of each call | `src/Playwright/Tracing.php` |
 
 ## Playwright
 
@@ -88,6 +92,7 @@ licenses are in [`LICENSES/`](LICENSES).
 | `src/Playwright/Validator.php` | From `v1.65.1`, the checks of the validator and their messages, translated from TypeScript | `packages/protocol/src/validatorPrimitives.ts` |
 | `src/Playwright/ContextOptions.php` | From `v1.65.1`, the schemas of the options of a new context and of a navigation, the checks of `validateBrowserContextOptions()` and `verifyGeolocation()` with their messages, the checks of the names of the selector engines, the script that blocks service workers, and `normalizeProxySettings()` with its messages, translated from TypeScript | `packages/protocol/src/validator.ts`, `packages/playwright-core/src/server/browserContext.ts`, `packages/playwright-core/src/server/selectors.ts` |
 | `src/Profiles/Switches.php` | The value of `--blink-settings`; from `v1.65.1`, the flags that `_innerDefaultArgs()` sets only without a window | `packages/playwright-core/src/server/chromium/chromium.ts` |
+| `src/Playwright/Tracing.php` | From `v1.65.1`, the events of the format 10: the options of the context, `before` and `after` of each call and each group, the log of a call, the console with the preview of each argument, the event `page`, the error of a page with its name and message, and the frames of the screencast with their size, quality and throttle, translated from TypeScript | `packages/playwright-core/src/server/trace/recorder/tracing.ts`, `packages/playwright-core/src/server/screencast.ts`, `packages/playwright-core/src/server/chromium/crPage.ts`, `packages/playwright-core/src/server/chromium/crExecutionContext.ts`, `packages/playwright-core/src/server/chromium/crProtocolHelper.ts`, `packages/isomorphic/trace/versions/traceV10.ts` |
 | `src/Cdp/StartupLog.php` | From `v1.65.1`, the rewrite of the output of a browser with a window that ended at its start, for a missing X server, with `kNoXServerRunningError` word for word and `wrapInASCIIBox()`, translated from TypeScript | `packages/playwright-core/src/server/chromium/chromium.ts`, `packages/playwright-core/src/server/browserType.ts`, `packages/utils/ascii.ts` |
 
 The copyright notices of the sources, word for word:
@@ -138,6 +143,11 @@ The copyright notices of the sources, word for word:
 | `packages/utils/ascii.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/playwright-core/src/server/dispatchers/dispatcher.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/isomorphic/protocolMetainfo.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/trace/recorder/tracing.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/screencast.ts` | Copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/chromium/crExecutionContext.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
+| `packages/playwright-core/src/server/chromium/crProtocolHelper.ts` | Copyright 2017 Google Inc. All rights reserved. Modifications copyright (c) Microsoft Corporation. |
+| `packages/isomorphic/trace/versions/traceV10.ts` | Copyright (c) Microsoft Corporation. |
 
 ## pixelmatch
 

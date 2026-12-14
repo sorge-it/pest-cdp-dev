@@ -221,7 +221,7 @@ final class Keyboard
      */
     public function down(string $key): void
     {
-        $this->page->action(function () use ($key): void {
+        $this->page->action('Page', 'keyboardDown', ['key' => $key], function () use ($key): void {
             $description = $this->describe($key);
             $repeat = isset($this->pressed[$description['code']]);
             $this->pressed[$description['code']] = true;
@@ -256,7 +256,7 @@ final class Keyboard
      */
     public function up(string $key): void
     {
-        $this->page->action(function () use ($key): void {
+        $this->page->action('Page', 'keyboardUp', ['key' => $key], function () use ($key): void {
             $description = $this->describe($key);
             $this->modifiers = array_values(array_diff($this->modifiers, [$description['key']]));
             unset($this->pressed[$description['code']]);
@@ -280,7 +280,7 @@ final class Keyboard
      */
     public function press(string $combination, float $delay = 0.0): void
     {
-        $this->page->action(function () use ($combination, $delay): void {
+        $this->page->action('Page', 'keyboardPress', ['key' => $combination, ...($delay > 0 ? ['delay' => $delay] : [])], function () use ($combination, $delay): void {
             $keys = self::split($combination);
             $key = array_pop($keys);
 
@@ -312,7 +312,7 @@ final class Keyboard
      */
     public function type(string $text, int $delay, int $deadline): bool
     {
-        return $this->page->action(function () use ($text, $delay, $deadline): bool {
+        return $this->page->action('Page', 'keyboardType', ['text' => $text, ...($delay > 0 ? ['delay' => $delay] : [])], function () use ($text, $delay, $deadline): bool {
             foreach (mb_str_split($text) as $character) {
                 if (hrtime(true) >= $deadline) {
                     return false;
@@ -341,7 +341,7 @@ final class Keyboard
      */
     public function insertText(string $text): void
     {
-        $this->page->action(function () use ($text): void {
+        $this->page->action('Page', 'keyboardInsertText', ['text' => $text], function () use ($text): void {
             $this->page->send('Input.insertText', ['text' => $text]);
         });
     }

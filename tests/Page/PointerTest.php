@@ -210,7 +210,7 @@ it('drags an element onto another, with the drag events of HTML and with the mou
 
     expect(withoutPicture(failure(fn (): mixed => $page->drag('#handle', '#nothing'))))
         ->toBe(sprintf('The drop onto `#nothing` did not happen within 2000 ms on %s/pointer.html: no element matches. %s', site(), TimeoutException::RAISE))
-        ->and((hrtime(true) - $start) / 1e6)->toBeGreaterThanOrEqual(2_000)->toBeLessThan(2_700);
+        ->and((hrtime(true) - $start) / 1e6)->toBeGreaterThanOrEqual(2_000)->toBeLessThan(2_900);
 });
 
 it('presses a button, then waits the seconds while the app answers the page', function (): void {

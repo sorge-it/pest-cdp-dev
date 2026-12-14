@@ -209,6 +209,16 @@
   names why it ends here.
 - `Execution` and the exceptions of the Node server of pest-plugin-browser are out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
+- `--trace`, `trace()` of `pest()->browser()`, `Playwright::setShouldTrace()`,
+  `Playwright::shouldTrace()` and `Playwright::shouldOpenTraces()` record a trace of each browser
+  test in the format of Playwright 1.65.1, with the steps of the test, the calls to the browser, a
+  screencast, the console and the PHP stacks. A failed test keeps its trace in
+  `tests/Browser/Traces`, and its failure names the file and https://trace.playwright.dev. Once the
+  run has ended, it opens that page, unless the run is on CI or `trace(false)` is set; on CI, the
+  summary of GitHub Actions lists each trace. `--trace` reaches each worker of `--parallel`.
+  [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
+  and [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names why the run opens no viewer of Node.
 
 ## 0.1.1 - 2026-12-11
 

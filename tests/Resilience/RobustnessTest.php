@@ -69,9 +69,8 @@ it('drops the answer of a call that timed out when it arrives later (C2)', funct
     $page = visit(site().'/index.html')->page();
     $page->send('Runtime.evaluate', ['expression' => '1']);
 
-    $chrome = workerChrome();
     // An earlier test may have given up a call on a page that closed; its id is forgotten later.
-    $before = $chrome->connection()->abandoned();
+    $before = abandonedIds();
 
     $late = static fn (): array => $page->send('Runtime.evaluate', ['expression' => 'new Promise(r => setTimeout(() => r("x".repeat(1e6)), 300))', 'awaitPromise' => true], 50);
 
@@ -85,7 +84,7 @@ it('drops the answer of a call that timed out when it arrives later (C2)', funct
 
     expect(data_get($next, 'result.value'))->toBe(1)
         ->and(bufferedAnswers())->toBe(0)
-        ->and($chrome->connection()->abandoned())->toBe($before);
+        ->and(array_diff(abandonedIds(), $before))->toBe([]);
 });
 
 it('fails a call whose answer is over the limit at once and names it, and runs it once', function (): void {
@@ -108,12 +107,14 @@ it('fails a call whose answer is over the limit at once and names it, and runs i
 it('fails a call whose answer would not fit in the memory when read, below the limit of bytes', function (): void {
     $page = visit(site().'/index.html');
     $limit = ini_get('memory_limit');
-    ini_set('memory_limit', '128M');
+    // 32 MB over what the run holds: a fixed limit left too little under coverage to receive the rows at all.
+    $megabytes = (memory_get_usage(true) >> 20) + 32;
+    ini_set('memory_limit', $megabytes.'M');
 
     try {
         // 4.8 MB of rows took more than 128 MB to read.
         expect(fn (): mixed => $page->script('Array.from({length: 60000}, (_, i) => ({id: i, name: "row " + i}))'))
-            ->toThrow(ExpectationFailedException::class, 'more than the memory_limit of 128 MB leaves')
+            ->toThrow(ExpectationFailedException::class, 'more than the memory_limit of '.$megabytes.' MB leaves')
             ->and($page->script('Array.from({length: 1000}, (_, i) => ({id: i}))'))->toHaveCount(1000);
 
         // Data in the text of a page, such as the points of a map, costs its bytes, not more.

@@ -146,12 +146,13 @@ final class PendingAwaitablePage
     /**
      * As pest-plugin-browser, the options of `visit()` go to the context and to `goto()`, each of
      * which drops a key it does not know, and the option `host` to the URL. A `host` that is not a
-     * string counts for nothing, and so does a `host` for a full URL.
+     * string counts for nothing, and so does a `host` for a full URL. Without one, a path takes
+     * the host of `Playwright::host()`.
      */
     private function open(): AwaitableWebpage
     {
         $options = $this->options;
-        $host = is_string($options['host'] ?? null) && str_starts_with($this->url, '/') ? $options['host'] : null;
+        $host = str_starts_with($this->url, '/') ? (is_string($options['host'] ?? null) ? $options['host'] : Playwright::host()) : null;
         unset($options['host']);
 
         $userAgent = Defaults::userAgent();

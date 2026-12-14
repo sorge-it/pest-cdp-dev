@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp;
 
 use BadMethodCallException;
+use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
+use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -73,6 +75,58 @@ final readonly class Configuration
      */
     public function inChrome(): self
     {
+        Playwright::setDefaultBrowserType(BrowserType::CHROME);
+
+        return $this;
+    }
+
+    /**
+     * Starts the browser with a window, which needs a Chrome with a window in
+     * `CDP_BROWSER_CHROME`.
+     */
+    public function headed(): self
+    {
+        Playwright::headed();
+
+        return $this;
+    }
+
+    /**
+     * Each action waits the milliseconds after it.
+     */
+    public function slowMo(int $milliseconds = Playwright::DEFAULT_SLOW_MO): self
+    {
+        Playwright::setSlowMo($milliseconds);
+
+        return $this;
+    }
+
+    /**
+     * Opens each path of `visit()` on the host, unless the page names its own; null for the
+     * address of the app server. While the app server runs, `app.url` and the URL generator follow
+     * at once.
+     */
+    public function withHost(?string $host): self
+    {
+        Playwright::setHost($host);
+
+        $http = ServerManager::instance()->http();
+
+        if ($http instanceof LaravelHttpServer) {
+            $http->syncGeneratedUrls();
+        }
+
+        return $this;
+    }
+
+    /**
+     * Gives each browser test a window, and stops after a failed one with an open page until a key
+     * is pressed.
+     */
+    public function debug(): self
+    {
+        Playwright::setShouldDebugAssertions();
+
         return $this;
     }
 }

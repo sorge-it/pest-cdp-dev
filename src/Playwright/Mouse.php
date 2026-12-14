@@ -17,7 +17,9 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 /**
  * The mouse of a page, as in Playwright: its point and its buttons stay between calls, and each
  * event carries the modifiers of the keyboard. A move with the left button down that starts a
- * drag of HTML hands it to Chrome as drag events, as Playwright does in Chromium.
+ * drag of HTML hands it to Chrome as drag events, as Playwright does in Chromium. Each public call
+ * that sends input is one action, which waits once for slowMo, as `mouseMove`, `mouseDown`,
+ * `mouseUp` and `mouseClick` in `protocolMetainfo.ts`.
  *
  * @internal
  */
@@ -91,20 +93,22 @@ final class Mouse
      */
     public function move(float $x, float $y, int $steps = 1, bool $forClick = false): void
     {
-        [$fromX, $fromY] = [$this->x, $this->y];
-        [$this->x, $this->y] = [$x, $y];
+        $this->page->action(function () use ($x, $y, $steps, $forClick): void {
+            [$fromX, $fromY] = [$this->x, $this->y];
+            [$this->x, $this->y] = [$x, $y];
 
-        for ($step = 1; $step <= $steps; $step++) {
-            $middleX = $fromX + ($x - $fromX) * ($step / $steps);
-            $middleY = $fromY + ($y - $fromY) * ($step / $steps);
-            $move = fn (): array => $this->page->send(...$this->moved($middleX, $middleY));
+            for ($step = 1; $step <= $steps; $step++) {
+                $middleX = $fromX + ($x - $fromX) * ($step / $steps);
+                $middleY = $fromY + ($y - $fromY) * ($step / $steps);
+                $move = fn (): array => $this->page->send(...$this->moved($middleX, $middleY));
 
-            if ($forClick) {
-                $move();
-            } else {
-                $this->dragOrMove($middleX, $middleY, $move);
+                if ($forClick) {
+                    $move();
+                } else {
+                    $this->dragOrMove($middleX, $middleY, $move);
+                }
             }
-        }
+        });
     }
 
     /**
@@ -112,11 +116,13 @@ final class Mouse
      */
     public function down(string $button = 'left', int $clickCount = 1): void
     {
-        $call = $this->pressed($button, $clickCount);
+        $this->page->action(function () use ($button, $clickCount): void {
+            $call = $this->pressed($button, $clickCount);
 
-        if ($call !== null) {
-            $this->page->send(...$call);
-        }
+            if ($call !== null) {
+                $this->page->send(...$call);
+            }
+        });
     }
 
     /**
@@ -124,7 +130,9 @@ final class Mouse
      */
     public function up(string $button = 'left', int $clickCount = 1): void
     {
-        $this->page->send(...$this->released($button, $clickCount));
+        $this->page->action(function () use ($button, $clickCount): void {
+            $this->page->send(...$this->released($button, $clickCount));
+        });
     }
 
     /**
@@ -136,42 +144,44 @@ final class Mouse
      */
     public function click(float $x, float $y, string $button = 'left', int $clickCount = 1, float $delay = 0.0, ?int $steps = null): void
     {
-        if ($delay !== 0.0) {
-            $this->move($x, $y, $steps ?? 1, forClick: true);
+        $this->page->action(function () use ($x, $y, $button, $clickCount, $delay, $steps): void {
+            if ($delay !== 0.0) {
+                $this->move($x, $y, $steps ?? 1, forClick: true);
 
-            for ($count = 1; $count <= $clickCount; $count++) {
-                $this->down($button, $count);
-                $this->page->wait(max($delay, 0.0) / 1_000);
-                $this->up($button, $count);
-
-                if ($count < $clickCount) {
+                for ($count = 1; $count <= $clickCount; $count++) {
+                    $this->down($button, $count);
                     $this->page->wait(max($delay, 0.0) / 1_000);
+                    $this->up($button, $count);
+
+                    if ($count < $clickCount) {
+                        $this->page->wait(max($delay, 0.0) / 1_000);
+                    }
                 }
+
+                return;
             }
 
-            return;
-        }
+            $calls = [];
 
-        $calls = [];
+            if ($steps !== null && $steps > 1) {
+                $this->move($x, $y, $steps, forClick: true);
+            } else {
+                // With fewer than one step, the point changes and no move goes out, as in Playwright.
+                $calls = ($steps ?? 1) === 1 ? [$this->moved($x, $y)] : [];
+                [$this->x, $this->y] = [$x, $y];
+            }
 
-        if ($steps !== null && $steps > 1) {
-            $this->move($x, $y, $steps, forClick: true);
-        } else {
-            // With fewer than one step, the point changes and no move goes out, as in Playwright.
-            $calls = ($steps ?? 1) === 1 ? [$this->moved($x, $y)] : [];
-            [$this->x, $this->y] = [$x, $y];
-        }
+            for ($count = 1; $count <= $clickCount; $count++) {
+                $calls[] = $this->pressed($button, $count);
+                $calls[] = $this->released($button, $count);
+            }
 
-        for ($count = 1; $count <= $clickCount; $count++) {
-            $calls[] = $this->pressed($button, $count);
-            $calls[] = $this->released($button, $count);
-        }
+            $calls = array_values(array_filter($calls));
 
-        $calls = array_values(array_filter($calls));
-
-        if ($calls !== []) {
-            $this->page->sendAll($calls);
-        }
+            if ($calls !== []) {
+                $this->page->sendAll($calls);
+            }
+        });
     }
 
     /**

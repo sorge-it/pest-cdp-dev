@@ -15,7 +15,8 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 /**
  * The keyboard of a page, as in Playwright, with the US layout and the names of its keys: a code,
  * such as `Digit2`, a key, such as `2`, or a shifted key, such as `@`. It holds the keys and the
- * modifiers that are down, for each event after them.
+ * modifiers that are down, for each event after them. Each public call that sends input is one
+ * action, which waits once for slowMo, as the methods `keyboard*` in `protocolMetainfo.ts`.
  *
  * @phpstan-type Key array{key: string, code: string, keyCode: int, text: string, location: int}
  *
@@ -220,32 +221,34 @@ final class Keyboard
      */
     public function down(string $key): void
     {
-        $description = $this->describe($key);
-        $repeat = isset($this->pressed[$description['code']]);
-        $this->pressed[$description['code']] = true;
+        $this->page->action(function () use ($key): void {
+            $description = $this->describe($key);
+            $repeat = isset($this->pressed[$description['code']]);
+            $this->pressed[$description['code']] = true;
 
-        if (isset(self::MODIFIERS[$description['key']]) && ! in_array($description['key'], $this->modifiers, true)) {
-            $this->modifiers[] = $description['key'];
-        }
+            if (isset(self::MODIFIERS[$description['key']]) && ! in_array($description['key'], $this->modifiers, true)) {
+                $this->modifiers[] = $description['key'];
+            }
 
-        // As Playwright: Escape ends a drag of HTML instead.
-        if ($description['code'] === 'Escape' && $this->page->mouse()->cancelDrag()) {
-            return;
-        }
+            // As Playwright: Escape ends a drag of HTML instead.
+            if ($description['code'] === 'Escape' && $this->page->mouse()->cancelDrag()) {
+                return;
+            }
 
-        $this->page->send('Input.dispatchKeyEvent', [
-            'type' => $description['text'] === '' ? 'rawKeyDown' : 'keyDown',
-            'modifiers' => $this->mask(),
-            'windowsVirtualKeyCode' => $description['keyCode'],
-            'code' => $description['code'],
-            'commands' => $this->commands($description['code']),
-            'key' => $description['key'],
-            'text' => $description['text'],
-            'unmodifiedText' => $description['text'],
-            'autoRepeat' => $repeat,
-            'location' => $description['location'],
-            'isKeypad' => $description['location'] === 3,
-        ]);
+            $this->page->send('Input.dispatchKeyEvent', [
+                'type' => $description['text'] === '' ? 'rawKeyDown' : 'keyDown',
+                'modifiers' => $this->mask(),
+                'windowsVirtualKeyCode' => $description['keyCode'],
+                'code' => $description['code'],
+                'commands' => $this->commands($description['code']),
+                'key' => $description['key'],
+                'text' => $description['text'],
+                'unmodifiedText' => $description['text'],
+                'autoRepeat' => $repeat,
+                'location' => $description['location'],
+                'isKeypad' => $description['location'] === 3,
+            ]);
+        });
     }
 
     /**
@@ -253,19 +256,21 @@ final class Keyboard
      */
     public function up(string $key): void
     {
-        $description = $this->describe($key);
-        $this->modifiers = array_values(array_diff($this->modifiers, [$description['key']]));
-        unset($this->pressed[$description['code']]);
+        $this->page->action(function () use ($key): void {
+            $description = $this->describe($key);
+            $this->modifiers = array_values(array_diff($this->modifiers, [$description['key']]));
+            unset($this->pressed[$description['code']]);
 
-        $this->page->send('Input.dispatchKeyEvent', [
-            'type' => 'keyUp',
-            'modifiers' => $this->mask(),
-            'key' => $description['key'],
-            'windowsVirtualKeyCode' => $description['keyCode'],
-            'code' => $description['code'],
-            'location' => $description['location'],
-            'isKeypad' => $description['location'] === 3,
-        ]);
+            $this->page->send('Input.dispatchKeyEvent', [
+                'type' => 'keyUp',
+                'modifiers' => $this->mask(),
+                'key' => $description['key'],
+                'windowsVirtualKeyCode' => $description['keyCode'],
+                'code' => $description['code'],
+                'location' => $description['location'],
+                'isKeypad' => $description['location'] === 3,
+            ]);
+        });
     }
 
     /**
@@ -275,24 +280,26 @@ final class Keyboard
      */
     public function press(string $combination, float $delay = 0.0): void
     {
-        $keys = self::split($combination);
-        $key = array_pop($keys);
+        $this->page->action(function () use ($combination, $delay): void {
+            $keys = self::split($combination);
+            $key = array_pop($keys);
 
-        foreach ($keys as $each) {
-            $this->down($each);
-        }
+            foreach ($keys as $each) {
+                $this->down($each);
+            }
 
-        $this->down($key);
+            $this->down($key);
 
-        if ($delay > 0) {
-            $this->page->wait($delay / 1_000);
-        }
+            if ($delay > 0) {
+                $this->page->wait($delay / 1_000);
+            }
 
-        $this->up($key);
+            $this->up($key);
 
-        foreach (array_reverse($keys) as $each) {
-            $this->up($each);
-        }
+            foreach (array_reverse($keys) as $each) {
+                $this->up($each);
+            }
+        });
     }
 
     /**
@@ -305,25 +312,27 @@ final class Keyboard
      */
     public function type(string $text, int $delay, int $deadline): bool
     {
-        foreach (mb_str_split($text) as $character) {
-            if (hrtime(true) >= $deadline) {
-                return false;
+        return $this->page->action(function () use ($text, $delay, $deadline): bool {
+            foreach (mb_str_split($text) as $character) {
+                if (hrtime(true) >= $deadline) {
+                    return false;
+                }
+
+                if (self::find($character) !== null) {
+                    $this->press($character, $delay);
+
+                    continue;
+                }
+
+                if ($delay > 0) {
+                    $this->page->wait($delay / 1_000);
+                }
+
+                $this->insertText($character);
             }
 
-            if (self::find($character) !== null) {
-                $this->press($character, $delay);
-
-                continue;
-            }
-
-            if ($delay > 0) {
-                $this->page->wait($delay / 1_000);
-            }
-
-            $this->insertText($character);
-        }
-
-        return true;
+            return true;
+        });
     }
 
     /**
@@ -332,7 +341,9 @@ final class Keyboard
      */
     public function insertText(string $text): void
     {
-        $this->page->send('Input.insertText', ['text' => $text]);
+        $this->page->action(function () use ($text): void {
+            $this->page->send('Input.insertText', ['text' => $text]);
+        });
     }
 
     /**

@@ -194,7 +194,14 @@ jobs:
           # 100 ms for it, and can break the file; 5.0.1 fixed that (its commit ca80eb3). 1 TiB per
           # process leaves pokio one process, so no fork waits.
           FORK_MEM_PER_PROC: ${{ contains(matrix.stack, 'pest-4') && '1099511627776' || '' }}
-        run: composer test
+        # On macOS, the test of headed() starts the Chrome of the runner, which has a window, with
+        # its ChromeDriver.
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            export CDP_HEADED_CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+            export CDP_HEADED_CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver"
+          fi
+          composer test
 
       # The suite runs once: its coverage takes the place of test:unit.
       - name: Test with coverage

@@ -46,22 +46,12 @@ function notBuilt(string $class): array
     return array_values(array_diff(PestPluginBrowser::METHODS[$class], built($class), PestPluginBrowser::OUT_OF_SCOPE[$class] ?? []));
 }
 
-it('throws for each method of a page that is not built, and names it', function (): void {
-    $page = visit(site().'/index.html');
-    $page->url();
-
-    foreach (notBuilt('Api\Webpage') as $method) {
-        expect(fn (): mixed => $page->{$method}())
-            ->toThrow(NotImplementedException::class, 'Webpage::'.$method.'() of pest-plugin-browser is not built');
-    }
-});
-
 it('names the table of the README in the message of a method that is not built, the section What it does not do yet for a command-line option, and the section Scope for one out of scope', function (): void {
     $anchors = headingAnchors((string) file_get_contents(__DIR__.'/../../README.md'));
 
     expect(NotImplementedException::method('Webpage', 'screenshotElement')->getMessage())->toEndWith(NotImplementedException::TABLE)
         ->and(NotImplementedException::method('Configuration', 'httpServer')->getMessage())->toEndWith(NotImplementedException::SCOPE)
-        ->and(NotImplementedException::commandOption('--headed')->getMessage())->toEndWith(NotImplementedException::OPTIONS)
+        ->and(NotImplementedException::commandOption('--trace')->getMessage())->toEndWith(NotImplementedException::OPTIONS)
         ->and($anchors)->toContain(parse_url(NotImplementedException::TABLE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::SCOPE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::OPTIONS, PHP_URL_FRAGMENT));
 });
 
@@ -219,8 +209,17 @@ it('runs headless and closes the browser of the worker, as Playwright of pest-pl
 
     $before = browsers();
     Playwright::close();
+    $headless = Playwright::isHeadless();
 
-    expect(Playwright::isHeadless())->toBeTrue()
+    try {
+        Playwright::headed();
+        $headed = Playwright::isHeadless();
+    } finally {
+        new ReflectionProperty(Playwright::class, 'headless')->setValue(null, true);
+    }
+
+    expect($headless)->toBeTrue()
+        ->and($headed)->toBeFalse()
         ->and($before)->toHaveCount(1)
         ->and(browsers())->toBe([]);
 });

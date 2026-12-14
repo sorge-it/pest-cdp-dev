@@ -23,6 +23,11 @@ use Throwable;
 final class Chrome
 {
     /**
+     * The bytes of the end of the error output that the message of a failed start shows.
+     */
+    private const int LOGS = 4_096;
+
+    /**
      * The browsers that still run, which the end of PHP closes. One that ended leaves the list,
      * so a run that starts many browsers holds none it closed.
      *
@@ -61,6 +66,13 @@ final class Chrome
      */
     public static function start(string $binary, int $timeout, ?string $directory = null): self
     {
+        $headed = ! Playwright::isHeadless();
+
+        // As Playwright, which starts `chromium`, not `chromium-headless-shell`, for a window.
+        if ($headed && basename($binary) === 'chrome-headless-shell') {
+            throw new BrowserException(sprintf('%s has no window: chrome-headless-shell runs only headless. For headed(), --headed and --debug, set CDP_BROWSER_CHROME to a Chrome with a window, such as /usr/bin/google-chrome, and CDP_BROWSER_CHROMEDRIVER to its ChromeDriver.', $binary));
+        }
+
         $arguments = Chromium::arguments();
         $directory ??= sys_get_temp_dir();
         // Also loads `UserDataDirectory` before the lock can take the last free descriptor.
@@ -76,7 +88,9 @@ final class Chrome
             // Mutate, the descriptor of `['file', …]` is closed before the child starts.
             0 => ['null'],
             1 => ['null'],
-            2 => ['null'],
+            // A browser with a window writes why it ended at its start, such as a missing X
+            // server, to its error output. PHP reads it until the start returns, then closes it.
+            2 => $headed ? ['pipe', 'w'] : ['null'],
             3 => ['pipe', 'r'],
             4 => ['pipe', 'w'],
             5 => $lock,
@@ -91,6 +105,14 @@ final class Chrome
 
         $pid = proc_get_status($process)['pid'];
         $watchdog = null;
+        $log = $pipes[2] ?? null;
+        unset($pipes[2]);
+
+        // Read without a wait: a process of the browser that is still running, such as its crash
+        // handler, may hold the pipe open after the browser ended.
+        if (is_resource($log)) {
+            stream_set_blocking($log, false);
+        }
 
         try {
             $unused = [];
@@ -106,7 +128,7 @@ final class Chrome
             }
 
             $connection = new Connection(new Pipe($pipes[3], $pipes[4]), null, $timeout);
-            self::await($process, $connection, $binary, $timeout);
+            self::await($process, $connection, $binary, $timeout, $log);
             // The calls of chrome-php take the call timeout, which may be short; the start has its own.
             $browser = Playwright::usingTimeout($timeout, static fn (): Browser => new Browser($connection));
         } catch (Throwable $throwable) {
@@ -120,6 +142,12 @@ final class Chrome
             fclose($lock);
 
             throw $throwable instanceof BrowserException ? $throwable : new BrowserException(sprintf('%s did not start: %s', $binary, $throwable->getMessage()), previous: $throwable);
+        } finally {
+            // From here on, the error output of the browser goes nowhere and cannot grow. A write to
+            // the closed pipe fails; Chrome ignores SIGPIPE, as PHP does, whose setting it inherits.
+            if (is_resource($log)) {
+                fclose($log);
+            }
         }
 
         $chrome = new self($process, $pipes, $pid, $watchdog, $profile, $lock, $connection, $browser, $arguments, posix_getpid());
@@ -326,10 +354,13 @@ final class Chrome
      * Waits for the first answer on the pipe, and names the exit code of a browser that ends before.
      *
      * @param  resource  $process
+     * @param  resource|null  $log  the error output of the browser, if a pipe holds it; read in
+     *                              each round, so a full pipe cannot block the browser
      */
-    private static function await(mixed $process, Connection $connection, string $binary, int $timeout): void
+    private static function await(mixed $process, Connection $connection, string $binary, int $timeout, mixed $log): void
     {
         $deadline = hrtime(true) + $timeout * 1_000_000;
+        $output = '';
 
         try {
             $reader = $connection->sendMessage(new Message('Browser.getVersion'));
@@ -338,14 +369,15 @@ final class Chrome
         }
 
         while (! $reader?->checkForResponse()) {
+            $output = self::append($output, self::read($log));
             $status = proc_get_status($process);
 
             if (! $status['running']) {
-                throw self::ended($binary, $status['exitcode']);
+                throw self::ended($binary, $status['exitcode'], self::logs($log, $output));
             }
 
             if (! $reader instanceof ResponseReader) {
-                throw self::closed($process, $binary);
+                throw self::closed($process, $binary, $log, $output);
             }
 
             if (hrtime(true) >= $deadline) {
@@ -355,7 +387,7 @@ final class Chrome
             try {
                 $connection->waitForData(0.01);
             } catch (GoneException) {
-                throw self::closed($process, $binary);
+                throw self::closed($process, $binary, $log, $output);
             }
         }
     }
@@ -367,12 +399,15 @@ final class Chrome
      * rounds.
      *
      * @param  resource  $process
+     * @param  resource|null  $log
+     * @param  string  $output  what the browser wrote to its error output so far
      */
-    private static function closed(mixed $process, string $binary): BrowserException
+    private static function closed(mixed $process, string $binary, mixed $log, string $output): BrowserException
     {
         $deadline = hrtime(true) + 1_000_000_000;
 
         while (proc_get_status($process)['running'] && hrtime(true) < $deadline) {
+            $output = self::append($output, self::read($log));
             usleep(10_000);
         }
 
@@ -380,12 +415,72 @@ final class Chrome
 
         return $status['running']
             ? new BrowserException(sprintf('%s closed its DevTools pipe before it responded.', $binary))
-            : self::ended($binary, $status['exitcode']);
+            : self::ended($binary, $status['exitcode'], self::logs($log, $output));
     }
 
-    private static function ended(string $binary, int $code): BrowserException
+    /**
+     * Names the exit code, and the error output after `Browser logs:` as Playwright does: the hint
+     * of Playwright for an output that it rewrites, such as of a missing X server, or else the end
+     * of the output. A browser without a window writes to /dev/null, so the message tells how to
+     * read its output.
+     *
+     * @param  string|null  $logs  the error output; null for a browser without a window
+     */
+    private static function ended(string $binary, int $code, ?string $logs): BrowserException
     {
-        return new BrowserException(sprintf('%s ended with exit code %d before it responded on its DevTools pipe. Start it by hand with --headless --no-sandbox --dump-dom about:blank to read its output.', $binary, $code));
+        $message = sprintf('%s ended with exit code %d before it responded on its DevTools pipe.', $binary, $code);
+
+        if ($logs === null) {
+            return new BrowserException($message.' Start it by hand with --headless --no-sandbox --dump-dom about:blank to read its output.');
+        }
+
+        $hint = StartupLog::rewrite($logs);
+        $logs = trim($logs);
+
+        if ($hint === '' && strlen($logs) > self::LOGS) {
+            // From the first whole line within the last bytes; without one, from a whole character.
+            $start = strlen($logs) - self::LOGS;
+            $break = $logs[$start - 1] === "\n" ? $start - 1 : strpos($logs, "\n", $start);
+            $logs = $break === false ? mb_strcut($logs, $start, null, 'UTF-8') : substr($logs, $break + 1);
+        }
+
+        return new BrowserException($message.match (true) {
+            $hint !== '' => $hint,
+            $logs !== '' => "\nBrowser logs:\n\n".$logs,
+            default => '',
+        });
+    }
+
+    /**
+     * The error output of a browser with a window: what was read, and the rest in the pipe.
+     *
+     * @param  resource|null  $log
+     */
+    private static function logs(mixed $log, string $output): ?string
+    {
+        return is_resource($log) ? self::append($output, self::read($log)) : null;
+    }
+
+    /**
+     * The output with the part read after it, bounded to twice what a message shows. A line that
+     * `StartupLog` rewrites stays, before the end.
+     */
+    private static function append(string $output, string $read): string
+    {
+        $output .= $read;
+        $end = substr($output, -2 * self::LOGS);
+
+        return str_contains($output, StartupLog::MARKER) && ! str_contains($end, StartupLog::MARKER) ? StartupLog::MARKER."\n".$end : $end;
+    }
+
+    /**
+     * What the browser wrote to its error output since the last read, if a pipe holds it.
+     *
+     * @param  resource|null  $log
+     */
+    private static function read(mixed $log): string
+    {
+        return is_resource($log) ? (string) stream_get_contents($log) : '';
     }
 
     /**

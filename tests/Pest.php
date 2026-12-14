@@ -70,6 +70,11 @@ if (getenv('CDP_WORKER_FIXTURES') === '1' && getenv('CDP_DIFF') === '1') {
     pest()->browser()->diff();
 }
 
+// A run that `tests/DropIn/DebugTest.php` starts with `debug()` in this file.
+if (getenv('CDP_WORKER_FIXTURES') === '1' && getenv('CDP_DEBUG') === '1') {
+    pest()->browser()->debug();
+}
+
 // The fixtures need the options, signals and input of the run that starts them.
 pest()->beforeEach(function (): void {
     if (getenv('CDP_WORKER_FIXTURES') !== '1') {
@@ -674,13 +679,14 @@ function childCoverage(): ?string
 }
 
 /**
- * The code a child process runs first, so its lines count. Each process writes its own file: a
- * child of pcntl_fork() runs the shutdown function too. Registered at the shutdown, the collection
- * runs after each shutdown function of the code.
+ * The code a child process runs first, so its lines count. Each process writes its own files: a
+ * child of pcntl_fork() runs the shutdown function too. The first collection runs before each
+ * shutdown function of the code, as one of them may exit, such as the one of PHPUnit after `dd()`;
+ * the second, registered at the shutdown, runs after them. Each writes a file of its own.
  */
 function coverageCollector(string $coverage): string
 {
-    return sprintf('\pcov\start(); register_shutdown_function(static fn () => register_shutdown_function(static function (): void { \pcov\stop(); file_put_contents(%s.posix_getpid(), serialize(\pcov\collect())); }));', var_export($coverage, true));
+    return sprintf('\pcov\start(); register_shutdown_function(static function (): void { $write = static fn (int $part) => file_put_contents(%s.posix_getpid().\'-\'.$part, serialize(\pcov\collect())); $write(1); register_shutdown_function(static function () use ($write): void { \pcov\stop(); $write(2); }); });', var_export($coverage, true));
 }
 
 /**
@@ -690,7 +696,7 @@ function coverageCollector(string $coverage): string
  */
 function appendChildCoverage(string $coverage, string $output): void
 {
-    // The name of a file ends with the id of its process.
+    // The name of a file starts with the id of its process.
     $files = glob($coverage.'[0-9]*') ?: [];
 
     if (is_file($coverage.'.php')) {

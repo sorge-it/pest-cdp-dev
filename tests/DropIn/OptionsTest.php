@@ -3,10 +3,14 @@
 declare(strict_types=1);
 
 use Pest\Plugins\Parallel;
+use SorgeIt\PestPluginBrowserCdp\Configuration;
+use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\OptionNotSupportedInParallelException;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
+use SorgeIt\PestPluginBrowserCdp\Playwright\BrowserFactory;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Plugin;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
@@ -26,33 +30,144 @@ it('takes --dark and --light of pest-plugin-browser', function (string $option, 
 it('names each other option of pest-plugin-browser as not built', function (string $option): void {
     expect(fn (): array => (new Plugin)->handleArguments(['pest', $option]))
         ->toThrow(NotImplementedException::class, 'The option `'.$option.'` is not built');
-})->with(['--browser', '--debug', '--headed', '--slow-mo', '--trace']);
+})->with(['--trace']);
 
 it('hands --dark of a run with --parallel to the workers, which take it, and keeps it from a run without', function (): void {
-    $global = 'PEST_PARALLEL_GLOBAL_BROWSER_COLOR_SCHEME';
+    $global = 'PEST_PARALLEL_GLOBAL_BROWSER_ARGUMENTS';
     $argv = $_SERVER['argv'];
 
     try {
         $_SERVER['argv'] = ['pest', '--dark'];
         (new Plugin)->handleOriginalArguments(['pest', '--dark']);
-        $without = Parallel::getGlobal('BROWSER_COLOR_SCHEME');
+        $without = Parallel::getGlobal('BROWSER_ARGUMENTS');
 
         $_SERVER['argv'] = ['pest', '--parallel', '--dark'];
         (new Plugin)->handleOriginalArguments(['pest', '--parallel', '--dark']);
-        $handed = Parallel::getGlobal('BROWSER_COLOR_SCHEME');
+        $handed = Parallel::getGlobal('BROWSER_ARGUMENTS');
 
         // A worker gets the arguments of PHPUnit only, and the global of the run.
         $_SERVER['PARATEST'] = '1';
         (new Plugin)->handleArguments(['pest']);
 
         expect($without)->toBeNull()
-            ->and($handed)->toBe('dark')
+            ->and($handed)->toBe('["--dark"]')
             ->and(Playwright::defaultColorScheme())->toBe(ColorScheme::DARK);
     } finally {
         $_SERVER['argv'] = $argv;
         unset($_SERVER['PARATEST'], $_ENV[$global]);
         Playwright::setColorScheme(ColorScheme::LIGHT);
     }
+});
+
+it('takes --browser chrome, and refuses another browser and a missing value with the BrowserNotSupportedException of 5.3.0', function (): void {
+    $unsupported = 'The specified browser type is not supported. Supported types are: chrome';
+    $refusals = [];
+
+    foreach ([
+        static fn (): array => (new Plugin)->handleArguments(['pest', '--browser', 'firefox']),
+        static fn (): array => (new Plugin)->handleArguments(['pest', '--browser', 'safari']),
+        static fn (): array => (new Plugin)->handleArguments(['pest', '--browser', 'webkit']),
+        static fn (): array => (new Plugin)->handleArguments(['pest', '--browser']),
+        static function (): void {
+            Playwright::setDefaultBrowserType(BrowserType::FIREFOX);
+        },
+        static fn (): mixed => Playwright::browser(BrowserType::SAFARI),
+    ] as $call) {
+        try {
+            $call();
+            $refusals[] = null;
+        } catch (BrowserNotSupportedException $browserNotSupportedException) {
+            $refusals[] = $browserNotSupportedException->getMessage();
+        }
+    }
+
+    expect((new Plugin)->handleArguments(['pest', '--browser', 'chrome', '--filter=x']))->toBe(['pest', '--filter=x'])
+        ->and(pest()->browser()->inChrome())->toBeInstanceOf(Configuration::class)
+        ->and(Playwright::defaultBrowserType())->toBe(BrowserType::CHROME)
+        ->and(Playwright::browser(BrowserType::CHROME))->toBeInstanceOf(BrowserFactory::class)
+        ->toBe(Playwright::browser(BrowserType::CHROME))
+        ->and($refusals)->toBe([
+            $unsupported,
+            $unsupported,
+            $unsupported,
+            'The "--browser" argument requires a value. Usage: --browser <browser-type> (e.g., chrome).',
+            $unsupported,
+            $unsupported,
+        ])
+        ->and(Playwright::defaultBrowserType())->toBe(BrowserType::CHROME)
+        ->and(array_map(static fn (BrowserType $type): string => $type->toPlaywrightName(), BrowserType::cases()))->toBe(['chromium', 'firefox', 'webkit'])
+        ->and(new BrowserNotSupportedException('x'))->toBeInstanceOf(RuntimeException::class)
+        ->and(new ReflectionClass(BrowserNotSupportedException::class)->isFinal())->toBeTrue();
+});
+
+it('refuses --headed, --debug and --slow-mo with --parallel, and hands --browser to the workers, as 5.3.0', function (): void {
+    $headed = 'Running tests in headed mode is not supported when running tests in parallel.';
+    $debug = 'Debugging assertions is not supported when running tests in parallel.';
+    $slow = 'Running tests in slow motion is not supported when running tests in parallel.';
+    $argv = $_SERVER['argv'];
+    $refused = static function (string ...$arguments): ?string {
+        $_SERVER['argv'] = array_values($arguments);
+
+        try {
+            (new Plugin)->handleOriginalArguments(array_values($arguments));
+        } catch (OptionNotSupportedInParallelException $optionNotSupportedInParallelException) {
+            return $optionNotSupportedInParallelException->getMessage();
+        }
+
+        return null;
+    };
+
+    try {
+        $options = [
+            $refused('pest', '--parallel', '--headed'),
+            $refused('pest', '--parallel', '--debug'),
+            $refused('pest', '--parallel', '--slow-mo'),
+            $refused('pest', '--parallel', '--slow-mo', '250'),
+            $refused('pest', '--parallel', '--slow-mo=250'),
+            // 5.3.0 checks them in this order; the first one names the run.
+            $refused('pest', '--parallel', '--slow-mo', '--debug', '--headed'),
+            // `--slow-mo 0` turns slow motion off, so the run may go on, with `--browser` for the workers.
+            $refused('pest', '--parallel', '--slow-mo', '0', '--browser', 'chrome', '--dark'),
+        ];
+        $handed = Parallel::getGlobal('BROWSER_ARGUMENTS');
+
+        // The settings of `tests/Pest.php` count as the options, as in 5.3.0.
+        Playwright::setSlowMo(100);
+        $settings = [$refused('pest', '--parallel')];
+        Playwright::setShouldDebugAssertions();
+        $settings[] = $refused('pest', '--parallel');
+        Playwright::headed();
+        $settings[] = $refused('pest', '--parallel');
+    } finally {
+        $_SERVER['argv'] = $argv;
+        unset($_ENV['PEST_PARALLEL_GLOBAL_BROWSER_ARGUMENTS']);
+        new ReflectionProperty(Playwright::class, 'headless')->setValue(null, true);
+        new ReflectionProperty(Playwright::class, 'shouldDebugAssertions')->setValue(null, false);
+        Playwright::setSlowMo(0);
+    }
+
+    expect($options)->toBe([$headed, $debug, $slow, $slow, $slow, $headed, null])
+        ->and($handed)->toBe('["--browser","chrome","--dark"]')
+        ->and($settings)->toBe([$slow, $debug, $headed]);
+
+    // Runs of Pest: the workers take `--browser chrome` and refuse `--browser firefox`, which
+    // only they read; a run with `--headed` ends before its tests.
+    $chrome = pestRun(['--parallel', '--processes=2', '--browser', 'chrome', '--dark', 'tests/Fixtures/workers/scheme']);
+    $firefox = pestRun(['--parallel', '--processes=2', '--browser', 'firefox', 'tests/Fixtures/workers/scheme']);
+    $window = pestRun(['--parallel', '--processes=2', '--headed', 'tests/Fixtures/workers/scheme']);
+    $chrome->start();
+    $firefox->start();
+    $window->run();
+    $chrome->wait();
+    $firefox->wait();
+
+    expect(plainOutput($chrome))->toContain('Tests:    2 passed')
+        ->and($chrome->getExitCode())->toBe(0, plainOutput($chrome))
+        ->and(plainOutput($firefox))->toContain('The specified browser type is not supported. Supported types are: chrome')
+        ->and($firefox->getExitCode())->not->toBe(0)
+        ->and(plainOutput($window))->toContain($headed)
+        ->not->toContain('Tests:')
+        ->and($window->getExitCode())->not->toBe(0);
 });
 
 it('adds the filter of browser tests and closes the pages of each test at its boot', function (): void {

@@ -116,6 +116,31 @@ it('gives each page its own context', function (): void {
         ->and($first->script("localStorage.getItem('probe')"))->toBe('1');
 });
 
+it('tells with hasContexts() whether the test opened a page, and starts a new browser after forget()', function (): void {
+    $before = Playwright::hasContexts();
+    $pending = visit(site().'/index.html');
+    $unopened = Playwright::hasContexts();
+    $pending->assertSee('Hello');
+    $opened = Playwright::hasContexts();
+    Playwright::reset();
+    $reset = Playwright::hasContexts();
+
+    visit(site().'/index.html')->assertSee('Hello');
+    $first = browsers();
+    Playwright::forget();
+    $forgotten = [browsers(), Playwright::hasContexts()];
+
+    visit(site().'/index.html')->assertSee('Hello');
+    $second = browsers();
+
+    expect([$before, $unopened, $opened, $reset])->toBe([false, false, true, false])
+        ->and($first)->toHaveCount(1)
+        ->and($forgotten)->toBe([[], false])
+        ->and($second)->toHaveCount(1)
+        ->and($second)->not->toBe($first)
+        ->and(Playwright::hasContexts())->toBeTrue();
+});
+
 it('runs an init script of the context in each document from then on', function (): void {
     $page = visit(site().'/index.html');
     $page->page()->context()->addInitScript('window.probe = document.readyState');

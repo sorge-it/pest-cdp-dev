@@ -8,6 +8,7 @@ use Closure;
 use Exception;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use Throwable;
 
@@ -24,9 +25,10 @@ final class BrowserExpectationFailedException
         $message = $e->getMessage();
 
         // A page that is gone or busy gives nothing, and each call would wait the timeout again.
+        // With `--debug`, the page stays open for a look, so no picture is saved, as in 5.3.0.
         if (! self::caused($e, GoneException::class) && ! TimeoutException::isUnanswered($e)) {
             $message .= self::read([
-                static fn (): string => sprintf(' A screenshot of the page has been saved to [Tests/Browser/Screenshots/%s].', $page->screenshot()),
+                static fn (): string => Playwright::shouldDebugAssertions() ? '' : sprintf(' A screenshot of the page has been saved to [Tests/Browser/Screenshots/%s].', $page->screenshot()),
                 static fn (): string => self::list('The following console logs were found:', $page->consoleLogs()),
                 static fn (): string => self::list('The following JavaScript errors were found:', $page->javaScriptErrors()),
             ]);

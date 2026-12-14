@@ -26,6 +26,12 @@ final class Switches
     public const string POINTER = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4';
 
     /**
+     * The names of the flags that only a browser without a window gets, as `_innerDefaultArgs()` of
+     * Playwright 1.65.1 for `headless: true`.
+     */
+    public const array HEADLESS = ['--headless', '--hide-scrollbars', '--mute-audio', '--blink-settings'];
+
+    /**
      * @var array<string, array{string, string}> the argument => what it does, its source
      */
     private const array SWITCHES = [

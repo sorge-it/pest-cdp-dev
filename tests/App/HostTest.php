@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use SorgeIt\HttpServer\Server;
+use SorgeIt\PestPluginBrowserCdp\Configuration;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 
 /**
@@ -84,4 +86,55 @@ it('answers the host of withHost() of the test, and each other host still with 4
         ->and(askServerAs('other.localhost'.$port, '/hello'))->toStartWith('HTTP/1.1 421')->not->toContain('<title>')
         ->and(askServerAs('app.localhost:1', '/hello'))->toStartWith('HTTP/1.1 421')
         ->and(askServerAs('app.localhost', '/hello'))->toStartWith('HTTP/1.1 421');
+});
+
+it('opens each path of the run on the host of Configuration::withHost(), unless the page names its own', function (): void {
+    hostRoute('/where');
+
+    try {
+        // Before the app server runs, as in `tests/Pest.php`.
+        $configuration = pest()->browser()->withHost('run.localhost');
+        $set = Playwright::host();
+        $page = visit('/where');
+        $page->assertTitle('run.localhost');
+        $port = serverPort();
+        $run = [$page->url(), $page->text('#route'), $page->text('#url')];
+        $own = [
+            visit('/where')->withHost('page.localhost')->script('document.title'),
+            visit('/where', ['host' => 'option.localhost'])->script('document.title'),
+            visit('http://127.0.0.1'.$port.'/where')->script('document.title'),
+        ];
+        $answers = [askServerAs('run.localhost'.$port, '/where'), askServerAs('Run.Localhost'.$port, '/where')];
+
+        // The server answers the host of the run before a page of the test opens on it.
+        Playwright::setHost('later.localhost');
+        $answers[] = askServerAs('later.localhost'.$port, '/where');
+
+        // While the app server runs, the URLs of the app follow at once.
+        pest()->browser()->withHost('next.localhost');
+        $following = [config('app.url'), url('/x'), asset('a.css')];
+        $next = visit('/where')->script('document.title');
+
+        pest()->browser()->withHost(null);
+        $back = [Playwright::host(), config('app.url'), visit('/where')->script('document.title'), askServerAs('later.localhost'.$port, '/where')];
+    } finally {
+        Playwright::setHost(null);
+    }
+
+    expect($configuration)->toBeInstanceOf(Configuration::class)
+        ->and($set)->toBe('run.localhost')
+        ->and($run)->toBe(['http://run.localhost'.$port.'/where', 'http://run.localhost'.$port.'/where', 'http://run.localhost'.$port.'/x'])
+        ->and($own)->toBe(['page.localhost', 'option.localhost', '127.0.0.1'])
+        ->and($answers[0])->toStartWith('HTTP/1.1 200')->toContain('<title>run.localhost</title>')
+        ->and($answers[1])->toStartWith('HTTP/1.1 200')
+        ->and($answers[2])->toStartWith('HTTP/1.1 200')->toContain('<title>later.localhost</title>')
+        ->and($following)->toBe(['http://next.localhost'.$port, 'http://next.localhost'.$port.'/x', 'http://next.localhost'.$port.'/a.css'])
+        ->and($next)->toBe('next.localhost')
+        ->and($back[0])->toBeNull()
+        ->and($back[1])->toBe('http://127.0.0.1'.$port)
+        ->and($back[2])->toBe('127.0.0.1')
+        ->and($back[3])->toStartWith('HTTP/1.1 421')
+        // Without the host, a page that expects it fails and names the address of the server.
+        ->and(withoutPicture(failure(fn (): mixed => visit('/where')->assertTitle('run.localhost'))))
+        ->toBe(failure(fn (): mixed => expect('127.0.0.1')->toBe('run.localhost', sprintf("Expected page title to be '[run.localhost]' but found '[127.0.0.1]' on the page initially with the url [http://127.0.0.1%s/where].", $port))));
 });

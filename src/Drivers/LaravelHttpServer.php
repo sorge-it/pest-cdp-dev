@@ -24,6 +24,7 @@ use SorgeIt\HttpServer\Server;
 use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
 use SorgeIt\PestPluginBrowserCdp\GlobalState;
 use SorgeIt\PestPluginBrowserCdp\Limits;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -119,7 +120,18 @@ final class LaravelHttpServer implements HttpServer
             }
         }
 
-        $this->useOrigin($this->url());
+        $this->useOrigin($this->origin());
+    }
+
+    /**
+     * Points `app.url` and the URL generator at the host of `Playwright::host()`, or back at the
+     * address of the server, while the server runs, as `syncGeneratedUrls()` of 5.3.0.
+     */
+    public function syncGeneratedUrls(): void
+    {
+        if ($this->server instanceof Server) {
+            $this->useOrigin($this->origin());
+        }
     }
 
     #[Override]
@@ -156,6 +168,16 @@ final class LaravelHttpServer implements HttpServer
     }
 
     /**
+     * The address of the server, or the host of `Playwright::host()` with the port of the server.
+     */
+    private function origin(): string
+    {
+        $host = Playwright::host();
+
+        return $host === null ? $this->url() : 'http://'.$host.$this->port();
+    }
+
+    /**
      * The port of the server, after its colon.
      */
     private function port(): string
@@ -184,15 +206,16 @@ final class LaravelHttpServer implements HttpServer
     }
 
     /**
-     * Whether the `Host` of a request names the address of the server, or a host of `withHost()`
-     * in the running test with the port of the server.
+     * Whether the `Host` of a request names the address of the server, or, with the port of the
+     * server, a host of `withHost()` in the running test or the host of `Playwright::host()`.
      */
     private function serves(string $host): bool
     {
         $colon = strrpos($host, ':');
+        $hosts = Playwright::host() === null ? $this->hosts : [...$this->hosts, strtolower(Playwright::host()) => true];
 
         return 'http://'.$host === $this->url()
-            || ($colon !== false && substr($host, $colon) === $this->port() && isset($this->hosts[strtolower(substr($host, 0, $colon))]));
+            || ($colon !== false && substr($host, $colon) === $this->port() && isset($hosts[strtolower(substr($host, 0, $colon))]));
     }
 
     private function handle(HttpRequest $request): Response

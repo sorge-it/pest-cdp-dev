@@ -6,6 +6,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Api;
 
 use BadMethodCallException;
 use InvalidArgumentException;
+use Pest\TestSuite;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Enums\AccessibilityIssueLevel;
@@ -29,6 +30,20 @@ use SorgeIt\PestPluginBrowserCdp\Support\Url;
  */
 final readonly class Webpage
 {
+    /**
+     * The CSS of `assertScreenshotMatches()` in pest-plugin-browser, word for word. It stays in
+     * the page.
+     */
+    private const string SCREENSHOT_STYLE = '* {
+            transition: none !important;
+            animation: none !important;
+            font-family: Arial, sans-serif !important;
+            body {
+                -webkit-font-smoothing: antialiased !important;
+                -moz-osx-font-smoothing: grayscale !important;
+            }
+        }';
+
     /**
      * @param  string  $initialUrl  the URL of `visit()`, which the messages of assertions name
      */
@@ -1261,6 +1276,41 @@ final readonly class Webpage
     {
         // As pest-plugin-browser: the name comes before the first message to the browser.
         $this->page->screenshot($fullPage, $filename ?? Screenshot::name());
+
+        return $this;
+    }
+
+    /**
+     * Saves a PNG of the element in device pixels once it is visible, named after the test if no
+     * name is given. A selector without a match fails at once.
+     */
+    public function screenshotElement(string $selector, ?string $filename = null): self
+    {
+        $this->page->screenshotElement($selector, $filename ?? Screenshot::name());
+
+        return $this;
+    }
+
+    /**
+     * Prepares the page as pest-plugin-browser does, then asserts that its picture matches the
+     * snapshot of Pest as Playwright compares two pictures. The first picture becomes the snapshot.
+     */
+    public function assertScreenshotMatches(bool $fullPage = true, ?bool $openDiff = null): self
+    {
+        $this->page->addStyleTag(self::SCREENSHOT_STYLE);
+        $this->page->waitForLoadState('networkidle');
+        $this->page->waitForReadyState();
+        $this->page->wait(0.1);
+
+        $picture = $this->page->picture($fullPage);
+
+        // Pest fails a missing snapshot under CI with `Assert::fail()`, which this lets through.
+        try {
+            expect($picture)->toMatchSnapshot();
+        } catch (ExpectationFailedException) {
+            [, $snapshot] = TestSuite::getInstance()->snapshots->get();
+            $this->page->expectScreenshot($fullPage, (string) base64_decode($snapshot, true));
+        }
 
         return $this;
     }

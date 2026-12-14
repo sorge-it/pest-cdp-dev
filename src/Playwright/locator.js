@@ -2570,6 +2570,41 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         return field;
     };
 
+    // As Playwright before the picture of an element: visible and stable. `display: contents` has
+    // no box model. The frame in PHP then scrolls the element into view with the protocol.
+    const screenshot = async () => {
+        if (!frameVisible) {
+            return { wait: 'the element is inside a hidden frame' };
+        }
+
+        if (!visible(element)) {
+            return { wait: 'the element is not visible' };
+        }
+
+        const box = () => {
+            const rect = element.getBoundingClientRect();
+
+            return [rect.top, rect.left, rect.width, rect.height].join();
+        };
+
+        await frame();
+        const before = box();
+        await frame();
+
+        if (box() !== before) {
+            return { wait: 'the element is not stable' };
+        }
+
+        if (getComputedStyle(element).display === 'contents') {
+            return { error: 'Node is either not visible or not an HTMLElement' };
+        }
+
+        // For `scrollIntoView()` of the frame in PHP, which reads it in this world.
+        world.__cdpFrameOwners = [element];
+
+        return {};
+    };
+
     // As `fill()` of Playwright: the field, or the field of its label, is filled once the element is
     // visible and the field enabled and not read-only. An input of a type in `set` gets the value at
     // once; any other field gets its text selected, for the inserted value to replace it.
@@ -2839,6 +2874,8 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             return { ...answer, focused: elements.some((node) => node.getRootNode().activeElement === node) };
         case 'point':
             return { ...answer, ...(await point(argument)) };
+        case 'screenshot':
+            return { ...answer, ...(await screenshot()) };
         case 'fill':
             return { ...answer, ...fill(argument) };
         case 'select':

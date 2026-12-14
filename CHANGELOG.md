@@ -155,6 +155,21 @@
   [License](https://github.com/sorge-it/pest-plugin-browser-cdp#license) and
   [`THIRD-PARTY-NOTICES.md`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/THIRD-PARTY-NOTICES.md)
   name each.
+- `screenshotElement()` saves a picture of one element as Playwright does with its defaults, which
+  pest-plugin-browser 5.3.0 sends: once it is visible and stable, in device pixels, with the
+  animations running. A selector without a match fails at once, as in 5.3.0, and the message names
+  the selector.
+- `assertScreenshotMatches()` prepares the page as pest-plugin-browser 5.3.0 does and stores the
+  picture as a snapshot of Pest. A picture whose bytes differ goes through the comparison of
+  Playwright 1.65.1, with pixelmatch and the values of 5.3.0, and fails with the message of
+  Playwright. The comparison runs in PHP and reads each kind of PNG as pngjs 7.0.0 does.
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes both.
+- The package requires `ext-zlib`: the comparison of pictures inflates PNG files with it.
+- Parts of the package come from pixelmatch (ISC), in the copy of Playwright 1.65.1, and from
+  pngjs 7.0.0 (MIT).
+  [`THIRD-PARTY-NOTICES.md`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/THIRD-PARTY-NOTICES.md)
+  names each.
 
 ## 0.1.1 - 2026-12-11
 

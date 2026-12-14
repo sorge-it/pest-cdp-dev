@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use HeadlessChromium\Communication\Session;
 use Pest\Browser\Support\Screenshot;
 use Pest\TestSuite;
+use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Limits;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 
 /**
@@ -20,14 +23,6 @@ function pictureSize(string $name): array
     unlink(Screenshot::path($name));
 
     return $size === false ? [0, 0] : [$size[0], $size[1]];
-}
-
-/**
- * The colour of a pixel as `#rrggbb`.
- */
-function pixel(GdImage $image, int $x, int $y): string
-{
-    return sprintf('#%06x', imagecolorat($image, $x, $y) & 0xFFFFFF);
 }
 
 it('saves the viewport with one pixel for each CSS pixel, on each device', function (): void {
@@ -80,10 +75,11 @@ it('fails with the error of the picture when the cleanup after it fails too', fu
     $page = visit(site().'/animated.html')->page();
     Playwright::setTimeout(1_000);
     // The style that the preparation of the picture adds blocks the page for good, in the task
-    // after the preparation answered: the picture and the cleanup after it both get no answer.
+    // after the preparation answered: the wait for the fonts and the cleanup both get no answer.
     $page->evaluate('new MutationObserver(() => setTimeout(() => { for (;;); }, 0)).observe(document.documentElement, { childList: true })');
 
-    expect(fn (): string => $page->screenshot(true, 'cleanup-fails'))->toThrow(TimeoutException::class, 'Page.');
+    expect(fn (): string => $page->screenshot(true, 'cleanup-fails'))
+        ->toThrow(TimeoutException::class, sprintf('The browser did not respond to Runtime.evaluate within 1000 ms on %s/animated.html.', site()));
 });
 
 it('fails a picture when the browser gives no layout metrics for it, as a Chromium before 92 does', function (): void {
@@ -166,4 +162,221 @@ it('fails a picture over the message limit at once, names the limit, and leaves 
         ->and(is_file(Screenshot::path('noise')))->toBeFalse()
         ->and($page->script("[document.getElementById('__cdp_screenshot'), document.getAnimations().map(a => a.playState)]"))
         ->toBe([null, ['finished', 'running']]);
+});
+
+it('saves a picture of one element in device pixels, and fails at once for a selector without a match', function (): void {
+    $picture = static function (string $name): GdImage {
+        $image = imagecreatefromstring((string) file_get_contents(Screenshot::path($name)));
+        unlink(Screenshot::path($name));
+        assert($image instanceof GdImage);
+
+        return $image;
+    };
+    /** @return array{int, int} */
+    $size = static fn (GdImage $image): array => [imagesx($image), imagesy($image)];
+    $page = opened(site().'/screenshot.html?show=1000&move=1500');
+
+    // `#late` shows after 1000 ms; `#moving` moves for 1500 ms; `#deep` is in the viewport, below
+    // the end of a box that scrolls; `#wide` is wider than the viewport, `#end` far below it. The
+    // scale factor is 2.
+    $page->screenshotElement('#late', 'late')
+        ->screenshotElement('#moving')
+        ->screenshotElement('#box', 'box')
+        ->screenshotElement('#deep', 'deep')
+        ->screenshotElement('#wide', 'wide')
+        ->screenshotElement('#end', 'end')
+        ->screenshotElement('#animated', 'animated');
+
+    $late = $picture('late');
+    $moving = $picture(Screenshot::name());
+    $box = $picture('box');
+    $wide = $picture('wide');
+    $end = $picture('end');
+    $deep = $picture('deep');
+    $animated = $picture('animated');
+    // The animations run: the finite one from red to blue over 60 s is still near its start.
+    $red = (imagecolorat($animated, 40, 40) >> 16) & 0xFF;
+
+    expect([$size($late), pixel($late, 0, 0), pixel($late, 99, 59)])->toBe([[100, 60], '#ff0000', '#ff0000'])
+        ->and([$size($moving), pixel($moving, 20, 20), $page->script('window.moved')])->toBe([[40, 40], '#000000', true])
+        ->and([$size($box), pixel($box, 0, 0), pixel($box, 399, 199)])->toBe([[400, 200], '#0000ff', '#0000ff'])
+        ->and([$size($wide), pixel($wide, 5_999, 19)])->toBe([[6_000, 20], '#00ff00'])
+        ->and([$size($end), pixel($end, 0, 0), pixel($end, 127, 63)])->toBe([[128, 64], '#ff00ff', '#ff00ff'])
+        ->and([$size($deep), pixel($deep, 0, 0), pixel($deep, 95, 47)])->toBe([[96, 48], '#00ffff', '#00ffff'])
+        ->and($size($animated))->toBe([80, 80])
+        ->and($red)->toBeGreaterThan(200)
+        ->and($page->script("document.getElementById('__cdp_screenshot')"))->toBeNull();
+
+    // A smooth scroll of the page would move the element during the picture.
+    $smooth = opened(site().'/screenshot.html?smooth');
+    $smooth->screenshotElement('#end', 'smooth');
+
+    $scrolled = $picture('smooth');
+
+    expect([$size($scrolled), pixel($scrolled, 0, 0), pixel($scrolled, 127, 63)])->toBe([[128, 64], '#ff00ff', '#ff00ff'])
+        ->and($smooth->script('getComputedStyle(document.documentElement).scrollBehavior'))->toBe('smooth');
+
+    // A selector without a match fails at once, not at the timeout; the other failures repeat.
+    Playwright::setTimeout(3_000);
+    $start = hrtime(true);
+
+    expect(fn (): mixed => $page->screenshotElement('#missing'))
+        ->toThrow(RuntimeException::class, sprintf('Element not found: no element matches the selector `#missing` on %s/screenshot.html?show=1000&move=1500.', site()))
+        ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(2_000);
+
+    Playwright::setTimeout(1_000);
+
+    expect(withoutPicture(failure(fn (): mixed => $page->screenshotElement('.twice'))))
+        ->toBe(sprintf('The selector `.twice` matches 2 elements on %s/screenshot.html?show=1000&move=1500; a strict locator needs one.', site()))
+        ->and(withoutPicture(failure(fn (): mixed => $page->screenshotElement('#contents'))))
+        ->toBe(sprintf('The screenshot of `#contents` on %s/screenshot.html?show=1000&move=1500 failed: Node is either not visible or not an HTMLElement.', site()));
+});
+
+it('takes an element in a frame of another site and in a frame below the viewport, and skips a frame that fails its preparation', function (): void {
+    $page = framesPage();
+    $sessions = array_map(static fn (Session $session): string => $session->getSessionId(), $page->page()->frames()->sessions());
+    $block = static function (AwaitableWebpage $frame, string $name): void {
+        // A block at whole pixels of the frame: the picture has its edges.
+        $frame->script("document.body.insertAdjacentHTML('afterbegin', '<div id=\"block\" style=\"width: 60px; height: 30px; background: #33cc33\"></div>')");
+        $frame->screenshotElement('#block', $name);
+    };
+    $page->withinFrame('#cross', static function (AwaitableWebpage $frame) use ($block): void {
+        $block($frame, 'target');
+    });
+    // The frame of the same site far below the viewport: the protocol scrolls the page to it.
+    $page->script("document.getElementById('same').style.marginTop = '2000px'");
+    $page->withinFrame('#same', static function (AwaitableWebpage $frame) use ($block): void {
+        $block($frame, 'below');
+    });
+    $target = imagecreatefromstring((string) file_get_contents(Screenshot::path('target')));
+    $below = imagecreatefromstring((string) file_get_contents(Screenshot::path('below')));
+    assert($target instanceof GdImage && $below instanceof GdImage);
+
+    // The frame of the other site fails each call, as one that the page removes.
+    $failed = 0;
+    $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use ($sessions, &$failed): array {
+        if (! in_array($call['sessionId'] ?? null, $sessions, true)) {
+            return $message;
+        }
+
+        $failed++;
+
+        return ['id' => $message['id'], 'sessionId' => $message['sessionId'], 'error' => ['code' => -32000, 'message' => 'Frame was detached']];
+    });
+
+    try {
+        $page->screenshotElement('#plain', 'plain');
+    } finally {
+        $restore();
+    }
+
+    // The scale factor of the page is 1.
+    expect([pixel($target, 0, 0), pixel($target, 59, 29)])->toBe(['#33cc33', '#33cc33'])
+        ->and(pictureSize('target'))->toBe([60, 30])
+        ->and([pixel($below, 0, 0), pixel($below, 59, 29)])->toBe(['#33cc33', '#33cc33'])
+        ->and(pictureSize('below'))->toBe([60, 30])
+        ->and($page->script('scrollY'))->toBeGreaterThan(1_000)
+        ->and($failed)->toBeGreaterThan(0)
+        ->and(is_file(Screenshot::path('plain')))->toBeTrue();
+
+    unlink(Screenshot::path('plain'));
+});
+
+it('waits for the fonts of the main frame only, as Playwright, not for those of the frames inside it', function (): void {
+    $page = framesPage();
+
+    // A font of each frame inside the page loads for 6 s, longer than the timeout of each call.
+    foreach (['#same', '#cross'] as $selector) {
+        $page->withinFrame($selector, static function (AwaitableWebpage $frame): void {
+            $frame->script("const face = new FontFace('late', 'url(/hang.php?ms=6000)'); document.fonts.add(face); face.load(); undefined");
+        });
+    }
+
+    $start = hrtime(true);
+    $page->screenshot(filename: 'fonts');
+    $elapsed = (hrtime(true) - $start) / 1e6;
+
+    expect($elapsed)->toBeLessThan(2_000)
+        ->and(is_file(Screenshot::path('fonts')))->toBeTrue()
+        ->and($page->script("document.getElementById('__cdp_screenshot')"))->toBeNull();
+
+    unlink(Screenshot::path('fonts'));
+});
+
+it('makes the world of a frame again when the one it knew is gone, and skips a frame whose preparation throws', function (): void {
+    $page = framesPage();
+    // The preparation in the frame finds no root element to add its style to.
+    $page->withinFrame('#same', static function (AwaitableWebpage $frame): void {
+        $frame->script('document.documentElement.remove()');
+    });
+    $main = (fn (): Frame => $this->frame)->call($page->page());
+    // As when a new document came after the world was made.
+    (function (): void {
+        $this->isolatedWorld = 999_999;
+    })->call($main);
+
+    $page->screenshot(filename: 'worlds');
+
+    expect(is_file(Screenshot::path('worlds')))->toBeTrue()
+        ->and((fn (): ?int => $this->isolatedWorld)->call($main))->not->toBe(999_999)
+        ->and($page->script("document.getElementById('__cdp_screenshot')"))->toBeNull();
+
+    unlink(Screenshot::path('worlds'));
+});
+
+it('waits again for an element that is gone or has no box at its scroll, and fails no picture for a failed release or cleanup', function (): void {
+    $page = opened(site().'/screenshot.html?plain');
+    /** @var array<string, int> $forged */
+    $forged = [];
+    // Once each: the element is gone at its handle, then at its scroll, then without a box.
+    $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$forged): array {
+        $method = $call['method'] ?? null;
+        $expression = data_get($call, 'params.expression');
+        $expression = is_string($expression) ? $expression : '';
+
+        $kind = match (true) {
+            str_contains($expression, '__cdpFrameOwners[0]') && ! isset($forged['handle']) => 'handle',
+            $method === 'DOM.scrollIntoViewIfNeeded' && ! isset($forged['detached']) => 'detached',
+            $method === 'DOM.scrollIntoViewIfNeeded' && ! isset($forged['layout']) => 'layout',
+            $method === 'Runtime.releaseObjectGroup' => 'release',
+            str_contains($expression, '__cdpScreenshotCleanup?.()') => 'cleanup',
+            default => null,
+        };
+
+        if ($kind === null) {
+            return $message;
+        }
+
+        $forged[$kind] = ($forged[$kind] ?? 0) + 1;
+        $head = array_intersect_key($message, ['id' => true, 'sessionId' => true]);
+
+        return match ($kind) {
+            'handle' => [...$head, 'result' => ['result' => ['type' => 'undefined']]],
+            'detached' => [...$head, 'error' => ['code' => -32000, 'message' => 'Node is detached from document']],
+            'layout' => [...$head, 'error' => ['code' => -32000, 'message' => 'Node does not have a layout object']],
+            default => [...$head, 'error' => ['code' => -32000, 'message' => 'Forged by the test']],
+        };
+    });
+
+    try {
+        $page->screenshotElement('#box', 'retried');
+    } finally {
+        $restore();
+    }
+
+    // Another error of the scroll fails the picture.
+    Playwright::setTimeout(1_000);
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): array => ($call['method'] ?? null) === 'DOM.scrollIntoViewIfNeeded'
+        ? [...array_intersect_key($message, ['id' => true, 'sessionId' => true]), 'error' => ['code' => -32000, 'message' => 'Forged by the test']]
+        : $message);
+
+    try {
+        $failure = withoutPicture(failure(fn (): mixed => $page->screenshotElement('#box', 'failed')));
+    } finally {
+        $restore();
+    }
+
+    expect($forged)->toBe(['handle' => 1, 'release' => 4, 'detached' => 1, 'layout' => 1, 'cleanup' => 1])
+        ->and(pictureSize('retried'))->toBe([400, 200])
+        ->and($failure)->toContain('DOM.scrollIntoViewIfNeeded failed: -32000 - Forged by the test');
 });

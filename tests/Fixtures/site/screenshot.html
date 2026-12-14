@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Screenshot</title>
+    <style>
+        body { margin: 0; }
+        #box { width: 200px; height: 100px; background: #0000ff; }
+        #scroller { height: 200px; overflow: auto; }
+        #deep { margin-top: 500px; width: 48px; height: 24px; background: #00ffff; }
+        #wide { width: 3000px; height: 10px; background: #00ff00; }
+        #late { display: none; width: 50px; height: 30px; background: #ff0000; }
+        #contents { display: contents; }
+        .twice { width: 10px; height: 10px; }
+        #moving { position: relative; width: 20px; height: 20px; background: #000000; }
+        #animated { width: 40px; height: 40px; background: #ff0000; animation: turn 60s linear forwards; }
+        @keyframes turn { to { background: #0000ff; } }
+        body.plain > :not(#box) { display: none; }
+        body.tall { height: 3000px; }
+    </style>
+</head>
+<body>
+<div id="box"></div>
+<div id="scroller"><div id="deep"></div></div>
+<div id="wide"></div>
+<div id="late"></div>
+<div id="contents"><span>inside</span></div>
+<div class="twice"></div>
+<div class="twice"></div>
+<div id="animated"></div>
+<div id="moving"></div>
+<div id="end" style="margin-top: 2000px; width: 64px; height: 32px; background: #ff00ff"></div>
+<script>
+    const params = new URLSearchParams(location.search);
+    const box = document.getElementById('box');
+
+    // `plain`: the box alone; `tall`: a page of 3000 pixels.
+    document.body.classList.toggle('plain', params.has('plain'));
+    document.body.classList.toggle('tall', params.has('tall'));
+
+    // `smooth`: each scroll of the page is smooth, as with Bootstrap 5.
+    document.documentElement.style.scrollBehavior = params.has('smooth') ? 'smooth' : '';
+
+    // `color`: the colour of the box.
+    if (params.has('color')) {
+        box.style.background = params.get('color');
+    }
+
+    // `show`: the element `#late` shows after the milliseconds.
+    if (params.has('show')) {
+        setTimeout(() => document.getElementById('late').style.display = 'block', Number(params.get('show')));
+    }
+
+    // `move`: `#moving` moves at each frame for the milliseconds, then stays, with `window.moved`.
+    if (params.has('move')) {
+        const end = performance.now() + Number(params.get('move'));
+        const moving = document.getElementById('moving');
+        const step = () => {
+            moving.style.left = `${(Number.parseInt(moving.style.left || '0', 10) + 1) % 200}px`;
+
+            if (performance.now() < end) {
+                requestAnimationFrame(step);
+            } else {
+                window.moved = true;
+            }
+        };
+        requestAnimationFrame(step);
+    }
+
+    // `settle`: the box grows by a pixel at each frame, green, for the milliseconds after `load`,
+    // then turns red at 300 × 100 for good, with `window.settled`; without a number, it never stops.
+    if (params.has('settle')) {
+        addEventListener('load', () => {
+            const settle = params.get('settle');
+            const end = settle === '' ? Infinity : performance.now() + Number(settle);
+            let frames = 0;
+            const step = () => {
+                if (performance.now() >= end) {
+                    box.style.width = '300px';
+                    box.style.background = '#ff0000';
+                    window.settled = true;
+
+                    return;
+                }
+
+                frames++;
+                box.style.width = `${20 + frames}px`;
+                box.style.background = '#00ff00';
+                requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+        });
+    }
+
+    // `fetch`: after `load`, a request of the milliseconds turns the box red when it ends.
+    if (params.has('fetch')) {
+        addEventListener('load', () => fetch(`/hang.php?ms=${Number(params.get('fetch'))}`).then(() => {
+            box.style.background = '#ff0000';
+        }));
+    }
+
+    // `open`: after `load`, `document.open()` starts the document again, which stays `loading`.
+    if (params.has('open')) {
+        addEventListener('load', () => setTimeout(() => {
+            document.open();
+            document.write('<!DOCTYPE html><html lang="en"><head><title>Opened</title></head><body>');
+        }, 100));
+    }
+</script>
+</body>
+</html>

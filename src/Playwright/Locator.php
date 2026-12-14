@@ -432,6 +432,40 @@ final class Locator
     }
 
     /**
+     * Waits until the element is visible and stable, scrolls it into view if needed, and gives its
+     * box in CSS pixels of the viewport of the page, as Playwright before the picture of an element.
+     *
+     * @return array{float, float, float, float} x, y, width and height
+     */
+    public function box(): array
+    {
+        $box = [0.0, 0.0, 0.0, 0.0];
+        // As Playwright, the scroll is part of the wait: an element that the page removes or hides
+        // meanwhile is waited for again.
+        $this->act('The screenshot of', 'screenshot', then: function () use (&$box): bool {
+            $scrolled = $this->frame()->scrollIntoView($this->isolated ? null : $this->source(false));
+            $this->reason = is_string($scrolled) ? $scrolled : null;
+            $box = is_array($scrolled) ? $scrolled : $box;
+
+            return is_array($scrolled);
+        });
+        [$x, $y, $width, $height] = $box;
+        // The protocol has scrolled each frame around it already.
+        $point = $this->frame()->pointOnPage($x, $y, 'screenshot', check: false, scroll: false);
+        assert(is_array($point));
+
+        return [$point[0], $point[1], $width, $height];
+    }
+
+    /**
+     * The frame where the last query found the element, or the frame of the page before one.
+     */
+    public function frame(): Frame
+    {
+        return $this->frame ?? $this->page->frame();
+    }
+
+    /**
      * The function of the engine for the isolated world, or for the world where the page runs.
      */
     private function source(bool $isolated): string
@@ -793,11 +827,6 @@ final class Locator
     private function hit(): mixed
     {
         return $this->engine($this->frame(), [[], 'hit', null, false, true], $this->isolated)['blocked'] ?? null;
-    }
-
-    private function frame(): Frame
-    {
-        return $this->frame ?? $this->page->frame();
     }
 
     /**

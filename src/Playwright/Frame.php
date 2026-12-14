@@ -168,6 +168,64 @@ final class Frame
         }
     }
 
+    /**
+     * Calls the function in the isolated world of each frame at once, within one timeout, as
+     * Playwright evaluates in each frame in parallel. A frame that fails, or gives no answer in
+     * time, fails only its own call; a new document in a frame gets the call once more.
+     *
+     * @param  list<self>  $frames
+     * @param  list<mixed>  $arguments
+     * @return list<mixed> the value of each frame, or its failure, in the order of the frames
+     */
+    public static function callEach(array $frames, string $function, array $arguments): array
+    {
+        $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
+        $encoded = array_map(static fn (mixed $argument): string => json_encode($argument, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $arguments);
+        $expression = sprintf('(%s)(%s)', trim($function), implode(', ', $encoded));
+        $results = [];
+        $pending = $frames;
+
+        for ($round = 0; $round < 2 && $pending !== []; $round++) {
+            $worlds = self::settle($pending, $results, $deadline, static fn (self $frame): ?array => $frame->isolatedWorld === null
+                ? ['Page.createIsolatedWorld', ['frameId' => $frame->id(), 'worldName' => '__pest_browser_cdp']]
+                : null);
+
+            foreach ($worlds as $index => $world) {
+                $id = $world['executionContextId'] ?? null;
+                [$pending[$index]->isolatedWorld, $pending[$index]->defined] = [is_int($id) ? $id : null, []];
+            }
+
+            $answers = self::settle($pending, $results, $deadline, static fn (self $frame): ?array => $frame->isolatedWorld === null ? null
+                : ['Runtime.evaluate', ['expression' => $expression, 'contextId' => $frame->isolatedWorld, 'awaitPromise' => true, 'returnByValue' => true, 'userGesture' => true]]);
+            $lost = [];
+
+            foreach ($pending as $index => $frame) {
+                $key = spl_object_id($frame);
+                $failure = $results[$key] ?? null;
+
+                // A new document came since the world was made: its world is gone.
+                if ($failure instanceof BrowserException && str_contains($failure->getMessage(), 'Cannot find context with specified id')) {
+                    $frame->isolatedWorld = null;
+                    $lost[] = $frame;
+                }
+
+                if (! isset($answers[$index])) {
+                    continue;
+                }
+
+                try {
+                    $results[$key] = $frame->value($answers[$index]);
+                } catch (BrowserException $browserException) {
+                    $results[$key] = $browserException;
+                }
+            }
+
+            $pending = $lost;
+        }
+
+        return array_map(static fn (self $frame): mixed => $results[spl_object_id($frame)] ?? null, $frames);
+    }
+
     public function id(): string
     {
         return $this->id ?? $this->main()->getFrameId();
@@ -427,12 +485,7 @@ final class Frame
             return [];
         }
 
-        // Where the page runs, the elements are in the state of the function, which its handle holds.
-        $handle = $function === null ? null : $this->handles['__pest_browser_cdp_'.hash('xxh3', $function)] ?? throw new BrowserException(sprintf('The page %s holds no function for the call.', $this->url));
-        $world = $handle === null ? $this->isolatedWorld() : null;
-        $handles = $this->sendAll(array_map(static fn (int $index): array => $handle === null
-            ? ['Runtime.evaluate', ['expression' => sprintf('globalThis.__cdpFrameOwners[%d]', $index), 'contextId' => $world, 'objectGroup' => self::HANDLES]]
-            : ['Runtime.callFunctionOn', ['functionDeclaration' => 'function (index) { return this.world.__cdpFrameOwners[index]; }', 'arguments' => [['value' => $index]], 'objectId' => $handle, 'objectGroup' => self::HANDLES]], range(0, $count - 1)));
+        $handles = $this->ownerHandles($count, $function);
 
         try {
             $nodes = $this->sendAll(array_map(static fn (array $handle): array => ['DOM.describeNode', ['objectId' => self::at($handle, 'result', 'objectId')]], $handles));
@@ -445,6 +498,51 @@ final class Frame
 
             return is_string($id) ? $this->frames->frame($id) : null;
         }, $nodes);
+    }
+
+    /**
+     * Scrolls the element that the last call of the engine in this frame kept into view, at once,
+     * in each box and each frame around it, as `DOM.scrollIntoViewIfNeeded` in Playwright. An
+     * element that the page removed or hid since gives why, for the wait to try again.
+     *
+     * @param  string|null  $function  the function of `call()` where the page runs that kept it, or null for the isolated world
+     * @return array{float, float, float, float}|string its box in the viewport of this frame afterwards: x, y, width and height; or why it has none
+     */
+    public function scrollIntoView(?string $function = null): array|string
+    {
+        [$handle] = $this->ownerHandles(1, $function);
+        $object = self::at($handle, 'result', 'objectId');
+
+        try {
+            if (! is_string($object)) {
+                return 'the element is not attached to the DOM';
+            }
+
+            $this->send('DOM.scrollIntoViewIfNeeded', ['objectId' => $object]);
+            $box = $this->send('Runtime.callFunctionOn', [
+                'functionDeclaration' => 'function () { const box = this.getBoundingClientRect(); return [box.left, box.top, box.width, box.height]; }',
+                'objectId' => $object,
+                'returnByValue' => true,
+            ]);
+        } catch (BrowserException $browserException) {
+            // As `_scrollRectIntoViewIfNeeded()` of Playwright, which retries these.
+            return match (true) {
+                str_contains($browserException->getMessage(), 'Node is detached from document') => 'the element is not attached to the DOM',
+                str_contains($browserException->getMessage(), 'Node does not have a layout object') => 'the element is not visible',
+                default => throw $browserException,
+            };
+        } finally {
+            try {
+                $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
+            } catch (BrowserException|GoneException|TimeoutException) {
+                // A failed release hides no failure of the scroll, and fails no picture.
+            }
+        }
+
+        $value = self::at($box, 'result', 'value');
+        $number = static fn (int $index): float => is_array($value) && is_numeric($value[$index] ?? null) ? (float) $value[$index] : 0.0;
+
+        return [$number(0), $number(1), $number(2), $number(3)];
     }
 
     /**
@@ -534,6 +632,48 @@ final class Frame
         }
 
         return false;
+    }
+
+    /**
+     * Sends the call of each frame that has one, within the time to the deadline, and keeps the
+     * failure of each frame that fails it.
+     *
+     * @param  list<self>  $frames
+     * @param  array<int, mixed>  $failures  under the object id of each frame
+     * @param  Closure(self): ?array{string, array<string, mixed>}  $call
+     * @return array<int, array<array-key, mixed>> the `result` of each frame that has one, under its index
+     */
+    private static function settle(array $frames, array &$failures, int $deadline, Closure $call): array
+    {
+        $calls = [];
+
+        foreach ($frames as $index => $frame) {
+            try {
+                $next = $call($frame);
+
+                if ($next !== null) {
+                    $calls[$index] = [$frame->session($next[0]), ...$next, $frame->broken(...), $frame->url];
+                }
+            } catch (BrowserException|GoneException $exception) {
+                $failures[spl_object_id($frame)] = $exception;
+            }
+        }
+
+        if ($calls === []) {
+            return [];
+        }
+
+        $results = Call::settleAll($calls, $deadline, Defaults::callTimeout());
+
+        foreach ($results as $index => $result) {
+            if (! is_array($result)) {
+                $failures[spl_object_id($frames[$index])] = $result;
+                unset($results[$index]);
+            }
+        }
+
+        /** @var array<int, array<array-key, mixed>> $results the answers that remain */
+        return $results;
     }
 
     /**
@@ -763,6 +903,23 @@ final class Frame
             $this->id !== null => ['contextId' => $this->mainWorld()],
             default => [],
         };
+    }
+
+    /**
+     * A handle of each element that the last call of the engine in this frame kept, in the group
+     * of handles. Where the page runs, the elements are in the state of the function, which its
+     * handle holds.
+     *
+     * @return non-empty-list<array<array-key, mixed>>
+     */
+    private function ownerHandles(int $count, ?string $function): array
+    {
+        $handle = $function === null ? null : $this->handles['__pest_browser_cdp_'.hash('xxh3', $function)] ?? throw new BrowserException(sprintf('The page %s holds no function for the call.', $this->url));
+        $world = $handle === null ? $this->isolatedWorld() : null;
+
+        return $this->sendAll(array_map(static fn (int $index): array => $handle === null
+            ? ['Runtime.evaluate', ['expression' => sprintf('globalThis.__cdpFrameOwners[%d]', $index), 'contextId' => $world, 'objectGroup' => self::HANDLES]]
+            : ['Runtime.callFunctionOn', ['functionDeclaration' => 'function (index) { return this.world.__cdpFrameOwners[index]; }', 'arguments' => [['value' => $index]], 'objectId' => $handle, 'objectGroup' => self::HANDLES]], range(0, $count - 1)));
     }
 
     /**

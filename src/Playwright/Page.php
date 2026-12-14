@@ -15,6 +15,8 @@ use Closure;
 use HeadlessChromium\Page as CdpPage;
 use JsonException;
 use Pest\Support\Container;
+use PHPUnit\Framework\ExpectationFailedException;
+use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Memory;
@@ -23,10 +25,12 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Support\ImageComparator;
 use SorgeIt\PestPluginBrowserCdp\Support\JavaScriptSerializer;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 use SorgeIt\PestPluginBrowserCdp\Support\Selector;
 use Symfony\Component\Console\Output\OutputInterface;
+use UnexpectedValueException;
 
 /**
  * One tab, driven over CDP the way Playwright drives a page: the calls and the waits go to its main
@@ -71,6 +75,28 @@ final class Page
             next();
         })
         JS;
+
+    /**
+     * As `addStyleContent()` of Playwright: the style in the head, once it has loaded.
+     */
+    private const string ADD_STYLE = <<<'JS'
+        async (content) => {
+            const style = document.createElement('style');
+            style.type = 'text/css';
+            style.appendChild(document.createTextNode(content));
+            const loaded = new Promise((resolve, reject) => {
+                style.onload = resolve;
+                style.onerror = reject;
+            });
+            document.head.appendChild(style);
+            await loaded;
+        }
+        JS;
+
+    /**
+     * Two frames of the page, as the wait of `rafrafTimeout()` of Playwright.
+     */
+    private const string RAFRAF = 'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))';
 
     /**
      * axe-core takes the answers of its own origin only, so it would skip each frame of another
@@ -150,7 +176,7 @@ final class Page
         });
 
         $scale = $this->context->options()['deviceScaleFactor'] ?? 1;
-        $this->screenshotter = new Screenshotter($this->frame, (is_int($scale) || is_float($scale) ? (float) $scale : 0.0) ?: 1.0);
+        $this->screenshotter = new Screenshotter($this->frames, (is_int($scale) || is_float($scale) ? (float) $scale : 0.0) ?: 1.0);
     }
 
     /**
@@ -248,10 +274,88 @@ final class Page
      */
     public function screenshot(bool $fullPage = true, ?string $filename = null): string
     {
-        $picture = $this->screenshotter->capture($fullPage, $this->tab()->viewport);
+        $picture = $this->picture($fullPage);
 
         // As the screenshot of a failure in pest-plugin-browser: the name comes after the capture.
         return Screenshot::save($picture, $filename ?? Screenshot::name());
+    }
+
+    /**
+     * A PNG of the viewport or of the whole page with the options of pest-plugin-browser: no
+     * caret, no animations, one pixel for each CSS pixel.
+     *
+     * @return string the PNG in base64
+     */
+    public function picture(bool $fullPage): string
+    {
+        return $this->screenshotter->capture($fullPage, $this->tab()->viewport);
+    }
+
+    /**
+     * Takes a PNG of the element of the selector, as `screenshot()` of a locator of Playwright with
+     * its defaults: once the element is visible and stable, scrolled into view, without a caret,
+     * in device pixels. Saves it through `Screenshot::save()`.
+     *
+     * @return string the name of the file
+     */
+    public function screenshotElement(string $selector, string $filename): string
+    {
+        $locator = $this->locator($selector);
+
+        // As 5.3.0, whose `querySelector()` finds no element: no wait.
+        if ($locator->count() === 0) {
+            throw new RuntimeException(sprintf('Element not found: no element matches the selector `%s` on %s.', $selector, $this->url()));
+        }
+
+        return Screenshot::save($this->screenshotter->element($locator->box(...), $this->tab()->viewport, $locator->frame(...)), $filename);
+    }
+
+    /**
+     * Adds a `style` element with the CSS to the head of the frame and waits for its `load`, as
+     * `addStyleTag()` of Playwright with `content`, in the isolated world.
+     */
+    public function addStyleTag(string $content): void
+    {
+        $this->frame->call(self::ADD_STYLE, [$content]);
+    }
+
+    /**
+     * As `expectScreenshot()` of Playwright 1.65.1: pictures after 0, 100, 250, 500 ms, then each
+     * 1000 ms. The first goes against the snapshot, each later one against the one before; once
+     * two are equal, the last goes against the snapshot again.
+     *
+     * @param  string  $expected  the PNG of the snapshot
+     *
+     * @throws ExpectationFailedException with the message of Playwright
+     */
+    public function expectScreenshot(bool $fullPage, string $expected, int $timeout = 30_000): void
+    {
+        $comparator = new ImageComparator;
+        $deadline = hrtime(true) + $timeout * 1_000_000;
+        $intervals = [0, 100, 250, 500];
+        $actual = null;
+
+        try {
+            do {
+                $previous = $actual;
+                $actual = $this->rafrafPicture($fullPage, array_shift($intervals) ?? 1_000, $deadline);
+                $failure = $comparator->compare($actual, $previous ?? $expected);
+
+                if ($failure !== null && hrtime(true) >= $deadline) {
+                    throw $previous === null
+                        ? TimeoutException::waiting('A picture that matches the snapshot', $this->url(), $timeout)
+                        : new ExpectationFailedException('Failed to take two consecutive stable screenshots.');
+                }
+            } while ($failure !== null);
+
+            $failure = $previous === null ? null : $comparator->compare($actual, $expected);
+        } catch (UnexpectedValueException $unexpectedValueException) {
+            throw new ExpectationFailedException($unexpectedValueException->getMessage(), null, $unexpectedValueException);
+        }
+
+        if ($failure !== null) {
+            throw new ExpectationFailedException($failure['message']);
+        }
     }
 
     /**
@@ -589,6 +693,24 @@ final class Page
     public function sendAll(array $calls): void
     {
         $this->tab()->frame->sendAll($calls);
+    }
+
+    /**
+     * A picture of the page after two frames and the milliseconds, as `rafrafTimeout()` of
+     * Playwright: both at once, and no wait for 0.
+     *
+     * @param  int  $deadline  of `hrtime(true)`, which ends the wait
+     * @return string the PNG
+     */
+    private function rafrafPicture(bool $fullPage, int $milliseconds, int $deadline): string
+    {
+        if ($milliseconds > 0) {
+            $end = min(hrtime(true) + $milliseconds * 1_000_000, $deadline);
+            $this->tab()->frame->evaluateRaw(self::RAFRAF, isolated: true);
+            $this->wait(max(0, $end - hrtime(true)) / 1e9);
+        }
+
+        return (string) base64_decode($this->picture($fullPage), true);
     }
 
     /**

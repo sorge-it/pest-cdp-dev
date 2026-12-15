@@ -632,7 +632,7 @@ final class Locator
      * @param  array{action: string, position?: array{x: float, y: float}|null, force?: bool, scroll?: bool, trial?: bool}  $point  the action and what its check skips
      * @param  callable(float, float): void  $send
      * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
-     * @param  bool|null  $waitAfter  as in `dom.ts`: true waits for a navigation that the events start, false for `noWaitAfter` reads no hit either, null never waits
+     * @param  bool|null  $waitAfter  as in `dom.ts`: true waits for a navigation that the events start, false for `noWaitAfter` ends the interceptor without a wait, null never waits
      */
     private function pointAt(string $what, array $point, callable $send, ?int $deadline = null, ?bool $waitAfter = null): void
     {
@@ -689,7 +689,7 @@ final class Locator
      * Sends the events at the point and reads which element the first one reached.
      *
      * @param  callable(float, float): void  $send
-     * @param  bool  $read  false for `noWaitAfter`, as in Playwright: the next click or hover ends the interceptor
+     * @param  bool  $read  false for `noWaitAfter`, as in Playwright: the click ends the interceptor without a wait for its answer
      * @return mixed what blocked the events, or null
      */
     private function sendAt(float $x, float $y, callable $send, bool $read): mixed
@@ -712,6 +712,14 @@ final class Locator
                 } catch (BrowserException|GoneException) {
                     // As Playwright: the events left the document, or its frame, so they happened.
                 }
+            }
+        }
+
+        if (! $read) {
+            try {
+                $this->frame()->endHitTarget($this->isolated ? null : $this->source(false));
+            } catch (GoneException) {
+                // As Playwright: the events left the frame, so they happened.
             }
         }
 

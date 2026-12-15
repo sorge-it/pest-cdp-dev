@@ -55,7 +55,7 @@ echo row('🧹 Left behind', $original['left'], $cdp['left']);
 
 echo '  ', str_repeat('─', 76), "\n";
 // This package replaces the original in Composer, so a project that has the original removes it first.
-echo "\n     \033[2m# First check your suite: see “What it does not do yet” in the README\033[0m\n";
+echo "\n     \033[2m# First check your suite: see “Rules for tests” in the README\033[0m\n";
 echo "  👉 \033[1mcomposer remove --dev pestphp/pest-plugin-browser\033[0m\n";
 echo "     \033[1mcomposer require --dev sorge-it/pest-plugin-browser-cdp\033[0m\n";
 echo "     \033[2m# Then follow steps 2 to 5 of “Installation” in the README\033[0m\n";

@@ -11,12 +11,14 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
 use HeadlessChromium\Exception\CommunicationException;
 use HeadlessChromium\Exception\TargetDestroyed;
 use HeadlessChromium\Frame as CdpFrame;
 use HeadlessChromium\Page as CdpPage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
@@ -594,6 +596,27 @@ final class Frame
     public function sendAll(array $calls): array
     {
         return Call::sendAll($this->session($calls[0][0]), $calls, null, $this->broken(...), $this->url);
+    }
+
+    /**
+     * Ends the interceptor of the last click without a wait for its answer, as Playwright does for
+     * `noWaitAfter`: Chromium holds a call to a document whose navigation has not committed.
+     *
+     * @param  string|null  $function  the function of `call()` where the page runs that set it, or null for the isolated world
+     */
+    public function endHitTarget(?string $function): void
+    {
+        $session = $this->session('The end of the hit target');
+        $connection = $session->getConnection();
+        assert($connection instanceof Connection);
+        $end = 'const state = world.__cdpHitTarget; delete world.__cdpHitTarget; state?.end();';
+        $handle = $function === null ? null : $this->handles['__pest_browser_cdp_'.hash('xxh3', $function)] ?? null;
+
+        $connection->sendWithoutAnswer($session, match (true) {
+            $function === null => new Message('Runtime.evaluate', ['expression' => sprintf('{ const world = globalThis; %s }', $end), 'contextId' => $this->isolatedWorld()]),
+            $handle !== null => new Message('Runtime.callFunctionOn', ['functionDeclaration' => sprintf('function () { const world = this.world; %s }', $end), 'objectId' => $handle]),
+            default => throw new BrowserException(sprintf('The page %s holds no function for the call.', $this->url)),
+        });
     }
 
     /**

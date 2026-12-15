@@ -43,10 +43,37 @@ it('returns from click() with noWaitAfter before the post reaches the app, which
     $this->assertDatabaseHas('notes', ['name' => 'Ada']);
 });
 
+it('finds the row of a form post that asks for httpCredentials with assertDatabaseHas() right after click()', function (): void {
+    notesForm();
+    // The post asks for credentials, which Chrome sends only after the answer 401.
+    Route::post('/secret', static function (Request $request): mixed {
+        if ($request->header('Authorization') !== 'Basic '.base64_encode('ada:secret')) {
+            return response('', 401, ['WWW-Authenticate' => 'Basic realm="notes"']);
+        }
+
+        DB::table('notes')->insert(['name' => $request->string('name')->value()]);
+
+        return '<!DOCTYPE html><title>Saved</title><p>Saved</p>';
+    });
+    Route::get('/secret', static fn (): string => '<!DOCTYPE html><title>Notes</title><form method="post" action="/secret"><input name="name" value="Ada"><button type="submit">Save</button></form>');
+
+    visit('/secret', ['httpCredentials' => [['username' => 'ada', 'password' => 'secret']]])->click('Save');
+
+    $this->assertDatabaseHas('notes', ['name' => 'Ada']);
+});
+
 it('finds the row of a form that Enter submits with assertDatabaseHas() right after keys()', function (): void {
     notesForm();
 
     visit('/notes')->keys('[name="name"]', 'Enter');
+
+    $this->assertDatabaseHas('notes', ['name' => 'Ada']);
+});
+
+it('ends the interceptor of a trial click with noWaitAfter, so Enter after it submits the form', function (): void {
+    notesForm();
+
+    visit('/notes')->click('Save', ['trial' => true, 'noWaitAfter' => true])->keys('[name="name"]', 'Enter');
 
     $this->assertDatabaseHas('notes', ['name' => 'Ada']);
 });

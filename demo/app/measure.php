@@ -145,11 +145,11 @@ for ($run = 1; $run <= $repeats; $run++) {
 echo "\nMedian (range) of ", $repeats, " runs:\n";
 
 foreach ($results as $config => $runs) {
-    echo sprintf('%-21s ', $config), 'time ', summary(array_column($runs, 'time'), 's', '%.1f'), ', CPU of the container ', summary(array_column($runs, 'cpu'), 's', '%.1f'), ', memory ', summary(array_column($runs, 'memory'), 'MB', '%d');
+    echo sprintf('%-21s ', $config), 'time ', summary(array_column($runs, 'time'), 's', '%.1f'), ', CPU of the container ', summary(array_column($runs, 'cpu'), 's', '%.1f'), ', memory ', summary(array_column($runs, 'memory'), 'MB', '%.0f');
 
     foreach (PROGRAMS as $program) {
         if (max(array_column($runs, $program)) > 0) {
-            echo ', ', $program, ' sampled ', summary(array_column($runs, $program.' CPU'), 's', '%.1f'), ' and ', summary(array_column($runs, $program), 'MB', '%d');
+            echo ', ', $program, ' sampled ', summary(array_column($runs, $program.' CPU'), 's', '%.1f'), ' and ', summary(array_column($runs, $program), 'MB', '%.0f');
         }
     }
 

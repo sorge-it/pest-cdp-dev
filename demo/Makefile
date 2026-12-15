@@ -51,6 +51,8 @@ gif: preflight ## Record output/demo.gif
 # GitHub does not read the preview from the repository: upload it under Settings → Social preview.
 png: build ## Record output/social.png
 	mkdir -p output
+	# The preview fails here with its reason, not at the wait of VHS.
+	$(RUN) php social.php > /dev/null
 	$(RUN) vhs ../social.tape
 
 all: measure gif png ## Measure, then record both

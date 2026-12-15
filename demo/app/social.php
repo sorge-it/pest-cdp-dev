@@ -31,9 +31,9 @@ function numbers(array $stack, string $color, ?array $original = null): string
 $original = medians('original');
 $cdp = medians('cdp');
 
-// The preview shows the numbers of runs that passed only.
-if (! $original['passed'] || ! $cdp['passed']) {
-    fwrite(STDERR, "A run of the measurement failed: run make measure again.\n");
+// The preview shows the medians of runs that passed only, as check.php checks them.
+if (! $original['passed'] || ! $cdp['passed'] || min($original['time'], $original['cpu'], $cdp['time'], $cdp['cpu']) <= 0) {
+    fwrite(STDERR, "A run in output/measure.txt failed, or the file has no median for it: run make measure again.\n");
 
     exit(1);
 }

@@ -249,7 +249,8 @@ The browser and the commands come from
 ## Quick start
 
 After the installation, a pest-plugin-browser test runs unchanged within the
-[rules for tests](#rules-for-tests). With Laravel, save this test as `tests/Browser/HomePageTest.php`:
+[rules for tests](#rules-for-tests). With Laravel, save this test as
+`tests/Browser/HomePageTest.php`:
 
 ```php
 <?php

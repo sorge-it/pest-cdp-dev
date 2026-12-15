@@ -8,7 +8,7 @@
   `noWaitAfter: true` skips the wait of a click.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes it.
-- The README drops the section What it does not do yet: every method of the API table is built.
+- The README drops the section "What it does not do yet": every method of the API table is built.
 - `select()`, `check()`, `uncheck()`, `radio()`, `clear()`, `append()`, `typeSlowly()`,
   `attach()` and `submit()` act on a form as in pest-plugin-browser 5.3.0, with Playwright's checks
   and messages. [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)

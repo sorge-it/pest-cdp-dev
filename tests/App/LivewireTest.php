@@ -192,14 +192,19 @@ it('ends the wait at once with the error of the app when every read of the prope
 
     $start = hrtime(true);
 
+    $previous = null;
+
     try {
         $page->assertSet('count', 1);
         $thrown = 'nothing';
     } catch (Throwable $throwable) {
         $thrown = $throwable::class.': '.$throwable->getMessage();
+        $previous = $throwable->getPrevious();
     }
 
+    // The error of the app comes as the app threw it, without the error of the read as its cause.
     expect($thrown)->toBe('RuntimeException: The component broke.')
+        ->and($previous)->toBeNull()
         ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(4_000);
 });
 

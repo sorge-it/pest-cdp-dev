@@ -21,7 +21,7 @@ it('takes a test that calls visit(), also of Livewire, as a browser test, as pes
         ->and($browserTest(strlen(...)))->toBeFalse();
 });
 
-it('takes visit() after white space, a parenthesis, a comma or a colon as a browser test, and after any other token not, as 5.3.0 does', function (): void {
+it('takes visit() after white space, a parenthesis, a comma or a colon as a browser test, and not after any other token, as 5.3.0 does', function (): void {
     $directory = sys_get_temp_dir().'/cdp-identifier-'.bin2hex(random_bytes(6));
     mkdir($directory);
     // Each closure from a file of its own, which Pint does not format: the identifier reads it there.

@@ -13,7 +13,7 @@ $failures = [];
 foreach ([1, 4] as $processes) {
     $original = medians('original', $processes);
     $cdp = medians('cdp', $processes);
-    $label = $processes === 1 ? '1 process' : $processes.' processes';
+    $label = processes($processes);
     $parts = [];
 
     foreach ([$original, $cdp] as $stack) {
@@ -25,7 +25,7 @@ foreach ([1, 4] as $processes) {
     }
 
     foreach (['time' => 'time', 'cpu' => 'CPU of the container'] as $key => $name) {
-        $change = ($cdp[$key] - $original[$key]) / $original[$key] * 100;
+        $change = percent($original[$key], $cdp[$key]);
         $parts[] = sprintf('%s %.1f s with the original, %.1f s with this package (%+.0f %%)', $name, $original[$key], $cdp[$key], $change);
 
         if ($cdp[$key] >= $original[$key]) {

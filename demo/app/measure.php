@@ -50,8 +50,10 @@ function command(string $command, string $directory = __DIR__): string
 function median(array $values): float
 {
     sort($values);
+    $middle = intdiv(count($values), 2);
 
-    return $values[intdiv(count($values), 2)];
+    // An even number of runs has two middle values: the median is their mean.
+    return count($values) % 2 === 1 ? $values[$middle] : ($values[$middle - 1] + $values[$middle]) / 2;
 }
 
 /**

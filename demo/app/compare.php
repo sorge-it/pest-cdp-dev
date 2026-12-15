@@ -9,11 +9,13 @@ require __DIR__.'/medians.php';
 
 function change(float $original, float $cdp): string
 {
-    if ($original <= 0) {
+    $percent = percent($original, $cdp);
+
+    if ($percent === null) {
         return '';
     }
 
-    $change = (int) round(($cdp - $original) / $original * 100);
+    $change = (int) round($percent);
 
     // Green when this package needs less, red when it needs more.
     return sprintf("\033[1;%sm%+d%%\033[0m", $change > 0 ? '31' : '32', $change);

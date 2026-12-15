@@ -18,9 +18,11 @@ require __DIR__.'/medians.php';
 function numbers(array $stack, string $color, ?array $original = null): string
 {
     $bold = static fn (string $text): string => "\033[1;".$color.'m'.$text."\033[0m";
-    $change = static fn (string $key): string => $original === null || $original[$key] <= 0
-        ? ''
-        : sprintf(' (%+.0f %%)', ($stack[$key] - $original[$key]) / $original[$key] * 100);
+    $change = static function (string $key) use ($stack, $original): string {
+        $percent = $original === null ? null : percent($original[$key], $stack[$key]);
+
+        return $percent === null ? '' : sprintf(' (%+.0f %%)', $percent);
+    };
 
     return 'Time '.$bold(sprintf('%.1f s', $stack['time']).$change('time'))
         .'   CPU '.$bold(sprintf('%.1f s', $stack['cpu']).$change('cpu'));

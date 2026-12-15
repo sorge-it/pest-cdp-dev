@@ -7,6 +7,22 @@ declare(strict_types=1);
 // check.php compares those in 1 and in 4.
 
 /**
+ * The configuration of a run, as output/measure.txt names it.
+ */
+function processes(int $processes): string
+{
+    return $processes.($processes === 1 ? ' process' : ' processes');
+}
+
+/**
+ * The change from the original to this package in percent; null without a median of the original.
+ */
+function percent(float $original, float $cdp): ?float
+{
+    return $original <= 0 ? null : ($cdp - $original) / $original * 100;
+}
+
+/**
  * The medians of one stack in 1 or in 4 processes, and whether each of its runs passed.
  *
  * @return array{tests: string, passed: bool, time: float, cpu: float, memory: int, left: string, runs: int, cpus: int, chrome: string}
@@ -14,7 +30,7 @@ declare(strict_types=1);
 function medians(string $stack, int $processes = 4): array
 {
     $measured = (string) file_get_contents(__DIR__.'/../output/measure.txt');
-    $config = preg_quote($stack.', '.$processes.($processes === 1 ? ' process' : ' processes'), '/');
+    $config = preg_quote($stack.', '.processes($processes), '/');
     preg_match_all('/^Run \d+ '.$config.' .*$/m', $measured, $runs);
     preg_match('/^'.$config.' +time ([\d.]+) s .*?, CPU of the container ([\d.]+) s .*?, memory (\d+) MB .*$/m', $measured, $median);
     preg_match('/Tests: ([^·(]+)/u', $runs[0][0] ?? '', $tests);

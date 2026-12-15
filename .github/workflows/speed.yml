@@ -49,7 +49,7 @@ jobs:
 
       # The runs of both stacks take turns on the same runner, five of each by default.
       # The file in the repository is the measurement of the README: a run that fails before it
-      # measures uploads nothing.
+      # measures has no file to upload, and the upload fails too.
       - name: Measure
         run: rm demo/output/measure.txt && make -C demo measure
 

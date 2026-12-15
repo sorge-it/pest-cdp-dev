@@ -22,17 +22,24 @@ function numbers(array $stack, string $color, ?array $original = null): string
         ? ''
         : sprintf(' (%+.0f %%)', ($stack[$key] - $original[$key]) / $original[$key] * 100);
 
-    return '⚡ Time '.$bold(sprintf('%.1f s', $stack['time']).$change('time'))
-        .'   🔥 CPU '.$bold(sprintf('%.1f s', $stack['cpu']).$change('cpu'));
+    return 'Time '.$bold(sprintf('%.1f s', $stack['time']).$change('time'))
+        .'   CPU '.$bold(sprintf('%.1f s', $stack['cpu']).$change('cpu'));
 }
 
 $original = medians('original');
 $cdp = medians('cdp');
 
+// The preview shows the numbers of runs that passed only.
+if (! $original['passed'] || ! $cdp['passed']) {
+    fwrite(STDERR, "A run of the measurement failed: run make measure again.\n");
+
+    exit(1);
+}
+
 // No cursor: the screenshot shows the output only. The first line of the screen stays empty: VHS
 // hides it.
 echo "\033[?25l\033[H\033[2J\n";
-echo "  📦 \033[1;35mpest-plugin-browser-cdp\033[0m\033[1m: Pest browser tests without Node or Playwright\033[0m\n";
+echo "  \033[1;35mpest-plugin-browser-cdp\033[0m\033[1m: Pest browser tests without Node or Playwright\033[0m\n";
 echo "  \033[2m# Replaces pest-plugin-browser 4.x and 5.x below 5.4\033[0m\n\n";
 echo "  pest-plugin-browser 5.3.0 + Playwright on Node\n";
 echo '    '.numbers($original, '31')."\n\n";

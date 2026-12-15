@@ -293,22 +293,19 @@ final class FrameManager
         try {
             try {
                 $result = $action();
-            } catch (TimeoutException $timeoutException) {
-                // Chromium holds a call to the document of a navigation until its commit.
-                throw $pending ? TimeoutException::waiting($what, $this->main->url(), $timeout, $timeoutException) : $timeoutException;
-            }
 
-            try {
-                // As `inputActionEpilogue()`: its answer comes after each event of the input.
-                $this->main->send('Page.enable', [], max(1, intdiv($deadline - hrtime(true), 1_000_000)));
-                $this->main->waitUntil($what, static function () use (&$pending): bool {
-                    return ! $pending;
-                }, $deadline, $timeout);
-            } catch (GoneException) {
-                // As Playwright: the wait ends with the page, and the next call names why.
+                try {
+                    // As `inputActionEpilogue()`: its answer comes after each event of the input.
+                    $this->main->send('Page.enable', [], max(1, intdiv($deadline - hrtime(true), 1_000_000)));
+                    $this->main->waitUntil($what, static function () use (&$pending): bool {
+                        return ! $pending;
+                    }, $deadline, $timeout);
+                } catch (GoneException) {
+                    // As Playwright: the wait ends with the page, and the next call names why.
+                }
             } catch (TimeoutException $timeoutException) {
-                // The epilogue waits as the commit does, so a call of it that runs out names the
-                // wait for the commit too.
+                // Chromium holds a call to the document of a navigation until its commit, in the
+                // action and in its epilogue, so either names the wait for the commit.
                 throw $pending ? TimeoutException::waiting($what, $this->main->url(), $timeout, $timeoutException) : $timeoutException;
             }
 

@@ -460,7 +460,7 @@ final class Frame
         // Only into the world of the call: a new world, or one without the handle, holds nothing of
         // it, and the call that makes them would wait.
         $message = match (true) {
-            $isolated && $this->isolatedWorld !== null => new Message('Runtime.evaluate', ['expression' => sprintf('%s(%s)', $name, implode(', ', $encoded)), 'contextId' => $this->isolatedWorld, 'awaitPromise' => true, 'returnByValue' => true]),
+            $isolated && $this->isolatedWorld !== null && isset($this->defined[$name]) => new Message('Runtime.evaluate', ['expression' => sprintf('%s(%s)', $name, implode(', ', $encoded)), 'contextId' => $this->isolatedWorld, 'awaitPromise' => true, 'returnByValue' => true]),
             ! $isolated && isset($this->handles[$name]) => new Message('Runtime.callFunctionOn', [
                 'functionDeclaration' => 'function (...args) { return this(...args); }',
                 'objectId' => $this->handles[$name],
@@ -479,7 +479,7 @@ final class Frame
             if ($message instanceof Message) {
                 $connection->sendWithoutAnswer($session, $message);
             }
-        } catch (CommunicationException|GoneException|TargetDestroyed) {
+        } catch (GoneException|TargetDestroyed) {
             // A page or a frame that is gone holds nothing of the call.
         }
     }

@@ -77,8 +77,8 @@ are about the project.
 
 ## Why this exists
 
-I built this because my browser tests left Node servers behind on Debian; 5.3.0 fixed that case, a
-`SIGTERM` still leaves one ([B5](#browser-process)).
+I built this because my browser tests left Node servers behind on Debian; 5.3.0 fixed that case,
+but a `SIGTERM` still leaves one ([B5](#browser-process)).
 — [Stefan Sorge](#about-the-author)
 
 pest-plugin-browser starts the Node server through a shell. PHP sends each call over a
@@ -381,7 +381,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Build your assets before the run, such as with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
 | Fill a field with `fill()` or `type()`, a select with `select()`, a checkbox with `check()` or `uncheck()`, a radio with `radio()` and a file input with `attach()`, not with `script()` | A value set with `script()` fires no `input` event, so a component that listens for it does not see the value. `fill()` refuses a select, a checkbox, a radio and a file input. |
 | Commit `.chrome-version`, unless `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` are set, and run Pest with that directory as the working directory | The first call after `visit()` fails and names the file. |
-| Run `vendor/bin/cdp-browser install` as a step of its own before a run with `--parallel` or under a time limit, as step 4 of [installation](#installation) says | The first browser start downloads the browser and prints nothing; a run that a time limit ends downloads again what it had not finished. |
+| Run `vendor/bin/cdp-browser install` as a step of its own before a run with `--parallel` or under a time limit, as step 4 of [installation](#installation) says | The first browser start downloads the browser and prints nothing; a run that a time limit ends downloads again what it had not finished ([browser process](#browser-process)). |
 | Run `pin` and `install` as the test user; add `--allow-root` only where root installs the browser | `pin`, and `install` of the pinned browser, stop, because a file that root owns breaks the next run as a normal user. |
 | For `headed()`, `--headed`, `--debug` and a test with `debug()`, set `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` to a Chrome with a window and its ChromeDriver, as [configuration](#configuration) shows; on Linux, also run an X server, such as with `xvfb-run` | The browser does not start: the message names `CDP_BROWSER_CHROME`, or, without an X server, it is Playwright's. |
 | Set flags in `tests/Pest.php`, before the first `visit()` | A browser with other flags restarts at the next `visit()`, and the old browser's pages close. |
@@ -394,7 +394,8 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 The menu of [`tests/Fixtures/site/menu.html`](tests/Fixtures/site/menu.html) fades in after a
 click, as with `x-transition`. Copy it to `public/menu.html`, save the test as
 `tests/Browser/MenuTest.php` and run it as [a test without Laravel](#a-test-without-laravel)
-shows; the suite runs it as [`tests/Example/WithoutLaravel/MenuTest.php`](tests/Example/WithoutLaravel/MenuTest.php):
+shows; the suite runs it as
+[`tests/Example/WithoutLaravel/MenuTest.php`](tests/Example/WithoutLaravel/MenuTest.php):
 
 ```php
 <?php
@@ -415,7 +416,7 @@ Search for a part of the message:
 | Message, in part | Cause | Fix |
 |---|---|---|
 | `There is no pin file at …` | Pest runs in a directory without `.chrome-version`. | Run Pest where `.chrome-version` is, or write it with `vendor/bin/cdp-browser pin <version>`. |
-| `Another install in …` | Another install of the same version in the same cache, such as one by another worker of `--parallel`, by another run or by `vendor/bin/cdp-browser install`, held its lock longer than `CDP_BROWSER_LOCK_TIMEOUT`. | Run `vendor/bin/cdp-browser install` as a step of its own before the tests, as step 4 of [installation](#installation) says, or raise `CDP_BROWSER_LOCK_TIMEOUT`. |
+| `Another install in …` | Another install of the same version in the same cache, such as one by another worker of `--parallel`, by another run or by `vendor/bin/cdp-browser install`, held its lock longer than `CDP_BROWSER_LOCK_TIMEOUT` ([browser process](#browser-process)). | Run `vendor/bin/cdp-browser install` as a step of its own before the tests, as step 4 of [installation](#installation) says, or raise `CDP_BROWSER_LOCK_TIMEOUT`. |
 | `The installer of the browser did not start` | PHP could not start a `php` process on `PHP_BINARY` for the installer or its watchdog, or they did not lead process groups of their own within 5 s. | Check that `PHP_BINARY` runs and that no debugger such as Xdebug stops it. Check the limits on processes and open files. |
 | `The installer of the browser ended …` | `by signal …`: a signal ended it, such as one from the OOM killer, or Ctrl+C or a time limit stopped the run. `with exit code …` or `without a path`: it ended without a message, as after an `exit` in a file that `vendor/autoload.php` or `auto_prepend_file` loads, or after a fatal error that PHP did not show. | After `by signal 9`, check the memory of the host or the container. Otherwise run `vendor/bin/cdp-browser install` with the PHP that runs Pest and `-d display_errors=stderr`: when it prints a fatal error, fix it; when it prints nothing, search the files that `vendor/composer/autoload_files.php` lists, and `auto_prepend_file`, for an `exit`. |
 | `The watchdog of the browser could not be started` | PHP could not start a `php` process on `PHP_BINARY` for the watchdog of the browser, or the watchdog ended or did not lead a session of its own within 5 s. The 5 s do not change with the timeout. | Check that `PHP_BINARY` runs and that no debugger such as Xdebug stops it. Check the limits on processes and open files. On a busy host, run fewer `--parallel` workers. |
@@ -466,8 +467,9 @@ Do not use it for:
 The package lets a pest-plugin-browser test run unchanged, with Chrome or Chromium and without
 Node.
 
-The reference is the original, pest-plugin-browser 5.3.0, on Pest 4 as on Pest 5, with the peer
-of each layer that [peers](#peers) names. Where 4.3.1 differs from 5.3.0, the package follows 5.3.0.
+The reference is the original, pest-plugin-browser 5.3.0, with the peer of each layer that
+[peers](#peers) names. On Pest 4 the package behaves as on Pest 5: where 4.3.1 differs from 5.3.0,
+it follows 5.3.0.
 Where the scope and the reference disagree, the scope wins.
 
 The table below decides each behavior it names. This question decides any other:
@@ -986,7 +988,7 @@ release.
 | `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache, after `Playwright\ContextOptions` checked the options as Playwright 1.65.1 does. It sets the cookies, the permissions, the position, the proxy, the storage state and the network of the page there, also for each frame of another site and each service worker, as [page context](#page-context) describes. |
 | `Playwright\Page` | One tab. `goto()` and `reload()` wait for the `load` event of the document that the page ends on. `back()` and `forward()` wait for the `load` event of another document; a step within the document waits only while the document has no `load` yet. Each wait ends at the timeout and names the page. After each action that Playwright 1.65.1 slows down, such as a click, a key or `goto()`, it waits the milliseconds of `slowMo` while the app serves the page, also after a failure, as `_doSlowMo()` of Playwright; an action inside another one does not wait again. |
 | `Playwright\Locator` | Finds the elements of a selector again at each call. It knows the Playwright 1.65.1 selector engines and their chains with `>>`, and matches text, roles, labels and the layout of the page as Playwright does. A click waits until the element is visible, enabled, stable and on top. Then it clicks with the CDP mouse. |
-| `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. There it keeps the `requestAnimationFrame` of the page from its first call in the document, as Playwright's builtins do, and its state is not a global of the page. |
+| `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1 and 5.3.0, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. There it keeps the `requestAnimationFrame` of the page from its first call in the document, as Playwright's builtins do, and its state is not a global of the page. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [differences on purpose](#differences-on-purpose). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds five things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the path of the trace with `--trace`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets no screenshot, console logs or JavaScript errors, so the failure does not wait twice. With `--debug` or `debug()` of the configuration, it saves no screenshot, as in 5.3.0. |
 | `Playwright\Tracing` | Records the trace of a context in the format 10 of Playwright 1.65.1, as `tracing.ts`. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it Playwright's title. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, else one in 200 ms, as `screencast.ts`. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no `zip` extension, and takes ZIP64 past 65 535 entries or 4 GB. Before, at and after each call, as the flags of its method in `protocolMetainfo.ts` say, each frame gives a snapshot of its DOM through `snapshotter.js`, the streamer of `snapshotterInjected.ts`, also a frame of another site; the snapshot of a frame names only what changed since its last one, and the `iframe` of a frame links to its snapshot. |
@@ -1289,8 +1291,8 @@ So `withKeyDown()` and `screenshot()` work in a frame here. This fixes a fault i
 
 A selector that enters a frame and fails names the selector, such as `Frame locators are not
 allowed inside composite locators, while querying "body >> internal:has=…"`. Playwright names the
-JavaScript locator that its code generator writes for it. A test in PHP
-writes the selector, not that locator, so the selector names the cause. For the same reason, the
+JavaScript locator that its code generator writes for it. A test in PHP writes the selector, not
+that locator, so the selector names the cause. For the same reason, the
 option `testIdAttributeName` of `visit()` changes no message: Playwright reads it only to write
 such a locator, `getByTestId()`, for each match of a strict selector.
 
@@ -1305,9 +1307,9 @@ of a wait that times out names the setting that gives a slow page more time,
 is never cut short. 5.2.0 cuts each attempt at 1 s and runs the script again; 5.3.0 gives
 each attempt the time that is left. Here each attempt has the time that
 [R2](#calls-and-retries) gives, and a script that throws gets one last attempt after a timeout
-over 1000 ms, as in 4.3.1 and 5.3.0. The reason: a script with a side effect, such as a `fetch()`
-that posts, does not run twice for one slow response. A value of `assertScript()` that differs from
-the expected one runs the script again at each attempt until the timeout, as in 5.3.0.
+over 1000 ms, as in 4.3.1 and 5.3.0. A value of `assertScript()` that differs from the expected one
+runs the script again at each attempt until the timeout, as in 5.3.0. The reason: a script with a
+side effect, such as a `fetch()` that posts, does not run twice for one slow response.
 
 `pest()->browser()->timeout(0)` gives each call to the browser and each wait a timeout of one day;
 in Playwright, 0 means no timeout. The reason: each call still has an end, so a browser that hangs
@@ -1365,9 +1367,10 @@ What a page sends is bounded:
   16 MB: `screenshot()` then fails at once, and the message names `Limits::setMessage()`. Raise the
   limit, or take the viewport with `fullPage: false`.
 
-The reason: to save memory.
+The reason for the limits of 8 MB and 16 MB: to save memory. The limits of a form are those of
+PHP ([A9](#app-server)).
 
-The app of the test is not bounded, as in 4.3.1, where it runs in the test process too:
+The app of the test is not bounded, as in 4.3.1 and 5.3.0, where it runs in the test process too:
 
 - It can still use up the memory on its own.
 - A request runs until its handler returns. A stream that never ends, such as the `while (true)`
@@ -1779,7 +1782,7 @@ the related elements. The assertion runs once and is not repeated until the time
 `screenshot()` takes one pixel for each CSS pixel, as Playwright does with `scale: 'css'`. Before
 the capture it ends each finite animation and starts each infinite one again; after it, the infinite
 ones run on. A failed assertion saves a screenshot of the whole page under the name of the test, as
-in 4.3.1, and the message names it.
+in 4.3.1 and 5.3.0, and the message names it.
 
 `screenshotElement()` takes the element of the selector as Playwright does with its defaults, which
 5.3.0 sends: once the element is visible and stable, scrolled into view, without a caret, with the

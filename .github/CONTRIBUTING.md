@@ -153,8 +153,8 @@ A feature is welcome when it is within the [Scope](#scope). Each method of pest-
 request with the change and its test, and name it in the CHANGELOG. Name the code it takes from
 pest-plugin-browser or Playwright in `THIRD-PARTY-NOTICES.md`, with the copyright notice of each new
 source. Update each part of the README that the change affects, such as
-[the rules for tests](../README.md#rules-for-tests) and
-[the error messages](../README.md#error-messages).
+[the rules for tests](../README.md#rules-for-tests),
+[the error messages](../README.md#error-messages) and [the Scope](../README.md#scope).
 
 The change keeps the signature and behavior of pest-plugin-browser; a difference needs its reason in
 the README.

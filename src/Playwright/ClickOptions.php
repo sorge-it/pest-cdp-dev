@@ -31,6 +31,7 @@ final readonly class ClickOptions
      * @param  string|null  $selector  in place of the selector of the locator
      * @param  bool|null  $strict  in place of the strictness of the locator
      * @param  int|null  $timeout  milliseconds for the whole click; null for the timeout of `Playwright`
+     * @param  bool  $noWaitAfter  true for a click that does not wait for a navigation that it starts
      */
     public function __construct(
         public string $button = 'left',
@@ -45,6 +46,7 @@ final readonly class ClickOptions
         public ?string $selector = null,
         public ?bool $strict = null,
         public ?int $timeout = null,
+        public bool $noWaitAfter = false,
     ) {}
 
     /**
@@ -59,7 +61,7 @@ final readonly class ClickOptions
         $strict = Validator::optional($options, 'strict', '', Validator::boolean(...));
         $force = Validator::optional($options, 'force', '', Validator::boolean(...));
         $scroll = Validator::optional($options, 'scroll', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['auto', 'none']));
-        Validator::optional($options, 'noWaitAfter', '', Validator::boolean(...));
+        $noWaitAfter = Validator::optional($options, 'noWaitAfter', '', Validator::boolean(...));
         $modifiers = Validator::optional($options, 'modifiers', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, static fn (mixed $modifier, string $at): string => Validator::enum($modifier, $at, self::MODIFIERS)));
         $position = Validator::optional($options, 'position', '', self::position(...));
         $delay = Validator::optional($options, 'delay', '', Validator::float(...));
@@ -81,6 +83,7 @@ final readonly class ClickOptions
             selector: $selector,
             strict: $strict,
             timeout: is_numeric($options['timeout'] ?? null) ? (int) $options['timeout'] : null,
+            noWaitAfter: $noWaitAfter ?? false,
         );
     }
 
@@ -108,6 +111,7 @@ final readonly class ClickOptions
             'modifiers' => $this->modifiers === [] ? null : $this->modifiers,
             'position' => $this->position,
             'force' => $this->force ?: null,
+            'noWaitAfter' => $this->noWaitAfter ?: null,
             'trial' => $this->trial ?: null,
         ], static fn (mixed $value): bool => $value !== null);
     }

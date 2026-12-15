@@ -55,8 +55,7 @@ follows them and takes the code it reuses under its license; see [license](#lice
 4. [Examples](#examples): [with Laravel](#a-test-with-laravel),
    [without Laravel](#a-test-without-laravel), [a failed assertion](#a-failed-assertion)
 5. [Rules for tests](#rules-for-tests), with [error messages](#error-messages)
-6. [When to use it and when not to](#when-to-use-it-and-when-not-to), with
-   [what it does not do yet](#what-it-does-not-do-yet) and [scope](#scope)
+6. [When to use it and when not to](#when-to-use-it-and-when-not-to), with [scope](#scope)
 7. [Comparison with pest-plugin-browser and Laravel Dusk](#comparison-with-pest-plugin-browser-and-laravel-dusk)
 8. [Measurements](#measurements)
 9. [Configuration](#configuration)
@@ -249,8 +248,7 @@ The browser and the commands come from
 
 ## Quick start
 
-After the installation, a pest-plugin-browser test runs unchanged unless it needs
-[what it does not do yet](#what-it-does-not-do-yet). With Laravel, save this test as
+After the installation, a pest-plugin-browser test runs unchanged. With Laravel, save this test as
 `tests/Browser/HomePageTest.php`:
 
 ```php
@@ -404,7 +402,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Start a container with an init process, such as `docker run --init` or `init: true` in Docker Compose | Each browser start leaves zombie processes when process 1, such as `tail -f /dev/null`, does not reap them. |
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A9](#app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
-| With `httpCredentials` or the credentials of `proxy`, make a call on the page, such as `assertSee()`, between an action and a check of the server, such as `assertDatabaseHas()` after `click()` | Chrome asks for credentials only for a request that waits for the package, so each request of the page waits until the test process reads the browser again: the check runs before the request reaches the server. |
+| With `httpCredentials` or the credentials of `proxy`, make a call on the page, such as `assertSee()`, between an action and a check of the server, such as `assertDatabaseHas()` after a `click()` that sends `fetch()` | Chrome asks for credentials only for a request that waits for the package, so each request of the page waits until the test process reads the browser again: the check runs before the request reaches the server. |
 | After an action, check a state that the page sets in a later frame or task, such as Alpine's `x-show` with `x-transition` or a CSS transition, with an assertion of the page, such as `assertVisible()` or `assertScript()`: it checks again in the browser until the timeout, as the example below shows | `script()`, `text()`, `value()` and `attribute()` read once, and can read before the page has set the state. In the original, each call goes through the Node server, so the same read can pass there by chance. |
 
 The menu of [`tests/Fixtures/site/menu.html`](tests/Fixtures/site/menu.html) fades in after a
@@ -475,13 +473,6 @@ Do not use it for:
 - serving an app other than Laravel from the test process: the app server serves Laravel only.
   Start your app yourself and give `visit()` its full URL, as
   [a test without Laravel](#a-test-without-laravel) shows.
-- tests that need a behavior that [what it does not do yet](#what-it-does-not-do-yet) names. Mark
-  those tests with `->todo()`, or use pest-plugin-browser for the whole project.
-
-### What it does not do yet
-
-- **`click()` does not wait for a navigation that it starts,** as Playwright does without
-  `noWaitAfter`.
 
 ### Scope
 
@@ -504,7 +495,7 @@ The table below decides each behavior it names. This question decides any other:
 
 | Behavior | Scope |
 |---|---|
-| A pest-plugin-browser test runs here unchanged, for each method marked `built` in [the API of pest-plugin-browser](#the-api-of-pest-plugin-browser), within the limits that [what it does not do yet](#what-it-does-not-do-yet) and the [rules for tests](#rules-for-tests) name | in |
+| A pest-plugin-browser test runs here unchanged, for each method marked `built` in [the API of pest-plugin-browser](#the-api-of-pest-plugin-browser), within the limits that the [rules for tests](#rules-for-tests) name | in |
 | With Laravel, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. Without Laravel, there is no app server. | in |
 | Each problem of the original in [why this exists](#why-this-exists) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
 | The `Minimal` profile by default; your own profile and your own flags in `tests/Pest.php` | in |
@@ -1602,10 +1593,11 @@ the text after it.
 `modifiers` held down for the click (`Alt`, `Control`, `ControlOrMeta`, `Meta` and `Shift`),
 `position` from the top left corner of the padding box, `steps` of the move to the point, `force`,
 which skips the checks, `trial`, which makes the checks without the click, `scroll` (`auto` or
-`none`), and `timeout` in whole milliseconds, as 5.3.0 reads it. `noWaitAfter` changes
-nothing here: `click()` does not wait for a navigation that it starts. `selector` and `strict`
-replace those of the call, as 5.3.0 lays its options over the parameters of its locator. A wrong
-value fails before any event with the message that Playwright's
+`none`), and `timeout` in whole milliseconds, as 5.3.0 reads it. As in Playwright, a click then
+waits within its timeout until a navigation of the page that it started has committed, so a form
+post has reached the app when it returns; `noWaitAfter: true` skips this wait. `selector` and
+`strict` replace those of the call, as 5.3.0 lays its options over the parameters of its locator.
+A wrong value fails before any event with the message that Playwright's
 [validator](https://github.com/microsoft/playwright/blob/v1.65.1/packages/protocol/src/validator.ts)
 gives, such as `button: expected one of (left|right|middle)`; an option that Playwright does not
 know is left out, as in Playwright. A value of `NAN` or `INF` fails with its own message, such as
@@ -1700,9 +1692,10 @@ such as `Shift+Tab` or `ControlOrMeta+A`, and a modifier alone, such as `Shift`,
 go. As in Playwright, `ControlOrMeta` is `Meta` on macOS and `Control` elsewhere, and on macOS a
 shortcut sends its editing command, such as `selectAll` for `Meta+A`. A held `Shift` turns the code
 of a key into its shifted key, so `KeyA` gives `A`, while a key named by its character stays as
-named. `withKeyDown()` holds the key down while the callback runs with the page, and lets it go
-also when the callback fails; each call in the callback runs once, as in 5.3.0. A name that is not
-a key fails and names it.
+named. Each key waits, as `click()` does, for the commit of a navigation that it started, such as
+the post of a form after `Enter`. `withKeyDown()` holds the key down while the callback runs with
+the page, and lets it go also when the callback fails; each call in the callback runs once, as in
+5.3.0. A name that is not a key fails and names it.
 
 `assertUrlIs()` compares the scheme, the host, the port and the path of the URL, as in the
 original: the query string and the fragment do not count, and a `/` at the end of the URL goes,

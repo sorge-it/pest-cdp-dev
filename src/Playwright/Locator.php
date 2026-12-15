@@ -263,6 +263,7 @@ final class Locator
     public function click(ClickOptions $options = new ClickOptions): void
     {
         $click = function () use ($options): void {
+            // As `dom.ts`: without `noWaitAfter`, the click waits for a navigation that it starts.
             $this->pointAt('The click on', ['action' => 'click', ...$options->point()], function (float $x, float $y) use ($options): void {
                 $keyboard = $this->page->keyboard();
                 $restore = $options->modifiers === null ? null : $keyboard->ensureModifiers($options->modifiers);
@@ -271,7 +272,7 @@ final class Locator
                 if ($restore !== null) {
                     $keyboard->ensureModifiers($restore);
                 }
-            });
+            }, waitAfter: ! $options->noWaitAfter);
         };
 
         $this->page->action('Frame', 'click', $this->params($options->params()), function () use ($click, $options): void {
@@ -438,7 +439,8 @@ final class Locator
 
     /**
      * Focuses the element and presses the key, with the modifiers before a `+`, as
-     * `locator.press()` of Playwright.
+     * `locator.press()` of Playwright. Then it waits for the commit of a navigation that the press
+     * started. One timeout covers the focus, the key and the navigation.
      */
     public function press(string $key): void
     {
@@ -449,8 +451,14 @@ final class Locator
 
         $this->page->action('Frame', 'press', $this->params(['key' => $key]), function () use ($key): void {
             $this->page->input('Frame');
-            $this->act('The press of '.$key.' on', 'focus');
-            $this->page->keyboard()->press($key);
+            $what = 'The press of '.$key.' on';
+            $timeout = Defaults::callTimeout();
+            $deadline = hrtime(true) + $timeout * 1_000_000;
+
+            $this->page->frames()->waitForSignalsCreatedBy(true, $this->navigation($what), $deadline, $timeout, function () use ($what, $key, $deadline): void {
+                $this->act($what, 'focus', deadline: $deadline);
+                $this->page->keyboard()->press($key);
+            });
         });
     }
 
@@ -611,17 +619,28 @@ final class Locator
     }
 
     /**
+     * The wait for the commit of the navigation that the action started, named after the action.
+     */
+    private function navigation(string $what): string
+    {
+        return sprintf('The commit of the navigation that %s `%s` started', lcfirst($what), $this->name());
+    }
+
+    /**
      * Waits for the point of the action, then sends its events there.
      *
      * @param  array{action: string, position?: array{x: float, y: float}|null, force?: bool, scroll?: bool, trial?: bool}  $point  the action and what its check skips
      * @param  callable(float, float): void  $send
      * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
+     * @param  bool|null  $waitAfter  as in `dom.ts`: true waits for a navigation that the events start, false for `noWaitAfter` reads no hit either, null never waits
      */
-    private function pointAt(string $what, array $point, callable $send, ?int $deadline = null): void
+    private function pointAt(string $what, array $point, callable $send, ?int $deadline = null, ?bool $waitAfter = null): void
     {
         $unanswered = null;
+        $timeout = Defaults::callTimeout();
+        $deadline ??= hrtime(true) + $timeout * 1_000_000;
 
-        $this->act($what, 'point', $point, function (array $answer) use ($point, $send, &$unanswered): bool {
+        $this->act($what, 'point', $point, function (array $answer) use ($what, $point, $send, $deadline, $timeout, $waitAfter, &$unanswered): bool {
             $x = $answer['x'] ?? null;
             $y = $answer['y'] ?? null;
 
@@ -643,10 +662,10 @@ final class Locator
             $this->page->input('Frame', point: ['x' => $onPage[0], 'y' => $onPage[1]]);
 
             try {
-                $blocked = $this->sendAt($onPage[0], $onPage[1], $send);
+                $blocked = $this->page->frames()->waitForSignalsCreatedBy($waitAfter === true, $this->navigation($what), $deadline, $timeout, fn (): mixed => $this->sendAt($onPage[0], $onPage[1], $send, $waitAfter !== false));
             } catch (TimeoutException $timeoutException) {
-                // The click or hover itself got no answer, not a check of the wait: the wait ends,
-                // and the call is named after it, without the reason of an earlier attempt.
+                // The events got no answer, or their navigation no commit: the wait ends, and the
+                // call is named after it, without the reason of an earlier attempt.
                 $unanswered = $timeoutException;
 
                 return true;
@@ -670,12 +689,13 @@ final class Locator
      * Sends the events at the point and reads which element the first one reached.
      *
      * @param  callable(float, float): void  $send
+     * @param  bool  $read  false for `noWaitAfter`, as in Playwright: the next click or hover ends the interceptor
      * @return mixed what blocked the events, or null
      */
-    private function sendAt(float $x, float $y, callable $send): mixed
+    private function sendAt(float $x, float $y, callable $send, bool $read): mixed
     {
         $blocked = null;
-        $answered = true;
+        $answered = $read;
 
         try {
             $send($x, $y);

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A click, such as `click()`, `press()` or `submit()`, and each key of `keys()` wait within their
+  timeout until a navigation of the page that they started has committed, as in Playwright
+  1.65.1. So `assertDatabaseHas()` right after the post of a form finds its row.
+  `noWaitAfter: true` skips the wait of a click.
+  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  describes it.
 - `select()`, `check()`, `uncheck()`, `radio()`, `clear()`, `append()`, `typeSlowly()`,
   `attach()` and `submit()` act on a form as in pest-plugin-browser 5.3.0, with Playwright's checks
   and messages. [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
@@ -266,7 +272,7 @@
 ## 0.1.1 - 2026-12-11
 
 - The README, CONTRIBUTING and the description in `composer.json` describe the package as it is
-  meant to be. [What it does not do yet](https://github.com/sorge-it/pest-plugin-browser-cdp#what-it-does-not-do-yet)
+  meant to be. A section on what it does not do yet
   and the column State of [the API table](https://github.com/sorge-it/pest-plugin-browser-cdp#the-api-of-pest-plugin-browser)
   name what is missing.
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 
@@ -80,8 +81,8 @@ it('clicks with the options of Playwright, and names an option with a wrong valu
         ->and($low)->toBe(['tall', 2900])
         ->and($moves)->toBeGreaterThan(2);
 
-    // `force` skips the checks; `strict` and `selector` replace those of the locator; another key,
-    // and `noWaitAfter`, change nothing.
+    // `force` skips the checks; `strict` and `selector` replace those of the locator; another key
+    // changes nothing.
     $page->click('#inert', ['force' => true])
         ->click('.pair', ['strict' => false])
         ->click('#target', ['selector' => '#far', 'noWaitAfter' => true, 'other' => 'dropped']);
@@ -239,4 +240,28 @@ it('presses a button, then waits the seconds while the app answers the page', fu
     expect(withoutPicture(failure(fn (): mixed => $page->pressAndWaitFor('#nothing'))))
         ->toBe(withoutPicture(failure(fn (): mixed => $page->click('#nothing'))))
         ->toBe(sprintf('The click on `#nothing` did not happen within 500 ms on %s/pointer.html: no element matches. %s', site(), TimeoutException::RAISE));
+});
+
+it('names the commit of the navigation that a click started when it does not come in time', function (): void {
+    $page = visit(site().'/navigation.html');
+    $page->script("document.body.innerHTML = '<a id=\"late\" href=\"/hang.php?ms=3000\">Late</a>'");
+
+    expect(withoutPicture(failure(fn (): mixed => $page->click('#late', ['timeout' => 1_000]))))
+        ->toBe(sprintf('The commit of the navigation that the click on `#late` started did not happen within 1000 ms on %s/navigation.html. %s', site(), TimeoutException::RAISE));
+});
+
+it('ends the wait of click() at a navigation that becomes a download', function (): void {
+    // The answer of `download.php` is a file: the navigation ends without a commit.
+    $page = visit(site().'/options.html')->click('#download', ['timeout' => 3_000]);
+
+    expect($page->script('document.title'))->toBe('Options');
+});
+
+it('ends the wait of click() when the page closes itself during the navigation, as Playwright does', function (): void {
+    // A page with one entry in its history may close itself.
+    $page = Worker::newContext([])->newPage();
+    $page->evaluate(sprintf("document.body.innerHTML = '<a id=\"late\" href=\"%s/hang.php?ms=6000\" onclick=\"setTimeout(() => window.close(), 300)\">Late</a>'", site()));
+    $page->locator('#late')->click();
+
+    expect($page->isOpen())->toBeFalse();
 });

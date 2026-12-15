@@ -72,8 +72,11 @@ it('finds the row of a form that Enter submits with assertDatabaseHas() right af
 
 it('ends the interceptor of a trial click with noWaitAfter, so Enter after it submits the form', function (): void {
     notesForm();
+    // Without `contentScript`, the engine and so the interceptor run where the page runs.
+    $engines = ['selectorEngines' => [['name' => 'tag', 'source' => '({ queryAll: (root, name) => [...root.querySelectorAll(name)] })']]];
 
     visit('/notes')->click('Save', ['trial' => true, 'noWaitAfter' => true])->keys('[name="name"]', 'Enter');
+    visit('/notes', $engines)->click('tag=button', ['trial' => true, 'noWaitAfter' => true])->keys('[name="name"]', 'Enter');
 
-    $this->assertDatabaseHas('notes', ['name' => 'Ada']);
+    expect(DB::table('notes')->count())->toBe(2);
 });

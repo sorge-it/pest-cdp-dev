@@ -701,25 +701,21 @@ final class Locator
             $send($x, $y);
         } catch (GoneException|TimeoutException $exception) {
             // A page that did not answer the events, or is gone, would not answer the end of the
-            // interceptor either: one wait, not two. The next click or hover ends the interceptor.
+            // interceptor either: one wait, not two.
             $answered = false;
 
             throw $exception;
         } finally {
-            if ($answered) {
-                try {
-                    $blocked = $this->hit();
-                } catch (BrowserException|GoneException) {
-                    // As Playwright: the events left the document, or its frame, so they happened.
-                }
-            }
-        }
-
-        if (! $read) {
             try {
-                $this->frame()->endHitTarget($this->isolated ? null : $this->source(false));
-            } catch (GoneException) {
-                // As Playwright: the events left the frame, so they happened.
+                // As Playwright: the end of the interceptor always goes, and without a wait when the
+                // page may not answer it.
+                if ($answered) {
+                    $blocked = $this->hit();
+                } else {
+                    $this->endHit();
+                }
+            } catch (BrowserException|GoneException) {
+                // As Playwright: the events left the document, or its frame, so they happened.
             }
         }
 
@@ -919,6 +915,15 @@ final class Locator
     private function hit(): mixed
     {
         return $this->engine($this->frame(), [[], 'hit', null, false, true], $this->isolated)['blocked'] ?? null;
+    }
+
+    /**
+     * Ends the interceptor of the last click as `hit()`, without a wait for the answer.
+     */
+    private function endHit(): void
+    {
+        $engines = $this->page->context()->options()['selectorEngines'] ?? [];
+        $this->frame()->callWithoutAnswer($this->source($this->isolated), [[], 'hit', null, false, true, $engines, $this->isolated], $this->isolated);
     }
 
     /**

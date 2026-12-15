@@ -447,6 +447,31 @@ final class Frame
     }
 
     /**
+     * Calls the function as `call()` does, after `call()` made it, and reads no answer, as Playwright
+     * does where Chromium holds a call to a document whose navigation has not committed.
+     *
+     * @param  list<mixed>  $arguments
+     * @param  bool  $isolated  false for the world where the page runs
+     */
+    public function callWithoutAnswer(string $function, array $arguments, bool $isolated): void
+    {
+        $name = '__pest_browser_cdp_'.hash('xxh3', $function);
+        $session = $this->session('A call');
+        $connection = $session->getConnection();
+        assert($connection instanceof Connection);
+        $encoded = array_map(static fn (mixed $argument): string => json_encode($argument, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $arguments);
+
+        $connection->sendWithoutAnswer($session, $isolated
+            ? new Message('Runtime.evaluate', ['expression' => sprintf('%s(%s)', $name, implode(', ', $encoded)), 'contextId' => $this->isolatedWorld(), 'awaitPromise' => true])
+            : new Message('Runtime.callFunctionOn', [
+                'functionDeclaration' => 'function (...args) { return this(...args); }',
+                'objectId' => $this->handles[$name] ??= $this->handle($function),
+                'arguments' => array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
+                'awaitPromise' => true,
+            ]));
+    }
+
+    /**
      * @param  bool  $isolated  in the isolated world of the current document, else where the page runs
      */
     public function evaluateRaw(string $expression, bool $isolated = false): mixed
@@ -596,27 +621,6 @@ final class Frame
     public function sendAll(array $calls): array
     {
         return Call::sendAll($this->session($calls[0][0]), $calls, null, $this->broken(...), $this->url);
-    }
-
-    /**
-     * Ends the interceptor of the last click without a wait for its answer, as Playwright does for
-     * `noWaitAfter`: Chromium holds a call to a document whose navigation has not committed.
-     *
-     * @param  string|null  $function  the function of `call()` where the page runs that set it, or null for the isolated world
-     */
-    public function endHitTarget(?string $function): void
-    {
-        $session = $this->session('The end of the hit target');
-        $connection = $session->getConnection();
-        assert($connection instanceof Connection);
-        $end = 'const state = world.__cdpHitTarget; delete world.__cdpHitTarget; state?.end();';
-        $handle = $function === null ? null : $this->handles['__pest_browser_cdp_'.hash('xxh3', $function)] ?? null;
-
-        $connection->sendWithoutAnswer($session, match (true) {
-            $function === null => new Message('Runtime.evaluate', ['expression' => sprintf('{ const world = globalThis; %s }', $end), 'contextId' => $this->isolatedWorld()]),
-            $handle !== null => new Message('Runtime.callFunctionOn', ['functionDeclaration' => sprintf('function () { const world = this.world; %s }', $end), 'objectId' => $handle]),
-            default => throw new BrowserException(sprintf('The page %s holds no function for the call.', $this->url)),
-        });
     }
 
     /**

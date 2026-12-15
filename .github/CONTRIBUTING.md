@@ -146,15 +146,13 @@ the pull request.
 ### A feature
 
 A feature is welcome when it is within the [Scope](#scope). Each method of pest-plugin-browser in
-[the API table](../README.md#the-api-of-pest-plugin-browser) is built or out of scope; a feature closes a
-point of [what it does not do yet](../README.md#what-it-does-not-do-yet). Open a pull request with
-the change and its test, and name it in the CHANGELOG. Name the code it takes from
+[the API table](../README.md#the-api-of-pest-plugin-browser) is built or out of scope. Open a pull
+request with the change and its test, and name it in the CHANGELOG. Name the code it takes from
 pest-plugin-browser or Playwright in `THIRD-PARTY-NOTICES.md`, with the copyright notice of each new
 source. Take the point out of each text of the README that names it as missing:
 
 - [the rules for tests](../README.md#rules-for-tests) and [the error
   messages](../README.md#error-messages);
-- [what it does not do yet](../README.md#what-it-does-not-do-yet);
 - the Debugging row of
   [the comparison](../README.md#comparison-with-pest-plugin-browser-and-laravel-dusk);
 - the rows of [calls and retries](../README.md#calls-and-retries) and

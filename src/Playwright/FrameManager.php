@@ -16,6 +16,8 @@ use HeadlessChromium\Communication\Session;
 use HeadlessChromium\Page as CdpPage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 
 /**
  * The frames of a tab, as Playwright knows them: parent, session, lifecycle, URL and main world. A
@@ -38,10 +40,10 @@ final class FrameManager
     private const array WORKER_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'worker', 'exclude' => false]]];
 
     /**
-     * The events of a navigation that a wait of `Frame` reads, and the console and errors that the
-     * trace records, from every session of the tab.
+     * The events of a navigation that a wait of `Frame` or of an action reads, and the console and
+     * errors that the trace records, from every session of the tab.
      */
-    private const array RELAYED = ['Page.lifecycleEvent', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument', 'Runtime.consoleAPICalled', 'Runtime.exceptionThrown'];
+    private const array RELAYED = ['Page.lifecycleEvent', 'Page.frameRequestedNavigation', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument', 'Page.frameStoppedLoading', 'Runtime.consoleAPICalled', 'Runtime.exceptionThrown'];
 
     private readonly Frame $main;
 
@@ -243,6 +245,76 @@ final class FrameManager
     public function workers(): array
     {
         return array_values($this->workers);
+    }
+
+    /**
+     * Runs the action, then waits as `waitForSignalsCreatedBy()` until a navigation of the main
+     * frame that it requested has committed or stopped. Meanwhile the app server answers the page,
+     * so a form post has reached the app when the action returns.
+     *
+     * @template T
+     *
+     * @param  bool  $waitAfter  false for an action with `noWaitAfter`, which only runs
+     * @param  int  $deadline  of `hrtime(true)`, that of the action
+     * @param  int  $timeout  milliseconds of the action, for the message
+     * @param  Closure(): T  $action
+     * @return T
+     */
+    public function waitForSignalsCreatedBy(bool $waitAfter, string $what, int $deadline, int $timeout, Closure $action): mixed
+    {
+        if (! $waitAfter) {
+            return $action();
+        }
+
+        // Whether the main frame has a navigation that the action requested and that has not ended.
+        /** @var bool $pending */
+        $pending = false;
+        // As `_onFrameRequestedNavigation()`: a navigation in a new tab, or a download, is not one of
+        // this frame.
+        $requested = function (array $params) use (&$pending): void {
+            $pending = $pending || (($params['frameId'] ?? null) === $this->mainId && ($params['disposition'] ?? null) === 'currentTab');
+        };
+        // As `InternalNavigation` of Playwright: the commit, a navigation within the document, or
+        // the end of a navigation without a commit ends the wait.
+        $ended = function (array $params) use (&$pending): void {
+            $pending = $pending && ($params['frameId'] ?? null) !== $this->mainId;
+        };
+        $committed = static function (array $params) use ($ended): void {
+            $ended(is_array($params['frame'] ?? null) ? ['frameId' => $params['frame']['id'] ?? null] : []);
+        };
+        $listeners = ['Page.frameRequestedNavigation' => $requested, 'Page.frameNavigated' => $committed, 'Page.navigatedWithinDocument' => $ended, 'Page.frameStoppedLoading' => $ended];
+        // Reads the events that have arrived, so the listeners start after them.
+        $this->main->waitUntil($what, static fn (): bool => true, $deadline, $timeout);
+
+        foreach ($listeners as $method => $listener) {
+            $this->on($method, $listener);
+        }
+
+        try {
+            try {
+                $result = $action();
+
+                try {
+                    // As `inputActionEpilogue()`: its answer comes after each event of the input.
+                    $this->main->send('Page.enable', [], max(1, intdiv($deadline - hrtime(true), 1_000_000)));
+                    $this->main->waitUntil($what, static function () use (&$pending): bool {
+                        return ! $pending;
+                    }, $deadline, $timeout);
+                } catch (GoneException) {
+                    // As Playwright: the wait ends with the page, and the next call names why.
+                }
+            } catch (TimeoutException $timeoutException) {
+                // Chromium holds a call to the document of a navigation until its commit, in the
+                // action and in its epilogue, so either names the wait for the commit.
+                throw $pending ? TimeoutException::waiting($what, $this->main->url(), $timeout, $timeoutException) : $timeoutException;
+            }
+
+            return $result;
+        } finally {
+            foreach ($listeners as $method => $listener) {
+                $this->off($method, $listener);
+            }
+        }
     }
 
     /**

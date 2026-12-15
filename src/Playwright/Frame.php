@@ -11,12 +11,14 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
 use HeadlessChromium\Exception\CommunicationException;
 use HeadlessChromium\Exception\TargetDestroyed;
 use HeadlessChromium\Frame as CdpFrame;
 use HeadlessChromium\Page as CdpPage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
@@ -441,6 +443,38 @@ final class Frame
             $this->define($name, $function);
 
             return $this->evaluateRaw($invocation, isolated: true);
+        }
+    }
+
+    /**
+     * Calls the function as `call()` does, after `call()` made it, and reads no answer, as Playwright
+     * does where Chromium holds a call to a document whose navigation has not committed.
+     *
+     * @param  list<mixed>  $arguments
+     * @param  bool  $isolated  false for the world where the page runs
+     */
+    public function callWithoutAnswer(string $function, array $arguments, bool $isolated): void
+    {
+        $name = '__pest_browser_cdp_'.hash('xxh3', $function);
+        $session = $this->session('A call');
+        $connection = $session->getConnection();
+        assert($connection instanceof Connection);
+
+        // Only into the world of the call: a new world, or one without the handle, holds nothing of
+        // it, and the call that makes them would wait.
+        if ($isolated && $this->isolatedWorld !== null && isset($this->defined[$name])) {
+            $encoded = array_map(static fn (mixed $argument): string => json_encode($argument, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $arguments);
+            $connection->sendWithoutAnswer($session, new Message('Runtime.evaluate', ['expression' => sprintf('%s(%s)', $name, implode(', ', $encoded)), 'contextId' => $this->isolatedWorld, 'awaitPromise' => true, 'returnByValue' => true]));
+        }
+
+        if (! $isolated && isset($this->handles[$name])) {
+            $connection->sendWithoutAnswer($session, new Message('Runtime.callFunctionOn', [
+                'functionDeclaration' => 'function (...args) { return this(...args); }',
+                'objectId' => $this->handles[$name],
+                'arguments' => array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
+                'awaitPromise' => true,
+                'returnByValue' => true,
+            ]));
         }
     }
 

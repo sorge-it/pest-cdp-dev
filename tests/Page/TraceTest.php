@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use HeadlessChromium\Communication\Session;
+use HeadlessChromium\Page as CdpPage;
 use Pest\Support\Container;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
@@ -14,6 +15,7 @@ use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\FrameManager;
 use SorgeIt\PestPluginBrowserCdp\Playwright\HarTracer;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
 use SorgeIt\PestPluginBrowserCdp\Plugin;
@@ -1007,7 +1009,8 @@ it('records each kind of request as harTracer.ts does, also those that a page se
     $emit($session, 'requestWillBeSent', $request('repeat', [], ['method' => 'POST', 'hasPostData' => true]));
     $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'repeat', 'headers' => ['Content-Length' => '4']]);
     $emit($session, 'requestWillBeSent', $request('repeat'));
-    // A body of a request without headers on the wire: the size of the event, of its parts, or none.
+    // A body of a request without headers on the wire: the size of the event, of its parts, or none
+    // until the end of the record, as the headers may still come.
     $emit($session, 'requestWillBeSent', $request('answered', [], ['method' => 'POST', 'hasPostData' => true, 'headers' => ['Content-Length' => '4']]));
     $emit($session, 'responseReceived', ['requestId' => 'answered', 'response' => ['status' => 200, 'headers' => []]]);
     $emit($session, 'dataReceived', ['requestId' => 'answered', 'dataLength' => 6_000_000]);
@@ -1075,13 +1078,13 @@ it('records each kind of request as harTracer.ts does, also those that a page se
     $version = new ReflectionMethod(HarTracer::class, 'version');
 
     expect(array_keys($byId))->toEqualCanonicalizing(['cached', 'moved', 'next', 'blocked', 'worker', 'gone', 'late', 'later', 'repeat', 'answered', 'parts', 'unsized', 'zipped', 'stored', 'sized', 'empty'])
-        ->and($early)->toBe(['cached', 'blocked', 'unsized', 'zipped', 'stored', 'sized'])
+        ->and($early)->toBe(['cached', 'blocked', 'zipped', 'stored', 'sized'])
         ->and(array_filter($written, static fn (array $entry): bool => str_contains(traceText(data_get($entry, 'request.url')), '/repeat')))->toHaveCount(2)
         ->and($of('late', 'request.bodySize', 'request.postData.params'))->toBe([7, [['name' => 'a', 'value' => '1'], ['name' => 'b', 'value' => '2']]])
         ->and([...$of('answered', 'request.bodySize', 'response.content.size', 'response.content._file'), ...$of('parts', 'request.bodySize'), ...$of('unsized', 'request.bodySize')])->toBe([4, 6_000_000, null, 3, 0])
         ->and([...$of('zipped', 'response.content.size'), ...$of('stored', 'response.content.size'), ...$of('sized', 'response.content.size'), ...$of('empty', 'response.content.size')])->toBe([-1, -1, 9_999_999, 0])
         ->and(traceFormatErrors($encoded))->toBe([])
-        ->and([$pending, $waiting->getValue($tracer), $extra])->toBe([6, [], ['moved', 'gone', 'late', 'repeat']])
+        ->and([$pending, $waiting->getValue($tracer), $extra])->toBe([6, [], ['moved', 'gone', 'late', 'repeat#9']])
         ->and([count($asked), $waiting->getValue($dropped), array_intersect_key(is_array($callbacks) ? $callbacks : [], array_flip($asked))])->toBe([1, [], []])
         ->and($of('cached', 'response.cookies.0')[0])->toMatchArray(['name' => 'c', 'value' => '3', 'domain' => 'probe.test', 'sameSite' => 'Lax', 'secure' => true])
         ->and($of('cached', 'response.cookies.0.expires')[0])->toMatch('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/')
@@ -1133,13 +1136,14 @@ it('writes a request that ends on a session that has gone once, with the size of
     [$early, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session, Session $gone): void {
         $emit($gone, 'requestWillBeSent', $request('ended', ['method' => 'POST', 'hasPostData' => true, 'headers' => ['Content-Length' => '3']]));
         $emit($gone, 'responseReceived', ['requestId' => 'ended', 'response' => ['status' => 201, 'statusText' => 'Created', 'headers' => ['Content-Length' => '2']]]);
-        $emit($gone, 'loadingFinished', ['requestId' => 'ended', 'timestamp' => 10.5, 'encodedDataLength' => 2]);
+        $emit($gone, 'loadingFinished', ['requestId' => 'ended', 'timestamp' => 10.5, 'encodedDataLength' => 45]);
     }, static fn (): null => null);
 
     expect($early)->toBe(['ended'])
         ->and(array_keys($entries))->toBe(['ended'])
         ->and(data_get($entries['ended'], 'request.bodySize'))->toBe(3)
-        ->and(data_get($entries['ended'], 'response.status'))->toBe(201);
+        // 45 bytes on the wire, 43 of them for the head of the response.
+        ->and([data_get($entries['ended'], 'response.status'), data_get($entries['ended'], 'response.bodySize')])->toBe([201, 2]);
 });
 
 it('writes the step before the redirect of a post without headers on the wire when the request ends, with its body', function (): void {
@@ -1168,7 +1172,7 @@ it('sizes the body of a post by its parts, also a part that reads 0, and keeps a
     try {
         [, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session): void {
             // Chrome gives a part of a file without its bytes.
-            foreach (['file' => [['bytes' => base64_encode('--b')], []], 'zeros' => [['bytes' => base64_encode('0')], ['bytes' => base64_encode('0')]], 'zero' => [['bytes' => base64_encode('0')]]] as $id => $parts) {
+            foreach (['file' => [['bytes' => base64_encode('-')], []], 'zeros' => [['bytes' => base64_encode('0')], ['bytes' => base64_encode('0')]], 'zero' => [['bytes' => base64_encode('0')]]] as $id => $parts) {
                 $emit($session, 'requestWillBeSent', $request($id, ['method' => 'POST', 'hasPostData' => true, 'postDataEntries' => $parts]));
                 $emit($session, 'loadingFailed', ['requestId' => $id, 'timestamp' => 10.5, 'errorText' => 'net::ERR_FAILED']);
             }
@@ -1183,6 +1187,81 @@ it('sizes the body of a post by its parts, also a part that reads 0, and keeps a
 
     // Above the limit of one byte, the body keeps its size and stays out; without a size, the size is 0.
     expect([$of('file'), $of('zeros'), $of('zero')])->toBe([[0, null], [2, null], [1, 'resources/'.sha1('0').'.bin']]);
+});
+
+it('waits for the headers on the wire of a post that come after the end of its request, and writes its body', function (): void {
+    [$early, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session): void {
+        $emit($session, 'requestWillBeSent', $request('late', ['method' => 'POST', 'hasPostData' => true]));
+        $emit($session, 'responseReceived', ['requestId' => 'late', 'response' => ['status' => 200, 'statusText' => 'OK', 'headers' => []]]);
+        $emit($session, 'loadingFinished', ['requestId' => 'late', 'timestamp' => 10.5, 'encodedDataLength' => 2]);
+        $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'late', 'headers' => ['Content-Length' => '20']]);
+    }, static fn (string $method): ?array => match ($method) {
+        'Network.getRequestPostData' => ['postData' => 'name=Ada&city=London', 'base64Encoded' => false],
+        'Network.getResponseBody' => ['body' => 'ok', 'base64Encoded' => false],
+        default => null,
+    });
+
+    expect($early)->toBe(['late'])
+        ->and([data_get($entries['late'], 'request.bodySize'), data_get($entries['late'], 'request.postData._file')])->toBe([20, 'resources/'.sha1('name=Ada&city=London').'.bin']);
+});
+
+it('keeps the step of a post apart when a request again under the same id ends, so it gets neither the body nor the headers of the other', function (): void {
+    [$early, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session): void {
+        $emit($session, 'requestWillBeSent', $request('again', ['method' => 'POST', 'hasPostData' => true]));
+        $emit($session, 'requestWillBeSent', $request('again', ['url' => 'http://probe.test/second', 'method' => 'POST', 'hasPostData' => true]));
+        $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'again', 'headers' => ['Content-Length' => '6']]);
+        $emit($session, 'responseReceived', ['requestId' => 'again', 'response' => ['status' => 200, 'statusText' => 'OK', 'headers' => []]]);
+        $emit($session, 'loadingFinished', ['requestId' => 'again', 'timestamp' => 10.5, 'encodedDataLength' => 2]);
+    }, static fn (string $method): ?array => match ($method) {
+        'Network.getRequestPostData' => ['postData' => 'second', 'base64Encoded' => false],
+        'Network.getResponseBody' => ['body' => 'ok', 'base64Encoded' => false],
+        default => null,
+    });
+
+    // The first step never ended, so it goes at the end of the record with what it knew.
+    expect($early)->toBe(['second'])
+        ->and([data_get($entries['again'], 'request.bodySize'), data_get($entries['again'], 'request.postData')])->toBe([0, null])
+        ->and([data_get($entries['second'], 'request.bodySize'), data_get($entries['second'], 'request.postData._file')])->toBe([6, 'resources/'.sha1('second').'.bin']);
+});
+
+it('gives a request again under the same id its own headers on the wire, and the step before keeps its own', function (): void {
+    [$early, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session): void {
+        $emit($session, 'requestWillBeSent', $request('same', ['method' => 'POST', 'hasPostData' => true]));
+        $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'same', 'headers' => ['Content-Length' => '4']]);
+        $emit($session, 'requestWillBeSent', $request('same', ['url' => 'http://probe.test/fetched']));
+        $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'same', 'headers' => ['Accept' => 'text/plain']]);
+        $emit($session, 'responseReceived', ['requestId' => 'same', 'hasExtraInfo' => true, 'response' => ['status' => 200, 'statusText' => 'OK', 'headers' => []]]);
+        $emit($session, 'responseReceivedExtraInfo', ['requestId' => 'same', 'headers' => ['Content-Type' => 'text/plain']]);
+        $emit($session, 'loadingFinished', ['requestId' => 'same', 'timestamp' => 10.5, 'encodedDataLength' => 2]);
+    }, static fn (string $method): ?array => match ($method) {
+        'Network.getRequestPostData' => ['postData' => 'abcd', 'base64Encoded' => false],
+        'Network.getResponseBody' => ['body' => 'ok', 'base64Encoded' => false],
+        default => null,
+    });
+
+    expect($early)->toBe(['fetched'])
+        ->and([data_get($entries['fetched'], 'request.headers'), data_get($entries['fetched'], 'request.bodySize')])->toBe([[['name' => 'Accept', 'value' => 'text/plain']], 0])
+        ->and([data_get($entries['same'], 'request.bodySize'), data_get($entries['same'], 'request.postData._file')])->toBe([4, 'resources/'.sha1('abcd').'.bin']);
+});
+
+it('reads the body of a HEAD, a 204 and a plain response from the cache, and gives a 304 none, whatever their Content-Length says', function (): void {
+    [, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session): void {
+        foreach (['head' => [200, 'HEAD'], 'none' => [204, 'GET'], 'unchanged' => [304, 'GET'], 'cached' => [200, 'GET']] as $id => [$status, $method]) {
+            $emit($session, 'requestWillBeSent', $request($id, ['method' => $method]));
+
+            if ($id === 'cached') {
+                $emit($session, 'requestServedFromCache', ['requestId' => $id]);
+            }
+
+            $emit($session, 'responseReceived', ['requestId' => $id, 'response' => ['status' => $status, 'statusText' => '', 'headers' => ['Content-Length' => $id === 'cached' ? '3' : '9999999']]]);
+            $emit($session, 'loadingFinished', ['requestId' => $id, 'timestamp' => 10.5, 'encodedDataLength' => 0]);
+        }
+    }, static fn (string $method, string $id): ?array => $method === 'Network.getResponseBody' ? ['body' => $id === 'cached' ? 'abc' : '', 'base64Encoded' => false] : null);
+
+    $of = static fn (string $id): array => [data_get($entries[$id], 'response.content.size'), data_get($entries[$id], 'response.content._file') !== null];
+
+    // As `internalBody()`: Playwright reads the body of each response but one of 3xx.
+    expect([$of('head'), $of('none'), $of('unchanged'), $of('cached')])->toBe([[0, true], [0, true], [-1, false], [3, true]]);
 });
 
 it('fails a traced call on a page that does not answer within its timeout and the second of the snapshot before it', function (): void {
@@ -1276,8 +1355,29 @@ it('turns the domain Network off again in each session at the end of the trace, 
         $sessions->setValue($tab->frames(), []);
     }
 
-    expect($disabled)->toHaveCount(2)
-        ->and($disabled[1] ?? null)->toBe('cdp-other');
+    $page = new ReflectionProperty(Page::class, 'page')->getValue($tab);
+    assert($page instanceof CdpPage);
+
+    // The page and the frame after the one that has gone; the build of Chrome may add a session.
+    expect($disabled[0] ?? null)->toBe($page->getSession()->getSessionId())
+        ->and($disabled)->toContain('cdp-other');
+});
+
+it('fails the end of the trace with the error of its callback, after it saved the trace', function (): void {
+    $tracing = Tracing::start('callback', [], static function (): void {
+        throw new RuntimeException('The network did not turn off.');
+    });
+    $path = traceText(new ReflectionProperty(Tracing::class, 'path')->getValue($tracing));
+    $thrown = '';
+
+    try {
+        Tracing::stopAll(true);
+    } catch (RuntimeException $runtimeException) {
+        $thrown = $runtimeException->getMessage();
+    }
+
+    expect($thrown)->toBe('The network did not turn off.')
+        ->and(zipEntries($path))->toHaveKey('trace.network');
 });
 
 it('saves the trace and removes its directory when the browser has ended before the end of the trace', function (): void {

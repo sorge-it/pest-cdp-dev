@@ -1270,8 +1270,9 @@ reason: a call measures its timeout from its own start, as in 5.3.0, and its mes
 
 A trace keeps no frames of a WebSocket. It keeps no body of a request or a response above 5 MB, or
 whose size it cannot know before it fetches the body, such as a compressed body from the cache; the
-entry keeps the size that it knows. Playwright keeps each body. The reason: Chrome gives a body whole, and PHP holds it several times while it decodes it, so
-an upload of 25 MB would take more than 128 MB of memory.
+entry keeps the size that it knows. Playwright keeps each body. The reason: Chrome gives a body
+whole, and PHP holds it several times while it decodes it, so an upload of 25 MB would take more
+than 128 MB of memory.
 
 `headed()`, `--headed`, `--debug` and a test with `debug()` start the Chrome of
 `CDP_BROWSER_CHROME`, as [configuration](#configuration) shows. Playwright starts its `chromium`

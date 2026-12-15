@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Menu</title>
+    <style>
+        #menu { opacity: 0; transition: opacity 200ms; }
+        #menu.open { opacity: 1; }
+    </style>
+</head>
+<body>
+    <button id="toggle">Menu</button>
+    <nav id="menu" hidden><a href="#">Home</a></nav>
+    <script>
+        // The page of the example in the rules for tests, as Alpine's `x-show` with `x-transition`:
+        // the menu shows in the next frame after the click, then fades in.
+        const menu = document.getElementById('menu');
+        document.getElementById('toggle').addEventListener('click', () => requestAnimationFrame(() => {
+            menu.hidden = false;
+            requestAnimationFrame(() => menu.classList.add('open'));
+        }));
+    </script>
+</body>
+</html>

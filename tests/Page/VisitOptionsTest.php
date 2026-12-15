@@ -166,7 +166,7 @@ it('registers the selector engines of the option, and takes strictSelectors, tes
         ->and($page->navigate(site().'/options.html')->text('qa=two'))->toBe('Two')
         ->and($page->assertCount('tag=li', 3)->text('tag=li >> nth=2'))->toBe('Three')
         ->and($frames->text('tag=#same >> internal:control=enter-frame >> #name'))->toBe('same')
-        // The state of the engine, such as the frames that it entered, is no global of the page.
+        // The state of the engine, such as the frames that it entered, is not a global of the page.
         ->and($frames->script("Object.getOwnPropertyNames(window).filter((name) => name.includes('cdp'))"))->toBe([])
         ->and(visit(site().'/options.html', ['strictSelectors' => true])->assertCount('#items li', 3)->text('@first'))->toBe('One')
         // 5.3.0 names `data-testid` itself in the selectors of `@`, so another attribute changes none.
@@ -273,7 +273,7 @@ it('opens the page with the cookies, the storage and the credentials of storageS
         ])
         JS;
     $messages = array_map(static fn (mixed $state): string => failure(fn (): mixed => visit(site().'/index.html', ['storageState' => $state])->url()), [
-        // 5.3.0 sends the option as it is: a path of a file is no state.
+        // 5.3.0 sends the option as it is: a path of a file is not a state.
         'state.json',
         ['origins' => [['origin' => site()]]],
         ['origins' => [['origin' => site(), 'localStorage' => [], 'opfs' => [['path' => 'a']]]]],

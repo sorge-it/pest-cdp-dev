@@ -638,7 +638,7 @@ it('keeps the JavaScript errors and the console logs out of reach of page code t
         ->and($page->page()->consoleLogs())->toBe([['message' => 'logged by the page']]);
 });
 
-it('drops a call of the binding by page code that is no report, and takes a report without a message as an empty one', function (): void {
+it('drops a call of the binding by page code that is not a report, and takes a report without a message as an empty one', function (): void {
     $page = opened(site().'/elements.html');
     $page->script(<<<'JS_WRAP'
     window.__pestBrowserReport('no JSON');

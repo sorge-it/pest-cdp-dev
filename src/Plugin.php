@@ -174,18 +174,20 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
         $this->terminated = true;
         // A trace that no `afterEach()` stopped, as after a fatal error, which Pest ends through its
         // shutdown function, leaves no temporary files. A trace that fails to stop leaves no browser
-        // and no server running.
+        // and no server running, and the run still names the saved traces before it fails.
         try {
-            Tracing::stopAll(false);
+            try {
+                Tracing::stopAll(false);
+            } finally {
+                Worker::close();
+                ServerManager::instance()->stop();
+            }
         } finally {
-            Worker::close();
-            ServerManager::instance()->stop();
-        }
-
-        // As 5.3.0: only a run with a browser test removed the traces of the run before, so only
-        // such a run names its own.
-        if (! Parallel::isWorker() && Playwright::shouldTrace() && UsesBrowserTestCaseMethodFilter::ran()) {
-            TraceReporter::report(Playwright::shouldOpenTraces());
+            // As 5.3.0: only a run with a browser test removed the traces of the run before, so
+            // only such a run names its own.
+            if (! Parallel::isWorker() && Playwright::shouldTrace() && UsesBrowserTestCaseMethodFilter::ran()) {
+                TraceReporter::report(Playwright::shouldOpenTraces());
+            }
         }
     }
 

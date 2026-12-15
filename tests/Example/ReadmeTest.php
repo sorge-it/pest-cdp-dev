@@ -21,9 +21,10 @@ it('shows each example of the README as the file that the suite runs, in the ord
     // names none, as its version changes with each release. trim() drops the empty first cell.
     $packages = array_slice(explode(' | ', trim($head, '| ')), 0, -2);
     $unsourced = array_filter($comparison, static fn (array $row): bool => preg_match('/\]\((https:\/\/|#)/', (string) end($row)) !== 1);
-    // Each PHP block of Quick start and Examples, with the test file that holds the same code. The
-    // only other block there is the route of the Laravel example, which the next test checks.
-    preg_match('/^## Quick start\n(.*?)^## Rules for tests\n/ms', $readme, $examples);
+    // Each PHP block of Quick start, Examples and Rules for tests, with the test file that holds the
+    // same code. The only other block there is the route of the Laravel example, which the next
+    // test checks.
+    preg_match('/^## Quick start\n(.*?)^## When to use it and when not to\n/ms', $readme, $examples);
     preg_match_all('/^```php\n(.*?)^```$/ms', $examples[1] ?? '', $blocks);
     $route = (string) file_get_contents(__DIR__.'/routes/web.php');
     $blocks[1] = array_values(array_diff($blocks[1], [substr($route, (int) strpos($route, "\nuse ") + 1)]));
@@ -48,7 +49,7 @@ it('shows each example of the README as the file that the suite runs, in the ord
         ->and($packages)->toHaveCount(2)->each->toMatch('/ \d+\.\d+\.\d+( |$)/')
         ->and((string) file_get_contents(__DIR__.'/../../phpunit.xml'))->toContain('<directory>tests/Example</directory>');
 
-    expect($blocks[1])->toHaveCount(3);
+    expect($blocks[1])->toHaveCount(4);
 
     foreach ($blocks[1] as $block) {
         expect($block)->toStartWith("<?php\n")->toContain("\nit(")

@@ -32,8 +32,7 @@ $cdp = medians('cdp');
 // hides it.
 echo "\033[?25l\033[H\033[2J\n";
 echo "  📦 \033[1;35msorge-it/pest-plugin-browser-cdp\033[0m: Pest browser tests without Node or Playwright 🚀\n";
-echo "  \033[2m# Replaces pest-plugin-browser 4.x and 5.x below 5.4, on PHP 8.4 or later,\033[0m\n";
-echo "  \033[2m# for the methods built so far\033[0m\n\n";
+echo "  \033[2m# Replaces pest-plugin-browser 4.x and 5.x below 5.4, on PHP 8.4 or later\033[0m\n\n";
 echo "  pest-plugin-browser 5.3.0 + Playwright on Node, Chrome {$original['chrome']}, 100 tests in 4 processes\n";
 echo '    '.implode("\n    ", lines($original, '31'))."\n\n";
 echo "  \033[1mpest-plugin-browser-cdp\033[0m, Chrome {$cdp['chrome']}, no Node, the same tests\n";

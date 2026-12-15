@@ -8,7 +8,7 @@ use SorgeIt\PestPluginBrowserCdp\Enums\Device;
 
 /**
  * The device of a page that `visit()` opens, as in pest-plugin-browser: the last device of the
- * chain wins, and each call that is no device goes to one pending page, as in 5.2.0 (#272).
+ * chain wins, and each call that is not a device goes to one pending page, as in 5.2.0 (#272).
  *
  * @mixin PendingAwaitablePage
  */

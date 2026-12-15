@@ -15,6 +15,7 @@ use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use SorgeIt\PestPluginBrowserCdp\Support\Failure;
 use SorgeIt\PestPluginBrowserCdp\Support\Repeat;
 use SorgeIt\PestPluginBrowserCdp\Support\Step;
+use Throwable;
 
 /**
  * The page of `Livewire::test()`, as in pest-plugin-browser: each call goes to the page, and a
@@ -86,9 +87,17 @@ final readonly class TestableLivewire
         $server = ServerManager::instance()->http();
         $count = Assert::getCount();
 
-        // As in 5.3.0, an error of the app after a read ends the wait.
+        // As in 5.3.0, an error of the app after a read ends the wait, also after a read that
+        // failed. It is thrown from the catch, so it does not carry the error of the read.
         $read = static function () use ($page, $script, $server, $value, $strict, $not): void {
-            $actual = $page->evaluate($script);
+            try {
+                $actual = $page->evaluate($script);
+            } catch (Throwable $throwable) {
+                $server->throwLastThrowableIfNeeded();
+
+                throw $throwable;
+            }
+
             $server->throwLastThrowableIfNeeded();
             $expectation = $not ? expect($actual)->not : expect($actual);
             $strict ? $expectation->toBe($value) : $expectation->toEqual($value);

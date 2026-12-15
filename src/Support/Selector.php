@@ -88,8 +88,8 @@ final class Selector
 
     /**
      * The text as JSON, with `s` after it for the whole text and `i` for a part, matched
-     * case-insensitively. As the original, without flags: for text that is no UTF-8, `json_encode()`
-     * fails, and only the `s` or the `i` is left.
+     * case-insensitively. As the original, without flags: for text that is not valid UTF-8,
+     * `json_encode()` fails, and only the `s` or the `i` is left.
      */
     public static function escapeForTextSelector(string $text, bool $exact = false): string
     {

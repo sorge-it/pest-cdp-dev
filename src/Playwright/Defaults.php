@@ -28,7 +28,7 @@ final class Defaults
     }
 
     /**
-     * The timeout of each call to the browser; 0, which is no timeout in Playwright, is a day.
+     * The timeout of each call to the browser; 0, which means no timeout in Playwright, is a day.
      */
     public static function callTimeout(): int
     {

@@ -461,7 +461,7 @@ it('ends the browser and removes its profile without the autoloader, as Chrome s
 
 /**
  * Starts the script in the background of a shell that ends at once, and gives its process id. It
- * is no child of this process, so it leaves no zombie that answers a signal 0.
+ * is not a child of this process, so it leaves no zombie that answers a signal 0.
  */
 function orphan(string $script): int
 {
@@ -813,7 +813,7 @@ it('keeps one browser for the tests of a worker, with a new context for each, an
     // As after a test: its contexts close, the browser stays.
     Worker::reset();
     $between = $contexts();
-    // The page opens at its first call, which is no setting.
+    // The page opens at its first call, which is not a setting.
     $axe = visit(site().'/second.html')->script('typeof axe');
 
     expect($first)->toHaveCount(1)

@@ -180,7 +180,7 @@ function readmeBlock(string $line, string $language = 'php'): string
 /**
  * The anchors of the headings of a Markdown text, as GitHub makes them: lower case, no punctuation
  * but `-` and `_`, each space a `-`, and `-1`, `-2` for the second and third heading of one name.
- * A line in a code block is no heading.
+ * A line in a code block is not a heading.
  *
  * @return list<string>
  */

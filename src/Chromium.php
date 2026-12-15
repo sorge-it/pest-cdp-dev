@@ -12,7 +12,7 @@ use SorgeIt\PestPluginBrowserCdp\Profiles\Profile;
 use SorgeIt\PestPluginBrowserCdp\Profiles\Switches;
 
 /**
- * The flags of the browser: a profile, with flags added and removed. Not part of
+ * The browser flags: a profile, with flags added and removed. Not part of
  * `pest()->browser()`, which has no setting that pest-plugin-browser lacks; set them in
  * `tests/Pest.php`. A browser with other flags starts again at the next `visit()`.
  */

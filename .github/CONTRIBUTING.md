@@ -35,7 +35,7 @@ on PHP 8.4 and 8.5 and with Pest 4 and Pest 5. CI runs it on Ubuntu (x64, arm64)
 Debian 13 (x64), and on Alpine Linux for musl (x64, arm64, with the system's Chromium).
 
 - The suite runs one test after the other and takes minutes, more under load.
-  `vendor/bin/pest --parallel` runs it in a process for each core. `composer test` gives the suite
+  `vendor/bin/pest --parallel` runs it in one process per core. `composer test` gives the suite
   no time limit.
 - `vendor/bin/pest --testsuite=<name>` runs one suite; the table below names them.
 - `composer.lock` holds Pest 5. For Pest 4, run this, then `composer test`:
@@ -47,11 +47,11 @@ Debian 13 (x64), and on Alpine Linux for musl (x64, arm64, with the system's Chr
   `git checkout composer.lock && composer install` goes back to Pest 5.
 
 - `composer test:coverage` checks for 100% line coverage and needs pcov. A test that starts a PHP
-  process, such as the one of the watchdog, counts the lines of that process under pcov, not under
+  process, such as the watchdog test, counts the lines of that process under pcov, not under
   Xdebug.
 - `composer test:mutation` runs mutation testing on `src/`, one mutant after the other, and needs
-  pcov. It fails below a score of 99%; the run on `main` of 2026-12-08 scored 99.23%. It takes far
-  longer than `composer test`; the `mutation` workflow runs it each week.
+  pcov. It fails below a score of 99%. It takes far longer than `composer test`; the `mutation`
+  workflow runs it each week.
 - `composer lint` runs Rector, then Pint, and fixes what they find.
 
 The `tests` workflow runs on each pull request, on `main`, on each tag `v*` and each week. The
@@ -98,11 +98,11 @@ a Laravel app of `orchestra/testbench`. There is one suite per domain, and each 
 | `Example` | The examples of the README: each file runs, and the README shows it as it is |
 | `Scope` | Each row out of scope, in [the README](../README.md#scope) and in [Scope](#scope) here, has its guard in `tests/Scope/out.php`, and no guard finds its behavior |
 
-The dist of the package, the archive that Composer installs by default, holds `src/`, the README,
-CHANGELOG, LICENSE and `composer.json`, and also `LICENSES/`, `NOTICE` and
+The dist of the package, the archive that Composer installs by default, holds `src/`, `resources/`,
+the README, CHANGELOG, LICENSE and `composer.json`, and also `LICENSES/`, `NOTICE` and
 `THIRD-PARTY-NOTICES.md`: the MIT license asks that each copy of the code of pest-plugin-browser
 carry its copyright notice and license, and the Apache license asks that each copy of the code of
-Playwright carry the license and the notice of Playwright. `.gitattributes` keeps them in it.
+Playwright carry Playwright's license and notice. `.gitattributes` keeps them in it.
 
 `sorge-it/http-server` has its own suite in
 [its repository](https://github.com/sorge-it/http-server).
@@ -145,8 +145,8 @@ the pull request.
 
 ### A feature
 
-A feature is welcome when it is in the [Scope](#scope). Each method of pest-plugin-browser in [the
-API table](../README.md#the-api-of-pest-plugin-browser) is built or out of scope; a feature closes a
+A feature is welcome when it is within the [Scope](#scope). Each method of pest-plugin-browser in
+[the API table](../README.md#the-api-of-pest-plugin-browser) is built or out of scope; a feature closes a
 point of [what it does not do yet](../README.md#what-it-does-not-do-yet). Open a pull request with
 the change and its test, and name it in the CHANGELOG. Name the code it takes from
 pest-plugin-browser or Playwright in `THIRD-PARTY-NOTICES.md`, with the copyright notice of each new
@@ -155,9 +155,10 @@ source. Take the point out of each text of the README that names it as missing:
 - [the rules for tests](../README.md#rules-for-tests) and [the error
   messages](../README.md#error-messages);
 - [what it does not do yet](../README.md#what-it-does-not-do-yet);
-- the Debugging row of [the comparison](../README.md#comparison-with-pest-plugin-browser-and-laravel-dusk);
-- the rows of [calls and retries](../README.md#calls-and-retries) and [the connection to the
-  browser](../README.md#the-connection-to-the-browser);
+- the Debugging row of
+  [the comparison](../README.md#comparison-with-pest-plugin-browser-and-laravel-dusk);
+- the rows of [calls and retries](../README.md#calls-and-retries) and
+  [browser connection](../README.md#browser-connection);
 - the row of `inFirefox()` and `inSafari()` in [scope](../README.md#scope), which names
   `--browser` and `Playwright::setDefaultBrowserType()`.
 

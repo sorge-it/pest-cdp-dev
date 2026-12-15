@@ -3,10 +3,10 @@
 ## Unreleased
 
 - `select()`, `check()`, `uncheck()`, `radio()`, `clear()`, `append()`, `typeSlowly()`,
-  `attach()` and `submit()` act on a form as in pest-plugin-browser 5.3.0, with the checks and the
-  messages of Playwright. [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+  `attach()` and `submit()` act on a form as in pest-plugin-browser 5.3.0, with Playwright's checks
+  and messages. [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
-- `keys()` takes each key of the US layout of Playwright by its character, its name or its code,
+- `keys()` takes each key of Playwright's US layout by its character, its name or its code,
   such as `@`, `F1` or `KeyA`, with the modifiers before a `+`, such as `Shift+Tab` or
   `ControlOrMeta+A`, as in Playwright. `typeSlowly()` types each character of the US layout with
   its key.
@@ -37,13 +37,13 @@
   describes each, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where `assertCount()` and `assertScript()` differ from 5.3.0.
-- Each selector engine of Playwright 1.65.1 finds elements as in Playwright: the pseudo-classes
-  of Playwright in CSS, such as `:has-text()`, `:visible` and `:near()`, `xpath=`, `text=`, `id=`,
+- Each Playwright 1.65.1 selector engine finds elements as in Playwright: Playwright's
+  pseudo-classes in CSS, such as `:has-text()`, `:visible` and `:near()`, `xpath=`, `text=`, `id=`,
   `data-testid=`, `role=` with the accessible name and the states, and the engines that
   `Support\Selector` writes, such as `internal:label=` and `internal:role=`, with `>>`, `nth=`,
   `visible=` and `*` at any place of a chain. A selector that Playwright does not parse fails with
-  its message: `page()->locator()` and a method that runs once, such as `click()`, at once, any
-  other method of the page after the timeout, as the original does. `aria-template=` is out of
+  its message: a method that runs once, such as `click()`, at once, and any other method of the
+  page after the timeout, as the original does. `aria-template=` is out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
@@ -61,11 +61,12 @@
 - `back()` and `forward()` go through the history of the page as `goBack()` and `goForward()` of
   Playwright: to another document they wait for its `load` event, also when an `iframe` in it has
   its document first, and at the start or the end of the history they stay on the page. After a
-  step to another document, or a step that the browser got and that ran out of time, the error of
+  step to another document, or a step that reached the browser and ran out of time, the error of
   the app that the document before left is dropped, as
-  [A3](https://github.com/sorge-it/pest-plugin-browser-cdp#the-app-server) says.
-- `click()` and `press()` take the options of the click of Playwright that 5.3.0 passes on, such
-  as `['button' => 'right']`, and a wrong value fails with the message of Playwright's validator.
+  [A3](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server) says.
+- `click()` and `press()` take Playwright's click options that 5.3.0 passes on, such as
+  `['button' => 'right']`, and a wrong value fails with the message that Playwright's validator
+  gives.
   `rightClick()`, `drag()`, `withKeyDown()`, `pressAndWaitFor()`, `waitForKey()` and `wait()`
   without seconds work as in pest-plugin-browser 5.3.0, with the mouse and the keyboard of
   Playwright: `drag()` gets the drag events of HTML from Chrome, and the waits for a key let the app
@@ -83,12 +84,12 @@
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
 - `withCookie()` and `withCookies()` set cookies before the page opens, so the first request sends
-  them, with the fields, the checks and the messages of Playwright's cookies.
-  [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
+  them, with Playwright's cookie fields, checks and messages.
+  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes them.
 - `withHost()` and the option `host` of `visit()` open a path on another host with the port of the
   app server. The app sees that host in the request, in `Route::domain()` and in the URLs of
-  `route()`, `url()` and `asset()`, as [A10](https://github.com/sorge-it/pest-plugin-browser-cdp#the-app-server)
+  `route()`, `url()` and `asset()`, as [A10](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server)
   says. The server answers that host only in the test that names it, and each other host with a
   421, as [security](https://github.com/sorge-it/pest-plugin-browser-cdp#security) says. A path of
   `navigate()` stays on the host, as
@@ -96,17 +97,17 @@
   says.
 - `geolocation()` gives the page a position, and `from()` with its 13 cities, such as
   `from()->berlin()`, also its timezone and its locale, as in pest-plugin-browser 5.3.0. The
-  options `geolocation` and `permissions` of `visit()` take the values of Playwright and fail with
+  options `geolocation` and `permissions` of `visit()` take Playwright's values and fail with
   its messages.
 - `offline()` and `online()` take the pages of the context off the network and back, and the
   option `offline` of `visit()` opens a page without the network, as `setOffline()` of Playwright.
 - `visit()` takes a list of URLs, as in pest-plugin-browser 5.3.0: a call goes to each page, and
   `[$first, $second] = visit([...])`, `foreach` and `$pages[1]` give one page, and `count()` their
   number.
-  [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
+  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes each.
 - The options of `visit()` go to the context and to the navigation as in pest-plugin-browser
-  5.3.0, through the validator of Playwright 1.65.1: a key that it does not know is dropped, also
+  5.3.0, through the Playwright 1.65.1 validator: a key that it does not know is dropped, also
   in `navigate()`, and a wrong value fails with its message, such as
   `colorScheme: expected one of (dark|light|no-preference|no-override)`. The message
   ``The option `…` of `visit()` takes …`` is gone.
@@ -114,13 +115,13 @@
   `serviceWorkers`, `acceptDownloads`, `selectorEngines`, `strictSelectors`,
   `testIdAttributeName`, `baseURL` and `noDefaultViewport` act as in Playwright 1.65.1;
   `bypassCSP` and `ignoreHTTPSErrors` also hold in a frame of another site.
-  [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
+  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes each. `clientCertificates` and `recordVideo` are out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `extraHTTPHeaders`, `httpCredentials`, `proxy` and `storageState` act as in Playwright 1.65.1,
   with their checks and messages. The proxy takes the loopback only as `shouldProxyLoopback()`
   does, and `storageState` sets the cookies, `localStorage`, IndexedDB, OPFS and the credentials
-  of WebAuthn. [The context of a page](https://github.com/sorge-it/pest-plugin-browser-cdp#the-context-of-a-page)
+  of WebAuthn. [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes each, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names how the credentials of WebAuthn differ from Playwright. With `httpCredentials` or the
@@ -134,7 +135,7 @@
   401 or 407 with each build of Chrome.
   [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why.
-- No option of `visit()` throws ``… is not built`` any more: each option is built or out of
+- An option of `visit()` no longer throws ``… is not built``: each option is built or out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). The message names a method or
   a command-line option.
 - `assertNoConsoleLogs()`, `assertNoSmoke()`, `assertNoBrokenImages()` and
@@ -161,12 +162,12 @@
   the selector.
 - `assertScreenshotMatches()` prepares the page as pest-plugin-browser 5.3.0 does and stores the
   picture as a snapshot of Pest. A picture whose bytes differ goes through the comparison of
-  Playwright 1.65.1, with pixelmatch and the values of 5.3.0, and fails with the message of
-  Playwright. The comparison runs in PHP and reads each kind of PNG as pngjs 7.0.0 does.
+  Playwright 1.65.1, with pixelmatch and the values of 5.3.0, and fails with Playwright's
+  message. The comparison runs in PHP and reads each kind of PNG as pngjs 7.0.0 does.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes both.
 - The package requires `ext-zlib`: the comparison of pictures inflates PNG files with it.
-- Parts of the package come from pixelmatch (ISC), in the copy of Playwright 1.65.1, and from
+- Parts of the package come from pixelmatch (ISC), in the Playwright 1.65.1 copy, and from
   pngjs 7.0.0 (MIT).
   [`THIRD-PARTY-NOTICES.md`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/THIRD-PARTY-NOTICES.md)
   names each.
@@ -179,14 +180,14 @@
   diff view with the program of the system, without a shell. As in pest-plugin-browser 5.3.0,
   `Playwright::setShouldDiffOnScreenshotAssertions()` and
   `Playwright::shouldShowDiffOnScreenshotAssertions()` set and read this.
-  `--diff` or `diff()` with `--parallel` fails at the start with an
-  `OptionNotSupportedInParallelException`.
+  `--diff` or `diff()` with `--parallel` fails at the start with the
+  `OptionNotSupportedInParallelException` of 5.3.0.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes the view.
 - `headed()`, `--headed` and `Playwright::headed()` start the browser with a window and the flags
-  of Playwright for `headless: false`; `Playwright::isHeadless()` follows. A window needs a Chrome
+  Playwright sets for `headless: false`; `Playwright::isHeadless()` follows. A window needs a Chrome
   that has one, set in `CDP_BROWSER_CHROME`: a start with `chrome-headless-shell` fails and names
-  the variable, and a start on Linux without an X server fails with the message of Playwright.
+  the variable, and a start on Linux without an X server fails with Playwright's message.
   Another failed start shows the end of the error output of the browser after `Browser logs:`.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how.
 - `slowMo()`, `--slow-mo [ms]`, `Playwright::setSlowMo()` and `Playwright::slowMo()` let each
@@ -210,10 +211,11 @@
 - `Execution` and the exceptions of the Node server of pest-plugin-browser are out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `--trace`, `trace()` of `pest()->browser()`, `Playwright::setShouldTrace()`,
-  `Playwright::shouldTrace()` and `Playwright::shouldOpenTraces()` record a trace of each browser
-  test in the format of Playwright 1.65.1, with the steps of the test, the calls to the browser, a
+  `Playwright::shouldTrace()` and `Playwright::shouldOpenTraces()` record a Playwright 1.65.1 trace
+  of each browser test, with the steps of the test, the calls to the browser, a
   screencast, the console and the PHP stacks. A failed test keeps its trace in
-  `tests/Browser/Traces`, and its failure names the file and https://trace.playwright.dev. Once the
+  `tests/Browser/Traces`, and its failure names the file and
+  [trace.playwright.dev](https://trace.playwright.dev). Once the
   run has ended, it opens that page, unless the run is on CI or `trace(false)` is set; on CI, the
   summary of GitHub Actions lists each trace. `--trace` reaches each worker of `--parallel`.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
@@ -221,11 +223,11 @@
   names why the run opens no viewer of Node.
 - A trace keeps a snapshot of the DOM of each frame before and after each call and at the input of
   an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of another site,
-  and each request of the page with its response and its body in `trace.network`. The domain
-  `Network` is on only while a trace records. [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration)
+  and each request of the page with its response and its body in `trace.network`. The `Network`
+  domain is on only while a trace records. [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration)
   describes the trace, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-  names where its snapshots differ from those of Playwright.
+  names where its snapshots differ from Playwright's.
 - `Livewire::test()` opens a Livewire component on a page of its own, and `assertSet()`,
   `assertNotSet()`, `assertSetStrict()` and `assertNotSetStrict()` of `TestableLivewire` assert a
   property of the component until the timeout, as in pest-plugin-browser 5.3.0. So
@@ -234,8 +236,8 @@
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where the page of the component differs from 5.3.0.
 - Each method of pest-plugin-browser is built or out of
-  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). No method throws
-  ``… is not built in pest-plugin-browser-cdp yet`` any more.
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). A method no longer throws
+  ``… is not built in pest-plugin-browser-cdp yet``.
 - When a trace fails to stop at the end of the run, the run still lists the saved traces on CI or
   opens the trace viewer, and then fails with the error of the stop.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) describes the
@@ -251,6 +253,15 @@
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns
   about a read right after an action of a state that the page sets in a later frame or task, and
   shows an assertion that waits for it.
+- Five headings of the README have new names, and a link to an old name opens the top of the
+  README: "The context of a page" is now
+  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context), "The flags of
+  the browser" is [Browser flags](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-flags),
+  "The app server" is [App server](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server),
+  "The browser process" is
+  [Browser process](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-process), and "The
+  connection to the browser" is
+  [Browser connection](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-connection).
 
 ## 0.1.1 - 2026-12-11
 

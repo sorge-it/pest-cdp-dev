@@ -306,6 +306,10 @@ final class FrameManager
                 }, $deadline, $timeout);
             } catch (GoneException) {
                 // As Playwright: the wait ends with the page, and the next call names why.
+            } catch (TimeoutException $timeoutException) {
+                // The epilogue waits as the commit does, so a call of it that runs out names the
+                // wait for the commit too.
+                throw $pending ? TimeoutException::waiting($what, $this->main->url(), $timeout, $timeoutException) : $timeoutException;
             }
 
             return $result;

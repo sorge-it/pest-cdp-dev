@@ -152,16 +152,9 @@ A feature is welcome when it is within the [Scope](#scope). Each method of pest-
 [the API table](../README.md#the-api-of-pest-plugin-browser) is built or out of scope. Open a pull
 request with the change and its test, and name it in the CHANGELOG. Name the code it takes from
 pest-plugin-browser or Playwright in `THIRD-PARTY-NOTICES.md`, with the copyright notice of each new
-source. Take the point out of each text of the README that names it as missing:
-
-- [the rules for tests](../README.md#rules-for-tests) and [the error
-  messages](../README.md#error-messages);
-- the Debugging row of
-  [the comparison](../README.md#comparison-with-pest-plugin-browser-and-laravel-dusk);
-- the rows of [calls and retries](../README.md#calls-and-retries) and
-  [browser connection](../README.md#browser-connection);
-- the row of `inFirefox()` and `inSafari()` in [scope](../README.md#scope), which names
-  `--browser` and `Playwright::setDefaultBrowserType()`.
+source. Update each part of the README that the change affects, such as
+[the rules for tests](../README.md#rules-for-tests) and
+[the error messages](../README.md#error-messages).
 
 The change keeps the signature and behavior of pest-plugin-browser; a difference needs its reason in
 the README.

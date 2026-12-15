@@ -8,7 +8,8 @@
   `noWaitAfter: true` skips the wait of a click.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes it.
-- The README drops the section "What it does not do yet": every method of the API table is built.
+- The README drops the section "What it does not do yet": every method of the API table is built
+  or out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `select()`, `check()`, `uncheck()`, `radio()`, `clear()`, `append()`, `typeSlowly()`,
   `attach()` and `submit()` act on a form as in pest-plugin-browser 5.3.0, with Playwright's checks
   and messages. [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
@@ -127,11 +128,11 @@
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `extraHTTPHeaders`, `httpCredentials`, `proxy` and `storageState` act as in Playwright 1.65.1,
   with their checks and messages. The proxy takes the loopback only as `shouldProxyLoopback()`
-  does, and `storageState` sets the cookies, `localStorage`, IndexedDB, OPFS and the credentials
-  of WebAuthn. [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
+  does, and `storageState` sets the cookies, `localStorage`, IndexedDB, OPFS and the WebAuthn
+  credentials. [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes each, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-  names how the credentials of WebAuthn differ from Playwright. With `httpCredentials` or the
+  names how the WebAuthn credentials differ from Playwright. With `httpCredentials` or the
   credentials of `proxy`, a request of the page reaches the server when the test calls the
   browser again; [rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests)
   names the call to make before a check of the server.
@@ -143,8 +144,9 @@
   [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why.
 - An option of `visit()` no longer throws ``… is not built``: each option is built or out of
-  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). The message names a method or
-  a command-line option.
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). An option out of scope, such
+  as `recordVideo`, throws a `NotImplementedException` that names it and links
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `assertNoConsoleLogs()`, `assertNoSmoke()`, `assertNoBrokenImages()` and
   `assertNoMissingImages()` check a whole page at once, as in pest-plugin-browser 5.3.0, with its
   messages: the console logs of the tab since `visit()`, also before a navigation, then its
@@ -168,7 +170,7 @@
   animations running. A selector without a match fails at once, as in 5.3.0, and the message names
   the selector.
 - `assertScreenshotMatches()` prepares the page as pest-plugin-browser 5.3.0 does and stores the
-  picture as a snapshot of Pest. A picture whose bytes differ goes through the comparison of
+  picture as a Pest snapshot. A picture whose bytes differ goes through the comparison of
   Playwright 1.65.1, with pixelmatch and the values of 5.3.0, and fails with Playwright's
   message. The comparison runs in PHP and reads each kind of PNG as pngjs 7.0.0 does.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
@@ -184,7 +186,7 @@
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why it is written here.
 - `--diff`, `pest()->browser()->diff()` and `assertScreenshotMatches(openDiff: true)` open the
-  diff view with the program of the system, without a shell. As in pest-plugin-browser 5.3.0,
+  diff view with `open` or `xdg-open`, without a shell. As in pest-plugin-browser 5.3.0,
   `Playwright::setShouldDiffOnScreenshotAssertions()` and
   `Playwright::shouldShowDiffOnScreenshotAssertions()` set and read this.
   `--diff` or `diff()` with `--parallel` fails at the start with the
@@ -203,7 +205,7 @@
   `Playwright::shouldDebugAssertions()` give each browser test a window; a failed test with an
   open page names its failure and waits for a key, as 5.3.0 does. A test that calls `debug()` on
   its page runs alone and waits for a key; `dd()` prints the page, and `shell()` and `tinker()`
-  open the shell of Pest.
+  open Pest's shell.
 - `pest()->browser()->withHost()`, `Playwright::setHost()` and `Playwright::host()` open each path
   of the run on a host, unless the page names its own, and the app server answers it.
 - `--browser chrome`, `Playwright::browser()`, `Playwright::setDefaultBrowserType()` and
@@ -224,10 +226,10 @@
   `tests/Browser/Traces`, and its failure names the file and
   [trace.playwright.dev](https://trace.playwright.dev). Once the
   run has ended, it opens that page, unless the run is on CI or `trace(false)` is set; on CI, the
-  summary of GitHub Actions lists each trace. `--trace` reaches each worker of `--parallel`.
+  GitHub Actions job summary lists each trace. `--trace` reaches each worker of `--parallel`.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
   and [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-  names why the run opens no viewer of Node.
+  names why the run opens no Node-based trace viewer.
 - A trace keeps a snapshot of the DOM of each frame before and after each call and at the input of
   an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of another site,
   and each request of the page with its response and its body in `trace.network`. The `Network`
@@ -253,7 +255,7 @@
   other property assertions of `TestableLivewire` at once, also when each read of the property
   fails in the browser, not only at the timeout.
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them.
-- A test is a browser test when its first call of `visit(` follows white space, `(`, `,` or `:`,
+- A test is a browser test when its first call of `visit(` follows whitespace, `(`, `,` or `:`,
   as in pest-plugin-browser 5.3.0, so `expect(visit('/'))` marks one too.
   [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
   names the filter.

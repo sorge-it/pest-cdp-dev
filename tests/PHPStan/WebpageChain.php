@@ -17,14 +17,16 @@ use SorgeIt\PestPluginBrowserCdp\Api\Webpage;
 
 /**
  * For PHPStan only. A method of Webpage that returns the Webpage gives the AwaitableWebpage when
- * called through its `@mixin`: `AwaitableWebpage::__call()` swaps the one for the other.
+ * called through its `@mixin`: `AwaitableWebpage::__call()` swaps the one for the other, and
+ * `TestableLivewire::__call()` swaps the AwaitableWebpage for itself.
  */
 final readonly class WebpageChain implements DynamicMethodReturnTypeExtension
 {
     /**
-     * @param  class-string  $class  AwaitableWebpage or PendingAwaitablePage, which hands each call on to it
+     * @param  class-string  $class  AwaitableWebpage, or a class that hands each call on to it
+     * @param  class-string  $chain  the class that such a call gives
      */
-    public function __construct(private string $class) {}
+    public function __construct(private string $class, private string $chain = AwaitableWebpage::class) {}
 
     #[Override]
     public function getClass(): string
@@ -43,6 +45,6 @@ final readonly class WebpageChain implements DynamicMethodReturnTypeExtension
     {
         $returned = ParametersAcceptorSelector::selectFromArgs($scope, $methodCall->getArgs(), $methodReflection->getVariants())->getReturnType();
 
-        return $returned->getObjectClassNames() === [Webpage::class] ? new ObjectType(AwaitableWebpage::class) : null;
+        return $returned->getObjectClassNames() === [Webpage::class] ? new ObjectType($this->chain) : null;
     }
 }

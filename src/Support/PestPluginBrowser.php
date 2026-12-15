@@ -6,8 +6,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Support;
 
 /**
  * The public methods of pest-plugin-browser, read from the versions below: those of the last 4.x
- * for Pest 4, and those that the last 5.x adds for Pest 5. A method in this list that a class here
- * lacks throws `NotImplementedException`; the README lists each.
+ * for Pest 4, and those that the last 5.x adds for Pest 5. The README lists each with its state.
  *
  * @internal
  */
@@ -47,8 +46,8 @@ final class PestPluginBrowser
     ];
 
     /**
-     * The methods of `METHODS` that are out of scope for good, not built later; see the README
-     * section Scope.
+     * The methods of `METHODS` that are out of scope; see the README section Scope. Each other
+     * method is built.
      *
      * @var array<string, list<string>>
      */
@@ -57,11 +56,4 @@ final class PestPluginBrowser
         // Chrome and Chromium only.
         'Configuration' => ['httpServer', 'inFirefox', 'inSafari'],
     ];
-
-    public static function has(string $class, string $method): bool
-    {
-        $methods = self::METHODS[$class] ?? [];
-
-        return in_array($method, $methods, true) || in_array('static '.$method, $methods, true);
-    }
 }

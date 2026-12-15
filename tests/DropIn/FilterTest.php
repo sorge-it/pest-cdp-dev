@@ -13,6 +13,8 @@ it('takes a test that calls visit(), also of Livewire, as a browser test, as pes
     // Each closure on a line of its own: the identifier reads the lines of the closure.
     expect($browserTest(static fn (): mixed => visit('/')))->toBeTrue()
         ->and($browserTest(static fn (): mixed => Livewire::visit('/')))->toBeTrue()
+        // As in 5.3.0: `Livewire::test()` also names the test of livewire/livewire without a browser.
+        ->and($browserTest(static fn (): mixed => Livewire::test('counter')))->toBeFalse()
         ->and($browserTest(fn (): mixed => $this->visit('/')))->toBeFalse()
         ->and($browserTest(static fn (): int => 1))->toBeFalse()
         // A function of PHP has no file to read.

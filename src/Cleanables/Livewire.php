@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Cleanables;
 
+use Livewire\LivewireManager;
 use SorgeIt\PestPluginBrowserCdp\Contracts\Cleanable;
 
 /**
@@ -13,19 +14,13 @@ use SorgeIt\PestPluginBrowserCdp\Contracts\Cleanable;
  */
 final readonly class Livewire implements Cleanable
 {
-    private const string MANAGER = 'Livewire\LivewireManager';
-
     public function clean(): void
     {
-        $manager = app()->make(self::MANAGER);
-
-        if (is_object($manager) && method_exists($manager, 'flushState')) {
-            $manager->flushState();
-        }
+        app()->make(LivewireManager::class)->flushState();
     }
 
     public function applicable(): bool
     {
-        return function_exists('app') && class_exists(self::MANAGER) && app()->resolved(self::MANAGER);
+        return function_exists('app') && class_exists(LivewireManager::class) && app()->resolved(LivewireManager::class);
     }
 }

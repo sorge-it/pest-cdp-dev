@@ -226,6 +226,16 @@
   describes the trace, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where its snapshots differ from those of Playwright.
+- `Livewire::test()` opens a Livewire component on a page of its own, and `assertSet()`,
+  `assertNotSet()`, `assertSetStrict()` and `assertNotSetStrict()` of `TestableLivewire` assert a
+  property of the component until the timeout, as in pest-plugin-browser 5.3.0. So
+  `Livewire::visit()` of livewire/livewire 4.x runs here.
+  [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them, and
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names where the page of the component differs from 5.3.0.
+- Each method of pest-plugin-browser is built or out of
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). No method throws
+  ``… is not built in pest-plugin-browser-cdp yet`` any more.
 
 ## 0.1.1 - 2026-12-11
 

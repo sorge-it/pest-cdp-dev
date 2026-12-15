@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use Composer\Semver\Semver;
-use SorgeIt\PestPluginBrowserCdp\Api\Livewire;
-use SorgeIt\PestPluginBrowserCdp\Api\TestableLivewire;
 use SorgeIt\PestPluginBrowserCdp\Api\Webpage;
 use SorgeIt\PestPluginBrowserCdp\Configuration;
 use SorgeIt\PestPluginBrowserCdp\Drivers\NullableHttpServer;
@@ -38,12 +36,9 @@ function built(string $class): array
     return array_values(array_intersect(PestPluginBrowser::METHODS[$class], $names));
 }
 
-it('names the table of the README in the message of a method that is not built, and the section Scope for one out of scope', function (): void {
-    $anchors = headingAnchors((string) file_get_contents(__DIR__.'/../../README.md'));
-
-    expect(NotImplementedException::method('Webpage', 'screenshotElement')->getMessage())->toEndWith(NotImplementedException::TABLE)
-        ->and(NotImplementedException::method('Configuration', 'httpServer')->getMessage())->toEndWith(NotImplementedException::SCOPE)
-        ->and($anchors)->toContain(parse_url(NotImplementedException::TABLE, PHP_URL_FRAGMENT), parse_url(NotImplementedException::SCOPE, PHP_URL_FRAGMENT));
+it('names the section Scope of the README in the message of a usage out of scope', function (): void {
+    expect(NotImplementedException::outOfScope('`foo()`')->getMessage())->toBe('`foo()` is out of scope for pest-plugin-browser-cdp. Scope: '.NotImplementedException::SCOPE)
+        ->and(headingAnchors((string) file_get_contents(__DIR__.'/../../README.md')))->toContain(parse_url(NotImplementedException::SCOPE, PHP_URL_FRAGMENT));
 });
 
 it('marks each class @internal but the public ones of pest-plugin-browser and the settings of this package', function (): void {
@@ -118,27 +113,6 @@ it('replaces pest-plugin-browser 4.x and 5.x up to the last version whose method
         ->and(Semver::satisfies('5.4.0', $range))->toBeFalse()
         ->and(Semver::satisfies('6.0.0', $range))->toBeFalse();
 });
-
-it('throws for each method of a class of the API that is not built yet, and calls another one undefined', function (string $class): void {
-    $ours = 'SorgeIt\\PestPluginBrowserCdp\\Api\\'.$class;
-    $original = 'Pest\\Browser\\Api\\'.$class;
-
-    foreach (PestPluginBrowser::METHODS['Api\\'.$class] as $method) {
-        $name = str_replace('static ', '', $method);
-        $call = str_starts_with($method, 'static ')
-            ? static fn (): mixed => $original::{$name}()
-            : static fn (): mixed => new $original()->{$name}();
-
-        expect($call)->toThrow(NotImplementedException::class, $class.'::'.$name.'() of pest-plugin-browser is not built');
-    }
-
-    // `visit` is a name that pest-plugin-browser does not have on either class.
-    $undefined = $class === 'Livewire' ? static fn (): mixed => Livewire::visit() : static fn (): mixed => new TestableLivewire()->visit();
-
-    expect(class_exists($original))->toBeTrue()
-        ->and(built('Api\\'.$class))->toBe([])
-        ->and($undefined)->toThrow(BadMethodCallException::class, 'Call to undefined method '.$ours.'::visit()');
-})->with(['Livewire', 'TestableLivewire']);
 
 it('gives the settings of pest()->browser() to Playwright, as pest-plugin-browser does', function (): void {
     try {
@@ -224,7 +198,7 @@ it('opens a full URL as given and a host without a scheme with https, as pest-pl
 
 it('lists each method of pest-plugin-browser in the README with its state', function (): void {
     $readme = (string) file_get_contents(__DIR__.'/../../README.md');
-    preg_match_all('/^\| `([A-Za-z\\\\]+)::([A-Za-z0-9]+)\(\)` \| (built|not yet|out of scope) \|$/m', $readme, $rows, PREG_SET_ORDER);
+    preg_match_all('/^\| `([A-Za-z\\\\]+)::([A-Za-z0-9]+)\(\)` \| (built|out of scope) \|$/m', $readme, $rows, PREG_SET_ORDER);
     $listed = [];
 
     foreach ($rows as [, $class, $method, $state]) {
@@ -241,7 +215,8 @@ it('lists each method of pest-plugin-browser in the README with its state', func
             $expected[$short.'::'.str_replace('static ', '', $method)] = match (true) {
                 in_array($method, $built, true) => 'built',
                 in_array($method, PestPluginBrowser::OUT_OF_SCOPE[$class] ?? [], true) => 'out of scope',
-                default => 'not yet',
+                // A state that the README does not have: each method is built or out of scope.
+                default => 'missing',
             };
         }
     }

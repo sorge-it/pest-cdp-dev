@@ -58,7 +58,7 @@ follows them and takes the code it reuses under its license; see [license](#lice
 7. [Comparison with pest-plugin-browser and Laravel Dusk](#comparison-with-pest-plugin-browser-and-laravel-dusk)
 8. [Measurements](#measurements)
 9. [Configuration](#configuration)
-10. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser)
+10. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser), with [Livewire](#livewire)
 11. [How it works](#how-it-works): [peers](#peers), [classes and aliases](#classes-and-aliases),
     [the context of a page](#the-context-of-a-page),
     [the flags of the browser](#the-flags-of-the-browser),
@@ -387,7 +387,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 
 | Rule | What happens otherwise |
 |---|---|
-| Use only the methods that [the API of pest-plugin-browser](#the-api-of-pest-plugin-browser) marks `built`, with the arguments that [what it does not do yet](#what-it-does-not-do-yet) allows | The method throws a `NotImplementedException` that names it. |
+| Leave out the settings of `pest()->browser()`, the options of `visit()` and the selector engines that [scope](#scope) marks `out` | The call throws a `NotImplementedException` that names the section Scope. |
 | Let Pest run `tests/Browser`, as step 5 of [installation](#installation) says | `vendor/bin/pest` passes and runs no browser test. |
 | With Laravel, let each browser test extend your `TestCase`, as step 5 says | The test fails before `visit('/dashboard')` or at the first call after it: the path needs the Laravel app of the test. |
 | Give `click()` and each other method with a selector the whole text of an element, `@name`, an `id` or a `name`, or a selector of Playwright that matches one element, such as CSS or `role=button[name="Save"]`, with `>> nth=N` to take one of several; the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()`, are named in [Selectors, actions and screenshots](#selectors-actions-and-screenshots) | A selector of Playwright that matches two elements fails, and a part of an element's text matches nothing. |
@@ -411,7 +411,6 @@ Search for a part of the message:
 
 | Message, in part | Cause | Fix |
 |---|---|---|
-| `is not built in pest-plugin-browser-cdp yet` | The test uses a method that is not built. | Change the test, or mark it with `->todo()`. [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser) lists each method. |
 | `There is no pin file at …` | Pest runs in a directory without `.chrome-version`. | Run Pest where `.chrome-version` is, or write it with `vendor/bin/cdp-browser pin <version>`. |
 | `Another install in …` | Another install of the same version in the same cache, such as one by another worker of `--parallel`, by another run or by `vendor/bin/cdp-browser install`, held its lock longer than `CDP_BROWSER_LOCK_TIMEOUT`. | Run `vendor/bin/cdp-browser install` as a step of its own before the tests, as step 4 of [installation](#installation) says, or raise `CDP_BROWSER_LOCK_TIMEOUT`. |
 | `The installer of the browser did not start` | PHP could not start a `php` process on `PHP_BINARY` for the installer or its watchdog, or they did not lead process groups of their own within 5 s. | Check that `PHP_BINARY` runs and that no debugger such as Xdebug stops it. Check the limits on processes and open files. |
@@ -458,16 +457,11 @@ Do not use it for:
 - serving an app other than Laravel from the test process: the app server serves Laravel only.
   Start your app yourself and give `visit()` its full URL, as
   [a test without Laravel](#a-test-without-laravel) shows.
-- tests that need a method or an argument that is not built yet:
-  [what it does not do yet](#what-it-does-not-do-yet) lists them. Mark those tests with
-  `->todo()`, or use pest-plugin-browser for the whole project.
+- tests that need a behavior that [what it does not do yet](#what-it-does-not-do-yet) names. Mark
+  those tests with `->todo()`, or use pest-plugin-browser for the whole project.
 
 ### What it does not do yet
 
-- **[The API of pest-plugin-browser](#the-api-of-pest-plugin-browser)** gives each method its state.
-  Each method of `Webpage`, which takes each call on the page, is built; `press()` is `click()`, as
-  in the original. A method that the table marks `not yet` throws a `NotImplementedException` that
-  names it, at run time.
 - **`fill()` and `type()`** take any text for a text field, a textarea or an element with
   `contenteditable`; `type()` is `fill()`, as in the original. A text field is an input without a
   type, of a type that the browser does not know, or of the type `text`, `email`, `password`,
@@ -479,13 +473,6 @@ Do not use it for:
   gets `input` and `change` at once. As in Playwright, they refuse a select and an input of another
   type: a select takes `select()`, a checkbox `check()` or `uncheck()`, a radio `radio()`, and a
   file input `attach()`.
-- **Two classes of the original are not built yet:** `Livewire` and `TestableLivewire`. Each of
-  their methods throws a `NotImplementedException`.
-  `Livewire::visit()` of [livewire/livewire 4.4.9](https://github.com/livewire/livewire/blob/v4.4.9/src/LivewireManager.php)
-  calls `Livewire::test()` of pest-plugin-browser when that class exists, otherwise Dusk; that call
-  fails and names the method. livewire/livewire
-  [3.8.12](https://github.com/livewire/livewire/blob/v3.8.12/src/LivewireManager.php) always uses
-  Dusk.
 - **`click()` does not wait for a navigation that it starts,** as Playwright does without
   `noWaitAfter`.
 
@@ -703,8 +690,10 @@ options of `click()` and `press()`. It removes none of the methods in this table
 `inFirefox()` and `inSafari()` are out of [scope](#scope). A test compares this table with the
 classes of the package.
 
-`Configuration` is what `pest()->browser()` returns, `Browsable::visit()` is `visit()`,
-`PendingAwaitablePage` is what `visit()` returns, and `Webpage` takes each call on the page.
+`Configuration` is what `pest()->browser()` returns, `Browsable::visit()` is `visit()`, and
+`PendingAwaitablePage` is what `visit()` returns.
+Each method of `Webpage`, which takes each call on the page, is built; `press()` is `click()`, as
+in the original.
 
 | Method | State |
 |---|---|
@@ -728,7 +717,7 @@ classes of the package.
 | `From::sydney()` | built |
 | `From::tokyo()` | built |
 | `From::toronto()` | built |
-| `Livewire::test()` | not yet |
+| `Livewire::test()` | built |
 | `On::desktop()` | built |
 | `On::galaxyNote20()` | built |
 | `On::galaxyS22()` | built |
@@ -764,10 +753,10 @@ classes of the package.
 | `PendingAwaitablePage::withLocale()` | built |
 | `PendingAwaitablePage::withTimezone()` | built |
 | `PendingAwaitablePage::withUserAgent()` | built |
-| `TestableLivewire::assertNotSet()` | not yet |
-| `TestableLivewire::assertNotSetStrict()` | not yet |
-| `TestableLivewire::assertSet()` | not yet |
-| `TestableLivewire::assertSetStrict()` | not yet |
+| `TestableLivewire::assertNotSet()` | built |
+| `TestableLivewire::assertNotSetStrict()` | built |
+| `TestableLivewire::assertSet()` | built |
+| `TestableLivewire::assertSetStrict()` | built |
 | `Webpage::append()` | built |
 | `Webpage::assertAriaAttribute()` | built |
 | `Webpage::assertAttribute()` | built |
@@ -919,6 +908,26 @@ classes of the package.
 | `Playwright::timeout()` | built |
 | `Playwright::usingTimeout()` | built |
 
+### Livewire
+
+`Livewire::test()` opens a Livewire component, by its name, its class or an instance, with its
+parameters on a page of its own, with the styles and the scripts of Livewire. It returns a
+`TestableLivewire`, which sends each call to the page. `assertSet()`, `assertNotSet()`,
+`assertSetStrict()` and `assertNotSetStrict()` read a property of the component in the page and
+check it with `toEqual()` or, strict, with `toBe()` of Pest, until the timeout has passed, as
+5.3.0 does, also under a timeout of 1000 ms or less. A value that differs fails with the message
+of Pest and without a screenshot, as in 5.3.0. A read that fails with an error of the browser,
+such as on a page without the component, fails with that error at the timeout, and saves a
+screenshot when any other call of the page would. With a trace, each assertion is one step with
+its reads.
+`Livewire::visit()` of
+[livewire/livewire 4.x](https://github.com/livewire/livewire/blob/4.x/src/LivewireManager.php)
+calls `Livewire::test()` of pest-plugin-browser when that class exists, so it runs here.
+[livewire/livewire 3.x](https://github.com/livewire/livewire/blob/3.x/src/LivewireManager.php)
+always uses Dusk. The package does not require livewire/livewire. As in 5.3.0, a test that calls
+`Livewire::visit()` is a browser test, and one that calls only `Livewire::test()` is a browser
+test only below `tests/Browser/`.
+
 ## How it works
 
 [Differences on purpose](#differences-on-purpose) lists where the package behaves differently from
@@ -990,7 +999,7 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Drivers\LaravelHttpServer` | Serves the app of the test to the browser from the test process, as pest-plugin-browser does with amphp. `visit('/path')` loads from the same app. So the page sees the `RefreshDatabase` transaction, the user of `actingAs()`, `config()` set at run time, and the fakes. Before each browser test, it points `app.url` and the URL generator at the server and calls `forceScheme('http')`; at each request, it points them at the host of the request (A10). It sends the files in `public/` directly. For a page that `visit()` opens, it clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does. |
 | `Drivers\FormBody` | Reads the fields and files of a request body as PHP does (A9). A test sends each body of a set to `php -S` and compares what the app gets. |
 | `SorgeIt\HttpServer` | The HTTP/1.1 server below it, without an event loop ([`sorge-it/http-server`](https://github.com/sorge-it/http-server)). While the test waits for the browser, the wait loop selects over the pipe and the server sockets. So the server responds to a request while the test waits for the page. |
-| `Filters\UsesBrowserTestCaseMethodFilter` | Marks a test as a browser test, as pest-plugin-browser does: a file below `tests/Browser/`, or a closure that calls the function `visit()`. Any other test keeps its app as it is. A browser test that calls `debug()` runs alone, through `only()` of Pest, with a window; with `--debug`, each browser test has a window. |
+| `Filters\UsesBrowserTestCaseMethodFilter` | Marks a test as a browser test, as pest-plugin-browser does: a file below `tests/Browser/`, or a closure that calls the function `visit()` or `Livewire::visit()`. Any other test keeps its app as it is. A browser test that calls `debug()` runs alone, through `only()` of Pest, with a window; with `--debug`, each browser test has a window. |
 
 A page opens as under pest-plugin-browser: the desktop device (1728 × 1117 CSS pixels, device pixel
 ratio 2), the locale `en-US`, the timezone `UTC`, the light color scheme, no preference for reduced
@@ -1233,6 +1242,10 @@ and answers the host with its port; the browser resolves the name, so it must be
 or resolve to `127.0.0.1`, as the [rules for tests](#rules-for-tests) say. 5.3.0 also binds its
 Node server to the host. The reason: no Node.
 
+The page of `Livewire::test()` holds the HTML of the component as it is. 5.3.0 puts that HTML into
+the Blade template of the page, so Blade runs it a second time: a text of the component such as
+`{{ 1 + 1 }}` shows as `2`, and an `@php` in it runs. This fixes a fault in the code of 5.3.0.
+
 `Playwright::forget()` ends the browser of the worker at once, and the next `visit()` starts a new
 one. In 5.3.0 the browser belongs to the Node server, and `forget()` leaves it running there. Here
 the package owns the process, and a forgotten one would run until the end of the run. The reason:
@@ -1398,7 +1411,8 @@ the issue of Pest that describes the problem.
 The rules of the calls on a page, layer 1 of the
 [peers](#peers). As in
 pest-plugin-browser, a call that fails is retried until the timeout has passed; under a timeout of
-1000 ms or less, it runs once. Each row has a test that carries its ID. Where a row differs from
+1000 ms or less, it runs once, but the property assertions of [Livewire](#livewire) are retried
+there too, as in 5.3.0. Each row has a test that carries its ID. Where a row differs from
 5.3.0, the reason is that the package solves a known problem of the original.
 
 | # | What the package does | Peer | Original |

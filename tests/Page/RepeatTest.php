@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\ExpectationFailedException;
-use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
+use SorgeIt\PestPluginBrowserCdp\Support\Repeat;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 
 /**
@@ -98,9 +98,7 @@ it('names the timeout of a call that can change the page, not an expectation tha
     $call = static function () use (&$attempts): never {
         throw array_shift($attempts);
     };
-    $webpage = new ReflectionClass(AwaitableWebpage::class)->newInstanceWithoutConstructor();
-
-    expect(fn (): mixed => new ReflectionMethod(AwaitableWebpage::class, 'repeat')->invoke($webpage, $call, $readOnly))
+    expect(fn (): mixed => Repeat::untilTimeout($call, $readOnly))
         ->toThrow($exception, $message)
         ->and($attempts)->toBe([]);
 })->with([

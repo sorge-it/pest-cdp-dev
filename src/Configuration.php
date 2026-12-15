@@ -25,8 +25,8 @@ final readonly class Configuration
      */
     public function __call(string $name, array $arguments): never
     {
-        if (PestPluginBrowser::has('Configuration', $name)) {
-            throw NotImplementedException::method('Configuration', $name);
+        if (in_array($name, PestPluginBrowser::OUT_OF_SCOPE['Configuration'], true)) {
+            throw NotImplementedException::outOfScope(sprintf('Configuration::%s() of pest-plugin-browser', $name));
         }
 
         throw new BadMethodCallException(sprintf('Call to undefined method %s::%s(). pest()->browser() has the settings of pest-plugin-browser; the flags and limits of pest-plugin-browser-cdp are on Chromium and Limits, set in tests/Pest.php.', self::class, $name));

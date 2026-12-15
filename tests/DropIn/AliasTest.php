@@ -57,12 +57,12 @@ it('fails a test on a mutant of a class of the package in a mutant run of Pest M
     // Pest Mutate starts its stream wrapper in its boot, after `tests/Pest.php`, from
     // `PEST_MUTATION_TESTING` and `PEST_MUTATION_FILE` in `getenv()`. Without them there, each
     // mutant runs as the original.
-    $original = (string) realpath(__DIR__.'/../../src/Api/TestableLivewire.php');
-    $mutant = sys_get_temp_dir().'/cdp-testable-livewire-'.bin2hex(random_bytes(6)).'.php';
-    file_put_contents($mutant, str_replace('if (PestPluginBrowser::has(', 'if (! PestPluginBrowser::has(', (string) file_get_contents($original)));
+    $original = (string) realpath(__DIR__.'/../../src/Support/Url.php');
+    $mutant = sys_get_temp_dir().'/cdp-url-'.bin2hex(random_bytes(6)).'.php';
+    file_put_contents($mutant, str_replace("=> 'https://'.\$url", "=> 'http://'.\$url", (string) file_get_contents($original)));
     $parallel = array_filter(getenv(), static fn (string $name): bool => in_array($name, ['PARATEST', 'TEST_TOKEN', 'UNIQUE_TEST_TOKEN'], true) || str_starts_with($name, 'PEST_PARALLEL_GLOBAL_'), ARRAY_FILTER_USE_KEY);
     $run = static fn (string $file): Process => new Process(
-        [PHP_BINARY, 'vendor/bin/pest', '--colors=never', 'tests/DropIn/ApiTest.php', '--filter=TestableLivewire'],
+        [PHP_BINARY, 'vendor/bin/pest', '--colors=never', 'tests/DropIn/ApiTest.php', '--filter=opens a full URL as given'],
         dirname(__DIR__, 2),
         [...array_map(static fn (): false => false, $parallel), 'PEST_MUTATION_TESTING' => $original, 'PEST_MUTATION_FILE' => $file],
         timeout: 60,

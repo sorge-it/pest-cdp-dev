@@ -240,12 +240,12 @@
   opens the trace viewer, and then fails with the error of the stop.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) describes the
   trace.
-- An error of the app ends the wait of `assertSet()` and the other property assertions of
-  `TestableLivewire` at once, also when each read of the property fails in the browser, not only
-  at the timeout. [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire)
+- Under `withoutExceptionHandling()`, an error of the app ends the wait of `assertSet()` and the
+  other property assertions of `TestableLivewire` at once, also when each read of the property
+  fails in the browser, not only at the timeout. [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire)
   describes them.
-- A test is a browser test when it calls `visit(` after white space, `(`, `,` or `:`, as in
-  pest-plugin-browser 5.3.0, so `expect(visit('/'))` marks one too.
+- A test is a browser test when its first call of `visit(` follows white space, `(`, `,` or `:`,
+  as in pest-plugin-browser 5.3.0, so `expect(visit('/'))` marks one too.
   [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
   names the filter.
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns

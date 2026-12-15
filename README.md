@@ -935,10 +935,9 @@ check it with `toEqual()` or, strict, with `toBe()` of Pest, until the timeout h
 5.3.0 does, also under a timeout of 1000 ms or less. A value that differs fails with the message
 of Pest and without a screenshot, as in 5.3.0. A read that fails with an error of the browser,
 such as on a page without the component, fails with that error at the timeout, and saves a
-screenshot when any other call of the page would. An error of the app ends the wait at once and
-fails the test with that error, after a read that passed and after one that failed, as in 5.3.0.
-With a trace, each assertion is one step with
-its reads.
+screenshot when any other call of the page would. Under `withoutExceptionHandling()`, an error of
+the app ends the wait at once and fails the test with that error, after a read that passed and
+after one that failed, as in 5.3.0. With a trace, each assertion is one step with its reads.
 `Livewire::visit()` of
 [livewire/livewire 4.x](https://github.com/livewire/livewire/blob/4.x/src/LivewireManager.php)
 calls `Livewire::test()` of pest-plugin-browser when that class exists, so it runs here.
@@ -1017,7 +1016,7 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Drivers\LaravelHttpServer` | Serves the app of the test to the browser from the test process, as pest-plugin-browser does with amphp. `visit('/path')` loads from the same app. So the page sees the `RefreshDatabase` transaction, the user of `actingAs()`, `config()` set at run time, and the fakes. Before each browser test, it points `app.url` and the URL generator at the server and calls `forceScheme('http')`; at each request, it points them at the host of the request (A10). It sends the files in `public/` directly. For a page that `visit()` opens, it clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does. |
 | `Drivers\FormBody` | Reads the fields and files of a request body as PHP does (A9). A test sends each body of a set to `php -S` and compares what the app gets. |
 | `SorgeIt\HttpServer` | The HTTP/1.1 server below it, without an event loop ([`sorge-it/http-server`](https://github.com/sorge-it/http-server)). While the test waits for the browser, the wait loop selects over the pipe and the server sockets. So the server responds to a request while the test waits for the page. |
-| `Filters\UsesBrowserTestCaseMethodFilter` | Marks a test as a browser test, as pest-plugin-browser does: a file below `tests/Browser/`, or a closure that calls the function `visit()` or `Livewire::visit()`, with white space, `(`, `,` or `:` before `visit(`. Any other test keeps its app as it is. A browser test that calls `debug()` runs alone, through `only()` of Pest, with a window; with `--debug`, each browser test has a window. |
+| `Filters\UsesBrowserTestCaseMethodFilter` | Marks a test as a browser test, as pest-plugin-browser does: a file below `tests/Browser/`, or a closure whose first call of `visit(` follows white space, `(`, `,` or `:`, or that calls `Livewire::visit()`. Any other test keeps its app as it is. A browser test that calls `debug()` runs alone, through `only()` of Pest, with a window; with `--debug`, each browser test has a window. |
 
 A page opens as under pest-plugin-browser: the desktop device (1728 × 1117 CSS pixels, device pixel
 ratio 2), the locale `en-US`, the timezone `UTC`, the light color scheme, no preference for reduced

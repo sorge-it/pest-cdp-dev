@@ -196,6 +196,25 @@ it('registers the selector engines of the option, and takes strictSelectors, tes
     }
 });
 
+it('evaluates each selector engine of the option once in each document and world, so it keeps its state, as Playwright does', function (): void {
+    // Each engine counts its evaluations in the DOM, which both worlds share.
+    $source = static fn (string $key): string => sprintf('(() => { document.body.dataset.%1$s = String(Number(document.body.dataset.%1$s ?? 0) + 1); return { queryAll: (root, selector) => [...root.querySelectorAll(selector)] }; })()', $key);
+    $page = opened(site().'/options.html', ['selectorEngines' => [['name' => 'main', 'source' => $source('main')], ['name' => 'isolated', 'source' => $source('isolated'), 'contentScript' => true]]]);
+    $read = static fn (): array => [
+        $page->text('main=#items li >> nth=0'),
+        $page->text('isolated=#items li >> nth=1'),
+        $page->assertCount('main=#items li', 3)->text('main=#items li >> nth=2'),
+        $page->assertCount('isolated=#items li', 3)->text('isolated=#items li >> nth=2'),
+        $page->script('[document.body.dataset.main, document.body.dataset.isolated]'),
+    ];
+    $first = $read();
+    // A new document evaluates each engine again.
+    $page->navigate(site().'/options.html');
+
+    expect($first)->toBe(['One', 'Two', 'Three', 'Three', ['1', '1']])
+        ->and($read())->toBe(['One', 'Two', 'Three', 'Three', ['1', '1']]);
+});
+
 it('names clientCertificates and recordVideo as out of scope', function (): void {
     $certificates = [['origin' => 'https://example.test', 'cert' => 'Y2VydA==', 'key' => 'a2V5', 'passphrase' => 'secret', 'pfx' => 'cGZ4']];
     $video = ['dir' => '/videos', 'size' => ['width' => 800, 'height' => 600], 'fps' => 25, 'showActions' => [

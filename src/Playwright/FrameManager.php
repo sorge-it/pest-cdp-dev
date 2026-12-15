@@ -102,6 +102,14 @@ final class FrameManager
     private array $workers = [];
 
     /**
+     * The id of the session that attached each session of a frame of another site or of a worker,
+     * by its id: the sessions under a session go with it, as `FrameSession.dispose()`.
+     *
+     * @var array<string, string>
+     */
+    private array $parentSessions = [];
+
+    /**
      * @param  Closure(Session): list<array{string, array<string, mixed>}>  $setup  sets up the session of a frame of another site, and gives the calls of its network and emulation
      * @param  Closure(Session): list<array{string, array<string, mixed>}>  $workerSetup  the same for a dedicated worker
      */
@@ -119,6 +127,7 @@ final class FrameManager
 
             $this->sessions = [];
             $this->workers = [];
+            $this->parentSessions = [];
         });
     }
 
@@ -344,6 +353,7 @@ final class FrameManager
         $info = is_array($params['targetInfo'] ?? null) ? $params['targetInfo'] : [];
         $target = Call::string($info, 'targetId');
         $session = $connection->createSession($target, Call::string($params, 'sessionId'));
+        $this->parentSessions[$session->getSessionId()] = $parent->getSessionId();
 
         if (($info['type'] ?? null) === 'worker') {
             $this->worker($connection, $session);
@@ -390,10 +400,17 @@ final class FrameManager
 
     /**
      * A frame of another site that left its process, as at its removal: it is gone, or runs in the
-     * process of its parent again. A worker that ends is gone.
+     * process of its parent again. A worker that ends is gone. The sessions under it go too: Chrome
+     * does not tell their end when the frame comes back to the process of its parent.
      */
     private function detached(string $sessionId): void
     {
+        foreach (array_keys($this->parentSessions, $sessionId, true) as $child) {
+            $this->detached($child);
+        }
+
+        unset($this->parentSessions[$sessionId]);
+
         if (isset($this->workers[$sessionId])) {
             $this->workers[$sessionId]->destroy();
             unset($this->workers[$sessionId]);

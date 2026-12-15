@@ -10,11 +10,13 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
+use Closure;
 use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
 use HeadlessChromium\Exception\CommunicationException;
 use HeadlessChromium\Exception\NoResponseAvailable;
 use HeadlessChromium\Exception\OperationTimedOut;
+use HeadlessChromium\Exception\TargetDestroyed;
 use HeadlessChromium\Page as CdpPage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
@@ -478,25 +480,32 @@ final class Context
     {
         $calls = $this->network->untrace();
         $sessions = $this->workers->sessions($this->id);
+        /** @param Closure(string, array<string, mixed>): void $send */
+        $each = static function (Closure $send) use ($calls): void {
+            try {
+                foreach ($calls as [$method, $params]) {
+                    $send($method, $params);
+                }
+            } catch (CommunicationException|TargetDestroyed) {
+                // A session that has gone, or a browser that has ended, has no network to turn off.
+            }
+        };
 
         foreach ($this->pages as $page) {
             if (! $page->isOpen()) {
                 continue;
             }
 
-            foreach ($calls as [$method, $params]) {
-                $page->notify($method, $params);
-            }
-
+            $each($page->notify(...));
             $sessions = [...$sessions, ...$page->frames()->sessions(), ...$page->frames()->workers()];
         }
 
         $connection = $this->chrome->connection();
 
         foreach ($sessions as $session) {
-            foreach ($calls as [$method, $params]) {
+            $each(static function (string $method, array $params) use ($connection, $session): void {
                 $connection->sendWithoutAnswer($session, new Message($method, $params));
-            }
+            });
         }
     }
 

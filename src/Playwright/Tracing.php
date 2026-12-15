@@ -526,12 +526,7 @@ final class Tracing
             return $path;
         } finally {
             Files::remove($this->directory);
-
-            try {
-                $this->onStop?->__invoke();
-            } catch (Throwable) {
-                // A browser that has ended has no network to turn off.
-            }
+            $this->onStop?->__invoke();
         }
     }
 

@@ -225,3 +225,26 @@ it('gives an iframe of another site and a service worker the state of the contex
         ->and($online)->toMatchArray(['x-extra' => 'one', 'authorization' => 'Basic '.base64_encode('ada:secret')])
         ->and($worker->script($ask))->toBe('Failed to fetch');
 });
+
+it('drops the workers of a frame of another site with its session when the frame comes back to the process of its page', function (): void {
+    Chromium::addArguments('--site-per-process');
+    // The frame goes to the site of its page and leaves its process; its worker goes with its
+    // session, as Playwright disposes the workers of a frame session.
+    $back = visit(site().'/cross.html');
+    $start = "new Promise((resolve) => { window.worker = new Worker('/dedicated.js'); window.worker.onmessage = (event) => resolve(event.data.length > 0); window.worker.postMessage('/index.html'); })";
+    $started = [];
+    $back->withinFrame('#cross', static function (AwaitableWebpage $cross) use (&$started, $start): void {
+        $started[] = $cross->script($start);
+    });
+    $frames = $back->page()->frames();
+    $inside = $frames->workers();
+    $back->script("new Promise((resolve) => { const frame = document.getElementById('cross'); frame.onload = () => resolve(true); frame.src = location.origin + '/index.html'; })");
+    $started[] = $back->script($start);
+
+    expect($started)->toBe([true, true])
+        ->and(count($inside))->toBe(1)
+        ->and($frames->sessions())->toBe([])
+        // The tab holds only the worker of the page.
+        ->and(count($frames->workers()))->toBe(1)
+        ->and(in_array($inside[0] ?? null, $frames->workers(), true))->toBeFalse();
+});

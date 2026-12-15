@@ -2139,15 +2139,18 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         ['aria-ref', () => []],
     ]);
 
-    // The engines of the option `selectorEngines`: each source gives an object with `queryAll()`,
-    // evaluated in parentheses at its first use, as Playwright does. As `_queryEngineAll()`, each
-    // match must be a node; a `NodeList` counts as its nodes.
-    for (const { name, source } of custom) {
-        let engine;
+    // Each source of `selectorEngines` gives an object with `queryAll()`, evaluated once in the world
+    // of the document, so it keeps its state, as in Playwright. As `_queryEngineAll()`, each match
+    // must be a node; a `NodeList` counts as its nodes.
+    world.__cdpEngines ??= new Map();
 
+    for (const { name, source } of custom) {
         engines.set(name, (root, part) => {
-            engine ??= globalThis.eval(`(${source})`);
-            const found = [...engine.queryAll(root, part.body)];
+            if (!world.__cdpEngines.has(name)) {
+                world.__cdpEngines.set(name, globalThis.eval(`(${source})`));
+            }
+
+            const found = [...world.__cdpEngines.get(name).queryAll(root, part.body)];
 
             for (const element of found) {
                 if (!('nodeName' in element)) {

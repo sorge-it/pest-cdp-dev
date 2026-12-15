@@ -348,6 +348,72 @@ function traceDirectory(mixed $page): string
     return $directory;
 }
 
+/**
+ * What `HarTracer` writes for the events on two sessions that Chrome does not know: the names of
+ * the entries before the end, then each entry by name. `$answer` answers the calls on the first;
+ * the second has gone.
+ *
+ * @return array{list<string>, array<string, array<string, mixed>>}
+ */
+function harRecord(Closure $events, Closure $answer): array
+{
+    $page = opened(site().'/frames.html')->page();
+    $connection = workerChrome()->connection();
+    /** @var ArrayObject<int, array<string, mixed>> $written */
+    $written = new ArrayObject;
+    $tracer = new HarTracer(static fn (string $name, string $bytes): string => 'resources/'.$name, static function (array $entry) use ($written): void {
+        $written[] = $entry;
+    }, static fn (): float => 1_000.0);
+    [$session, $gone] = [$connection->createSession('t1', 'cdp-har-1'), $connection->createSession('t2', 'cdp-har-2')];
+    $gone->destroy();
+    $tracer->listen($session, $page);
+    $tracer->listen($gone, $page);
+
+    $main = $page->frames()->main()->id();
+    $request = static fn (string $id, array $request = [], array $more = []): array => ['requestId' => $id, 'timestamp' => 10.0, 'wallTime' => 1_800_000_000.0, 'type' => 'Fetch', 'frameId' => $main, ...$more, 'request' => ['url' => 'http://probe.test/'.$id, 'method' => 'GET', 'headers' => [], ...$request]];
+    $emit = static function (Session $session, string $method, array $params): void {
+        $session->emit('method:Network.'.$method, [$params]);
+    };
+    /** @var ArrayObject<int, array{string, string}> $asks */
+    $asks = new ArrayObject;
+    $restore = interceptSocket($connection, static function (string $data) use ($asks): void {
+        $call = json_decode($data, true);
+
+        if (is_array($call) && is_int($call['id'] ?? null) && ($call['sessionId'] ?? null) === 'cdp-har-1') {
+            $asks[$call['id']] = [traceText($call['method'] ?? null), traceText(data_get($call, 'params.requestId'))];
+        }
+    }, static fn (array $received): array => array_map(static function (string $message) use ($asks, $answer): string {
+        $id = data_get(json_decode($message, true), 'id');
+        $result = is_int($id) && isset($asks[$id]) ? $answer(...$asks[$id]) : null;
+
+        return $result === null ? $message : (string) json_encode(['id' => $id, 'result' => $result]);
+    }, $received));
+    $waiting = new ReflectionProperty(HarTracer::class, 'waiting');
+    $name = static fn (array $entry): string => basename((string) parse_url(traceText(data_get($entry, 'request.url')), PHP_URL_PATH));
+
+    try {
+        $events($emit, $request, $session, $gone);
+        // The answers on their way come in before the end of the record.
+        within(5, static function () use ($connection, $waiting, $tracer): bool {
+            $connection->readData();
+
+            return $waiting->getValue($tracer) === [];
+        });
+        $early = array_values(array_map($name, $written->getArrayCopy()));
+        $tracer->stop(true);
+    } finally {
+        $restore();
+    }
+
+    $byName = [];
+
+    foreach ($written as $entry) {
+        $byName[$name($entry)][] = $entry;
+    }
+
+    return [$early, array_map(static fn (array $entries): array => count($entries) === 1 ? $entries[0] : ['entries' => $entries], $byName)];
+}
+
 afterEach(function (): void {
     new ReflectionProperty(Playwright::class, 'shouldTrace')->setValue(null, false);
     new ReflectionProperty(Playwright::class, 'shouldOpenTraces')->setValue(null, true);
@@ -885,19 +951,23 @@ it('records each kind of request as harTracer.ts does, also those that a page se
     $emit = static function (Session $session, string $method, array $params): void {
         $session->emit('method:Network.'.$method, [$params]);
     };
-    // Chrome answers the call for the body of the requests `moved` and `late` as if it knew the session.
-    /** @var ArrayObject<int, mixed> $asks */
+    // Chrome answers the call for the body of the requests `moved`, `late` and `empty` as if it knew the session.
+    /** @var ArrayObject<int, array<string, mixed>> $asks */
     $asks = new ArrayObject;
     $restore = interceptSocket($connection, static function (string $data) use ($asks): void {
         $call = json_decode($data, true);
 
-        if (is_array($call) && ($call['method'] ?? null) === 'Network.getRequestPostData' && in_array(data_get($call, 'params.requestId'), ['moved', 'late'], true)) {
-            $asks[] = $call['id'] ?? null;
+        if (is_array($call) && is_int($call['id'] ?? null) && ($call['method'] ?? null) === 'Network.getRequestPostData' && in_array(data_get($call, 'params.requestId'), ['moved', 'late'], true)) {
+            $asks[$call['id']] = ['postData' => 'a=1&b=2', 'base64Encoded' => false];
+        }
+
+        if (is_array($call) && is_int($call['id'] ?? null) && ($call['method'] ?? null) === 'Network.getResponseBody' && data_get($call, 'params.requestId') === 'empty') {
+            $asks[$call['id']] = ['body' => '', 'base64Encoded' => false];
         }
     }, static fn (array $received): array => array_map(static function (string $message) use ($asks): string {
         $id = data_get(json_decode($message, true), 'id');
 
-        return in_array($id, $asks->getArrayCopy(), true) ? (string) json_encode(['id' => $id, 'result' => ['postData' => 'a=1&b=2', 'base64Encoded' => false]]) : $message;
+        return is_int($id) && isset($asks[$id]) ? (string) json_encode(['id' => $id, 'result' => $asks[$id]]) : $message;
     }, $received));
 
     // A frame that the page does not hold has no request, and its headers on the wire go at its end.
@@ -933,7 +1003,7 @@ it('records each kind of request as harTracer.ts does, also those that a page se
     $emit($session, 'requestWillBeSent', $request('late', ['redirectResponse' => ['status' => 307, 'statusText' => 'Temporary Redirect', 'headers' => []]], ['url' => 'http://probe.test/later']));
     $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'late', 'headers' => ['Content-Length' => '7']]);
     $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'late', 'headers' => ['Host' => 'probe.test']]);
-    // The same id again without a redirect takes the step over; the answer for the first counts for nothing.
+    // The same id again without a redirect starts a step of its own; the first goes at the end, as Playwright flushes it.
     $emit($session, 'requestWillBeSent', $request('repeat', [], ['method' => 'POST', 'hasPostData' => true]));
     $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'repeat', 'headers' => ['Content-Length' => '4']]);
     $emit($session, 'requestWillBeSent', $request('repeat'));
@@ -946,7 +1016,8 @@ it('records each kind of request as harTracer.ts does, also those that a page se
     $emit($session, 'loadingFailed', ['requestId' => 'parts', 'timestamp' => 10.5, 'errorText' => 'net::ERR_FAILED']);
     $emit($session, 'requestWillBeSent', $request('unsized', [], ['method' => 'POST', 'hasPostData' => true]));
     $emit($session, 'loadingFailed', ['requestId' => 'unsized', 'timestamp' => 10.5, 'errorText' => 'net::ERR_FAILED']);
-    // A body of a response that is compressed, from the cache or too large by its headers stays out at once.
+    // A body of a response that is compressed, from the cache or too large by its headers stays out
+    // at once; the last keeps the size that its headers name.
     $emit($session, 'requestWillBeSent', $request('zipped'));
     $emit($session, 'responseReceived', ['requestId' => 'zipped', 'response' => ['status' => 200, 'headers' => ['Content-Encoding' => 'gzip']]]);
     $emit($session, 'loadingFinished', ['requestId' => 'zipped', 'timestamp' => 10.5, 'encodedDataLength' => 10]);
@@ -957,6 +1028,10 @@ it('records each kind of request as harTracer.ts does, also those that a page se
     $emit($session, 'requestWillBeSent', $request('sized'));
     $emit($session, 'responseReceived', ['requestId' => 'sized', 'response' => ['status' => 200, 'headers' => ['Content-Length' => '9999999']]]);
     $emit($session, 'loadingFinished', ['requestId' => 'sized', 'timestamp' => 10.5, 'encodedDataLength' => 10]);
+    // An empty body is known, also compressed: its size is 0.
+    $emit($session, 'requestWillBeSent', $request('empty'));
+    $emit($session, 'responseReceived', ['requestId' => 'empty', 'response' => ['status' => 200, 'headers' => ['Content-Encoding' => 'gzip', 'Content-Length' => '0']]]);
+    $emit($session, 'loadingFinished', ['requestId' => 'empty', 'timestamp' => 10.5, 'encodedDataLength' => 0]);
     $early = array_map(static fn (array $entry): string => basename((string) parse_url(traceText(data_get($entry, 'request.url')), PHP_URL_PATH)), $written);
     $waiting = new ReflectionProperty(HarTracer::class, 'waiting');
     $pending = $waiting->getValue($tracer);
@@ -999,14 +1074,14 @@ it('records each kind of request as harTracer.ts does, also those that a page se
 
     $version = new ReflectionMethod(HarTracer::class, 'version');
 
-    expect(array_keys($byId))->toEqualCanonicalizing(['cached', 'moved', 'next', 'blocked', 'worker', 'gone', 'late', 'later', 'repeat', 'answered', 'parts', 'unsized', 'zipped', 'stored', 'sized'])
+    expect(array_keys($byId))->toEqualCanonicalizing(['cached', 'moved', 'next', 'blocked', 'worker', 'gone', 'late', 'later', 'repeat', 'answered', 'parts', 'unsized', 'zipped', 'stored', 'sized', 'empty'])
         ->and($early)->toBe(['cached', 'blocked', 'unsized', 'zipped', 'stored', 'sized'])
-        ->and(array_filter($written, static fn (array $entry): bool => str_contains(traceText(data_get($entry, 'request.url')), '/repeat')))->toHaveCount(1)
+        ->and(array_filter($written, static fn (array $entry): bool => str_contains(traceText(data_get($entry, 'request.url')), '/repeat')))->toHaveCount(2)
         ->and($of('late', 'request.bodySize', 'request.postData.params'))->toBe([7, [['name' => 'a', 'value' => '1'], ['name' => 'b', 'value' => '2']]])
         ->and([...$of('answered', 'request.bodySize', 'response.content.size', 'response.content._file'), ...$of('parts', 'request.bodySize'), ...$of('unsized', 'request.bodySize')])->toBe([4, 6_000_000, null, 3, 0])
-        ->and([...$of('zipped', 'response.content.size'), ...$of('stored', 'response.content.size'), ...$of('sized', 'response.content.size')])->toBe([-1, -1, -1])
+        ->and([...$of('zipped', 'response.content.size'), ...$of('stored', 'response.content.size'), ...$of('sized', 'response.content.size'), ...$of('empty', 'response.content.size')])->toBe([-1, -1, 9_999_999, 0])
         ->and(traceFormatErrors($encoded))->toBe([])
-        ->and([$pending, $waiting->getValue($tracer), $extra])->toBe([5, [], ['moved', 'gone', 'late', 'repeat']])
+        ->and([$pending, $waiting->getValue($tracer), $extra])->toBe([6, [], ['moved', 'gone', 'late', 'repeat']])
         ->and([count($asked), $waiting->getValue($dropped), array_intersect_key(is_array($callbacks) ? $callbacks : [], array_flip($asked))])->toBe([1, [], []])
         ->and($of('cached', 'response.cookies.0')[0])->toMatchArray(['name' => 'c', 'value' => '3', 'domain' => 'probe.test', 'sameSite' => 'Lax', 'secure' => true])
         ->and($of('cached', 'response.cookies.0.expires')[0])->toMatch('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/')
@@ -1052,6 +1127,62 @@ it('records each kind of request as harTracer.ts does, also those that a page se
         // Only the snapshot of the probe names a call that did not begin.
         ->and(traceFormatErrors($events))->toHaveCount(1)
         ->and(traceFormatErrors($events)[0] ?? '')->toEndWith('frame-snapshot names a call that did not begin');
+});
+
+it('writes a request that ends on a session that has gone once, with the size of its body and its response', function (): void {
+    [$early, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session, Session $gone): void {
+        $emit($gone, 'requestWillBeSent', $request('ended', ['method' => 'POST', 'hasPostData' => true, 'headers' => ['Content-Length' => '3']]));
+        $emit($gone, 'responseReceived', ['requestId' => 'ended', 'response' => ['status' => 201, 'statusText' => 'Created', 'headers' => ['Content-Length' => '2']]]);
+        $emit($gone, 'loadingFinished', ['requestId' => 'ended', 'timestamp' => 10.5, 'encodedDataLength' => 2]);
+    }, static fn (): null => null);
+
+    expect($early)->toBe(['ended'])
+        ->and(array_keys($entries))->toBe(['ended'])
+        ->and(data_get($entries['ended'], 'request.bodySize'))->toBe(3)
+        ->and(data_get($entries['ended'], 'response.status'))->toBe(201);
+});
+
+it('writes the step before the redirect of a post without headers on the wire when the request ends, with its body', function (): void {
+    [$early, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session): void {
+        $emit($session, 'requestWillBeSent', $request('posted', ['method' => 'POST', 'hasPostData' => true, 'headers' => ['Content-Length' => '7', 'Content-Type' => 'application/x-www-form-urlencoded']]));
+        $emit($session, 'requestWillBeSent', $request('posted', ['url' => 'http://probe.test/landed'], ['redirectResponse' => ['status' => 302, 'statusText' => 'Found', 'headers' => ['Location' => '/landed']]]));
+        $emit($session, 'responseReceived', ['requestId' => 'posted', 'response' => ['status' => 200, 'statusText' => 'OK', 'headers' => []]]);
+        $emit($session, 'loadingFinished', ['requestId' => 'posted', 'timestamp' => 11.0, 'encodedDataLength' => 4]);
+    }, static fn (string $method): ?array => match ($method) {
+        'Network.getRequestPostData' => ['postData' => 'a=1&b=2', 'base64Encoded' => false],
+        'Network.getResponseBody' => ['body' => 'done', 'base64Encoded' => false],
+        default => null,
+    });
+
+    expect($early)->toEqualCanonicalizing(['posted', 'landed'])
+        ->and([data_get($entries['posted'], 'response.status'), data_get($entries['posted'], 'response.redirectURL')])->toBe([302, 'http://probe.test/landed'])
+        ->and([data_get($entries['posted'], 'request.bodySize'), data_get($entries['posted'], 'request.postData.params')])->toBe([7, [['name' => 'a', 'value' => '1'], ['name' => 'b', 'value' => '2']]])
+        ->and(data_get($entries['landed'], 'response.content.size'))->toBe(4);
+});
+
+it('sizes the body of a post by its parts, also a part that reads 0, and keeps a body with a file out of the trace', function (): void {
+    $limit = new ReflectionProperty(HarTracer::class, 'maxBodySize');
+    $default = $limit->getValue();
+    $limit->setValue(null, 1);
+
+    try {
+        [, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session): void {
+            // Chrome gives a part of a file without its bytes.
+            foreach (['file' => [['bytes' => base64_encode('--b')], []], 'zeros' => [['bytes' => base64_encode('0')], ['bytes' => base64_encode('0')]], 'zero' => [['bytes' => base64_encode('0')]]] as $id => $parts) {
+                $emit($session, 'requestWillBeSent', $request($id, ['method' => 'POST', 'hasPostData' => true, 'postDataEntries' => $parts]));
+                $emit($session, 'loadingFailed', ['requestId' => $id, 'timestamp' => 10.5, 'errorText' => 'net::ERR_FAILED']);
+            }
+        }, static fn (string $method, string $id): ?array => $method === 'Network.getRequestPostData'
+            ? ['postData' => base64_encode(['file' => str_repeat('x', 1 << 20), 'zeros' => '00', 'zero' => '0'][$id] ?? ''), 'base64Encoded' => true]
+            : null);
+    } finally {
+        $limit->setValue(null, $default);
+    }
+
+    $of = static fn (string $id): array => [data_get($entries[$id] ?? null, 'request.bodySize'), data_get($entries[$id] ?? null, 'request.postData._file')];
+
+    // Above the limit of one byte, the body keeps its size and stays out; without a size, the size is 0.
+    expect([$of('file'), $of('zeros'), $of('zero')])->toBe([[0, null], [2, null], [1, 'resources/'.sha1('0').'.bin']]);
 });
 
 it('fails a traced call on a page that does not answer within its timeout and the second of the snapshot before it', function (): void {
@@ -1119,6 +1250,36 @@ it('keeps no body above the limit in the trace, so a large upload or download ta
         ->and($entry('/network.html', 'response.content._file'))->toBeNull();
 });
 
+it('turns the domain Network off again in each session at the end of the trace, also when one of them has gone', function (): void {
+    Playwright::setShouldTrace(false);
+    $tab = opened(site().'/index.html')->page();
+    $connection = workerChrome()->connection();
+    [$gone, $other] = [$connection->createSession('t1', 'cdp-gone'), $connection->createSession('t2', 'cdp-other')];
+    $gone->destroy();
+    // A frame of another site whose session has gone before the end of the trace, and one after it.
+    $sessions = new ReflectionProperty(FrameManager::class, 'sessions');
+    $sessions->setValue($tab->frames(), ['gone' => $gone, 'other' => $other]);
+
+    $disabled = [];
+    $restore = interceptSocket($connection, static function (string $data) use (&$disabled): void {
+        $call = json_decode($data, true);
+
+        if (is_array($call) && ($call['method'] ?? null) === 'Network.disable') {
+            $disabled[] = $call['sessionId'] ?? null;
+        }
+    }, static fn (array $received): array => $received);
+
+    try {
+        Tracing::stopAll(true);
+    } finally {
+        $restore();
+        $sessions->setValue($tab->frames(), []);
+    }
+
+    expect($disabled)->toHaveCount(2)
+        ->and($disabled[1] ?? null)->toBe('cdp-other');
+});
+
 it('saves the trace and removes its directory when the browser has ended before the end of the trace', function (): void {
     $chrome = Chrome::start(Worker::binary(), 30_000, userDataDirectories());
 
@@ -1129,10 +1290,11 @@ it('saves the trace and removes its directory when the browser has ended before 
         $directory = new ReflectionProperty(Tracing::class, 'directory')->getValue($tracing);
         new Process(['kill', '-9', (string) $chrome->pid()])->run();
         // The pipe to the browser closes with its process.
-        usleep(500_000);
+        $ended = within(5, static fn (): bool => ! $chrome->isRunning());
         $paths = Tracing::stopAll(true);
 
-        expect($paths)->toHaveCount(1)
+        expect($ended)->toBeTrue()
+            ->and($paths)->toHaveCount(1)
             ->and(zipEntries($paths[0]))->toHaveKey('trace.network')
             ->and(is_string($directory) && is_dir($directory))->toBeFalse();
     } finally {

@@ -1,0 +1,66 @@
+name: speed
+
+# Fails when the median wall time or CPU time of the container of this package is not below that
+# of pest-plugin-browser 5.3.0, in 1 or in 4 processes. Weekly, as the demo installs Pest and the
+# packages of its image without a lock, so a new release can change the numbers without a commit
+# here.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - demo/**
+      - .chrome-version
+      - composer.json
+      - .github/workflows/speed.yml
+  pull_request:
+    paths:
+      - src/**
+      - demo/**
+      - .chrome-version
+      - composer.json
+      - .github/workflows/speed.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  speed:
+    name: This package against pest-plugin-browser 5.3.0
+    # 4 CPUs, as `--cpus 4` of demo/Makefile asks; cgroup v2, whose CPU counter measure.php reads.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # measure.php names the last commit that changed the package; a shallow clone has only
+          # the head.
+          fetch-depth: 0
+
+      # The runs of both stacks take turns on the same runner, five of each by default.
+      # The file in the repository is the measurement of the README: the step removes it, so the
+      # upload holds only what this run wrote.
+      - name: Measure
+        run: rm demo/output/measure.txt && make -C demo measure
+
+      - name: Compare the medians
+        run: make -C demo check
+
+      - name: Upload the measurement
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measure
+          path: demo/output/measure.txt
+          if-no-files-found: error

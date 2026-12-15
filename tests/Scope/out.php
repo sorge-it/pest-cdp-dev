@@ -276,8 +276,8 @@ return [
                 static fn (string $key): bool => array_key_exists('pestphp/pest-plugin-browser', (array) ($composer[$key] ?? [])),
             ));
 
-            // The demo runs the original by hand, beside the suite; no file of the tests may run it
-            // or fetch the original. This file names both for this check.
+            // The demo runs the original beside the suite, by hand and in CI; no file of the tests
+            // may run it or fetch the original. This file names both for this check.
             foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__), FilesystemIterator::SKIP_DOTS)) as $entry) {
                 assert($entry instanceof SplFileInfo);
                 $file = $entry->getPathname();

@@ -1161,20 +1161,27 @@ it('writes the step before the redirect of a post without headers on the wire wh
         ->and(data_get($entries['landed'], 'response.content.size'))->toBe(4);
 });
 
-it('waits for the headers on the wire of a post whose response has them, also after the end of its request, and writes its body', function (): void {
+it('waits for the headers on the wire of a post whose response or redirect has them, also after the end of its request, and writes its body', function (): void {
     [$early, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session): void {
         $emit($session, 'requestWillBeSent', $request('late', ['method' => 'POST', 'hasPostData' => true]));
         $emit($session, 'responseReceived', ['requestId' => 'late', 'hasExtraInfo' => true, 'response' => ['status' => 200, 'statusText' => 'OK', 'headers' => []]]);
         $emit($session, 'loadingFinished', ['requestId' => 'late', 'timestamp' => 10.5, 'encodedDataLength' => 2]);
         $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'late', 'headers' => ['Content-Length' => '20']]);
+        $emit($session, 'requestWillBeSent', $request('redirected', ['method' => 'POST', 'hasPostData' => true]));
+        $emit($session, 'requestWillBeSent', $request('redirected', ['url' => 'http://probe.test/arrived'], ['redirectHasExtraInfo' => true, 'redirectResponse' => ['status' => 302, 'statusText' => 'Found', 'headers' => ['Location' => '/arrived']]]));
+        $emit($session, 'responseReceived', ['requestId' => 'redirected', 'hasExtraInfo' => true, 'response' => ['status' => 200, 'statusText' => 'OK', 'headers' => []]]);
+        $emit($session, 'loadingFinished', ['requestId' => 'redirected', 'timestamp' => 10.5, 'encodedDataLength' => 2]);
+        $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'redirected', 'headers' => ['Content-Length' => '20']]);
     }, static fn (string $method): ?array => match ($method) {
         'Network.getRequestPostData' => ['postData' => 'name=Ada&city=London', 'base64Encoded' => false],
         'Network.getResponseBody' => ['body' => 'ok', 'base64Encoded' => false],
         default => null,
     });
 
-    expect($early)->toBe(['late'])
-        ->and([data_get($entries['late'], 'request.bodySize'), data_get($entries['late'], 'request.postData._file')])->toBe([20, 'resources/'.sha1('name=Ada&city=London').'.bin']);
+    $of = static fn (string $id): array => [data_get($entries[$id], 'request.bodySize'), data_get($entries[$id], 'request.postData._file')];
+
+    expect($early)->toEqualCanonicalizing(['late', 'redirected', 'arrived'])
+        ->and([$of('late'), $of('redirected')])->toBe([[20, 'resources/'.sha1('name=Ada&city=London').'.bin'], [20, 'resources/'.sha1('name=Ada&city=London').'.bin']]);
 });
 
 it('writes a post without headers on the wire at the end of its request, as Chrome sends none under Fetch or without a response', function (): void {
@@ -1188,6 +1195,23 @@ it('writes a post without headers on the wire at the end of its request, as Chro
 
     expect($early)->toEqualCanonicalizing(['routed', 'refused'])
         ->and([data_get($entries['routed'], 'request.bodySize'), data_get($entries['refused'], 'response._failureText')])->toBe([0, 'net::ERR_CONNECTION_REFUSED']);
+});
+
+it('keeps a redirect after a step in a frame that the page does not hold as a redirect, so the end of the request ends each step of the chain', function (): void {
+    [$early, $entries] = harRecord(static function (Closure $emit, Closure $request, Session $session): void {
+        $emit($session, 'requestWillBeSent', $request('hops', ['url' => 'http://probe.test/start', 'method' => 'POST', 'hasPostData' => true, 'headers' => ['Content-Length' => '3']]));
+        $emit($session, 'requestWillBeSent', $request('hops', ['url' => 'http://probe.test/elsewhere'], ['frameId' => 'unknown', 'redirectResponse' => ['status' => 302, 'statusText' => 'Found', 'headers' => []]]));
+        $emit($session, 'requestWillBeSent', $request('hops', ['url' => 'http://probe.test/back'], ['redirectResponse' => ['status' => 302, 'statusText' => 'Found', 'headers' => []]]));
+        $emit($session, 'responseReceived', ['requestId' => 'hops', 'response' => ['status' => 200, 'statusText' => 'OK', 'headers' => []]]);
+        $emit($session, 'loadingFinished', ['requestId' => 'hops', 'timestamp' => 10.5, 'encodedDataLength' => 2]);
+    }, static fn (string $method): ?array => match ($method) {
+        'Network.getRequestPostData' => ['postData' => 'a=1', 'base64Encoded' => false],
+        'Network.getResponseBody' => ['body' => 'ok', 'base64Encoded' => false],
+        default => null,
+    });
+
+    expect($early)->toEqualCanonicalizing(['start', 'back'])
+        ->and([data_get($entries['start'], 'request.bodySize'), data_get($entries['start'], 'request.postData._file')])->toBe([3, 'resources/'.sha1('a=1').'.bin']);
 });
 
 it('keeps each step of a redirect chain apart from a request again under the same id, so none gets the headers or the body of the other', function (): void {

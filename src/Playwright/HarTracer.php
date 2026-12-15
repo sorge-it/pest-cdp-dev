@@ -228,7 +228,7 @@ final class HarTracer
 
         // The same id again without a redirect: the steps before get no more events, so they go at
         // the end of the record, as `flushHarEntries()`, with their own headers on the wire.
-        $chain = $from === null ? array_keys(array_filter($this->exchanges, static fn (array $step): bool => $step['key'] === $key)) : [];
+        $chain = ! is_array($params['redirectResponse'] ?? null) ? array_keys(array_filter($this->exchanges, static fn (array $step): bool => $step['key'] === $key)) : [];
 
         if ($chain !== []) {
             $moved = isset($this->exchanges[$key]) ? $key.'#'.$this->integer($this->exchanges[$key], 'serial') : $chain[0];
@@ -310,8 +310,8 @@ final class HarTracer
     /**
      * As `postDataBuffer()`: the body of the request, once the headers on the wire give its size.
      * The events carry no body: `Network.enable` limits it to one byte. Else the headers of the
-     * event give it. As `_checkFinished()`, a step whose response has headers on the wire waits for
-     * them, also after the end, until the trace ends. A body above the limit stays out.
+     * event give it. As `_checkFinished()`, a step whose response or redirect has headers on the
+     * wire waits for them, also after the end, until the trace ends. A body above the limit stays out.
      *
      * @param  string  $slot  the key of the step
      * @param  bool  $ended  the request has ended
@@ -329,7 +329,7 @@ final class HarTracer
             ?? ($ended || $wire !== null ? $this->header($this->headerList($exchange['headers']), 'content-length') : null);
 
         if (! is_numeric($length)) {
-            $this->exchanges[$slot]['awaitsBody'] = $wire === null && (! $ended || ($exchange['extraInfo'] === true && ! ($this->extra[$this->text($exchange, 'key')]['cache'] ?? false)));
+            $this->exchanges[$slot]['awaitsBody'] = $wire === null && (! $ended || $exchange['extraInfo'] === true);
 
             return;
         }
@@ -511,7 +511,8 @@ final class HarTracer
 
     /**
      * The request has ended: a step before its redirect that waits for the headers on the wire
-     * takes the size of its body from the headers of its event, if they give one.
+     * takes the size of its body from the headers of its event. Without one, a step whose redirect
+     * had headers on the wire (`redirectHasExtraInfo`) waits on, as `requestBody()` says.
      */
     private function endSteps(string $key): void
     {

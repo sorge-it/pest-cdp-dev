@@ -149,9 +149,8 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
     }
 
     /**
-     * A worker of `--parallel` gets only the arguments of PHPUnit, and the run ends before
-     * `handleArguments()` of this plugin, so the run checks its options and hands them to its
-     * workers here (pest-plugin-browser #308).
+     * A worker of `--parallel` gets only the arguments of PHPUnit, so the run checks its options
+     * and hands them to its workers here (pest-plugin-browser #308).
      *
      * @param  array<int, string>  $arguments
      */
@@ -303,8 +302,8 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
 
     /**
      * The options that `--parallel` does not support, in the order and with the messages of
-     * 5.3.0, which checks them in `handleArguments()` and so never in a run with `--parallel`. A
-     * setting of `tests/Pest.php`, such as `diff()`, counts too: Pest loads that file before.
+     * 5.3.0. A setting of `tests/Pest.php`, such as `diff()`, counts too: Pest loads that file
+     * before.
      *
      * @param  array<int, string>  $arguments
      */

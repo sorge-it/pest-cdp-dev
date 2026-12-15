@@ -68,7 +68,7 @@ function profileTable(Profile $profile): string
  */
 function flagsSection(): string
 {
-    preg_match('/^### The flags of the browser\n(.*?)^### /ms', (string) file_get_contents(__DIR__.'/../../README.md'), $section);
+    preg_match('/^### Browser flags\n(.*?)^### /ms', (string) file_get_contents(__DIR__.'/../../README.md'), $section);
 
     return $section[1] ?? '';
 }
@@ -80,7 +80,7 @@ function flagsSection(): string
  */
 function differences(): array
 {
-    return readmeTable("| Difference | Why | Playwright's way costs |", flagsSection());
+    return readmeTable('| Difference | Why | Cost with Playwright |', flagsSection());
 }
 
 it('starts the browser with each flag of Minimal', function (): void {
@@ -349,9 +349,9 @@ it('ships only the profile Minimal, which gives only flags to the driver, and th
         ->and(array_column($rows, 2))->each->toMatch('/\d/')
         ->and($ids)->toBe(array_map(static fn (int $n): string => 'P'.$n, range(1, count($rows))))
         ->and($tests)->toBe($ids)
-        // The script of Playwright that the row names is 300 KB.
+        // The script of Playwright that the row names is 300 KB, and the locator less than half of it.
         ->and($rows[(int) array_search('P2', $ids, true)][0])->toContain('its own smaller code')
-        ->and(filesize($src.'/Playwright/locator.js'))->toBeLessThan(300 * 1024);
+        ->and(filesize($src.'/Playwright/locator.js'))->toBeLessThan(150 * 1024);
     expect(Minimal::class)->toOnlyBeUsedIn(Chromium::class);
     expect(Profile::class)->toOnlyBeUsedIn([Chromium::class, 'SorgeIt\PestPluginBrowserCdp\Profiles']);
 });

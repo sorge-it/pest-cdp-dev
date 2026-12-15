@@ -770,7 +770,7 @@ it('ends a browser that does not answer a call of its own at once, starts a new 
 });
 
 it('names each rule of the browser process in the README with its peer, its source and one test that carries its id', function (): void {
-    expectRules('The browser process', 'B', [2, 3, 4]);
+    expectRules('Browser process', 'B', [2, 3, 4]);
 });
 
 it('speaks CDP to the browser of the version that .chrome-version pins, or to the Chromium of the system (C1)', function (): void {
@@ -826,7 +826,7 @@ it('keeps one browser for the tests of a worker, with a new context for each, an
 });
 
 it('names each rule of the connection to the browser in the README with its peer, its source and one test that carries its id', function (): void {
-    expectRules('The connection to the browser', 'C', [2]);
+    expectRules('Browser connection', 'C', [2]);
 });
 
 it('names the binary and its exit code when it ends before DevTools opens, and leaves no profile (C8)', function (): void {

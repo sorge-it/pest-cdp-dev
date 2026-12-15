@@ -1073,5 +1073,5 @@ it('sends a 204 and a 304 without a body, so the next answer on the connection s
 });
 
 it('names each rule of the app server in the README with its peer, its source and one test that carries its id', function (): void {
-    expectRules('The app server', 'A', [3, 4]);
+    expectRules('App server', 'A', [3, 4]);
 });

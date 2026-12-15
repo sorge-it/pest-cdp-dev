@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 it('makes the anchors of the headings as GitHub does', function (): void {
     expect(headingAnchors((string) file_get_contents(__DIR__.'/../../README.md')))
-        ->toContain('the-api-of-pest-plugin-browser', 'why-this-exists', 'the-flags-of-the-browser', 'minimal', 'license')
+        ->toContain('the-api-of-pest-plugin-browser', 'why-this-exists', 'browser-flags', 'minimal', 'license')
         ->and(headingAnchors("# Setup\n\n```sh\n# not a heading\n```\n\n## Setup\n### Set-up, again!\n## Setup\n"))
         ->toBe(['setup', 'setup-1', 'set-up-again', 'setup-2']);
 });

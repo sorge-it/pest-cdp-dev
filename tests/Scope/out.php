@@ -17,6 +17,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\BrowserFactory;
 use SorgeIt\PestPluginBrowserCdp\Playwright\ContextOptions;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Plugin;
@@ -145,10 +146,13 @@ return [
         )),
     ],
     [
-        // A method of the original's `Page` that is missing here is not built later: nothing
-        // hands an unknown call on.
+        // A method of the original's `Page` or `Locator` that is missing here is not built later:
+        // nothing hands an unknown call on.
         'row' => 'The methods of the object that `AwaitableWebpage::page()` returns',
-        'finds' => static fn (): array => new ReflectionClass(Page::class)->hasMethod('__call') ? ['Playwright\Page::__call()'] : [],
+        'finds' => static fn (): array => [
+            ...new ReflectionClass(Page::class)->hasMethod('__call') ? ['Playwright\Page::__call()'] : [],
+            ...new ReflectionClass(Locator::class)->hasMethod('__call') ? ['Playwright\Locator::__call()'] : [],
+        ],
     ],
     [
         'row' => '`Playwright\Client`',

@@ -37,7 +37,7 @@ abstract class TestCase extends Testbench
     #[Override]
     protected function defineRoutes($router): void
     {
-        $router->get('/', static fn (): string => '<!DOCTYPE html><title>Home</title><h1>Welcome</h1>');
+        $router->get('/', static fn (): string => '<!DOCTYPE html><title>Home</title><a href="https://laravel.com/docs">Documentation</a>');
         $router->middleware('web')->group(__DIR__.'/routes/web.php');
     }
 }

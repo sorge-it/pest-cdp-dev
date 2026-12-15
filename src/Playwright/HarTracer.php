@@ -64,7 +64,7 @@ final class HarTracer
 
     /**
      * Each step of a request that has not reached the trace: the current step by its scope and its
-     * id, a step that a redirect ended by the same key with `#` and its serial.
+     * id, a step that a redirect or the same id again ended by the same key with `#` and its serial.
      *
      * @var array<string, array<string, mixed>>
      */
@@ -226,6 +226,24 @@ final class HarTracer
         $from = is_array($params['redirectResponse'] ?? null) ? $this->exchanges[$key] ?? null : null;
         $ended = $key.'#'.$this->integer($from ?? [], 'serial');
 
+        // The same id again without a redirect: the steps before get no more events, so they go at
+        // the end of the record, as `flushHarEntries()`, with their own headers on the wire.
+        $chain = ! is_array($params['redirectResponse'] ?? null) ? array_keys(array_filter($this->exchanges, static fn (array $step): bool => $step['key'] === $key)) : [];
+
+        if ($chain !== []) {
+            $moved = isset($this->exchanges[$key]) ? $key.'#'.$this->integer($this->exchanges[$key], 'serial') : $chain[0];
+
+            foreach ($chain as $slot) {
+                $this->exchanges[$slot === $key ? $moved : $slot] = [...$this->exchanges[$slot], 'key' => $moved];
+            }
+
+            if (isset($this->extra[$key])) {
+                $this->extra[$moved] = $this->extra[$key];
+            }
+
+            unset($this->exchanges[$key], $this->extra[$key]);
+        }
+
         // The step before the redirect keeps its own key until the body of its request has come.
         if ($from !== null) {
             unset($this->exchanges[$key]);
@@ -264,7 +282,6 @@ final class HarTracer
                 'url' => $url,
                 'headers' => $this->headers($request['headers'] ?? null, false),
                 'awaitsBody' => ($request['hasPostData'] ?? null) === true,
-                'entries' => is_array($request['postDataEntries'] ?? null) ? array_sum(array_map(fn (mixed $entry): int => strlen(base64_decode($this->text(is_array($entry) ? $entry : [], 'bytes'), true) ?: ''), $request['postDataEntries'])) : null,
                 'postData' => null,
                 'bodySize' => 0,
                 'response' => null,
@@ -292,12 +309,12 @@ final class HarTracer
 
     /**
      * As `postDataBuffer()`: the body of the request, once the headers on the wire give its size.
-     * The events carry no body: `Network.enable` limits it to one byte. At the end of a request
-     * without them, the headers of the event or the parts of the body give the size. A body
-     * without a size, or above the limit, stays out.
+     * The events carry no body: `Network.enable` limits it to one byte. Else the headers of the
+     * event give it. As `_checkFinished()`, a step whose response or redirect has headers on the
+     * wire waits for them, also after the end, until the trace ends. A body above the limit stays out.
      *
      * @param  string  $slot  the key of the step
-     * @param  bool  $ended  the request has ended, so no headers on the wire come any more
+     * @param  bool  $ended  the request has ended
      */
     private function requestBody(string $slot, bool $ended = false): void
     {
@@ -307,11 +324,12 @@ final class HarTracer
             return;
         }
 
-        $length = $this->header($this->extra[$this->text($exchange, 'key')]['request'][$this->integer($exchange, 'hop')] ?? [], 'content-length')
-            ?? ($ended ? $this->header($this->headerList($exchange['headers']), 'content-length') ?? $exchange['entries'] : null);
+        $wire = $this->extra[$this->text($exchange, 'key')]['request'][$this->integer($exchange, 'hop')] ?? null;
+        $length = $this->header($wire ?? [], 'content-length')
+            ?? ($ended || $wire !== null ? $this->header($this->headerList($exchange['headers']), 'content-length') : null);
 
         if (! is_numeric($length)) {
-            $this->exchanges[$slot]['awaitsBody'] = ! $ended;
+            $this->exchanges[$slot]['awaitsBody'] = $wire === null && (! $ended || $exchange['extraInfo'] === true);
 
             return;
         }
@@ -355,7 +373,7 @@ final class HarTracer
             default => $this->extra[$key]['cache'] = true,
         };
 
-        // The headers of a step may come after the redirect that ended it.
+        // The headers of a step may come after the redirect that ended it, or after the end.
         foreach ($kind === 'request' ? array_keys($this->exchanges) : [] as $slot) {
             if ($this->exchanges[$slot]['key'] === $key && $this->exchanges[$slot]['hop'] === count($this->extra[$key]['request']) - 1) {
                 $this->requestBody($slot);
@@ -402,6 +420,7 @@ final class HarTracer
     private function loadingFinished(string $scope, Session $session, array $params): void
     {
         $key = $scope.' '.$this->text($params, 'requestId');
+        $this->endSteps($key);
         $exchange = $this->exchanges[$key] ?? null;
 
         if ($exchange === null) {
@@ -425,17 +444,30 @@ final class HarTracer
             'responseEnd' => (int) ((self::number($params, 'timestamp') - self::number($exchange, 'timestamp')) * 1_000_000) / 1_000,
         ];
         $this->requestBody($key, true);
+
+        // A call on a session that has gone fails at once: the step went with what it knew.
+        if (! isset($this->exchanges[$key])) {
+            return;
+        }
+
         $status = $response === null ? 0 : $this->integer($response, 'status');
-        // The bytes as the page read them, else those on the wire or the size that the headers name;
-        // a body that is compressed or from the cache has no size without them.
+        // The size before the body comes: the bytes the page read, else the length in the headers of
+        // a body that is plain or empty. Without either, a body compressed or from the cache has
+        // none. A HEAD or a 204 has no body, whatever its headers say.
         $decoded = $this->integer($exchange, 'decoded');
         $headers = $this->responseHeaders($this->exchanges[$key]);
         $length = $this->header($headers, 'content-length');
-        $unknown = $decoded === 0 && ($this->header($headers, 'content-encoding') !== null || ($this->extra[$key]['cache'] ?? false));
-        $large = $unknown || ($decoded > 0 ? $decoded : max($encoded, is_numeric($length) ? (int) $length : 0)) > self::$maxBodySize;
+        $length = $exchange['method'] === 'HEAD' || $status === 204 ? 0 : (is_numeric($length) ? (int) $length : null);
 
-        if ($response === null || $exchange['type'] === 'script' || ($status >= 300 && $status <= 399) || $large) {
-            $this->exchanges[$key]['body'] = $large && $decoded > 0 ? ['size' => $decoded] : null;
+        $compressed = $this->header($headers, 'content-encoding') !== null;
+        $known = $decoded > 0 ? $decoded : ($length !== null && (! $compressed || $length === 0) ? $length : null);
+        $unknown = $known === null && ($compressed || ($this->extra[$key]['cache'] ?? false));
+        $large = $unknown || ($decoded > 0 ? $decoded : max($encoded, $length ?? 0)) > self::$maxBodySize;
+        // As `internalBody()` and `omitScripts`: a status of 3xx or a script gives no body, and no size.
+        $bodiless = $response === null || $exchange['type'] === 'script' || ($status >= 300 && $status <= 399);
+
+        if ($bodiless || $large) {
+            $this->exchanges[$key]['body'] = ! $bodiless && $known !== null ? ['size' => $known] : null;
             $this->settle($key);
 
             return;
@@ -457,6 +489,7 @@ final class HarTracer
     private function loadingFailed(string $scope, array $params): void
     {
         $key = $scope.' '.$this->text($params, 'requestId');
+        $this->endSteps($key);
 
         if (! isset($this->exchanges[$key])) {
             $this->forget($key);
@@ -477,6 +510,21 @@ final class HarTracer
     }
 
     /**
+     * The request has ended: a step before its redirect that waits for the headers on the wire
+     * takes the size of its body from the headers of its event. Without one, a step whose redirect
+     * had headers on the wire (`redirectHasExtraInfo`) waits on, as `requestBody()` says.
+     */
+    private function endSteps(string $key): void
+    {
+        foreach (array_keys($this->exchanges) as $slot) {
+            if ($slot !== $key && $this->exchanges[$slot]['key'] === $key) {
+                $this->requestBody($slot, true);
+                $this->settle($slot);
+            }
+        }
+    }
+
+    /**
      * Sends the call for the step of the request; its answer comes to the callback with the key
      * of the step, an error counts for nothing. The step waits for the answer either way.
      *
@@ -490,14 +538,8 @@ final class HarTracer
         $id = 0;
         $answer = function (?array $result) use (&$id, $key, $serial, $then): void {
             unset($this->waiting[$id]);
-            // A redirect has moved the step before it to a key of its own.
+            // A redirect, or a request again under the same id, has moved the step to a key of its own.
             $slot = $this->integer($this->exchanges[$key] ?? [], 'serial') === $serial ? $key : $key.'#'.$serial;
-
-            // A request again under the same id, without a redirect, took the step over.
-            if (! isset($this->exchanges[$slot])) {
-                return;
-            }
-
             $this->exchanges[$slot]['asking'] = $this->integer($this->exchanges[$slot], 'asking') - 1;
 
             if ($result !== null) {

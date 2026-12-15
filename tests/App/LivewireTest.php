@@ -147,13 +147,45 @@ it('asserts a property of the component with assertSet(), assertNotSet() and the
         ->and($elapsed)->toBeGreaterThanOrEqual(2_000)->toBeLessThan(4_500)
         ->and(failureScreenshot())->toBe(Screenshot::name());
 
-    // Under withoutExceptionHandling(), an error of the app during the wait ends it, as in 5.3.0.
+    // Under withoutExceptionHandling(), an error of the app during the wait ends it at once, as in
+    // 5.3.0: after a read, after a read that ran out, and after a read that the browser failed. The
+    // error itself comes, not a failure of PHPUnit, which is a RuntimeException that names it.
     $this->withoutExceptionHandling();
+    $thrown = static function (Closure $call): string {
+        try {
+            $call();
+        } catch (Throwable $throwable) {
+            return $throwable::class.': '.$throwable->getMessage();
+        }
+
+        return 'nothing';
+    };
+    Route::get('/broken', static fn (): never => throw new RuntimeException('The component broke.'));
     Playwright::setTimeout(5_000);
     $broken = Livewire::test(Counter::class);
     $broken->script("setTimeout(() => [...document.querySelectorAll('button')].find((button) => button.textContent === 'Break').click(), 300)");
 
-    expect(fn (): TestableLivewire => $broken->assertSet('count', 1))->toThrow(RuntimeException::class, 'The component broke.');
+    $start = hrtime(true);
+
+    expect($thrown(fn (): TestableLivewire => $broken->assertSet('count', 1)))->toBe('RuntimeException: The component broke.')
+        ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(4_000);
+
+    // A worker makes the app fail while its page is busy, so the read runs out; then a page fails
+    // each read, as it has lost the component, when the app fails.
+    [$busy, $failing] = [Livewire::test(Counter::class), Livewire::test(Counter::class)];
+    $busy->script(<<<'JS'
+        window.breaker = new Worker(URL.createObjectURL(new Blob([`onmessage = () => setTimeout(() => fetch('${location.origin}/broken'), 200);`])));
+        setTimeout(() => { window.breaker.postMessage(true); const end = Date.now() + 1500; while (Date.now() < end); }, 300);
+        JS);
+    Playwright::setTimeout(1_000);
+
+    expect($thrown(fn (): TestableLivewire => $busy->assertSet('count', 1)))->toBe('RuntimeException: The component broke.');
+
+    Playwright::setTimeout(5_000);
+    $failing->script("window.Livewire.find = () => undefined; setTimeout(() => fetch('/broken'), 300)");
+    Playwright::setTimeout(1_000);
+
+    expect($thrown(fn (): TestableLivewire => $failing->assertSet('count', 1)))->toBe('RuntimeException: The component broke.');
 });
 
 it('runs Livewire::visit() of livewire/livewire 4.x through Livewire::test()', function (): void {

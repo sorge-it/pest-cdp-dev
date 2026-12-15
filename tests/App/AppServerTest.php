@@ -31,6 +31,7 @@ use SorgeIt\PestPluginBrowserCdp\Drivers\FormBody;
 use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Limits;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
 use SorgeIt\PestPluginBrowserCdp\Plugin;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -676,6 +677,27 @@ it('closes the browser and stops the server of the app at the end of the run', f
 
     expect($browsers)->toHaveCount(1)
         ->and($served)->toBeInstanceOf(Server::class)
+        ->and(browsers())->toBe([])
+        ->and(ServerManager::instance()->served())->toBeNull();
+});
+
+it('closes the browser and stops the server of the app at the end of the run, also when a trace fails to stop', function (): void {
+    Route::get('/page', static fn (): string => '<!DOCTYPE html><title>page</title>');
+
+    expect(visit('/page')->script('document.title'))->toBe('page');
+
+    Tracing::start('failing', [], static function (): void {
+        throw new RuntimeException('The network did not turn off.');
+    });
+    $thrown = '';
+
+    try {
+        (new Plugin)->terminate();
+    } catch (RuntimeException $runtimeException) {
+        $thrown = $runtimeException->getMessage();
+    }
+
+    expect($thrown)->toBe('The network did not turn off.')
         ->and(browsers())->toBe([])
         ->and(ServerManager::instance()->served())->toBeNull();
 });

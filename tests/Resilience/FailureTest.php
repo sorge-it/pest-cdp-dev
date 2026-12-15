@@ -191,6 +191,6 @@ it('reports a crashed page in a test as a failed expectation, at once', function
         ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(2_000);
 });
 
-it('names a browser error that is no crash as a browser error', function (): void {
+it('names a browser error that is not a crash as a browser error', function (): void {
     expect(fn (): array => $this->page->send('Page.noSuchMethod'))->toThrow(BrowserException::class, "'Page.noSuchMethod' wasn't found");
 });

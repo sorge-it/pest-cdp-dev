@@ -51,7 +51,7 @@ function apiLock(int $major): array
         } elseif (preg_match('/^method (\S+) ((?:static )?\w+)$/', $line, $method) === 1) {
             $methods[$method[1]][] = $method[2];
         } elseif (preg_match('/^uses \S+ \S+$/', $line) !== 1) {
-            throw new UnexpectedValueException(sprintf('The lock of %d.x has a line that is no name, method or trait of another package: "%s"', $major, $line));
+            throw new UnexpectedValueException(sprintf('The lock of %d.x has a line that is not a name, a method or a trait of another package: "%s"', $major, $line));
         }
     }
 

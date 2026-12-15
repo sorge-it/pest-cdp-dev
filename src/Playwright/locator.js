@@ -8,7 +8,7 @@
 // The selector engines and action checks of Playwright for `Locator`, in an isolated world, or
 // where the page runs for an engine of the context without `contentScript`. The chain lists levels,
 // the outermost first; in each, the first selector with a match counts. `world` keeps the state
-// between calls; where the page runs, it is no global of the page.
+// between calls; where the page runs, it is not a global of the page.
 async (chain, operation, argument, strict, frameVisible = true, custom = [], isolated = true, world = globalThis) => {
     // An error of a selector, with the message of Playwright. The locator reports it as a selector
     // that is not valid; any other error of the page fails the script.

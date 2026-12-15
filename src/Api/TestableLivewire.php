@@ -86,10 +86,14 @@ final readonly class TestableLivewire
         $server = ServerManager::instance()->http();
         $count = Assert::getCount();
 
-        // As in 5.3.0, an error of the app after a read ends the wait.
+        // As in 5.3.0, an error of the app after a read ends the wait, also after a read that failed.
         $read = static function () use ($page, $script, $server, $value, $strict, $not): void {
-            $actual = $page->evaluate($script);
-            $server->throwLastThrowableIfNeeded();
+            try {
+                $actual = $page->evaluate($script);
+            } finally {
+                $server->throwLastThrowableIfNeeded();
+            }
+
             $expectation = $not ? expect($actual)->not : expect($actual);
             $strict ? $expectation->toBe($value) : $expectation->toEqual($value);
         };

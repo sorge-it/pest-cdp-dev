@@ -21,6 +21,32 @@ it('takes a test that calls visit(), also of Livewire, as a browser test, as pes
         ->and($browserTest(strlen(...)))->toBeFalse();
 });
 
+it('takes visit() after white space, a parenthesis, a comma or a colon as a browser test, and after any other token not, as 5.3.0 does', function (): void {
+    $directory = sys_get_temp_dir().'/cdp-identifier-'.bin2hex(random_bytes(6));
+    mkdir($directory);
+    // Each closure from a file of its own, which Pint does not format: the identifier reads it there.
+    $browserTest = static function (string $code, int $index) use ($directory): bool {
+        $file = $directory.'/'.$index.'.php';
+        file_put_contents($file, "<?php\n\nreturn static fn (bool \$page): mixed => ".$code.";\n");
+        $closure = require $file;
+        assert($closure instanceof Closure);
+
+        return BrowserTestIdentifier::isBrowserTest(new TestCaseMethodFactory($file, $closure));
+    };
+    $codes = [
+        "visit('/')", "print_r(visit('/'), true)", "[1,visit('/')]", "\$page ? 1 :visit('/')",
+        "[visit('/')]", "!visit('/')", "\$page ?visit('/') : 1", "\$page.visit('/')", "\$page=visit('/')",
+    ];
+
+    try {
+        $read = array_map($browserTest, $codes, array_keys($codes));
+    } finally {
+        removeTree($directory);
+    }
+
+    expect($read)->toBe([true, true, true, true, false, false, false, false, false]);
+});
+
 it('runs __markAsBrowserTest() before each browser test, and removes the screenshots and traces of the run before once, not in a worker', function (): void {
     $suite = TestSuite::getInstance();
     $root = $suite->rootPath;

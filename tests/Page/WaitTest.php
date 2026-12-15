@@ -81,7 +81,7 @@ it('takes the timeout 0 as no timeout, as Playwright does', function (): void {
     expect(visit(site().'/slow.php?ms=700', ['timeout' => 0])->script('document.readyState'))->toBe('complete');
 });
 
-it('takes a timeout with a fraction of a millisecond, runs out at once below 0, and names a timeout that is no finite number', function (): void {
+it('takes a timeout with a fraction of a millisecond, runs out at once below 0, and names a timeout that is not a finite number', function (): void {
     $page = visit(site().'/index.html')->page();
     Playwright::setTimeout(500);
 

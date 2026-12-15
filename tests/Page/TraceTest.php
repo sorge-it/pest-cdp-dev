@@ -508,7 +508,7 @@ it('records each call of a page as the call of the protocol that 5.3.0 sends, an
         ->and(Playwright::shouldOpenTraces())->toBeFalse()
         ->and(array_map(Trace::relative(...), $paths))->toBe([$trace.'.zip', $trace.'-2.zip'])
         ->and(traceFormatErrors($events))->toBe([])
-        // A thrown value that is no error is its message, as `String()` writes it.
+        // A thrown value that is not an error is its message, as `String()` writes it.
         ->and(array_map(static fn (array $event): mixed => data_get($event, 'params.error.error'), eventsOf($events, 'event', 'method', 'pageError')))->toBe([
             ['message' => 'boom', 'name' => '', 'stack' => ''],
             ['message' => 'true', 'name' => '', 'stack' => ''],
@@ -718,6 +718,45 @@ it('names the trace in the failure, lists it on the summary of GitHub Actions, a
     expect([$open, [Playwright::shouldTrace(), Playwright::shouldOpenTraces()]])->toBe([[true, true], [true, false]])
         ->and(substr_count($summarized, '### Browser test traces'))->toBe(1)
         ->and(is_string($leftover) && ! is_dir($leftover))->toBeTrue();
+});
+
+it('reports the saved traces when a trace fails to stop at the end of the run, and fails with its error', function (): void {
+    $summary = sys_get_temp_dir().'/cdp-summary-'.bin2hex(random_bytes(6));
+    $ran = new ReflectionProperty(UsesBrowserTestCaseMethodFilter::class, 'cleaned');
+    $shouldTrace = new ReflectionProperty(Playwright::class, 'shouldTrace');
+    $before = [$ran->getValue(), $shouldTrace->getValue()];
+    $ran->setValue(null, true);
+    Playwright::setShouldTrace(false);
+    Trace::cleanup();
+    mkdir(Trace::dir(), 0o755, true);
+    touch(Trace::dir().'/saved.zip');
+    // A trace that a test left recording, and whose stop fails at the end of the run.
+    Tracing::start('broken', [], static function (): never {
+        throw new RuntimeException('The trace could not stop.');
+    });
+
+    try {
+        $error = withEnvironment(['CI', 'GITHUB_STEP_SUMMARY'], static function () use ($summary): string {
+            putenv('CI=true');
+            putenv('GITHUB_STEP_SUMMARY='.$summary);
+
+            return thrownMessage(static function (): void {
+                (new Plugin)->terminate();
+            }, RuntimeException::class);
+        });
+        $summarized = (string) file_get_contents($summary);
+    } finally {
+        $ran->setValue(null, $before[0]);
+        $shouldTrace->setValue(null, $before[1]);
+        Trace::cleanup();
+
+        if (is_file($summary)) {
+            unlink($summary);
+        }
+    }
+
+    expect($error)->toBe('The trace could not stop.')
+        ->and($summarized)->toContain("\n- `tests/Browser/Traces/saved.zip`\n");
 });
 
 it('fails the visit with a trace whose temporary directory cannot be written, and names that directory', function (): void {

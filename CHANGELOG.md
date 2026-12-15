@@ -236,6 +236,21 @@
 - Each method of pest-plugin-browser is built or out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). No method throws
   ``… is not built in pest-plugin-browser-cdp yet`` any more.
+- When a trace fails to stop at the end of the run, the run still lists the saved traces on CI or
+  opens the trace viewer, and then fails with the error of the stop.
+  [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) describes the
+  trace.
+- An error of the app ends the wait of `assertSet()` and the other property assertions of
+  `TestableLivewire` at once, also when each read of the property fails in the browser, not only
+  at the timeout. [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire)
+  describes them.
+- A test is a browser test when it calls `visit(` after white space, `(`, `,` or `:`, as in
+  pest-plugin-browser 5.3.0, so `expect(visit('/'))` marks one too.
+  [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
+  names the filter.
+- [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns
+  about a read right after an action of a state that the page sets in a later frame or task, and
+  shows an assertion that waits for it.
 
 ## 0.1.1 - 2026-12-11
 

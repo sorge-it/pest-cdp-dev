@@ -9,7 +9,7 @@ use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 
 /**
  * A reader in place of the browser: it takes 4 KB, then sleeps for the given milliseconds, until
- * the pipe closes; it writes the bytes it read to stderr. A stopped Chrome is no steady reader:
+ * the pipe closes; it writes the bytes it read to stderr. A stopped Chrome is not a steady reader:
  * under load it may get no time to read at all.
  *
  * @return array{resource, Pipe, resource} the process, the pipe to it, and its stderr

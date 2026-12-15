@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Support;
 
 /**
- * `pixelmatch()` of Playwright 1.65.1 with the defaults it keeps: anti-aliasing is no difference;
+ * `pixelmatch()` of Playwright 1.65.1 with the defaults it keeps: anti-aliasing is not a difference;
  * the diff is the first picture in light grey, red for a difference, yellow for anti-aliasing. A
  * row with the same bytes in both is grey at once.
  *

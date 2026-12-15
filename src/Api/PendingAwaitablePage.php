@@ -20,7 +20,7 @@ use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 use SorgeIt\PestPluginBrowserCdp\Support\Url;
 
 /**
- * What `visit()` gives: the page opens at the first call that is no setting, in a new context
+ * What `visit()` gives: the page opens at the first call that is not a setting, in a new context
  * with the settings of the chain. As in pest-plugin-browser, the first setting of a kind wins.
  *
  * @mixin AwaitableWebpage

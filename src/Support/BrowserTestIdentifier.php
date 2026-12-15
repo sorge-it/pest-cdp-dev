@@ -9,7 +9,7 @@ use Pest\TestSuite;
 use ReflectionFunction;
 
 /**
- * Which tests are browser tests, as pest-plugin-browser 4.3.1 decides it: a file below
+ * Which tests are browser tests, as pest-plugin-browser decides it: a file below
  * `tests/Browser/`, or a closure that calls `visit(`; and, as 5.3.0, which call `debug(`. Ported
  * from its `Support\BrowserTestIdentifier` (MIT, Pest and contributors).
  *
@@ -40,7 +40,8 @@ final readonly class BrowserTestIdentifier
     }
 
     /**
-     * A call of `visit(` after a space, or `Livewire::visit(`.
+     * A call of `visit(` after white space, `(`, `,` or `:`, or `Livewire::visit(`, as 5.3.0 reads
+     * it.
      *
      * @param  list<array{int, string, int}|string>  $tokens
      */
@@ -57,7 +58,7 @@ final readonly class BrowserTestIdentifier
                 return true;
             }
 
-            return is_array($before) && $before[0] === T_WHITESPACE;
+            return is_array($before) ? $before[0] === T_WHITESPACE : in_array($before, ['(', ',', ':'], true);
         }
 
         return false;

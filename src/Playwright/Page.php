@@ -959,7 +959,7 @@ final class Page
     {
         $entry = json_decode(Json::wellFormed(Call::string($params, 'payload')), true);
 
-        // Page code can call the binding too: what is no report is dropped.
+        // Page code can call the binding too: a call that is not a report is dropped.
         if (! is_array($entry)) {
             return;
         }

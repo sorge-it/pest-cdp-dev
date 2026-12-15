@@ -58,7 +58,7 @@ it('selects an option by its value or its label, and several in a multiple selec
         ->and($page->script("[document.getElementById('size').value, window.events.length]"))->toBe(['s', 6]);
 });
 
-it('checks and unchecks a checkbox, also by its name and value, and fails for an element that is no checkbox', function (): void {
+it('checks and unchecks a checkbox, also by its name and value, and fails for an element that is not a checkbox', function (): void {
     // The second check finds the box checked and clicks nothing, as in Playwright.
     $page = visit(site().'/actions.html')->check('terms')->check('#terms')->check('topics[]', 'sports')->check('@consent', 'yes')->uncheck('terms');
 

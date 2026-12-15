@@ -229,7 +229,7 @@ it('goes back and forward in the history, to another document and within the doc
 
     expect($page->back()->script('[location.search, document.readyState]'))->toBe(['?ms=800', 'complete']);
 
-    // A `replaceState()` of the page before the step is no step within the document: `back()`
+    // A `replaceState()` of the page before the step is not a step within the document: `back()`
     // waits for the slow document before.
     $page->navigate(site().'/uncached.php?ms=300')
         ->navigate(site().'/navigation.html')

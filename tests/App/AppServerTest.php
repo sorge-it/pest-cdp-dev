@@ -541,7 +541,7 @@ it('answers a form post over the limit with 413, and keeps it from the memory of
     Route::post('/form', static fn (): string => 'reached the app');
     // Chrome on Linux takes seconds to fill and send a form of this size.
     Playwright::setTimeout(15_000);
-    // The page opens at its first call; the start of the browser and the server is no part of the post.
+    // The page opens at its first call; the start of the browser and the server is not part of the post.
     $page = visit('/form');
     $page->url();
 
@@ -740,7 +740,7 @@ it('sends a large body in pieces, also a range, a stream and a file deleted afte
     }, 'large.txt'));
     Route::get('/deleted', static fn (): mixed => response()->download($file, null, $type)->deleteFileAfterSend());
     Route::get('/page', static fn (): string => '<!DOCTYPE html><title>page</title>');
-    // The page opens at its first call; the start of the browser and the server is no part of the body.
+    // The page opens at its first call; the start of the browser and the server is not part of the body.
     $page = visit('/page');
     $page->url();
 
@@ -1031,7 +1031,7 @@ it('sends a file of public/ with its Content-Length, also a script that it rewri
 });
 
 it('sends a streamed body byte for byte (A5)', function (): void {
-    // White space at an end and bytes that are no UTF-8, which a trim of the body changes.
+    // White space at an end and bytes that are not valid UTF-8, which a trim of the body changes.
     $bytes = "\n \xff\xd8 streamed \xff\n ";
     Route::get('/stream', static fn (): mixed => response()->streamDownload(static function () use ($bytes): void {
         echo $bytes;

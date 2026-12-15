@@ -37,7 +37,7 @@ it('gives the selectors of pest-plugin-browser, character for character', functi
     // `json_encode()` without flags, as the original: a slash and a non-ASCII letter are escaped.
     'text, whole' => ['getByTextSelector', ['a/b "c" '.mb_chr(0xE4), true], 'internal:text="a\/b \"c\" \\'.'u00e4"s'],
     'text, a part' => ['escapeForTextSelector', ['Go on'], '"Go on"i'],
-    // `json_encode()` fails on text that is no UTF-8, and the original appends to the `false`.
+    // `json_encode()` fails on text that is not valid UTF-8, and the original appends to the `false`.
     'text, no UTF-8' => ['escapeForTextSelector', ["\xFF", true], 's'],
     'regex' => ['escapeForRegex', ['a.b/c'], 'a\.b\/c'],
     'attribute' => ['escapeForAttributeSelectorOrRegex', ['a\b"c', true], '"a\\\\b\"c"'],

@@ -106,7 +106,7 @@ function declarations(string $code): array
         } elseif ($depth === 1 && $current !== null && $token->is(T_FUNCTION)) {
             $name = $tokens[$i + 1]->text === '&' ? $tokens[$i + 2]->text : $tokens[$i + 1]->text;
 
-            // Without a visibility a method is public; a magic method is no method of the API. Each
+            // Without a visibility a method is public; a magic method is not a method of the API. Each
             // method of the class replaces the one of the same name from a trait.
             $own[$current][] = $name;
 

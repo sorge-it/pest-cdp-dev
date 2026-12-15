@@ -404,6 +404,23 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A9](#the-app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
 | With `httpCredentials` or the credentials of `proxy`, make a call on the page, such as `assertSee()`, between an action and a check of the server, such as `assertDatabaseHas()` after `click()` | Chrome asks for credentials only for a request that waits for the package, so each request of the page waits until the test process reads the browser again: the check runs before the request reaches the server. |
+| After an action, check a state that the page sets in a later frame or task, such as Alpine's `x-show` with `x-transition` or a CSS transition, with an assertion of the page, such as `assertVisible()` or `assertScript()`: it checks again in the browser until the timeout, as the example below shows | `script()`, `text()`, `value()` and `attribute()` read once, and can read before the page has set the state. In the original, each call goes through the Node server, so the same read can pass there by chance. |
+
+The menu of [`tests/Fixtures/site/menu.html`](tests/Fixtures/site/menu.html) fades in after a
+click, as with `x-transition`; the suite runs this test as
+[`tests/Example/WithoutLaravel/MenuTest.php`](tests/Example/WithoutLaravel/MenuTest.php):
+
+```php
+<?php
+
+declare(strict_types=1);
+
+it('shows the menu once it has faded in', function (): void {
+    visit((getenv('APP_URL') ?: 'http://127.0.0.1:8000').'/menu.html')
+        ->click('Menu')
+        ->assertScript("getComputedStyle(document.querySelector('#menu')).opacity", '1');
+});
+```
 
 ### Error messages
 
@@ -968,10 +985,9 @@ plugin boots. By then Pest Mutate has put the mutated file in place, so the clas
 loads from the mutant. `Plugin` itself loads earlier, when Pest creates its plugins, so its mutants
 run as the original. The package replaces pest-plugin-browser in Composer
 (`"replace": {"pestphp/pest-plugin-browser": "^4.0 || >=5.0 <5.4"}`), so Composer never installs
-both. The range ends before 5.4.0, because the package does not know the methods of 5.4 yet. A
-project that asks for 5.4 gets a conflict from Composer, not a missing method. The public classes
-are `Api\*` and `Support\Selector` of pest-plugin-browser, and the
-settings of this package (`Chromium`, `Limits`, `Profiles\Flag`, `Profiles\Minimal` and
+both. The range ends before 5.4.0: a project that asks for 5.4 gets a conflict from Composer, not a
+missing method. The public classes are `Api\*` and `Support\Selector` of pest-plugin-browser, and
+the settings of this package (`Chromium`, `Limits`, `Profiles\Flag`, `Profiles\Minimal` and
 `Profiles\Profile`). Every other class is `@internal`.
 The classes under `Playwright\` keep the names of pest-plugin-browser where it has them, and some of
 them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts in this table except
@@ -990,7 +1006,7 @@ them port code of Playwright (Apache-2.0) to PHP; no Node server runs. The parts
 | `Playwright\Context` | Opens one CDP browser context for each `visit()`, with its own cookies, storage and cache, after `Playwright\ContextOptions` checked the options as Playwright 1.65.1 does. It sets the cookies, the permissions, the position, the proxy, the storage state and the network of the page there, also for each frame of another site and each service worker, as [the context of a page](#the-context-of-a-page) describes. |
 | `Playwright\Page` | One tab. `goto()` and `reload()` wait for the `load` event of the document that the page ends on. `back()` and `forward()` wait for the `load` event of another document; a step within the document waits only while the document has no `load` yet. Each wait ends at the timeout and names the page. After each action that Playwright 1.65.1 slows down, such as a click, a key or `goto()`, it waits the milliseconds of `slowMo` while the app serves the page, also after a failure, as `_doSlowMo()` of Playwright; an action inside another one does not wait again. |
 | `Playwright\Locator` | Finds the elements of a selector again at each call. It knows the selector engines of Playwright 1.65.1 and their chains with `>>`, and matches text, roles, labels and the layout of the page as Playwright does. A click waits until the element is visible, enabled, stable and on top. Then it clicks with the CDP mouse. |
-| `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. There, as the builtins of Playwright, it keeps the `requestAnimationFrame` of the page from its first call in the document, and its state is no global of the page. |
+| `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the world of the page, as in 4.3.1, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. There, as the builtins of Playwright, it keeps the `requestAnimationFrame` of the page from its first call in the document, and its state is not a global of the page. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [differences on purpose](#differences-on-purpose). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds five things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the path of the trace with `--trace`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets no screenshot, console logs or JavaScript errors, so the failure does not wait twice. With `--debug` or `debug()` of the configuration, it saves no screenshot, as in 5.3.0. |
 | `Playwright\Tracing` | Records the trace of a context in the format 10 of Playwright 1.65.1, as `tracing.ts`. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it the title of Playwright. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, else one in 200 ms, as `screencast.ts`. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no extension `zip`, and takes ZIP64 past 65 535 entries or 4 GB. Before, at and after each call, as the flags of its method in `protocolMetainfo.ts` say, each frame gives a snapshot of its DOM through `snapshotter.js`, the streamer of `snapshotterInjected.ts`, also a frame of another site; the snapshot of a frame names only what changed since its last one, and the `iframe` of a frame links to its snapshot. |
@@ -1321,7 +1337,7 @@ does not run twice for one slow response. A value of `assertScript()` that diffe
 expected one runs the script again at each attempt until the timeout, as in 5.3.0.
 
 `pest()->browser()->timeout(0)` gives each call to the browser and each wait a timeout of one day;
-in Playwright, 0 is no timeout. So each call still has an end: a browser that hangs fails the test
+in Playwright, 0 means no timeout. So each call still has an end: a browser that hangs fails the test
 after a day and does not hold the run forever.
 
 An assertion other than `assertScript()` only reads the page: when its last attempt gets no
@@ -1519,7 +1535,7 @@ original does. CSS that the browser does not parse
 fails with the `SyntaxError` of the browser, such as `'a >' is not a valid selector`.
 `page()->locator()` takes a text in quotes and an XPath that starts with `//` as Playwright does.
 A method of the page reads `//…` as an `id`, a `name` or a text; a text in quotes fails at the
-guess of an `id`, `[id=""…""]`, which is no valid CSS, as in the original.
+guess of an `id`, `[id=""…""]`, which is not valid CSS, as in the original.
 `Support\Selector` has each public method of the releases in the API locks and gives the same strings.
 
 `internal:control=enter-frame` goes on in the frame of the `iframe` before it, such as

@@ -242,8 +242,8 @@
   trace.
 - Under `withoutExceptionHandling()`, an error of the app ends the wait of `assertSet()` and the
   other property assertions of `TestableLivewire` at once, also when each read of the property
-  fails in the browser, not only at the timeout. [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire)
-  describes them.
+  fails in the browser, not only at the timeout.
+  [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them.
 - A test is a browser test when its first call of `visit(` follows white space, `(`, `,` or `:`,
   as in pest-plugin-browser 5.3.0, so `expect(visit('/'))` marks one too.
   [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)

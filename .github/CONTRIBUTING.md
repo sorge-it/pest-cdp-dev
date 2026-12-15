@@ -57,7 +57,10 @@ Debian 13 (x64), and on Alpine Linux for musl (x64, arm64, with the system's Chr
 The `tests` workflow runs on each pull request, on `main`, on each tag `v*` and each week. The
 `pest-plugin-browser API` workflow runs each week, when started by hand, and on a pull request or a
 push to `main` that changes `tests/Fixtures/pest-plugin-browser-*.lock`, `tests/Tools/api.php` or
-the workflow.
+the workflow. The `speed` workflow runs `make -C demo measure`, then `make -C demo check`, at the
+same times, for a change to `src/`, `demo/`, `.chrome-version`, `composer.json` or the workflow. It
+fails when the median wall time or CPU time of this package is not below that of
+pest-plugin-browser 5.3.0, in 1 or in 4 processes.
 
 `tests` runs the checks on five stacks: `locked`, the versions of `composer.lock` with Pest 5;
 `pest-4`, the newest versions that Pest 4 allows; `lowest-pest-4` and `lowest-pest-5`, the lowest
@@ -116,7 +119,7 @@ The repository has rules of its own. They do not change a project that uses the 
 
 | Behavior | Scope |
 |---|---|
-| A differential test against pest-plugin-browser in this suite. The comparison runs by hand, in `demo/`. | out |
+| A differential test against pest-plugin-browser in this suite. The comparison runs in `demo/`, by hand and in the `speed` workflow. | out |
 | A package in `require` that `src/` does not use | out |
 
 - Each row out of scope, in the README and here, has its guard in

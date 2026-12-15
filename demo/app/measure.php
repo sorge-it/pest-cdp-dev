@@ -2,11 +2,10 @@
 
 declare(strict_types=1);
 
-// The numbers of the README: the versions, five runs of each stack in 1 and in 4 processes with
+// The numbers of the README: the versions, the runs of each stack in 1 and in 4 processes with
 // median and range, and how long the Node server lives on after Pest. `make -C demo measure`
-// writes output/measure.txt.
+// writes output/measure.txt. RUNS in the environment sets the number of runs, 5 by default.
 
-const RUNS = 5;
 const PROGRAMS = ['Chrome', 'Node', 'PHP'];
 
 /**
@@ -32,7 +31,10 @@ function package(string $stack, string $name): string
  */
 function container(): float
 {
-    preg_match('/^usage_usec (\d+)$/m', (string) file_get_contents('/sys/fs/cgroup/cpu.stat'), $usage);
+    if (preg_match('/^usage_usec (\d+)$/m', (string) @file_get_contents('/sys/fs/cgroup/cpu.stat'), $usage) !== 1) {
+        fwrite(STDERR, "No /sys/fs/cgroup/cpu.stat: the CPU time of the container needs cgroup v2.\n");
+        exit(1);
+    }
 
     return (int) $usage[1] / 1e6;
 }
@@ -78,6 +80,13 @@ function playwrightServers(): array
     return $pids;
 }
 
+$repeats = filter_var(getenv('RUNS') === false ? '5' : getenv('RUNS'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+if ($repeats === false) {
+    fwrite(STDERR, "RUNS must be a whole number of 1 or more.\n");
+    exit(2);
+}
+
 $playwrightChrome = glob(__DIR__.'/.cache/ms-playwright/chromium_headless_shell-*/*/{headless_shell,chrome-headless-shell}', GLOB_BRACE)[0] ?? '';
 $cdpChrome = command('vendor/bin/cdp-browser path chrome-headless-shell', __DIR__.'/cdp');
 $cpus = trim((string) @file_get_contents('/sys/fs/cgroup/cpu.max'));
@@ -101,7 +110,7 @@ echo '             ', command(escapeshellarg($cdpChrome).' --version'), "\n\n";
 $configs = ['original, 1 process' => 'original', 'cdp, 1 process' => 'cdp', 'original, 4 processes' => 'original --processes=4', 'cdp, 4 processes' => 'cdp --processes=4'];
 $results = array_fill_keys(array_keys($configs), []);
 
-for ($run = 1; $run <= RUNS; $run++) {
+for ($run = 1; $run <= $repeats; $run++) {
     foreach ($configs as $config => $arguments) {
         // The load of the machine that runs Docker over 1, 5 and 15 minutes, read before the run, so
         // it includes the run before it.
@@ -131,7 +140,7 @@ for ($run = 1; $run <= RUNS; $run++) {
     }
 }
 
-echo "\nMedian (range) of ", RUNS, " runs:\n";
+echo "\nMedian (range) of ", $repeats, " runs:\n";
 
 foreach ($results as $config => $runs) {
     echo sprintf('%-21s ', $config), 'time ', summary(array_column($runs, 'time'), 's', '%.1f'), ', CPU of the container ', summary(array_column($runs, 'cpu'), 's', '%.1f'), ', memory ', summary(array_column($runs, 'memory'), 'MB', '%d');

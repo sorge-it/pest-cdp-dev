@@ -456,31 +456,25 @@ final class Frame
     public function callWithoutAnswer(string $function, array $arguments, bool $isolated): void
     {
         $name = '__pest_browser_cdp_'.hash('xxh3', $function);
-        $encoded = array_map(static fn (mixed $argument): string => json_encode($argument, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $arguments);
+        $session = $this->session('A call');
+        $connection = $session->getConnection();
+        assert($connection instanceof Connection);
+
         // Only into the world of the call: a new world, or one without the handle, holds nothing of
         // it, and the call that makes them would wait.
-        $message = match (true) {
-            $isolated && $this->isolatedWorld !== null && isset($this->defined[$name]) => new Message('Runtime.evaluate', ['expression' => sprintf('%s(%s)', $name, implode(', ', $encoded)), 'contextId' => $this->isolatedWorld, 'awaitPromise' => true, 'returnByValue' => true]),
-            ! $isolated && isset($this->handles[$name]) => new Message('Runtime.callFunctionOn', [
+        if ($isolated && $this->isolatedWorld !== null && isset($this->defined[$name])) {
+            $encoded = array_map(static fn (mixed $argument): string => json_encode($argument, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $arguments);
+            $connection->sendWithoutAnswer($session, new Message('Runtime.evaluate', ['expression' => sprintf('%s(%s)', $name, implode(', ', $encoded)), 'contextId' => $this->isolatedWorld, 'awaitPromise' => true, 'returnByValue' => true]));
+        }
+
+        if (! $isolated && isset($this->handles[$name])) {
+            $connection->sendWithoutAnswer($session, new Message('Runtime.callFunctionOn', [
                 'functionDeclaration' => 'function (...args) { return this(...args); }',
                 'objectId' => $this->handles[$name],
                 'arguments' => array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
                 'awaitPromise' => true,
                 'returnByValue' => true,
-            ]),
-            default => null,
-        };
-
-        try {
-            $session = $this->session('A call');
-            $connection = $session->getConnection();
-            assert($connection instanceof Connection);
-
-            if ($message instanceof Message) {
-                $connection->sendWithoutAnswer($session, $message);
-            }
-        } catch (GoneException|TargetDestroyed) {
-            // A page or a frame that is gone holds nothing of the call.
+            ]));
         }
     }
 

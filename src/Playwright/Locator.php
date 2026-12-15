@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use HeadlessChromium\Exception\TargetDestroyed;
 use InvalidArgumentException;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
@@ -714,7 +715,7 @@ final class Locator
                 } else {
                     $this->endHit();
                 }
-            } catch (BrowserException|GoneException) {
+            } catch (BrowserException|GoneException|TargetDestroyed) {
                 // As Playwright: the events left the document, or its frame, so they happened.
             }
         }

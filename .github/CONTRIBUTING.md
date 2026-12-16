@@ -9,8 +9,9 @@ the exception: report them privately, as [SECURITY.md](SECURITY.md) says.
 
 You need macOS or Linux, Composer, and PHP 8.4 or later with each extension that
 `composer check-platform-reqs --lock` lists, including `ext-posix`, `ext-sockets` and `ext-gd`.
-The suite also needs `ext-pcntl` and `ext-pdo_sqlite`. Line coverage and mutation testing need
-pcov. The browser installer needs `curl`, `unzip` and `zipinfo`.
+The suite also needs `ext-pcntl`, `ext-pdo_sqlite`, `ps` and `lsof`; on Debian, install the
+packages `procps` and `lsof`. Line coverage and mutation testing need pcov. The browser installer
+needs `curl`, `unzip` and `zipinfo`.
 
 ```sh
 composer install
@@ -148,23 +149,16 @@ the pull request.
 
 ### A feature
 
-A feature is welcome when it is within the [Scope](#scope). Each method of pest-plugin-browser in
+A feature is welcome when it is within the [scope](#scope). Each method of pest-plugin-browser in
 [the API table](../README.md#the-api-of-pest-plugin-browser) is built or out of scope. Open a pull
 request with the change and its test, and name it in the CHANGELOG. Name the code it takes from
 pest-plugin-browser or Playwright in `THIRD-PARTY-NOTICES.md`, with the copyright notice of each new
-source. Take the point out of each text of the README that names it as missing:
+source. Update each part of the README that the change affects, such as
+[the rules for tests](../README.md#rules-for-tests),
+[the error messages](../README.md#error-messages) and [the scope](../README.md#scope).
 
-- [the rules for tests](../README.md#rules-for-tests) and [the error
-  messages](../README.md#error-messages);
-- the Debugging row of
-  [the comparison](../README.md#comparison-with-pest-plugin-browser-and-laravel-dusk);
-- the rows of [calls and retries](../README.md#calls-and-retries) and
-  [browser connection](../README.md#browser-connection);
-- the row of `inFirefox()` and `inSafari()` in [scope](../README.md#scope), which names
-  `--browser` and `Playwright::setDefaultBrowserType()`.
-
-The change keeps the signature and behavior of pest-plugin-browser; a difference needs its reason in
-the README.
+The change keeps the signature of pest-plugin-browser and the behavior that the peers decide; a
+difference needs its reason in the README.
 
 ### Review
 

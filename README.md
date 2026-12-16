@@ -1451,8 +1451,8 @@ These calls are retried:
 
 - `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `radio()`, `attach()` and
   `hover()` are retried, as in 4.3.1 and 5.3.0, also after the action fails, such as `check()` of
-  an element that is not a checkbox. #302 and #227, which would take `fill()` and `type()` out of
-  the retries, are open.
+  an element that is not a checkbox. #302 and #227 propose to take `fill()` and `type()` out of
+  the retries.
 - In this package, an attempt that timed out is not retried. So each check in the wait of
   `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()`
   guesses the `id`, the `name` or the text again, as each attempt of the original does. The same

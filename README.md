@@ -99,8 +99,8 @@ Not fixed in a release of pest-plugin-browser, though some of the reports are cl
   does not support musl ([C8](#browser-connection)).
 - **Parallel runs** share one state file ([W3](#parallel-workers)), and a child of
   `pcntl_fork()` closes its parent's browser ([B3](#browser-process)).
-- **The app server** sends each file in `public/` other than a script chunked, without
-  `Content-Length` ([A4](#app-server)).
+- **The app server** sends a file in `public/` chunked, without `Content-Length`, unless its name
+  ends in `.js` ([A4](#app-server)).
 - **A `SIGTERM` to the run**, as CI sends to cancel a job, leaves the Node server running
   ([B5](#browser-process), [Pest #1825](https://github.com/pestphp/pest/issues/1825)).
 
@@ -423,8 +423,7 @@ Search for a part of the message:
 | `Expected to see text […] within element […]` | No visible element inside the element of the selector holds the text, or no element matches the selector, as in the row above. | Check the text and the selector. |
 | `… matches … elements on …; a strict locator needs one` | A Playwright selector, such as CSS, matches more than one element, in a method that needs one, as [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
 | ``The selector `…` on … is not valid`` | Playwright 1.65.1 does not parse the selector, or its engine refuses it, such as `Unknown engine "foo"` for `foo=bar` or `"level" attribute is only supported for roles` for `role=button[level=2]`. A method that runs once, such as `click()`, fails at once; any other method of the page repeats the call until the timeout, as the original does. | Fix the selector as the text after `is not valid:` says. |
-| `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. |
-| `… on … failed: …` | `Selector "…" resolved to …, <iframe> was expected`: the part before `internal:control=enter-frame` matched an element that is not an `iframe` or a `frame`. `frameLocator() matched elements in multiple frames`: a selector with `internal:control=any-frame` matched in more than one frame. | Before `enter-frame`, give a selector of the `iframe` itself, such as `#editor` or `#box >> iframe`. Narrow an `any-frame` selector to one frame, or enter that frame with `enter-frame`. |
+| `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. For a frame: `Selector "…" resolved to …, <iframe> was expected`: the part before `internal:control=enter-frame` matched an element that is not an `iframe` or a `frame`. `frameLocator() matched elements in multiple frames`: a selector with `internal:control=any-frame` matched in more than one frame. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. For a frame: Before `enter-frame`, give a selector of the `iframe` itself, such as `#editor` or `#box >> iframe`. Narrow an `any-frame` selector to one frame, or enter that frame with `enter-frame`. |
 | `…: expected …` | An option of `visit()` or `navigate()` has a value that the Playwright 1.65.1 validator refuses, such as `null` or a string for a number. The message names the path of the value, such as `viewport.width`, and what it expects, such as `colorScheme: expected one of (dark\|light\|no-preference\|no-override)`. | Give a value of the type that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. A browser with a window adds the end of its error output after `Browser logs:`, as Playwright does. | On Linux, do step 2 of [installation](#installation). Without a window, start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
 | `… has no window: chrome-headless-shell runs only headless` | `headed()`, `--headed`, `--debug` or `debug()` asks for a window, and the pinned browser, `chrome-headless-shell`, has none. | Set `CDP_BROWSER_CHROME` to a Chrome with a window, such as `/usr/bin/google-chrome` or `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, and `CDP_BROWSER_CHROMEDRIVER` to a ChromeDriver, for that run. |
@@ -488,7 +487,7 @@ The table below decides each behavior it names. This question decides any other:
 | With Laravel, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. Without Laravel, there is no app server. | in |
 | Each problem of the original in [why this exists](#why-this-exists) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
 | The `Minimal` profile by default; your own profile and your own flags in `tests/Pest.php` | in |
-| The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` name. `sorge-it/cdp-browser-installer` installs and checks it, also at the first call after `visit()`. | in |
+| The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
 | A public method that pest-plugin-browser does not have, on a class of its API that [the API of pest-plugin-browser](#the-api-of-pest-plugin-browser) lists | out |
 | A Laravel binding: a service provider, a config file or package discovery. `tests/Pest.php` sets everything. | out |
@@ -566,10 +565,10 @@ is not below that of the original, in 1 or in 4 processes.
 | pest-plugin-browser-cdp, as above | 4 | 5.6 s (5.5 to 6.2 s) | 11.8 s (11.5 to 12.8 s) | 609 MB (600 to 611 MB) | nothing |
 
 The two stacks run different versions of Chrome: the one that Playwright 1.65.2 installs, and the
-one that [`.chrome-version`](.chrome-version) of this repository pinned then, which the demo copied. The
-memory medians differ by 178 MB in 1 process and by 139 MB in 4. In 4 processes, the samples give
-these medians: Chrome 15.1 s and 443 MB with Playwright, 8.1 s and 425 MB with this package; Node
-4.7 s and 169 MB; PHP 1.5 s and 139 MB with Playwright, 1.3 s and 184 MB with this package. The
+one that [`.chrome-version`](.chrome-version) of this repository pinned then, which the demo copied.
+The memory medians differ by 178 MB in 1 process and by 139 MB in 4. In 4 processes, the samples
+give these medians: Chrome 15.1 s and 443 MB with Playwright, 8.1 s and 425 MB with this package;
+Node 4.7 s and 169 MB; PHP 1.5 s and 139 MB with Playwright, 1.3 s and 184 MB with this package. The
 medians of the parts do not add up exactly to the median of the sum. After one more run of the
 original in 1 process, a check watched the Node server for 30 s after Pest had ended. The Node
 server ended within 1 s: 5.3.0 fixed the case of dash in [B5](#browser-process).
@@ -693,7 +692,7 @@ classes of the package.
 `PendingAwaitablePage` is what `visit()` returns.
 Each method of `Webpage`, which takes each call on the page, is built; `press()` is `click()`, as
 in the original. The table lists the classes under `Api\` first, then `Browsable`,
-`Configuration` and `Playwright`, each block in alphabetical order.
+`Configuration` and `Playwright`.
 
 | Method | State |
 |---|---|
@@ -1709,10 +1708,10 @@ function. An expression that starts with `return ` fails with the syntax error o
 in the original.
 
 `typeSlowly()` focuses the element and presses the key of each character, with the delay between
-its `keydown` and `keyup`, as `type()` of Playwright with `delay`: an input that does not have the
-focus gets the caret at its start, so the text goes before the text it holds. A character without a
-key of the US layout, such as `é`, is inserted as text after the delay. One timeout covers the focus
-and every key, and, as in the original, it grows by the delay of each character.
+its `keydown` and `keyup`, as `type()` of Playwright does with `delay`: an input that does not have
+the focus gets the caret at its start, so the text goes before the text it holds. A character
+without a key of the US layout, such as `é`, is inserted as text after the delay. One timeout covers
+the focus and every key, and, as in the original, it grows by the delay of each character.
 
 `keys()` focuses the element and presses one key for each item of the array, such as
 `keys('#name', ['Tab', 'Enter'])`. It knows each key of Playwright's US layout, by its

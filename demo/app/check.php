@@ -24,7 +24,7 @@ foreach ([1, 4] as $processes) {
         }
     }
 
-    foreach (['time' => 'time', 'cpu' => 'CPU of the container'] as $key => $name) {
+    foreach (['time' => 'wall time', 'cpu' => 'CPU of the container'] as $key => $name) {
         $change = percent($original[$key], $cdp[$key]);
         $parts[] = sprintf('%s %.1f s with the original, %.1f s with this package (%+.0f%%)', $name, $original[$key], $cdp[$key], $change);
 

@@ -4,12 +4,13 @@
 
 - A click, such as `click()`, `press()` or `submit()`, and each key of `keys()` wait within their
   timeout until a navigation of the page that they started has committed, as in Playwright
-  1.65.1. So `assertDatabaseHas()` right after the post of a form finds its row.
+  1.65.1. So `assertDatabaseHas()` right after a form post finds its row.
   `noWaitAfter: true` skips the wait of a click.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes it.
 - The README drops the section "What it does not do yet": every method of the API table is built
-  or out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
+  or out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). A method no longer
+  throws ``… is not built in pest-plugin-browser-cdp yet``.
 - `select()`, `check()`, `uncheck()`, `radio()`, `clear()`, `append()`, `typeSlowly()`,
   `attach()` and `submit()` act on a form as in pest-plugin-browser 5.3.0, with Playwright's checks
   and messages. [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
@@ -70,7 +71,7 @@
   Playwright: to another document they wait for its `load` event, also when an `iframe` in it has
   its document first, and at the start or the end of the history they stay on the page. After a
   step to another document, or a step that reached the browser and ran out of time, the error of
-  the app that the document before left is dropped, as
+  the app that the previous document left is dropped, as
   [A3](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server) says.
 - `click()` and `press()` take Playwright's click options that 5.3.0 passes on, such as
   `['button' => 'right']`, and a wrong value fails with the message that Playwright's validator
@@ -139,8 +140,8 @@
 - A frame of another site, a dedicated worker and a service worker get the state of the context,
   as in Playwright 1.65.1: the network, the extra headers and the credentials, and a frame also
   the position.
-- A request for credentials that `httpCredentials` or `proxy` does not answer ends at its answer
-  401 or 407 with each build of Chrome.
+- A request for credentials that `httpCredentials` or `proxy` does not answer ends with the 401
+  of the server or the 407 of the proxy with each build of Chrome.
   [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why.
 - An option of `visit()` no longer throws ``… is not built``: each option is built or out of
@@ -197,7 +198,7 @@
   Playwright sets for `headless: false`; `Playwright::isHeadless()` follows. A window needs a Chrome
   that has one, set in `CDP_BROWSER_CHROME`: a start with `chrome-headless-shell` fails and names
   the variable, and a start on Linux without an X server fails with Playwright's message.
-  Another failed start shows the end of the error output of the browser after `Browser logs:`.
+  Another failed start shows the end of the browser's error output after `Browser logs:`.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how.
 - `slowMo()`, `--slow-mo [ms]`, `Playwright::setSlowMo()` and `Playwright::slowMo()` let each
   action that Playwright slows down wait, also after a failure, as in pest-plugin-browser 5.3.0.
@@ -211,8 +212,8 @@
 - `--browser chrome`, `Playwright::browser()`, `Playwright::setDefaultBrowserType()` and
   `Playwright::defaultBrowserType()` take Chrome with `Enums\BrowserType`, and refuse another
   browser with the `BrowserNotSupportedException` of 5.3.0. `--browser` reaches each worker of
-  `--parallel`; `--headed`, `--debug` and `--slow-mo` with `--parallel` fail at the start with an
-  `OptionNotSupportedInParallelException`, as in 5.3.0.
+  `--parallel`; `--headed`, `--debug` and `--slow-mo` with a number above 0 fail with `--parallel`
+  at the start with an `OptionNotSupportedInParallelException`, as in 5.3.0.
 - `Playwright::hasContexts()` tells whether the test opened a page, and `Playwright::forget()` ends
   the browser of the worker;
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
@@ -224,13 +225,13 @@
   of each browser test, with the steps of the test, the calls to the browser, a
   screencast, the console and the PHP stacks. A failed test keeps its trace in
   `tests/Browser/Traces`, and its failure names the file and
-  [trace.playwright.dev](https://trace.playwright.dev). Once the
-  run has ended, it opens that page, unless the run is on CI or `trace(false)` is set; on CI, the
+  [trace.playwright.dev](https://trace.playwright.dev). Once it
+  has ended, the run opens that page, unless the run is on CI or `trace(false)` is set; on CI, the
   GitHub Actions job summary lists each trace. `--trace` reaches each worker of `--parallel`.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
   and [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why the run opens no Node-based trace viewer.
-- A trace keeps a snapshot of the DOM of each frame before and after each call and at the input of
+- A trace keeps a DOM snapshot of each frame before and after each call and at the input of
   an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of another site,
   and each request of the page with its response and its body in `trace.network`. The `Network`
   domain is on only while a trace records. [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration)
@@ -244,9 +245,6 @@
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where the page of the component differs from 5.3.0.
-- Each method of pest-plugin-browser is built or out of
-  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). A method no longer throws
-  ``… is not built in pest-plugin-browser-cdp yet``.
 - When a trace fails to stop at the end of the run, the run still lists the saved traces on CI or
   opens the trace viewer, and then fails with the error of the stop.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) describes the
@@ -262,15 +260,15 @@
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns
   about a read right after an action of a state that the page sets in a later frame or task, and
   shows an assertion that waits for it.
-- Five headings of the README have new names, and a link to an old name opens the top of the
-  README: "The context of a page" is now
-  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context), "The flags of
-  the browser" is [Browser flags](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-flags),
+- Four headings of the README have new names, and a link to an old name opens the top of the
+  README: "The flags of the browser" is now
+  [Browser flags](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-flags),
   "The app server" is [App server](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server),
   "The browser process" is
   [Browser process](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-process), and "The
   connection to the browser" is
   [Browser connection](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-connection).
+  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context) is new.
 
 ## 0.1.1 - 2026-12-11
 
@@ -279,8 +277,9 @@
   and the column State of [the API table](https://github.com/sorge-it/pest-plugin-browser-cdp#the-api-of-pest-plugin-browser)
   name what is missing.
 
-## 0.1.0 - 2026-12-11
+## 0.1.0 - 2026-12-11 (withdrawn)
 
-The first public release. pest-plugin-browser-cdp runs Pest browser tests without Node or
-Playwright: PHP drives Chrome or Chromium over the Chrome DevTools Protocol. It replaces
-pest-plugin-browser 4.x and 5.x below 5.4, on PHP 8.4 or later, with Pest 4.4 or later or Pest 5.
+The first public release, withdrawn the same day; 0.1.1 replaces it. pest-plugin-browser-cdp runs
+Pest browser tests without Node or Playwright: PHP drives Chrome or Chromium over the Chrome
+DevTools Protocol. It replaces pest-plugin-browser 4.x and 5.x below 5.4, on PHP 8.4 or later, with
+Pest 4.4 or later or Pest 5.

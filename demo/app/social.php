@@ -43,9 +43,9 @@ if (! $original['passed'] || ! $cdp['passed'] || min($original['time'], $origina
 echo "\033[?25l\033[H\033[2J\n";
 echo "  📦 \033[1;35mpest-plugin-browser-cdp\033[0m\033[1m: Pest browser tests without Node or Playwright\033[0m\n";
 echo "  \033[2m# Replaces pest-plugin-browser 4.x and 5.x below 5.4\033[0m\n\n";
-echo "  pest-plugin-browser 5.3.0 + Playwright on Node\n";
+echo "  pest-plugin-browser 5.3.0 + Playwright on Node, Chrome {$original['chrome']}\n";
 echo '    '.numbers($original, '31')."\n\n";
-echo "  pest-plugin-browser-cdp, no Node\n";
+echo "  pest-plugin-browser-cdp, no Node, Chrome {$cdp['chrome']}\n";
 echo '    '.numbers($cdp, '32', $original)."\n\n";
 echo "  \033[2m# The same ".(int) $cdp['tests']." tests in 4 processes, medians of {$cdp['runs']} runs\033[0m\n";
-echo "  \033[2m# Docker with {$cdp['cpus']} CPUs, Chrome {$original['chrome']} and {$cdp['chrome']}, demo/output/measure.txt\033[0m\n";
+echo "  \033[2m# Docker with {$cdp['cpus']} CPUs, demo/output/measure.txt\033[0m\n";

@@ -67,12 +67,15 @@ function tree(int $root): array
 
 /**
  * The program of a process: PHP, Node, Chrome, or the name of its executable; empty when it has
- * ended. The executable, not comm: Node 24 names its main thread, and so comm, MainThread.
+ * ended. The executable before comm: Node 24 names its main thread, and so comm, MainThread.
  */
 function program(int $pid): string
 {
+    // A zombie has no executable left, and a replaced one ends in " (deleted)": then comm.
     $exe = @readlink('/proc/'.$pid.'/exe');
-    $name = $exe === false ? '' : basename($exe);
+    $name = $exe === false
+        ? trim((string) @file_get_contents('/proc/'.$pid.'/comm'))
+        : basename(preg_replace('/ \(deleted\)$/', '', $exe));
 
     return match (true) {
         str_starts_with($name, 'php') => 'PHP',

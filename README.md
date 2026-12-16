@@ -551,7 +551,7 @@ differ from the table, and their CPU time is that of the samples. The GIF's last
 medians of the table in 4 processes. The table shows the median and the range of five runs of each
 stack in 1 Pest process and in 4 (`--parallel --processes=4`), made without the recording, from
 [`demo/output/measure.txt`](demo/output/measure.txt) (2026-12-16). That file also holds the
-versions: Debian 13 on arm64, where `/bin/sh` is dash, PHP 8.4.28 and Pest 5.4.0. The
+versions: Debian 13 on arm64, where `/bin/sh` is dash, PHP 8.4.28, Node 24.24.0 and Pest 5.4.0. The
 [`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
 runs the same measurement on x64 each week and for each change to the package or the demo, keeps
 its `measure.txt` as an artifact, and fails when the median wall time or CPU time of this package
@@ -565,14 +565,15 @@ is not below that of the original, in 1 or in 4 processes.
 | pest-plugin-browser-cdp, as above | 4 | 5.4 s (5.4 to 5.6 s) | 11.0 s (10.9 to 11.7 s) | 598 MB (583 to 608 MB) | nothing |
 
 Both stacks run the same Chrome: the Chrome for Testing that Playwright 1.65.2 installs, which
-[`demo/app/cdp/.chrome-version`](demo/app/cdp/.chrome-version) pins for this package. Playwright
-runs on Node 24 LTS, one of the versions that Playwright 1.65 supports. The memory medians differ
-by 208 MB in 1 process and by 182 MB in 4. In 4 processes, the samples give these medians: Chrome
-13.9 s and 440 MB with Playwright, 7.6 s and 415 MB with this package; Node 3.1 s and 200 MB; PHP
-1.4 s and 139 MB with Playwright, 1.2 s and 184 MB with this package. The medians of the parts do
-not add up exactly to the median of the sum. After one more run of the original in 1 process, a
-check watched the Node server for 30 s after Pest had ended. The Node server ended within 1 s:
-5.3.0 fixed the case of dash in [B5](#browser-process).
+[`demo/app/cdp/.chrome-version`](demo/app/cdp/.chrome-version) pins for this package;
+`measure.php` stops when the two Chromes differ. Playwright runs on Node 24 LTS, one of 22, 24 and
+26 that [Playwright's docs](https://playwright.dev/docs/intro) list as of 2026-12-16. The memory
+medians differ by 208 MB in 1 process and by 182 MB in 4. In 4 processes, the samples give these
+medians: Chrome 13.9 s and 440 MB with Playwright, 7.6 s and 415 MB with this package; Node 3.1 s
+and 200 MB; PHP 1.4 s and 139 MB with Playwright, 1.2 s and 184 MB with this package. The medians
+of the parts do not add up exactly to the median of the sum. After one more run of the original in
+1 process, a check watched the Node server for 30 s after Pest had ended. The Node server ended
+within 1 s: 5.3.0 fixed the case of dash in [B5](#browser-process).
 
 **Chrome CPU time in a private app.** On 2026-10-28, a Laravel app with 246 browser tests ran with
 3 workers, once with Playwright and once with this package. The app is private, so these runs

@@ -103,7 +103,7 @@ echo '             ', command(escapeshellarg($playwrightChrome).' --version'), "
 // squash merge of a change to the demo or the docs alone. Changes to these files that are not
 // committed add "with changes".
 $git = 'git -c safe.directory=* -C '.escapeshellarg(dirname(__DIR__, 2));
-$installed = ' -- src composer.json .chrome-version';
+$installed = ' -- src composer.json';
 $commit = command($git.' log -1 --format=%H'.$installed).(command($git.' status --porcelain'.$installed) === '' ? '' : ' with changes');
 echo 'cdp:         pestphp/pest ', package('cdp', 'pestphp/pest'), ', sorge-it/pest-plugin-browser-cdp at ', $commit, "\n";
 echo '             ', command(escapeshellarg($cdpChrome).' --version'), "\n\n";

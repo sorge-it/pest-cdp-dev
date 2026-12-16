@@ -21,12 +21,14 @@ help: ## Show the targets
 build: ## Build the image: VHS with PHP 8.4, Node and Composer
 	docker build -q -t $(IMAGE) $(CURDIR)
 
-# Pest finds a test only below the project, so each stack gets a copy of app/tests.
+# Pest finds a test only below the project, so each stack gets a copy of app/tests. So that both
+# stacks run the same Chrome, app/cdp/.chrome-version pins the Chrome for Testing that the
+# Playwright of app/original/package.json installs.
 install: build ## Install both stacks and their browsers: pest-plugin-browser with Playwright, and this package from this checkout
 	$(RUN) sh -c 'cd original && rm -rf vendor composer.lock node_modules package-lock.json tests && cp -R ../tests . \
 		&& composer install --no-interaction --no-progress -q \
 		&& npm install --no-audit --no-fund --loglevel=error && npx playwright install --only-shell chromium'
-	$(RUN) sh -c 'cd cdp && rm -rf vendor composer.lock tests && cp -R ../tests . && cp ../../../.chrome-version . \
+	$(RUN) sh -c 'cd cdp && rm -rf vendor composer.lock tests && cp -R ../tests . \
 		&& composer install --no-interaction --no-progress -q && vendor/bin/cdp-browser install'
 
 preflight: install ## Check that both stacks pass the tests before a measurement or a recording
@@ -59,4 +61,4 @@ all: measure gif png ## Measure, then record both
 
 clean: ## Remove the installed stacks and their browsers
 	rm -rf app/.cache app/original/vendor app/original/composer.lock app/original/node_modules app/original/package-lock.json \
-		app/original/tests app/cdp/vendor app/cdp/composer.lock app/cdp/.chrome-version app/cdp/tests
+		app/original/tests app/cdp/vendor app/cdp/composer.lock app/cdp/tests

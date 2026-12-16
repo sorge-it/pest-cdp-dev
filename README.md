@@ -564,10 +564,10 @@ is not below that of the original, in 1 or in 4 processes.
 | pest-plugin-browser-cdp of 2026-12-15, Chrome for Testing 160.0.8195.19 | 1 | 16.1 s (15.8 to 16.2 s) | 10.4 s (10.3 to 10.5 s) | 252 MB (249 to 255 MB) | nothing |
 | pest-plugin-browser-cdp, as above | 4 | 5.6 s (5.5 to 6.2 s) | 11.8 s (11.5 to 12.8 s) | 609 MB (600 to 611 MB) | nothing |
 
-The two stacks run different versions of Chrome: the one that Playwright 1.65.2 installs, and the
-one that [`.chrome-version`](.chrome-version) of this repository pinned then, which the demo copied.
-The memory medians differ by 178 MB in 1 process and by 139 MB in 4. In 4 processes, the samples
-give these medians: Chrome 15.1 s and 443 MB with Playwright, 8.1 s and 425 MB with this package;
+Both stacks run the same Chrome: the Chrome for Testing that Playwright 1.65.2 installs, which
+[`demo/app/cdp/.chrome-version`](demo/app/cdp/.chrome-version) pins for this package. Playwright
+runs on Node 24 LTS, one of the versions that Playwright 1.65 supports. The memory medians differ
+by 178 MB in 1 process and by 139 MB in 4. In 4 processes, the samples give these medians: Chrome 15.1 s and 443 MB with Playwright, 8.1 s and 425 MB with this package;
 Node 4.7 s and 169 MB; PHP 1.5 s and 139 MB with Playwright, 1.3 s and 184 MB with this package. The
 medians of the parts do not add up exactly to the median of the sum. After one more run of the
 original in 1 process, a check watched the Node server for 30 s after Pest had ended. The Node

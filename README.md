@@ -429,7 +429,7 @@ Search for a part of the message:
 | `… has no window: chrome-headless-shell runs only headless` | `headed()`, `--headed`, `--debug` or `debug()` asks for a window, and the pinned browser, `chrome-headless-shell`, has none. | Set `CDP_BROWSER_CHROME` to a Chrome with a window, such as `/usr/bin/google-chrome` or `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, and `CDP_BROWSER_CHROMEDRIVER` to its ChromeDriver, for that run. |
 | `Looks like you launched a headed browser without having a XServer running` | A browser with a window started on Linux without an X server, such as in a container. The message is Playwright's. | Run Pest under `xvfb-run`, or without `headed()`, `--headed`, `--debug` and `debug()`. |
 | `The specified browser type is not supported` | `--browser`, `Playwright::setDefaultBrowserType()` or `Playwright::browser()` got a browser other than Chrome, such as `firefox`. | Give `--browser chrome`, or leave the option out. |
-| `… is not supported when running tests in parallel` | `--headed`, `--debug`, `--diff` or `--slow-mo` with a number above 0, or the same setting in `tests/Pest.php`, in a run with `--parallel`, as in 5.3.0. | Run without `--parallel`, or without the option. |
+| `… is not supported when running tests in parallel` | `--headed`, `--debug`, `--diff` or `--slow-mo` other than `--slow-mo 0`, or the same setting in `tests/Pest.php`, in a run with `--parallel`, as in 5.3.0. | Run without `--parallel`, or without the option. |
 | `Error setting storage state:` | The option `storageState` of `visit()` has a cookie that Playwright refuses, such as one without `url` and without `domain` and `path`, a credential with a `signCount` below 0, or a database or a file that the browser does not take. The line after it names the cause, as Playwright does. | Fix the value that the second line names. |
 | `Attempted to fetch page information in multiple pages` | A call on the pages of `visit()` with a list of URLs gave something other than a page, such as the value of `url()` or `script()`. | Take the list apart and call it on one page: `[$home, $about] = visit(['/', '/about'])`. |
 | `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase`; see step 5 of [installation](#installation). Without Laravel, give a full URL. |
@@ -465,9 +465,9 @@ Do not use it for:
 The package lets a pest-plugin-browser test run unchanged, with Chrome or Chromium and without
 Node.
 
-The reference is the original, pest-plugin-browser 5.3.0, with the peer of each layer that
-[peers](#peers) names. On Pest 4 the package behaves as on Pest 5: where 4.3.1 differs from 5.3.0,
-it follows 5.3.0.
+The reference is the original, pest-plugin-browser 5.3.0, with the peers of each layer in the
+order that [peers](#peers) gives. On Pest 4 the plugin behaves as on Pest 5: where 4.3.1 differs
+from 5.3.0, it follows 5.3.0. Pest's own messages and snapshots follow the installed Pest.
 Where the scope and the reference disagree, the scope wins.
 
 The table below decides each behavior it names. This question decides any other:
@@ -475,8 +475,8 @@ The table below decides each behavior it names. This question decides any other:
 > Is it something that a test, with Chrome or Chromium, can call or see through the API of
 > pest-plugin-browser: the methods [its table](#the-api-of-pest-plugin-browser) lists,
 > `Support\Selector` and the command-line options of the original? Yes: in scope, as the first
-> peer of its layer with a rule for the case does it ([peers](#peers)), and where no other peer has
-> a rule, as the original does it. No: out of scope, not replicated. In scope, the package differs
+> peer of its layer with a rule for the case does it ([peers](#peers)); the original is the last
+> peer of each layer. No: out of scope, not replicated. In scope, the package differs
 > from that only to save memory or CPU, to gain speed, to simplify the build, to run without Node,
 > to solve a known problem of the original or a fault in its code, to name the cause of a failure
 > or to close a security hole, with its reason in the README.
@@ -652,7 +652,7 @@ A test that calls `debug()` on its page runs alone, with a window, and waits the
 `dd()` prints the HTML of the page and ends the run; `shell()` and `tinker()` open Pest's shell,
 which needs the Laravel app of the test. The actions that wait for `slowMo` are those that
 Playwright slows down, such as `click()`, `fill()`, `hover()`, a key and `navigate()`; a read or an
-assertion does not wait. `--headed`, `--debug`, `--diff` and `--slow-mo` with a number above 0 do
+assertion does not wait. `--headed`, `--debug`, `--diff` and `--slow-mo` other than `--slow-mo 0` do
 not run with `--parallel`, as in 5.3.0; `--browser chrome`, `--dark`, `--light` and `--trace` reach
 each worker. `withHost()` of a page and the option `host` of `visit()` win over the host of
 `pest()->browser()->withHost()`, and `withHost(null)` takes it back.
@@ -665,8 +665,8 @@ call with its source. The snapshots come before and after each call, and at the 
 key or another input; a call of the keyboard or the mouse has none before it, and `title()` has
 none. A failed test keeps its traces in `tests/Browser/Traces`: `<test>.zip` for its first URL,
 `<test>-2.zip` for its second, and so on. Its failure names the file; a passed test keeps none,
-and the first browser test of a run removes the traces of the previous run. Once it has ended, the
-run opens [trace.playwright.dev](https://trace.playwright.dev), the Playwright trace viewer, with
+and the first browser test of a run removes the traces of the previous run. When the run has ended,
+it opens [trace.playwright.dev](https://trace.playwright.dev), the Playwright trace viewer, with
 `open` or `xdg-open`; drop the file onto the page, which reads it in the browser and uploads
 nothing. `trace(false)` keeps the traces and opens nothing. On CI, the run opens nothing and lists
 each trace in the GitHub Actions job summary; upload `tests/Browser/Traces` as an
@@ -969,7 +969,9 @@ both. The range ends before 5.4.0: a project that asks for 5.4 gets a conflict f
 missing method. The public API is each method that
 [the API of pest-plugin-browser](#the-api-of-pest-plugin-browser) marks `built`,
 `Support\Selector`, and the settings of this package (`Chromium`, `Limits`, `Profiles\Flag`,
-`Profiles\Minimal` and `Profiles\Profile`). Everything else is `@internal`.
+`Profiles\Minimal` and `Profiles\Profile`). `Configuration`, `Playwright` and the enums and
+exceptions of that API carry `@internal`, as in 5.3.0; their methods marked `built` are public all
+the same. Everything else is `@internal`.
 The classes under `Playwright\` keep the names of pest-plugin-browser where it has them, and some of
 them port Playwright code (Apache-2.0) to PHP; no Node server runs. The parts in this table
 except `Api\AwaitableWebpage` and `SorgeIt\HttpServer` are internal; their names can change in any
@@ -1441,13 +1443,13 @@ package solves a known problem of the original.
 
 | # | What the package does | Peer | Original |
 |---|---|---|---|
-| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. The other calls that 5.3.0 runs once, `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()`, run once as well. The list below the table names the calls that are retried. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
+| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()` run once as well, as in 5.3.0. The list below the table names the calls that are retried. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
 | R2 | Each attempt of a retry has the time that is left, but at least 1 s and twice the time of the slowest attempt before it, so a call that takes more than 1 s still ends. 5.3.0 gives each attempt the time that is left, at least 1 ms (#276); 5.2.0 cuts each attempt at 1 s. | pest-plugin-browser | [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276) |
 | R3 | An attempt that fails resets the assertion count without a deprecation, as in 5.3.0. | pest-plugin-browser | [pest-plugin-browser #253](https://github.com/pestphp/pest-plugin-browser/pull/253) |
 | R4 | A call that fails counts one assertion, as a PHPUnit assertion does, so Pest does not also report the test as risky, as in 5.3.0 (#298, #341). 5.2.0 counts none for a check that fails without `expect()`, such as `assertSee()`. | pest-plugin-browser | [pest-plugin-browser #298](https://github.com/pestphp/pest-plugin-browser/pull/298), [pest-plugin-browser #341](https://github.com/pestphp/pest-plugin-browser/pull/341) |
 | R5 | `assertNoJavaScriptErrors()` fails on an uncaught error and on an unhandled rejection, and names each. As in 5.3.0, the page reports each error, rejection and `console.log()` to PHP through a binding (#317): an error before a navigation or a reload counts, and page code cannot empty the list; Pest #1899 reports that 5.0.1 does not fail even on an uncaught error it records. | pest-plugin-browser | [Pest #1899](https://github.com/pestphp/pest/issues/1899), [pest-plugin-browser #255](https://github.com/pestphp/pest-plugin-browser/pull/255), [pest-plugin-browser #317](https://github.com/pestphp/pest-plugin-browser/pull/317) |
 
-These calls are retried:
+On the calls that are retried:
 
 - `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `radio()`, `attach()` and
   `hover()` are retried, as in 4.3.1 and 5.3.0, also after the action fails, such as `check()` of

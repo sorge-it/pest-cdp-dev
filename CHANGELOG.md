@@ -212,8 +212,8 @@
 - `--browser chrome`, `Playwright::browser()`, `Playwright::setDefaultBrowserType()` and
   `Playwright::defaultBrowserType()` take Chrome with `Enums\BrowserType`, and refuse another
   browser with the `BrowserNotSupportedException` of 5.3.0. `--browser` reaches each worker of
-  `--parallel`; `--headed`, `--debug` and `--slow-mo` with a number above 0 fail with `--parallel`
-  at the start with an `OptionNotSupportedInParallelException`, as in 5.3.0.
+  `--parallel`; `--headed`, `--debug` and `--slow-mo` other than `--slow-mo 0` fail with
+  `--parallel` at the start with an `OptionNotSupportedInParallelException`, as in 5.3.0.
 - `Playwright::hasContexts()` tells whether the test opened a page, and `Playwright::forget()` ends
   the browser of the worker;
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
@@ -225,8 +225,8 @@
   of each browser test, with the steps of the test, the calls to the browser, a
   screencast, the console and the PHP stacks. A failed test keeps its trace in
   `tests/Browser/Traces`, and its failure names the file and
-  [trace.playwright.dev](https://trace.playwright.dev). Once it
-  has ended, the run opens that page, unless the run is on CI or `trace(false)` is set; on CI, the
+  [trace.playwright.dev](https://trace.playwright.dev). When the
+  run has ended, it opens that page, unless the run is on CI or `trace(false)` is set; on CI, the
   GitHub Actions job summary lists each trace. `--trace` reaches each worker of `--parallel`.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
   and [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
@@ -260,15 +260,17 @@
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns
   about a read right after an action of a state that the page sets in a later frame or task, and
   shows an assertion that waits for it.
-- Four headings of the README have new names, and a link to an old name opens the top of the
-  README: "The flags of the browser" is now
+- The title and four headings of the README have new names, and a link to an old name opens the
+  top of the README: the title is now "Pest browser tests without Node or Playwright", "The flags
+  of the browser" is now
   [Browser flags](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-flags),
   "The app server" is [App server](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server),
   "The browser process" is
   [Browser process](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-process), and "The
   connection to the browser" is
   [Browser connection](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-connection).
-  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context) is new.
+  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context) and
+  [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) are new.
 
 ## 0.1.1 - 2026-12-11
 

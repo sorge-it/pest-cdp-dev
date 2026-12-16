@@ -109,7 +109,8 @@
   options `geolocation` and `permissions` of `visit()` take Playwright's values and fail with
   its messages.
 - `offline()` and `online()` take the pages of the context off the network and back, and the
-  option `offline` of `visit()` opens a page without the network, as `setOffline()` of Playwright.
+  option `offline` of `visit()` opens a page without the network, as `setOffline()` of Playwright
+  does.
 - `visit()` takes a list of URLs, as in pest-plugin-browser 5.3.0: a call goes to each page, and
   `[$first, $second] = visit([...])`, `foreach` and `$pages[1]` give one page, and `count()` their
   number.
@@ -226,7 +227,7 @@
   screencast, the console and the PHP stacks. A failed test keeps its trace in
   `tests/Browser/Traces`, and its failure names the file and
   [trace.playwright.dev](https://trace.playwright.dev). When the
-  run has ended, it opens that page, unless the run is on CI or `trace(false)` is set; on CI, the
+  run has ended, it opens that page, unless the run is in CI or `trace(false)` is set; in CI, the
   GitHub Actions job summary lists each trace. `--trace` reaches each worker of `--parallel`.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
   and [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
@@ -245,7 +246,7 @@
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where the page of the component differs from 5.3.0.
-- When a trace fails to stop at the end of the run, the run still lists the saved traces on CI or
+- When a trace fails to stop at the end of the run, the run still lists the saved traces in CI or
   opens the trace viewer, and then fails with the error of the stop.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) describes the
   trace.
@@ -258,7 +259,7 @@
   [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
   names the filter.
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns
-  about a read right after an action of a state that the page sets in a later frame or task, and
+  about reading, right after an action, a state that the page sets in a later frame or task, and
   shows an assertion that waits for it.
 - The title and four headings of the README have new names, and a link to an old name opens the
   top of the README: the title is now "Pest browser tests without Node or Playwright", "The flags

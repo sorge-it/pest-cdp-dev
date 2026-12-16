@@ -15,14 +15,15 @@ needs `curl`, `unzip` and `zipinfo`.
 
 ```sh
 composer install
+sudo "$(command -v php)" vendor/bin/cdp-browser deps  # Linux only
 vendor/bin/cdp-browser install
 composer test
 ```
 
-On a Linux that [the installer supports](https://github.com/sorge-it/cdp-browser-installer#compatibility),
-run `sudo "$(command -v php)" vendor/bin/cdp-browser deps` before the first test: it installs the
-browser's system libraries. On another Linux, see [the
-installer](https://github.com/sorge-it/cdp-browser-installer). On macOS, skip it.
+`deps` installs the browser's system libraries on a Linux that
+[the installer supports](https://github.com/sorge-it/cdp-browser-installer#compatibility). On
+another Linux, see [the installer](https://github.com/sorge-it/cdp-browser-installer). On macOS,
+skip `deps`.
 
 The suite drives a real browser: the `chrome-headless-shell` of `.chrome-version`. If you skip
 `vendor/bin/cdp-browser install`, the first test installs it. On Alpine and other musl systems, see
@@ -52,7 +53,9 @@ Debian 13 (x64), and on Alpine Linux for musl (x64, arm64, with the system's Chr
   Xdebug.
 - `composer test:mutation` runs mutation testing on `src/`, one mutant after the other, and needs
   pcov. It fails below a score of 99%. It takes far longer than `composer test`; the `mutation`
-  workflow runs it each week.
+  workflow runs it each week. In a mutant run on a file of `src/`, `Support\Aliases` sets the
+  aliases when the package's Pest plugin boots, so the class of that file loads from the mutant.
+  `Plugin` loads earlier, when Pest creates its plugins, so its mutants run as the original.
 - `composer lint` runs Rector, then Pint, and fixes what they find.
 
 The `tests` workflow runs on each pull request, on `main`, on each tag `v*` and each week. The

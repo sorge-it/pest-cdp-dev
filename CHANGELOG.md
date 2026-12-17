@@ -129,14 +129,15 @@
   describes each. `clientCertificates` and `recordVideo` are out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `extraHTTPHeaders`, `httpCredentials`, `proxy` and `storageState` act as in Playwright 1.65.1,
-  with their checks and messages. The proxy takes the loopback only as `shouldProxyLoopback()`
-  does, and `storageState` sets the cookies, `localStorage`, IndexedDB, OPFS and the WebAuthn
-  credentials. [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
+  with their checks and messages. The proxy takes the loopback only as `shouldProxyLoopback()` does,
+  and `storageState` sets the cookies, `localStorage`, IndexedDB, OPFS and the WebAuthn credentials.
+  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes each, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-  names how the WebAuthn credentials and the requests with credentials differ from Playwright.
-  With `httpCredentials` or the credentials of `proxy`, a request of the page reaches the server
-  when the test calls the browser again; [rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests)
+  names how the WebAuthn credentials and the requests with credentials differ from Playwright. With
+  `httpCredentials` or the credentials of `proxy`, a request of the page reaches the server when the
+  test calls the browser again;
+  [rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests)
   names the call to make before a check of the server.
 - A frame of another site, a dedicated worker and a service worker get the state of the context,
   as in Playwright 1.65.1: the network, the extra headers and the credentials, and a frame also
@@ -225,16 +226,18 @@
   `Playwright::shouldTrace()` and `Playwright::shouldOpenTraces()` record a Playwright 1.65.1 trace
   of each browser test, with the steps of the test, the calls to the browser, a screencast, the
   console and the PHP stacks. A failed test keeps its trace in `tests/Browser/Traces`, and its
-  failure names the file and [trace.playwright.dev](https://trace.playwright.dev). After the run,
-  the package opens that page, except in CI or with `trace(false)`; in CI, the GitHub Actions job
-  summary lists each trace. When a trace fails to stop, the run still lists or
-  opens the saved traces, and then fails with the error of the stop. `--trace` reaches each worker
-  of `--parallel`. A trace keeps a DOM snapshot of each frame before and after each call and at the
+  failure names the file and
+  [trace.playwright.dev](https://trace.playwright.dev).
+  After the run, the package opens that page, except in CI or with `trace(false)`; in CI, the GitHub
+  Actions job summary lists each trace. When a trace fails to stop, the package still lists or opens
+  the saved traces, and then fails with the error of the stop. `--trace` reaches each worker of
+  `--parallel`. A trace keeps a DOM snapshot of each frame before and after each call and at the
   input of an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of
   another site, and each request of the page with its response and its body in `trace.network`. The
   `Network` domain is on only while a trace records.
-  [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
-  and [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration)
+  shows how, and
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why the run opens no Node-based trace viewer and where the snapshots differ from
   Playwright's.
 - `Livewire::test()` opens a Livewire component on a page of its own, and `assertSet()`,

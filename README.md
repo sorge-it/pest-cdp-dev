@@ -388,7 +388,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Start a container with an init process, such as `docker run --init` or `init: true` in Docker Compose | Each browser start leaves zombie processes when process 1, such as `tail -f /dev/null`, does not reap them. |
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under the `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A8 and A9](#app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
-| With Laravel, and with `httpCredentials` or the credentials of `proxy` for any app, make a call on the page, such as `assertSee()`, between an action that sends `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()` | The app server of Laravel answers a request only while the test process waits for the browser, and with credentials, Chrome holds each request of the page until the test process reads the browser again: the check runs before the request reaches the server. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
+| With Laravel, and with `httpCredentials` or the credentials of `proxy` for any app, make a call on the page, such as `assertSee()`, between an action that sends `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()` | The app server answers a request only while the test process waits for the browser, and with credentials, Chrome holds each request of the page until the test process reads the browser again: the check runs before the request reaches the server. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
 | After an action, check a state that the page sets in a later frame or task, such as Alpine's `x-show` with `x-transition` or a CSS transition, with an assertion of the page, such as `assertVisible()` or `assertScript()`: it checks again in the browser until the timeout, as the example below shows | `script()`, `text()`, `value()` and `attribute()` read once, and can read before the page has set the state. In the original, each call goes through the Node server, so the same read can pass there by chance. |
 
 The menu of
@@ -534,8 +534,8 @@ documentation and source; the demo numbers come from [measurements](#measurement
 pest-plugin-browser 5.3.0 and Playwright 1.65.2, and with this package. Each file opens a product
 and goes back and forward, adds it to the cart, and checks it out with a form. `php -S` serves the
 shop outside Pest, so the CPU time and the memory do not include an app server. The demo lives in
-[`demo/`](demo) and runs in Docker with 4 CPUs, as many as a GitHub-hosted Linux runner has for a
-public repository.
+[`demo/`](https://github.com/sorge-it/pest-plugin-browser-cdp/tree/main/demo)
+and runs in Docker with 4 CPUs, as many as a GitHub-hosted Linux runner has for a public repository.
 
 The CPU time is that of the container: `demo/app/measure.php` reads its cgroup's CPU counter before
 and after each run, and subtracts the CPU time of the shop and of `demo/app/run.php`, which starts
@@ -941,9 +941,9 @@ always uses Dusk. The package does not require livewire/livewire. As in 5.3.0, a
 ## How it works
 
 [Differences on purpose](#differences-on-purpose) lists where the package behaves differently from
-the original. The rule tables, from [App server](#app-server) to
-[Browser connection](#browser-connection), list each solved problem with its test.
-[Peers](#peers) says which project decides a behavior.
+the original or Playwright; [browser flags](#browser-flags) names P1 to P4. The rule tables, from
+[App server](#app-server) to [Browser connection](#browser-connection), list each solved problem
+with its test. [Peers](#peers) says which project decides a behavior.
 
 ### Peers
 
@@ -1089,13 +1089,13 @@ comes before each setting of the chain.
   whole loopback past the proxy. A server without a scheme, such as `127.0.0.1:3128`, is `http`.
   A SOCKS proxy fails with credentials, as in Playwright.
 - **Storage state.** `storageState` takes the state that `storageState()` of Playwright gives, as
-  an array: `cookies`, `origins` with the `localStorage`, the IndexedDB databases and the OPFS
-  files of each origin, and the WebAuthn `credentials`. As in Playwright, the context gets the
-  cookies, then a temporary page of the context opens each origin, answers each of its requests
-  with an empty page, writes the storage of that origin and closes. A credential with empty keys
-  gets a new pair, and with an empty `id` or `userHandle` 16 random bytes. Each page of the context
-  has the credentials in a Chrome virtual authenticator. A path of a file fails, as in 5.3.0, with
-  `storageState: expected object, got string`; read the file with `json_decode()` first.
+  an array: `cookies`, `origins` with the `localStorage`, the IndexedDB databases and the OPFS files
+  of each origin, and the WebAuthn `credentials`. As in Playwright, the context gets the cookies,
+  then one temporary page of the context opens each origin in turn, with an empty page for each of
+  its requests, writes the storage of that origin, and closes after the last one. A credential with
+  empty keys gets a new pair, and with an empty `id` or `userHandle` 16 random bytes. Each page of
+  the context has the credentials in a Chrome virtual authenticator. A path of a file fails, as in
+  5.3.0, with `storageState: expected object, got string`; read the file with `json_decode()` first.
 - **Frames and workers.** A frame of another site, which runs in a process of its own, each
   dedicated worker of a page and each service worker of the context get the state of the context,
   as in Playwright: offline, the extra headers and the HTTP authentication credentials. A frame
@@ -1857,7 +1857,7 @@ be written leaves the failure of the comparison, with the reason. The page has t
 shows the diff of pixelmatch, with each different pixel in red, and `Slider` lays the new
 screenshot over the snapshot, with a slider between them. Each screenshot is inside the page, so it
 opens without the snapshots. With `--diff`, `pest()->browser()->diff()` or
-`assertScreenshotMatches(openDiff: true)`, the run opens the view with `open` on macOS or
+`assertScreenshotMatches(openDiff: true)`, the package opens the view with `open` on macOS or
 `xdg-open` elsewhere, with the path as its one argument and without a shell, and the output of the
 program goes nowhere; `openDiff: false` keeps it closed.
 A missing program fails nothing. `--diff` or `diff()` with `--parallel` fails at the start with the
@@ -1865,8 +1865,10 @@ A missing program fails nothing. `--diff` or `diff()` with `--parallel` fails at
 
 ## Security
 
-The package runs the tests of your project. It trusts the code of the tests, your app and the
-pages the tests visit. Report a vulnerability as [SECURITY.md](.github/SECURITY.md) says.
+The package runs the tests of your project. It trusts the code of the tests, your app and the pages
+the tests visit. Report a vulnerability as
+[SECURITY.md](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/.github/SECURITY.md)
+says.
 
 - **On Linux, the renderer runs without Chrome's sandbox.** The `Minimal` profile starts the
   browser with `--no-sandbox` there, because most containers give Chrome no user namespace for the

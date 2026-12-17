@@ -57,7 +57,7 @@
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
 - `fill()` and the read of a checked state take the implicit role of an element for
-  `aria-readonly` and `aria-checked`, as Playwright does, such as that of a `th` of a column.
+  `aria-readonly` and `aria-checked`, as Playwright does, such as the `columnheader` role of a `th`.
 - `assertUrlIs()`, `assertPathBeginsWith()`, `assertPathContains()`, `assertPathEndsWith()`,
   `assertPathIsNot()`, `assertSchemeIs()`, `assertSchemeIsNot()`, `assertHostIs()`,
   `assertHostIsNot()`, `assertPortIs()`, `assertPortIsNot()`, `assertFragmentIs()`,
@@ -78,7 +78,7 @@
   gives.
   `rightClick()`, `drag()`, `withKeyDown()`, `pressAndWaitFor()`, `waitForKey()` and `wait()`
   without seconds work as in pest-plugin-browser 5.3.0, with the mouse and the keyboard of
-  Playwright: `drag()` gets the drag events of HTML from Chrome, and the waits for a key let the app
+  Playwright: `drag()` gets HTML drag events from Chrome, and the waits for a key let the app
   answer the page.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
@@ -134,9 +134,9 @@
   credentials. [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes each, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-  names how the WebAuthn credentials differ from Playwright. With `httpCredentials` or the
-  credentials of `proxy`, a request of the page reaches the server when the test calls the
-  browser again; [rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests)
+  names how the WebAuthn credentials and the requests with credentials differ from Playwright.
+  With `httpCredentials` or the credentials of `proxy`, a request of the page reaches the server
+  when the test calls the browser again; [rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests)
   names the call to make before a check of the server.
 - A frame of another site, a dedicated worker and a service worker get the state of the context,
   as in Playwright 1.65.1: the network, the extra headers and the credentials, and a frame also
@@ -167,17 +167,17 @@
   [License](https://github.com/sorge-it/pest-plugin-browser-cdp#license) and
   [`THIRD-PARTY-NOTICES.md`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/THIRD-PARTY-NOTICES.md)
   name each.
-- `screenshotElement()` saves a picture of one element as Playwright does with its defaults, which
-  pest-plugin-browser 5.3.0 sends: once it is visible and stable, in device pixels, with the
+- `screenshotElement()` saves a screenshot of one element as Playwright does with its defaults,
+  which pest-plugin-browser 5.3.0 sends: once it is visible and stable, in device pixels, with the
   animations running. A selector without a match fails at once, as in 5.3.0, and the message names
   the selector.
 - `assertScreenshotMatches()` prepares the page as pest-plugin-browser 5.3.0 does and stores the
-  picture as a Pest snapshot. A picture whose bytes differ goes through the comparison of
+  screenshot as a Pest snapshot. A screenshot whose bytes differ goes through the comparison of
   Playwright 1.65.1, with pixelmatch and the values of 5.3.0, and fails with Playwright's
   message. The comparison runs in PHP and reads each kind of PNG as pngjs 7.0.0 does.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes both.
-- The package requires `ext-zlib`: the comparison of pictures inflates PNG files with it.
+- The package requires `ext-zlib`: the screenshot comparison inflates PNG files with it.
 - Parts of the package come from pixelmatch (ISC), in the Playwright 1.65.1 copy, and from
   pngjs 7.0.0 (MIT).
   [`THIRD-PARTY-NOTICES.md`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/THIRD-PARTY-NOTICES.md)
@@ -225,9 +225,9 @@
   `Playwright::shouldTrace()` and `Playwright::shouldOpenTraces()` record a Playwright 1.65.1 trace
   of each browser test, with the steps of the test, the calls to the browser, a screencast, the
   console and the PHP stacks. A failed test keeps its trace in `tests/Browser/Traces`, and its
-  failure names the file and [trace.playwright.dev](https://trace.playwright.dev). When the run has
-  ended, the run opens that page, unless the run is in CI or `trace(false)` is set; in CI, the
-  GitHub Actions job summary lists each trace. When a trace fails to stop, the run still lists or
+  failure names the file and [trace.playwright.dev](https://trace.playwright.dev). After the run,
+  the package opens that page, except in CI or with `trace(false)`; in CI, the GitHub Actions job
+  summary lists each trace. When a trace fails to stop, the run still lists or
   opens the saved traces, and then fails with the error of the stop. `--trace` reaches each worker
   of `--parallel`. A trace keeps a DOM snapshot of each frame before and after each call and at the
   input of an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of
@@ -263,8 +263,9 @@
   [Browser connection](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-connection),
   and "`Minimal`" is
   [The flags of the `Minimal` profile](https://github.com/sorge-it/pest-plugin-browser-cdp#the-flags-of-the-minimal-profile).
-  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context) and
-  [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) are new.
+  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context),
+  [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) and
+  [Limits](https://github.com/sorge-it/pest-plugin-browser-cdp#limits) are new.
 
 ## 0.1.1 - 2026-12-11
 

@@ -313,7 +313,7 @@ it('starts the browser with a window for headed(), as Playwright does, and names
         ->and($headed)->toBe([false, array_values(array_diff($headless, $windowless))])
         ->and(Playwright::isHeadless())->toBeTrue()
         ->and($failures)->toBe([
-            $shell.' has no window: chrome-headless-shell runs only headless. For headed(), --headed and --debug, set CDP_BROWSER_CHROME to a Chrome with a window, such as /usr/bin/google-chrome, and CDP_BROWSER_CHROMEDRIVER to its ChromeDriver.',
+            $shell.' has no window: chrome-headless-shell runs only headless. For headed(), --headed and --debug, set CDP_BROWSER_CHROME to a Chrome with a window, such as /usr/bin/google-chrome, and CDP_BROWSER_CHROMEDRIVER to a ChromeDriver, such as the one that vendor/bin/cdp-browser install prints.',
             $noDisplay." ended with exit code 1 before it responded on its DevTools pipe.\nBrowser logs:\n\n".$box,
             'started',
             // The end of the output, from a whole line, as the recent logs of Playwright.
@@ -331,7 +331,7 @@ it('ships only the profile Minimal, which gives only flags to the driver, and th
     $src = __DIR__.'/../../src';
     $profiles = array_values(array_filter(sourceClasses(), static fn (string $class): bool => is_subclass_of($class, Profile::class)));
     $tests = testIds('P');
-    preg_match_all('/^#### `([^`]+)`$/m', flagsSection(), $tables);
+    preg_match_all('/^#### The flags of the `([^`]+)` profile$/m', flagsSection(), $tables);
     $rows = differences();
     $ids = array_map(static fn (array $cells): string => preg_match('/\((P\d+)\)$/', $cells[0], $id) === 1 ? $id[1] : '', $rows);
     // Chromium asks a profile for its flags and nothing else, so no profile can change the driver.

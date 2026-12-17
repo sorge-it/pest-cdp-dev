@@ -226,34 +226,24 @@
   of each browser test, with the steps of the test, the calls to the browser, a
   screencast, the console and the PHP stacks. A failed test keeps its trace in
   `tests/Browser/Traces`, and its failure names the file and
-  [trace.playwright.dev](https://trace.playwright.dev). When the
-  run has ended, it opens that page, unless the run is in CI or `trace(false)` is set; in CI, the
-  GitHub Actions job summary lists each trace. `--trace` reaches each worker of `--parallel`.
+  [trace.playwright.dev](https://trace.playwright.dev). When the run has ended, the run opens that
+  page, unless the run is in CI or `trace(false)` is set; in CI, the GitHub Actions job summary
+  lists each trace. `--trace` reaches each worker of `--parallel`. A trace keeps a DOM snapshot of
+  each frame before and after each call and at the input of an action, as the flags of its method
+  in Playwright 1.65.1 say, also of a frame of another site, and each request of the page with its
+  response and its body in `trace.network`. The `Network` domain is on only while a trace records.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
   and [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-  names why the run opens no Node-based trace viewer.
-- A trace keeps a DOM snapshot of each frame before and after each call and at the input of
-  an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of another site,
-  and each request of the page with its response and its body in `trace.network`. The `Network`
-  domain is on only while a trace records. [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration)
-  describes the trace, and
-  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-  names where its snapshots differ from Playwright's.
+  names why the run opens no Node-based trace viewer and where the snapshots differ from
+  Playwright's.
 - `Livewire::test()` opens a Livewire component on a page of its own, and `assertSet()`,
   `assertNotSet()`, `assertSetStrict()` and `assertNotSetStrict()` of `TestableLivewire` assert a
-  property of the component until the timeout, as in pest-plugin-browser 5.3.0. So
+  property of the component until the timeout, or until an error of the app under
+  `withoutExceptionHandling()`, as in pest-plugin-browser 5.3.0. So
   `Livewire::visit()` of livewire/livewire 4.x runs here.
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where the page of the component differs from 5.3.0.
-- When a trace fails to stop at the end of the run, the run still lists the saved traces in CI or
-  opens the trace viewer, and then fails with the error of the stop.
-  [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) describes the
-  trace.
-- Under `withoutExceptionHandling()`, an error of the app ends the wait of `assertSet()` and the
-  other property assertions of `TestableLivewire` at once, also when each read of the property
-  fails in the browser, not only at the timeout.
-  [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them.
 - A test is a browser test when its first call of `visit(` follows whitespace, `(`, `,` or `:`,
   as in pest-plugin-browser 5.3.0, so `expect(visit('/'))` marks one too.
   [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
@@ -261,15 +251,17 @@
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns
   about reading, right after an action, a state that the page sets in a later frame or task, and
   shows an assertion that waits for it.
-- The title and four headings of the README have new names, and a link to an old name opens the
+- The title and five headings of the README have new names, and a link to an old name opens the
   top of the README: the title is now "Pest browser tests without Node or Playwright", "The flags
   of the browser" is now
   [Browser flags](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-flags),
   "The app server" is [App server](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server),
   "The browser process" is
-  [Browser process](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-process), and "The
+  [Browser process](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-process), "The
   connection to the browser" is
-  [Browser connection](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-connection).
+  [Browser connection](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-connection),
+  and "`Minimal`" is
+  [The flags of the `Minimal` profile](https://github.com/sorge-it/pest-plugin-browser-cdp#the-flags-of-the-minimal-profile).
   [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context) and
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) are new.
 
@@ -285,4 +277,4 @@
 The first public release, withdrawn the same day; 0.1.1 replaces it. pest-plugin-browser-cdp runs
 Pest browser tests without Node or Playwright: PHP drives Chrome or Chromium over the Chrome
 DevTools Protocol. It replaces pest-plugin-browser 4.x and 5.x below 5.4, on PHP 8.4 or later, with
-Pest 4.4 or later or Pest 5.
+Pest 4.4 or later, or Pest 5.

@@ -12,6 +12,9 @@ You need macOS or Linux, Composer, and PHP 8.4 or later with each extension that
 The suite also needs `ext-pcntl`, `ext-pdo_sqlite`, `ps` and `lsof`; on Debian, install the
 packages `procps` and `lsof`. Line coverage and mutation testing need pcov. The browser installer
 needs `curl`, `unzip` and `zipinfo`.
+In Docker on macOS, keep the checkout in the container's file system, not on a bind mount: the
+suite puts user data directories and their locks under `.tmp/`, and these locks do not hold on a
+bind mount of Docker Desktop.
 
 ```sh
 composer install

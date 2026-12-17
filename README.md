@@ -19,11 +19,11 @@ run on Windows and does not drive Firefox or Safari; see
 needs no Node, no npm package `playwright` and no `npx playwright install`. Your asset build, for
 example with Vite, may still need Node; run it in a separate stage or job.
 
-![The same 100 Pest browser tests in 4 processes with pest-plugin-browser 5.3.0 and Playwright, then with pest-plugin-browser-cdp: 5.6 s instead of 8.7 s, 11.8 s of CPU time instead of 23.5 s, 609 MB of memory instead of 748 MB, and no process left behind by either, played at twice the speed](https://raw.githubusercontent.com/sorge-it/pest-plugin-browser-cdp/main/demo/output/demo.gif)
+![The same 100 Pest browser tests in 4 processes with pest-plugin-browser 5.3.0 and Playwright, then with pest-plugin-browser-cdp: 5.4 s instead of 9.5 s, 11.0 s of CPU time instead of 20.5 s, 598 MB of memory instead of 780 MB, and no process left behind by either, played at twice the speed](https://raw.githubusercontent.com/sorge-it/pest-plugin-browser-cdp/main/demo/output/demo.gif)
 
 The demo runs the same 100 tests against a small shop in 4 processes with each stack. In the
-medians of five runs in Docker with 4 CPUs, pest-plugin-browser 5.3.0 needs 8.7 s of wall time
-and 23.5 s of CPU time, this package 5.6 s and 11.8 s ([measurements](#measurements)). The
+medians of five runs in Docker with 4 CPUs, pest-plugin-browser 5.3.0 needs 9.5 s of wall time
+and 20.5 s of CPU time, this package 5.4 s and 11.0 s ([measurements](#measurements)). The
 [`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
 measures both stacks again on a GitHub runner and fails when this package is not faster. "The
 original" is pest-plugin-browser, whose Playwright server runs on Node and is here called the Node
@@ -522,7 +522,7 @@ documentation and source; the demo numbers come from [measurements](#measurement
 | The page sees `RefreshDatabase` | yes | no: "your Dusk tests should never use the `RefreshDatabase` trait" | yes | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [A test with Laravel](#a-test-with-laravel) |
 | API | pest-plugin-browser's | Dusk's | pest-plugin-browser's | [The API of pest-plugin-browser](#the-api-of-pest-plugin-browser), [Dusk docs](https://laravel.com/docs/13.x/dusk) |
 | Browsers | Chrome, Firefox, Safari | Chrome; another one through a Selenium server | Chrome and Chromium | [Pest docs](https://pestphp.com/docs/browser-testing), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Scope](#scope) |
-| Demo memory | 430 MB in 1 Pest process and 748 MB in 4, with Playwright 1.65.2 | not measured | 252 MB in 1 Pest process and 609 MB in 4 | [Measurements](#measurements) |
+| Demo memory | 458 MB in 1 Pest process and 780 MB in 4, with Playwright 1.65.2 | not measured | 250 MB in 1 Pest process and 598 MB in 4 | [Measurements](#measurements) |
 | Left after the demo on Debian | nothing; 5.3.0 starts the Node server with `exec` through the shell | not measured | nothing | [Measurements](#measurements), [PlaywrightNpmServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Servers/PlaywrightNpmServer.php) |
 
 ## Measurements
@@ -550,8 +550,8 @@ records the GIF, it shares these 4 CPUs with the tests, so the numbers of the tw
 differ from the table, and their CPU time is that of the samples. The GIF's last screen shows the
 medians of the table in 4 processes. The table shows the median and the range of five runs of each
 stack in 1 Pest process and in 4 (`--parallel --processes=4`), made without the recording, from
-[`demo/output/measure.txt`](demo/output/measure.txt) (2026-12-15). That file also holds the
-versions: Debian 13 on arm64, where `/bin/sh` is dash, PHP 8.4.28 and Pest 5.4.0. The
+[`demo/output/measure.txt`](demo/output/measure.txt) (2026-12-16). That file also holds the
+versions: Debian 13 on arm64, where `/bin/sh` is dash, PHP 8.4.28, Node 24.24.0 and Pest 5.4.0. The
 [`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
 runs the same measurement on x64 each week and for each change to the package or the demo, keeps
 its `measure.txt` as an artifact, and fails when the median wall time or CPU time of this package
@@ -559,19 +559,21 @@ is not below that of the original, in 1 or in 4 processes.
 
 | Stack | Pest processes | Wall time | CPU time | Memory | Left after the run |
 |---|---|---|---|---|---|
-| pest-plugin-browser 5.3.0, Playwright 1.65.2, Chrome for Testing 159.0.8154.6 | 1 | 24.1 s (23.7 to 25.1 s) | 21.3 s (20.9 to 22.5 s) | 430 MB (427 to 432 MB) | nothing |
-| pest-plugin-browser 5.3.0, as above | 4 | 8.7 s (8.6 to 10.7 s) | 23.5 s (23.1 to 24.2 s) | 748 MB (743 to 754 MB) | nothing |
-| pest-plugin-browser-cdp of 2026-12-15, Chrome for Testing 160.0.8195.19 | 1 | 16.1 s (15.8 to 16.2 s) | 10.4 s (10.3 to 10.5 s) | 252 MB (249 to 255 MB) | nothing |
-| pest-plugin-browser-cdp, as above | 4 | 5.6 s (5.5 to 6.2 s) | 11.8 s (11.5 to 12.8 s) | 609 MB (600 to 611 MB) | nothing |
+| pest-plugin-browser 5.3.0, Playwright 1.65.2, Chrome for Testing 159.0.8154.6 | 1 | 22.2 s (22.1 to 23.9 s) | 18.3 s (18.3 to 21.2 s) | 458 MB (455 to 460 MB) | nothing |
+| pest-plugin-browser 5.3.0, as above | 4 | 9.5 s (7.6 to 9.7 s) | 20.5 s (20.2 to 20.7 s) | 780 MB (770 to 787 MB) | nothing |
+| pest-plugin-browser-cdp of 2026-12-16, Chrome for Testing 159.0.8154.6 | 1 | 15.8 s (15.8 to 15.9 s) | 9.9 s (9.8 to 10.3 s) | 250 MB (248 to 254 MB) | nothing |
+| pest-plugin-browser-cdp, as above | 4 | 5.4 s (5.4 to 5.6 s) | 11.0 s (10.9 to 11.7 s) | 598 MB (583 to 608 MB) | nothing |
 
-The two stacks run different versions of Chrome: the one that Playwright 1.65.2 installs, and the
-one that [`.chrome-version`](.chrome-version) of this repository pinned then, which the demo copied.
-The memory medians differ by 178 MB in 1 process and by 139 MB in 4. In 4 processes, the samples
-give these medians: Chrome 15.1 s and 443 MB with Playwright, 8.1 s and 425 MB with this package;
-Node 4.7 s and 169 MB; PHP 1.5 s and 139 MB with Playwright, 1.3 s and 184 MB with this package. The
-medians of the parts do not add up exactly to the median of the sum. After one more run of the
-original in 1 process, a check watched the Node server for 30 s after Pest had ended. The Node
-server ended within 1 s: 5.3.0 fixed the case of dash in [B5](#browser-process).
+Both stacks run the same Chrome: the Chrome for Testing that Playwright 1.65.2 installs, which
+[`demo/app/cdp/.chrome-version`](demo/app/cdp/.chrome-version) pins for this package;
+`measure.php` stops when the two Chromes differ. Playwright runs on Node 24 LTS, one of 22, 24 and
+26 that [Playwright's docs](https://playwright.dev/docs/intro) list as of 2026-12-16. The memory
+medians differ by 208 MB in 1 process and by 182 MB in 4. In 4 processes, the samples give these
+medians: Chrome 13.9 s and 440 MB with Playwright, 7.6 s and 415 MB with this package; Node 3.1 s
+and 200 MB; PHP 1.4 s and 139 MB with Playwright, 1.2 s and 184 MB with this package. The medians
+of the parts do not add up exactly to the median of the sum. After one more run of the original in
+1 process, a check watched the Node server for 30 s after Pest had ended. The Node server ended
+within 1 s: 5.3.0 fixed the case of dash in [B5](#browser-process).
 
 **Chrome CPU time in a private app.** On 2026-10-28, a Laravel app with 246 browser tests ran with
 3 workers, once with Playwright and once with this package. The app is private, so these runs

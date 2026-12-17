@@ -6,7 +6,6 @@
 /app/original/tests/
 /app/cdp/vendor/
 /app/cdp/composer.lock
-/app/cdp/.chrome-version
 /app/cdp/tests/
 /output/pest-*.log
 /output/run-*.json

@@ -93,20 +93,30 @@ $playwrightChrome = glob(__DIR__.'/.cache/ms-playwright/chromium_headless_shell-
 $cdpChrome = command('vendor/bin/cdp-browser path chrome-headless-shell', __DIR__.'/cdp');
 $cpus = trim((string) @file_get_contents('/sys/fs/cgroup/cpu.max'));
 
+$playwrightVersion = command(escapeshellarg($playwrightChrome).' --version');
+$cdpVersion = command(escapeshellarg($cdpChrome).' --version');
+
+// The README compares both stacks on the same Chrome: a new Playwright brings a new one, and
+// cdp/.chrome-version has to follow it.
+if ($playwrightVersion !== $cdpVersion) {
+    fwrite(STDERR, "The stacks run different Chromes: {$playwrightVersion} with Playwright, {$cdpVersion} with this package. Set cdp/.chrome-version to the Chrome of Playwright and run make install.\n");
+    exit(2);
+}
+
 echo '# Measured on ', gmdate('Y-m-d H:i'), " UTC\n\n";
 echo 'System:      ', command('. /etc/os-release && echo "$PRETTY_NAME"'), ', ', php_uname('m'), ', /bin/sh is ', command('readlink -f /bin/sh'), ', cpu.max ', $cpus, "\n";
 echo 'PHP:         ', PHP_VERSION, "\n";
 echo 'original:    pestphp/pest ', package('original', 'pestphp/pest'), ', pestphp/pest-plugin-browser ', package('original', 'pestphp/pest-plugin-browser');
 echo ', playwright ', command('node -p "require(\'./node_modules/playwright/package.json\').version"', __DIR__.'/original'), ', Node ', command('node --version'), "\n";
-echo '             ', command(escapeshellarg($playwrightChrome).' --version'), "\n";
+echo '             ', $playwrightVersion, "\n";
 // The last commit that changed the files of the package that the demo installs: it survives a
 // squash merge of a change to the demo or the docs alone. Changes to these files that are not
 // committed add "with changes".
 $git = 'git -c safe.directory=* -C '.escapeshellarg(dirname(__DIR__, 2));
-$installed = ' -- src composer.json .chrome-version';
+$installed = ' -- src composer.json';
 $commit = command($git.' log -1 --format=%H'.$installed).(command($git.' status --porcelain'.$installed) === '' ? '' : ' with changes');
 echo 'cdp:         pestphp/pest ', package('cdp', 'pestphp/pest'), ', sorge-it/pest-plugin-browser-cdp at ', $commit, "\n";
-echo '             ', command(escapeshellarg($cdpChrome).' --version'), "\n\n";
+echo '             ', $cdpVersion, "\n\n";
 
 // Each stack in 1 Pest process and in 4; the reel runs 4.
 $configs = ['original, 1 process' => 'original', 'cdp, 1 process' => 'cdp', 'original, 4 processes' => 'original --processes=4', 'cdp, 4 processes' => 'cdp --processes=4'];

@@ -67,12 +67,18 @@ function tree(int $root): array
 
 /**
  * The program of a process: PHP, Node, Chrome, or the name of its executable; empty when it has
- * ended. The executable before comm: Node 24 names its main thread, and so comm, MainThread.
+ * ended. The executable before comm: Node 24 names its main thread, and so comm, MainThread. With
+ * $executableOnly, empty also when the executable cannot be read, as for a zombie.
  */
-function program(int $pid): string
+function program(int $pid, bool $executableOnly = false): string
 {
     // A zombie has no executable left, and a replaced one ends in " (deleted)": then comm.
     $exe = @readlink('/proc/'.$pid.'/exe');
+
+    if ($exe === false && $executableOnly) {
+        return '';
+    }
+
     $name = $exe === false
         ? trim((string) @file_get_contents('/proc/'.$pid.'/comm'))
         : basename(preg_replace('/ \(deleted\)$/', '', $exe));
@@ -142,11 +148,14 @@ while (proc_get_status($pest)['running']) {
     foreach (tree($root) as $pid) {
         $seen[$pid] = true;
         $cpu[$pid] = max($cpu[$pid] ?? 0, ticks($pid));
-        $name = program($pid);
-        $names[$pid] = $name !== '' ? $name : ($names[$pid] ?? '');
+        // The executable names a process, the last one read: until its exec, a child runs the
+        // program of its parent. Without it, as for a zombie, comm names only a process that has
+        // no name yet: comm of Node 24 is MainThread.
+        $name = program($pid, true);
+        $names[$pid] = $name !== '' ? $name : (($names[$pid] ?? '') !== '' ? $names[$pid] : program($pid));
         $bytes = pss($pid);
         $sum += $bytes;
-        $programs[$name] = ($programs[$name] ?? 0) + $bytes;
+        $programs[$names[$pid]] = ($programs[$names[$pid]] ?? 0) + $bytes;
     }
 
     if ($sum > $peak) {
@@ -171,7 +180,7 @@ $left = [];
 foreach (array_keys($seen) as $pid) {
     if (file_exists('/proc/'.$pid)) {
         $cpu[$pid] = max($cpu[$pid] ?? 0, ticks($pid));
-        $left[] = program($pid);
+        $left[] = ($names[$pid] ?? '') !== '' ? $names[$pid] : program($pid);
         posix_kill($pid, 9);
     }
 }

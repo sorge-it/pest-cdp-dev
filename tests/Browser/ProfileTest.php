@@ -313,7 +313,7 @@ it('starts the browser with a window for headed(), as Playwright does, and names
         ->and($headed)->toBe([false, array_values(array_diff($headless, $windowless))])
         ->and(Playwright::isHeadless())->toBeTrue()
         ->and($failures)->toBe([
-            $shell.' has no window: chrome-headless-shell runs only headless. For headed(), --headed and --debug, set CDP_BROWSER_CHROME to a Chrome with a window, such as /usr/bin/google-chrome, and CDP_BROWSER_CHROMEDRIVER to a ChromeDriver, such as the one that vendor/bin/cdp-browser install prints.',
+            $shell.' has no window: chrome-headless-shell runs only headless. For headed(), --headed and --debug, set CDP_BROWSER_CHROME to a Chrome with a window, such as /usr/bin/google-chrome, and CDP_BROWSER_CHROMEDRIVER to a ChromeDriver that responds to --version.',
             $noDisplay." ended with exit code 1 before it responded on its DevTools pipe.\nBrowser logs:\n\n".$box,
             'started',
             // The end of the output, from a whole line, as the recent logs of Playwright.

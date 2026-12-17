@@ -180,7 +180,9 @@ $left = [];
 foreach (array_keys($seen) as $pid) {
     if (file_exists('/proc/'.$pid)) {
         $cpu[$pid] = max($cpu[$pid] ?? 0, ticks($pid));
-        $left[] = ($names[$pid] ?? '') !== '' ? $names[$pid] : program($pid);
+        // The executable now, as the process may have run exec after its last sample.
+        $names[$pid] = program($pid, true) ?: (($names[$pid] ?? '') !== '' ? $names[$pid] : program($pid));
+        $left[] = $names[$pid];
         posix_kill($pid, 9);
     }
 }

@@ -223,15 +223,16 @@
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `--trace`, `trace()` of `pest()->browser()`, `Playwright::setShouldTrace()`,
   `Playwright::shouldTrace()` and `Playwright::shouldOpenTraces()` record a Playwright 1.65.1 trace
-  of each browser test, with the steps of the test, the calls to the browser, a
-  screencast, the console and the PHP stacks. A failed test keeps its trace in
-  `tests/Browser/Traces`, and its failure names the file and
-  [trace.playwright.dev](https://trace.playwright.dev). When the run has ended, the run opens that
-  page, unless the run is in CI or `trace(false)` is set; in CI, the GitHub Actions job summary
-  lists each trace. `--trace` reaches each worker of `--parallel`. A trace keeps a DOM snapshot of
-  each frame before and after each call and at the input of an action, as the flags of its method
-  in Playwright 1.65.1 say, also of a frame of another site, and each request of the page with its
-  response and its body in `trace.network`. The `Network` domain is on only while a trace records.
+  of each browser test, with the steps of the test, the calls to the browser, a screencast, the
+  console and the PHP stacks. A failed test keeps its trace in `tests/Browser/Traces`, and its
+  failure names the file and [trace.playwright.dev](https://trace.playwright.dev). When the run has
+  ended, the run opens that page, unless the run is in CI or `trace(false)` is set; in CI, the
+  GitHub Actions job summary lists each trace. When a trace fails to stop, the run still lists or
+  opens the saved traces, and then fails with the error of the stop. `--trace` reaches each worker
+  of `--parallel`. A trace keeps a DOM snapshot of each frame before and after each call and at the
+  input of an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of
+  another site, and each request of the page with its response and its body in `trace.network`. The
+  `Network` domain is on only while a trace records.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) shows how,
   and [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why the run opens no Node-based trace viewer and where the snapshots differ from

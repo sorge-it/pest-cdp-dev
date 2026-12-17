@@ -426,7 +426,7 @@ Search for a part of the message:
 | `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. For a frame: `Selector "…" resolved to …, <iframe> was expected`: the part before `internal:control=enter-frame` matched an element that is not an `iframe` or a `frame`. `frameLocator() matched elements in multiple frames`: a selector with `internal:control=any-frame` matched in more than one frame. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`, for a checkbox, `check()` or `uncheck()`, for a radio, `radio()`, and for a file input, `attach()`. For a frame: before `enter-frame`, give a selector of the `iframe` itself, such as `#editor` or `#box >> iframe`. Narrow an `any-frame` selector to one frame, or enter that frame with `enter-frame`. |
 | `…: expected …` | An option of `visit()` or `navigate()` has a value that the Playwright 1.65.1 validator refuses, such as `null` or a string for a number. The message names the path of the value, such as `viewport.width`, and what it expects, such as `colorScheme: expected one of (dark\|light\|no-preference\|no-override)`. | Give a value of the type that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. A browser with a window adds the end of its error output after `Browser logs:`, as Playwright does. | On Linux, do step 2 of [installation](#installation). Without a window, start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
-| `… has no window: chrome-headless-shell runs only headless` | `headed()`, `--headed`, `--debug` or `debug()` asks for a window, and the pinned browser, `chrome-headless-shell`, has none. | Set `CDP_BROWSER_CHROME` to a Chrome with a window, such as `/usr/bin/google-chrome` or `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, and `CDP_BROWSER_CHROMEDRIVER` to a ChromeDriver, such as the one that `vendor/bin/cdp-browser install` prints, for that run. |
+| `… has no window: chrome-headless-shell runs only headless` | `headed()`, `--headed`, `--debug` or `debug()` asks for a window, and the pinned browser, `chrome-headless-shell`, has none. | Set `CDP_BROWSER_CHROME` to a Chrome with a window, such as `/usr/bin/google-chrome` or `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, and `CDP_BROWSER_CHROMEDRIVER` to a ChromeDriver that responds to `--version`, for that run. |
 | `Looks like you launched a headed browser without having a XServer running` | A browser with a window started on Linux without an X server, such as in a container. The message is Playwright's. | Run Pest under `xvfb-run`, or without `headed()`, `--headed`, `--debug` and `debug()`. |
 | `The specified browser type is not supported` | `--browser`, `Playwright::setDefaultBrowserType()` or `Playwright::browser()` got a browser other than Chrome, such as `firefox`. | Give `--browser chrome`, or leave the option out. |
 | `… is not supported when running tests in parallel` | `--headed`, `--debug`, `--diff` or `--slow-mo` other than `--slow-mo 0`, or the same setting in `tests/Pest.php`, in a run with `--parallel`, as in 5.3.0. | Run without `--parallel`, or without the option. |
@@ -1005,12 +1005,13 @@ release.
 | `SorgeIt\HttpServer` | The HTTP/1.1 server below it, without an event loop ([`sorge-it/http-server`](https://github.com/sorge-it/http-server)). While the test waits for the browser, the wait loop selects over the pipe and the server sockets. So the server responds to a request while the test waits for the page. |
 | `Filters\UsesBrowserTestCaseMethodFilter` | Marks a test as a browser test, as pest-plugin-browser does: a file below `tests/Browser/`, or a closure whose first call of `visit(` follows whitespace, `(`, `,` or `:`, or that calls `Livewire::visit()`. Any other test keeps its app as it is. A browser test that calls `debug()` runs alone, through Pest's `only()`, with a window; with `--debug`, each browser test has a window. |
 
+The browser starts with the flags of the `Minimal` profile; see [browser flags](#browser-flags).
+
 ### Page context
 
 A page opens as under pest-plugin-browser: the desktop device (1728 × 1117 CSS pixels, device pixel
 ratio 2), the locale `en-US`, the timezone `UTC`, the light color scheme, no preference for reduced
 motion and a timeout of 5000 ms.
-The browser starts with the flags of the `Minimal` profile; see [browser flags](#browser-flags).
 
 Each page of `visit()` has a browser context of its own, with the settings of its chain. As in
 pest-plugin-browser, the first setting of a kind wins:
@@ -1193,11 +1194,13 @@ with these differences:
 
 5.3.0 is meant to write the diff view on each failure and to open it with `--diff`, but with
 Playwright 1.61 or later its client throws first, so 5.3.0 never writes it and `--diff` does
-nothing. This fixes a fault in the code of 5.3.0.
+nothing. This package writes it on each failure with a diff and opens it with `--diff`
+([screenshots](#selectors-actions-and-screenshots)). This fixes a fault in the code of 5.3.0.
 
 5.3.0 calls `exec()` with the path in double quotes: a `"` in the path of the project breaks the
 call, a shell runs a `$(…)` or a backtick in it, and the error output of the program shows in the
-run. The reason: a security hole of the original.
+run. This package runs `open` or `xdg-open` with the path as its one argument, without a shell,
+and drops the output. The reason: a security hole of the original.
 
 The diff view has the tabs `Diff` and `Slider` of 5.3.0, but its slider is a range input with CSS,
 where 5.3.0 loads Alpine.js and `image-compare` of Cloud Four. The reason: a simpler build, with no
@@ -1526,12 +1529,13 @@ that this package does not have, because it speaks CDP over a pipe without Node.
 
 ### Selectors, actions and screenshots
 
-A selector is read as in 4.3.1 and 5.3.0: as a Playwright selector when it looks like CSS or
-names an engine, such as `#save`, `role=button[name="Save"]` or `xpath=//li`, `@name` as
-`data-testid` or `data-test`, then an `id` or a `name`, and otherwise the whole text of an element.
-Each method that waits guesses again at each check, as [calls and retries](#calls-and-retries)
-says. With a value, `check()`, `uncheck()` and `radio()` take an element of the `id` or the `name`
-with that value, and the call is retried until one matches, as in the original.
+A selector is read as in 4.3.1 and 5.3.0: as a Playwright selector when it looks like CSS or names
+an engine, such as `#save`, `role=button[name="Save"]` or `xpath=//li`, `@name` as `data-testid` or
+`data-test`, then an `id` or a `name`, and otherwise the whole text of an element. The methods that
+[calls and retries](#calls-and-retries) lists guess again at each check of their wait; a method that
+runs once, such as `click()`, guesses once. With a value, `check()`, `uncheck()` and `radio()` take
+an element of the `id` or the `name` with that value, and the call is retried until one matches, as
+in the original.
 
 Only a Playwright selector is strict: two matches fail it. These methods take several matches:
 
@@ -1736,13 +1740,13 @@ original, the message of `assertSchemeIs()`, `assertHostIs()` and `assertPortIs(
 pattern, such as `127\.0\.0\.1`, and a URL without a port has the port `80`, also with `https`.
 `assertQueryStringHas()` and `assertQueryStringMissing()` read the query string with PHP's
 `parse_str()`: a `.` or a space in a name becomes `_`, and `tags[]=a` is an array, which no value
-matches. `assertPathBeginsWith()`, `assertPathEndsWith()` and `assertFragmentBeginsWith()` refuse
-an empty value, as the original does: with an `AssertionError` when PHP runs `assert()`,
-otherwise with the `EmptyStringException` of PHPUnit. `assertRoute()` asserts the path of
-Laravel's `route()`, without the scheme and the host. `assertTitle()` and `assertTitleContains()`
-read `document.title` and compare case-sensitively. Each of these assertions is repeated until it holds
-or the timeout has passed, as in the original, so it waits for a page that changes its URL or its
-title later. An error that is not a failed expectation, such as a route that Laravel does not
+matches. `assertPathBeginsWith()`, `assertPathEndsWith()` and `assertFragmentBeginsWith()` refuse an
+empty value, as the original does: with an `AssertionError` when PHP runs `assert()`, otherwise with
+the `EmptyStringException` of PHPUnit. `assertRoute()` asserts the path of Laravel's `route()`,
+without the scheme and the host. `assertTitle()` and `assertTitleContains()` read `document.title`
+and compare case-sensitively. Each of these assertions is repeated until it holds or the timeout has
+passed, as in the original, so it waits for a page that changes its URL or its title later. An error
+that is not a failed expectation, such as a route that Laravel does not
 know, ends the call at once.
 
 `back()` and `forward()` go to the entry before or after the current one in the history of the

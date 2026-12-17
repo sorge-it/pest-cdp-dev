@@ -70,7 +70,7 @@ final class Chrome
 
         // As Playwright, which starts `chromium`, not `chromium-headless-shell`, for a window.
         if ($headed && basename($binary) === 'chrome-headless-shell') {
-            throw new BrowserException(sprintf('%s has no window: chrome-headless-shell runs only headless. For headed(), --headed and --debug, set CDP_BROWSER_CHROME to a Chrome with a window, such as /usr/bin/google-chrome, and CDP_BROWSER_CHROMEDRIVER to a ChromeDriver, such as the one that vendor/bin/cdp-browser install prints.', $binary));
+            throw new BrowserException(sprintf('%s has no window: chrome-headless-shell runs only headless. For headed(), --headed and --debug, set CDP_BROWSER_CHROME to a Chrome with a window, such as /usr/bin/google-chrome, and CDP_BROWSER_CHROMEDRIVER to a ChromeDriver that responds to --version.', $binary));
         }
 
         $arguments = Chromium::arguments();

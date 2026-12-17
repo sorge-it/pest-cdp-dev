@@ -312,9 +312,11 @@ Route::get('/dashboard', static function (): string {
 ```
 
 The suite runs the test as
-[`tests/Example/Laravel/DashboardTest.php`](tests/Example/Laravel/DashboardTest.php), against the
-app in [`tests/Example/TestCase.php`](tests/Example/TestCase.php) with the route in
-[`tests/Example/routes/web.php`](tests/Example/routes/web.php).
+[`tests/Example/Laravel/DashboardTest.php`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Example/Laravel/DashboardTest.php),
+against the app in
+[`tests/Example/TestCase.php`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Example/TestCase.php)
+with the route in
+[`tests/Example/routes/web.php`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Example/routes/web.php).
 
 ### A test without Laravel
 
@@ -339,8 +341,8 @@ it('shows more products after a click on Load more', function (): void {
 ```
 
 The suite runs it as
-[`tests/Example/WithoutLaravel/ProductsTest.php`](tests/Example/WithoutLaravel/ProductsTest.php),
-against [`tests/Fixtures/site/products.html`](tests/Fixtures/site/products.html).
+[`tests/Example/WithoutLaravel/ProductsTest.php`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Example/WithoutLaravel/ProductsTest.php),
+against [`tests/Fixtures/site/products.html`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/site/products.html).
 
 Start your app, give its URL to the test, here through `APP_URL`, and stop the app after the run:
 
@@ -386,7 +388,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Start a container with an init process, such as `docker run --init` or `init: true` in Docker Compose | Each browser start leaves zombie processes when process 1, such as `tail -f /dev/null`, does not reap them. |
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under the `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A8 and A9](#app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
-| With Laravel, and with `httpCredentials` or the credentials of `proxy` for any app, make a call on the page, such as `assertSee()`, between an action that sends `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()` | The app server of Laravel answers a request only while the test process waits for the browser, and with credentials, Chrome holds each request of the page until the test process reads the browser again: the check runs before the request reaches the server. A form post needs no call: `click()` waits for its navigation. |
+| With Laravel, and with `httpCredentials` or the credentials of `proxy` for any app, make a call on the page, such as `assertSee()`, between an action that sends `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()` | The app server of Laravel answers a request only while the test process waits for the browser, and with credentials, Chrome holds each request of the page until the test process reads the browser again: the check runs before the request reaches the server. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
 | After an action, check a state that the page sets in a later frame or task, such as Alpine's `x-show` with `x-transition` or a CSS transition, with an assertion of the page, such as `assertVisible()` or `assertScript()`: it checks again in the browser until the timeout, as the example below shows | `script()`, `text()`, `value()` and `attribute()` read once, and can read before the page has set the state. In the original, each call goes through the Node server, so the same read can pass there by chance. |
 
 The menu of
@@ -394,7 +396,7 @@ The menu of
 fades in after a click, as with `x-transition`. Copy it to `public/menu.html`, save the test as
 `tests/Browser/MenuTest.php` and run it as [a test without Laravel](#a-test-without-laravel)
 shows; the suite runs it as
-[`tests/Example/WithoutLaravel/MenuTest.php`](tests/Example/WithoutLaravel/MenuTest.php):
+[`tests/Example/WithoutLaravel/MenuTest.php`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Example/WithoutLaravel/MenuTest.php):
 
 ```php
 <?php
@@ -551,12 +553,13 @@ records the GIF, it shares these 4 CPUs with the tests, so the numbers of the tw
 differ from the table, and their CPU time is that of the samples. The GIF's last screen shows the
 medians of the table in 4 processes. The table shows the median and the range of five runs of each
 stack in 1 Pest process and in 4 (`--parallel --processes=4`), made without the recording, from
-[`demo/output/measure.txt`](demo/output/measure.txt) (2026-12-16). That file also holds the
-versions: Debian 13 on arm64, where `/bin/sh` is dash, PHP 8.4.28, Node 24.24.0 and Pest 5.4.0. The
-[`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
-runs the same measurement on x64 each week and for each change to the package or the demo, keeps
-its `measure.txt` as an artifact, and fails when the median wall time or CPU time of this package
-is not below that of the original, in 1 or in 4 processes.
+[`demo/output/measure.txt`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/demo/output/measure.txt)
+(2026-12-16). That file also holds the versions: Debian 13 on arm64, where `/bin/sh` is dash, PHP
+8.4.28, Node 24.24.0 and Pest 5.4.0. The [`speed`
+workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
+runs the same measurement on x64 each week and for each change to the package or the demo, keeps its
+`measure.txt` as an artifact, and fails when the median wall time or CPU time of this package is not
+below that of the original, in 1 or in 4 processes.
 
 | Stack | Pest processes | Wall time | CPU time | Memory | Left after the run |
 |---|---|---|---|---|---|
@@ -566,15 +569,15 @@ is not below that of the original, in 1 or in 4 processes.
 | pest-plugin-browser-cdp, as above | 4 | 5.4 s (5.4 to 5.6 s) | 11.0 s (10.9 to 11.7 s) | 598 MB (583 to 608 MB) | nothing |
 
 Both stacks run the same Chrome: the Chrome for Testing that Playwright 1.65.2 installs, which
-[`demo/app/cdp/.chrome-version`](demo/app/cdp/.chrome-version) pins for this package;
-`measure.php` stops when the two Chromes differ. Playwright runs on Node 24 LTS, one of 22, 24 and
-26 that [Playwright's docs](https://playwright.dev/docs/intro) list as of 2026-12-16. The memory
-medians differ by 208 MB in 1 process and by 182 MB in 4. In 4 processes, the samples give these
-medians: Chrome 13.9 s and 440 MB with Playwright, 7.6 s and 415 MB with this package; Node 3.1 s
-and 200 MB; PHP 1.4 s and 139 MB with Playwright, 1.2 s and 184 MB with this package. The medians
-of the parts do not add up exactly to the median of the sum. After one more run of the original in
-1 process, a check watched the Node server for 30 s after Pest had ended. The Node server ended
-within 1 s: 5.3.0 fixed the case of dash in [B5](#browser-process).
+[`demo/app/cdp/.chrome-version`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/demo/app/cdp/.chrome-version)
+pins for this package; `measure.php` stops when the two Chromes differ. Playwright runs on Node 24
+LTS, one of 22, 24 and 26 that [Playwright's docs](https://playwright.dev/docs/intro) list as of
+2026-12-16. The memory medians differ by 208 MB in 1 process and by 182 MB in 4. In 4 processes, the
+samples give these medians: Chrome 13.9 s and 440 MB with Playwright, 7.6 s and 415 MB with this
+package; Node 3.1 s and 200 MB; PHP 1.4 s and 139 MB with Playwright, 1.2 s and 184 MB with this
+package. The medians of the parts do not add up exactly to the median of the sum. After one more run
+of the original in 1 process, a check watched the Node server for 30 s after Pest had ended. The
+Node server ended within 1 s: 5.3.0 fixed the case of dash in [B5](#browser-process).
 
 **Chrome CPU time in a private app.** On 2026-10-28, a Laravel app with 246 browser tests ran with
 3 workers, once with Playwright and once with this package. The app is private, so these runs
@@ -682,10 +685,11 @@ artifact to keep them.
 ## The API of pest-plugin-browser
 
 Taken from the release of pest-plugin-browser that the first line of each API lock names:
-[`pest-plugin-browser-4.lock`](tests/Fixtures/pest-plugin-browser-4.lock) for Pest 4, and
-[`pest-plugin-browser-5.lock`](tests/Fixtures/pest-plugin-browser-5.lock) for Pest 5. The 5.x line
-adds the trace (`Configuration::trace()`, the `--trace` option and three methods of
-`Playwright`), `offline()` and `online()`, `slowMo` (`Configuration::slowMo()`, the
+[`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)
+for Pest 4, and
+[`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)
+for Pest 5. The 5.x line adds the trace (`Configuration::trace()`, the `--trace` option and three
+methods of `Playwright`), `offline()` and `online()`, `slowMo` (`Configuration::slowMo()`, the
 `--slow-mo` option and two methods of `Playwright`), `Configuration::httpServer()` and
 `Playwright::hasContexts()`; 5.3.0 adds `withCookie()` and `withCookies()` of
 `PendingAwaitablePage`, `assertFocused()`, `assertNotFocused()`, `Playwright::forget()` and the
@@ -1094,9 +1098,8 @@ comes before each setting of the chain.
   `storageState: expected object, got string`; read the file with `json_decode()` first.
 - **Frames and workers.** A frame of another site, which runs in a process of its own, each
   dedicated worker of a page and each service worker of the context get the state of the context,
-  as in
-  Playwright: offline, the extra headers and the HTTP authentication credentials, and for a
-  frame also the position, the emulation and the WebAuthn credentials of the page.
+  as in Playwright: offline, the extra headers and the HTTP authentication credentials. A frame
+  also gets the position, the emulation and the WebAuthn credentials of its page.
 - **Selector engines.** `selectorEngines` adds engines by name, each with the `source` of an object
   with `queryAll(root, selector)`, as `['name' => 'tag', 'source' => '({ queryAll: (root, name) =>
   [...root.querySelectorAll(name)] })']`. As in Playwright, an engine runs where the page runs and
@@ -1193,9 +1196,9 @@ with these differences:
 - Image data that is not a whole zlib stream fails with
   `The image data of the PNG is not a whole zlib stream.`, where pngjs gives the message of zlib in
   Node. The reason: no Node, and PHP has no such message.
-- Image data shorter than its width and height need reads as zero bytes, as pngjs reads it under
-  Node 24; so do short data in `IHDR` or `tRNS`, where Node throws a `RangeError`. The reason: no
-  Node, and one result for each PNG.
+- Image data shorter than what its width and height need reads as zero bytes, as pngjs reads it
+  under Node 24; so do short data in `IHDR` or `tRNS`, where Node throws a `RangeError`. The reason:
+  no Node, and one result for each PNG.
 
 5.3.0 is meant to write the diff view on each failure and to open it with `--diff`, but with
 Playwright 1.61 or later its client throws first, so 5.3.0 never writes it and `--diff` does

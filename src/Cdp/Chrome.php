@@ -124,7 +124,7 @@ final class Chrome
             ], $unused);
 
             if (! is_resource($watchdog) || ! self::leads($watchdog)) {
-                throw new BrowserException('The watchdog of the browser could not be started.');
+                throw new BrowserException('The browser watchdog could not be started.');
             }
 
             $connection = new Connection(new Pipe($pipes[3], $pipes[4]), null, $timeout);

@@ -352,7 +352,7 @@ it('names a watchdog that does not start, and ends the browser and leaves no pro
         removeTree($copies);
     }
 
-    expect($output)->toBe('The watchdog of the browser could not be started.')
+    expect($output)->toBe('The browser watchdog could not be started.')
         ->and(entries($directory))->toBe([])
         ->and((string) shell_exec('ps -A -ww -o args='))->not->toContain($directory);
 });

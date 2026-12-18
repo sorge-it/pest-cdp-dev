@@ -102,7 +102,7 @@ final class Worker
         ], $pipes);
 
         if (! is_resource($process)) {
-            throw new InstallerException('The installer of the browser did not start.');
+            throw new InstallerException('The browser installer did not start.');
         }
 
         $output = (string) stream_get_contents($pipes[1]);
@@ -119,9 +119,9 @@ final class Worker
 
         return $status['exitcode'] === 0 && $line !== false ? substr($output, $line + 1) : throw new InstallerException(match (true) {
             trim($output) !== '' => trim($output),
-            $status['signaled'] => sprintf('The installer of the browser ended by signal %d.', $status['termsig']),
-            $status['exitcode'] === 0 => 'The installer of the browser ended without a path.',
-            default => sprintf('The installer of the browser ended with exit code %d.', $status['exitcode']),
+            $status['signaled'] => sprintf('The browser installer ended by signal %d.', $status['termsig']),
+            $status['exitcode'] === 0 => 'The browser installer ended without a path.',
+            default => sprintf('The browser installer ended with exit code %d.', $status['exitcode']),
         });
     }
 

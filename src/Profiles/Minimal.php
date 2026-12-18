@@ -7,13 +7,13 @@ namespace SorgeIt\PestPluginBrowserCdp\Profiles;
 use Override;
 
 /**
- * The default: the flags that make a page look and run as under pest-plugin-browser, and those
+ * The default: the flags that make a page look and run as with pest-plugin-browser, and those
  * that keep the browser quiet. The other flags of Playwright 1.60, which the README lists, cost
  * 3 s of browser CPU on 246 tests (2026-10-28).
  */
 final readonly class Minimal implements Profile
 {
-    private const string LOOKS = 'A page renders as under pest-plugin-browser, and a screenshot is the same picture.';
+    private const string LOOKS = 'A page renders as with pest-plugin-browser, and a screenshot is the same picture.';
 
     private const string RUNS = 'The timers of a page run at full rate, even in a page that a parallel test hides.';
 
@@ -40,14 +40,14 @@ final readonly class Minimal implements Profile
             Switches::flag('--disable-background-timer-throttling', self::RUNS),
             Switches::flag('--disable-backgrounding-occluded-windows', self::RUNS),
             Switches::flag('--disable-renderer-backgrounding', self::RUNS),
-            Switches::flag('--disable-back-forward-cache', 'A page that the history goes back to loads again, as under pest-plugin-browser.'),
+            Switches::flag('--disable-back-forward-cache', 'A page that the history goes back to loads again, as with pest-plugin-browser.'),
             Switches::flag('--disable-breakpad', self::QUIET),
             Switches::flag('--disable-component-update', self::QUIET),
             Switches::flag('--disable-default-apps', self::QUIET),
             Switches::flag('--disable-extensions', self::QUIET),
             Switches::flag('--disable-hang-monitor', self::NO_DIALOG),
             Switches::flag('--disable-ipc-flooding-protection', 'A test that navigates fast is not slowed down.'),
-            Switches::flag('--disable-popup-blocking', 'A popup opens as under pest-plugin-browser.'),
+            Switches::flag('--disable-popup-blocking', 'A popup opens as with pest-plugin-browser.'),
             Switches::flag('--disable-prompt-on-repost', self::NO_DIALOG),
             Switches::flag('--disable-sync', self::QUIET),
             Switches::flag('--metrics-recording-only', self::QUIET),
@@ -55,7 +55,7 @@ final readonly class Minimal implements Profile
             Switches::flag('--no-default-browser-check', self::NO_DIALOG),
             Switches::flag('--password-store=basic', self::NO_DIALOG),
             Switches::flag('--use-mock-keychain', self::NO_DIALOG),
-            Switches::flag('--enable-features=CDPScreenshotNewSurface', 'A screenshot takes less time, as under pest-plugin-browser.'),
+            Switches::flag('--enable-features=CDPScreenshotNewSurface', 'A screenshot takes less time, as with pest-plugin-browser.'),
             ...(PHP_OS_FAMILY === 'Linux' ? [Switches::flag('--no-sandbox', self::SANDBOX)] : []),
         ];
     }

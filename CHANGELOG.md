@@ -161,7 +161,7 @@
   the assertion only. `Pest\Browser\Enums\AccessibilityIssueLevel` and
   `Pest\Browser\Support\AccessibilityFormatter` exist. Unlike in 5.3.0, a frame of another origin
   counts, and the report names an element in a shadow root;
-  [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why.
 - The package holds `resources/js/axe.min.js` of axe-core 4.10.3, unchanged, under MPL-2.0, with
   parts under MIT and ISC; `composer.json` declares `(MIT AND Apache-2.0 AND MPL-2.0 AND ISC)`.
@@ -255,7 +255,7 @@
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns
   about reading, right after an action, a state that the page sets in a later frame or task, and
   shows an assertion that waits for it.
-- The title and five headings of the README have new names, and a link to an old name opens the
+- The title and six headings of the README have new names, and a link to an old name opens the
   top of the README: the title is now "Pest browser tests without Node or Playwright", "The flags
   of the browser" is now
   [Browser flags](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-flags),
@@ -264,17 +264,23 @@
   [Browser process](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-process), "The
   connection to the browser" is
   [Browser connection](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-connection),
+  "The API of pest-plugin-browser" is
+  [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api),
   and "`Minimal`" is
-  [The flags of the `Minimal` profile](https://github.com/sorge-it/pest-plugin-browser-cdp#the-flags-of-the-minimal-profile).
+  [`Minimal` profile flags](https://github.com/sorge-it/pest-plugin-browser-cdp#minimal-profile-flags).
   [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context),
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) and
   [Limits](https://github.com/sorge-it/pest-plugin-browser-cdp#limits) are new.
+- Three messages have new words: "The installer of the browser did not start." is now "The browser
+  installer did not start.", "The installer of the browser ended …" is now "The browser installer
+  ended …", in each of its three forms, and "The watchdog of the browser could not be started." is
+  now "The browser watchdog could not be started."
 
 ## 0.1.1 - 2026-12-11
 
 - The README, CONTRIBUTING and the description in `composer.json` describe the package as it is
   meant to be. A section on what it does not do yet
-  and the column State of [the API table](https://github.com/sorge-it/pest-plugin-browser-cdp#the-api-of-pest-plugin-browser)
+  and the column State of [the API table](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api)
   name what is missing.
 
 ## 0.1.0 - 2026-12-11 (withdrawn)

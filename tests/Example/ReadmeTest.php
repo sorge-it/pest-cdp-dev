@@ -39,7 +39,7 @@ it('shows each example of the README as the file that the suite runs, in the ord
     expect($headings[1])->toBe([
         'Contents', 'Why this exists', 'Installation', 'Quick start', 'Examples', 'Rules for tests',
         'When to use it and when not to', 'Comparison with pest-plugin-browser and Laravel Dusk', 'Measurements',
-        'Configuration', 'The API of pest-plugin-browser', 'How it works', 'Security', 'Requirements',
+        'Configuration', 'pest-plugin-browser API', 'How it works', 'Security', 'Requirements',
         'Support', 'License', 'About the author',
     ])
         ->and($items[1])->toBe(array_values(array_diff($headings[1], ['Contents'])))

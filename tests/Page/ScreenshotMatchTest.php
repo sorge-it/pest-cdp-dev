@@ -270,7 +270,7 @@ it('prepares the page as 5.3.0 before the picture, and names the wait at the tim
 
     expect(static function () use ($blue, $red): void {
         $blue->page()->expectScreenshot(true, $red, 'red', timeout: 1);
-    })->toThrow(TimeoutException::class, sprintf('A picture that matches the snapshot did not happen within 1 ms on %s/screenshot.html?plain. %s', site(), TimeoutException::RAISE));
+    })->toThrow(TimeoutException::class, sprintf('A match with the snapshot did not happen within 1 ms on %s/screenshot.html?plain. %s', site(), TimeoutException::RAISE));
 });
 
 it('treats a missing snapshot under CI as Pest itself does', function (): void {

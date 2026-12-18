@@ -801,7 +801,7 @@ final class Page
 
                 if ($failure !== null && hrtime(true) >= $deadline) {
                     throw $previous === null
-                        ? TimeoutException::waiting('A picture that matches the snapshot', $this->url(), $timeout)
+                        ? TimeoutException::waiting('A match with the snapshot', $this->url(), $timeout)
                         : $this->mismatch('Failed to take two consecutive stable screenshots.', $previous, $actual, $failure, $name, $openDiff);
                 }
             } while ($failure !== null);

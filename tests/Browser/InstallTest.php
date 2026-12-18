@@ -144,12 +144,12 @@ it('ends each tool of the installer while it downloads or unpacks the pinned pai
     // Ctrl+C: the installer leads a group of its own, which the SIGINT does not reach.
     'curl, SIGINT to the process group of PHP' => ['curl', 'group', 2, ''],
     // As with the OOM killer: the installer ends alone, and PHP goes on.
-    'curl, SIGKILL to the installer alone' => ['curl', 'installer', 9, 'The installer of the browser ended by signal 9.'],
+    'curl, SIGKILL to the installer alone' => ['curl', 'installer', 9, 'The browser installer ended by signal 9.'],
     'zipinfo, SIGTERM to PHP alone' => ['zipinfo', 'php', 15, ''],
     'zipinfo, SIGINT to the process group of PHP' => ['zipinfo', 'group', 2, ''],
     'unzip, SIGTERM to PHP alone' => ['unzip', 'php', 15, ''],
     'unzip, SIGINT to the process group of PHP' => ['unzip', 'group', 2, ''],
-    'unzip, SIGKILL to the installer alone' => ['unzip', 'installer', 9, 'The installer of the browser ended by signal 9.'],
+    'unzip, SIGKILL to the installer alone' => ['unzip', 'installer', 9, 'The browser installer ended by signal 9.'],
 ]);
 
 it('sends no start to the installer before it and its watchdog lead their own sessions', function (string $late, string $target, int $signal): void {
@@ -216,10 +216,10 @@ it('takes the last line as the path, and names an installer that ends by a signa
     'a notice before the path' => ['auto_prepend_file', "<?php echo \"A notice of PHP\\n\";\n", 'path'],
     'an output after the path' => ['auto_append_file', "<?php echo '[appended]';\n", 'path'],
     'a shutdown function after the path' => ['auto_prepend_file', "<?php\nif (str_ends_with(\$_SERVER['SCRIPT_FILENAME'] ?? '', '/install-pair.php')) {\n    register_shutdown_function(static function (): void {\n        echo '[shutdown]';\n    });\n}\n", 'path'],
-    'an end without a message' => ['auto_prepend_file', "<?php exit(3);\n", 'The installer of the browser ended with exit code 3.'],
-    'an end without a path' => ['auto_prepend_file', "<?php exit;\n", 'The installer of the browser ended without a path.'],
+    'an end without a message' => ['auto_prepend_file', "<?php exit(3);\n", 'The browser installer ended with exit code 3.'],
+    'an end without a path' => ['auto_prepend_file', "<?php exit;\n", 'The browser installer ended without a path.'],
     // A signal to `install.php` itself, as Ctrl+C under Pest, which goes on after it.
-    'a signal' => ['auto_prepend_file', "<?php\nif (str_ends_with(\$_SERVER['SCRIPT_FILENAME'] ?? '', '/install.php')) {\n    posix_kill(posix_getpid(), 9);\n}\n", 'The installer of the browser ended by signal 9.'],
+    'a signal' => ['auto_prepend_file', "<?php\nif (str_ends_with(\$_SERVER['SCRIPT_FILENAME'] ?? '', '/install.php')) {\n    posix_kill(posix_getpid(), 9);\n}\n", 'The browser installer ended by signal 9.'],
 ]);
 
 it('returns the path only after the watchdog of the installer has ended', function (): void {
@@ -309,7 +309,7 @@ it('names an installer that does not start', function (string $code, int $exit):
 
     try {
         expect(php('unlink(PHP_BINARY); '.$code, [Installer::OWN_CHROME => false, Installer::OWN_CHROMEDRIVER => false], binary: $binary))
-            ->toBe(['The installer of the browser did not start.', $exit]);
+            ->toBe(['The browser installer did not start.', $exit]);
     } finally {
         removeTree($copies);
     }

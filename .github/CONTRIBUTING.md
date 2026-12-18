@@ -110,10 +110,10 @@ a Laravel app of `orchestra/testbench`. There is one suite per domain, and each 
 | `Scope` | Each row out of scope, in [the README](../README.md#scope) and in [Scope](#scope) here, has its guard in `tests/Scope/out.php`, and no guard finds its behavior |
 
 The dist of the package, the archive that Composer installs by default, holds `src/`, `resources/`,
-the README, CHANGELOG, LICENSE and `composer.json`, and also `LICENSES/`, `NOTICE` and
-`THIRD-PARTY-NOTICES.md`: the MIT license asks that each copy of the code of pest-plugin-browser
-carry its copyright notice and license, and the Apache license asks that each copy of the code of
-Playwright carry Playwright's license and notice. `.gitattributes` keeps them in it.
+the README, CHANGELOG, LICENSE and `composer.json`. It also holds `LICENSES/`, `NOTICE` and
+`THIRD-PARTY-NOTICES.md`, for two reasons. The MIT license asks that each copy of the code of
+pest-plugin-browser carry its copyright notice and license. The Apache license asks that each copy
+of the code of Playwright carry Playwright's license and notice. `.gitattributes` keeps them in it.
 
 `sorge-it/http-server` has its own suite in
 [its repository](https://github.com/sorge-it/http-server).
@@ -157,7 +157,7 @@ the pull request.
 ### A feature
 
 A feature is welcome when it is within the [scope](#scope). Each method of pest-plugin-browser in
-[the API table](../README.md#the-api-of-pest-plugin-browser) is built or out of scope. Open a pull
+[the API table](../README.md#pest-plugin-browser-api) is built or out of scope. Open a pull
 request with the change and its test, and name it in the CHANGELOG. Name the code it takes from
 pest-plugin-browser or Playwright in `THIRD-PARTY-NOTICES.md`, with the copyright notice of each new
 source. Update each part of the README that the change affects, such as

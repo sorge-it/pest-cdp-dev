@@ -37,7 +37,7 @@ if (is_resource($pair)) {
 }
 
 if (! $ready) {
-    echo 'The installer of the browser did not start.';
+    echo 'The browser installer did not start.';
     exit(1);
 }
 
@@ -56,6 +56,6 @@ while (($status = proc_get_status($pair))['running']) {
 proc_close($watchdog);
 
 // After a signal, as from the OOM killer, the exit code is -1, which `exit()` turns into 255.
-echo $status['signaled'] ? sprintf('The installer of the browser ended by signal %d.', $status['termsig']) : '';
+echo $status['signaled'] ? sprintf('The browser installer ended by signal %d.', $status['termsig']) : '';
 
 exit($status['exitcode']);

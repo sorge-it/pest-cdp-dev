@@ -331,7 +331,7 @@ it('ships only the profile Minimal, which gives only flags to the driver, and th
     $src = __DIR__.'/../../src';
     $profiles = array_values(array_filter(sourceClasses(), static fn (string $class): bool => is_subclass_of($class, Profile::class)));
     $tests = testIds('P');
-    preg_match_all('/^#### The flags of the `([^`]+)` profile$/m', flagsSection(), $tables);
+    preg_match_all('/^#### `([^`]+)` profile flags$/m', flagsSection(), $tables);
     $rows = differences();
     $ids = array_map(static fn (array $cells): string => preg_match('/\((P\d+)\)$/', $cells[0], $id) === 1 ? $id[1] : '', $rows);
     // Chromium asks a profile for its flags and nothing else, so no profile can change the driver.

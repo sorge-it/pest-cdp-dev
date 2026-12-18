@@ -1,6 +1,6 @@
 ## What changes, and why
 
-<!-- What went wrong, or what the change adds within Scope, and why the change fixes it. -->
+<!-- What went wrong and why the change fixes it, or what the change adds within Scope. -->
 
 ## Why it is in scope
 

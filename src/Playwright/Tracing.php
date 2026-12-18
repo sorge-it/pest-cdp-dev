@@ -226,9 +226,9 @@ final class Tracing
 
         $this->streamer = '__playwright_snapshot_streamer_'.bin2hex(random_bytes(16));
         // As `onEntryFinished()`: each request as the event `resource-snapshot` in `trace.network`.
-        $this->harTracer = new HarTracer($this->resource(...), function (array $entry): void {
+        $this->harTracer = new HarTracer($this->storedResource(...), function (array $entry): void {
             Quietly::run(fn (): int|false|null => $this->network?->fwrite($this->json(['type' => 'resource-snapshot', 'snapshot' => $entry])."\n"));
-        }, $this->now(...));
+        }, $this->now(...), $this->appendResource(...));
 
         $this->append([
             'version' => self::VERSION,
@@ -790,6 +790,36 @@ final class Tracing
         }
 
         return $file;
+    }
+
+    /**
+     * Keeps the bytes as `resource()` does, for a body of `trace.network`.
+     *
+     * @return string|null the name in the ZIP, or null while the file could not be written
+     */
+    private function storedResource(string $name, string $bytes): ?string
+    {
+        $file = $this->resource($name, $bytes);
+
+        return isset($this->resources[$file]) ? $file : null;
+    }
+
+    /**
+     * Appends the line of JSON to the file of the name in `resources/` of the ZIP, as
+     * `onContentBlobAppend()`. The line goes to disk at once.
+     *
+     * @param  array<string, mixed>  $line
+     * @return string|null the name in the ZIP, or null while the file could not be written
+     */
+    private function appendResource(string $name, array $line): ?string
+    {
+        $file = 'resources/'.$name;
+
+        if (Quietly::run(fn (): int|false => file_put_contents($this->directory.'/'.$name, $this->json($line)."\n", FILE_APPEND)) !== false) {
+            $this->resources[$file] = $this->directory.'/'.$name;
+        }
+
+        return isset($this->resources[$file]) ? $file : null;
     }
 
     /**

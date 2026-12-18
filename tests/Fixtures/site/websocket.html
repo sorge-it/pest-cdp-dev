@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>WebSocket</title>
+</head>
+<body>
+<p id="log"></p>
+<p id="state">connecting</p>
+<button id="close" onclick="window.echo.close()">Close</button>
+<script>
+    // The WebSocket server of the query: a text and a binary frame on one socket, which the button
+    // closes, and a second socket that stays open without a frame.
+    const server = new URLSearchParams(location.search).get('ws');
+    const log = (text) => document.getElementById('log').append(text + ';');
+    window.echo = new WebSocket(`ws://${server}/echo?probe=1`);
+    window.echo.binaryType = 'arraybuffer';
+    window.echo.onopen = () => {
+        window.echo.send('Hello');
+        window.echo.send(new Uint8Array([1, 2, 3, 4]));
+    };
+    window.echo.onmessage = (event) => log(typeof event.data === 'string' ? event.data : `${event.data.byteLength} bytes`);
+    window.echo.onclose = () => document.getElementById('state').textContent = 'closed';
+    window.idle = new WebSocket(`ws://${server}/idle`);
+    window.idle.onopen = () => log('idle open');
+</script>
+</body>
+</html>

@@ -294,6 +294,24 @@ function snapshotsOf(array $events): array
 }
 
 /**
+ * The id of each element of the HTML of a snapshot that carries the mark of the target, which
+ * the trace viewer highlights.
+ *
+ * @return list<string>
+ */
+function snapshotTargets(mixed $node): array
+{
+    if (! is_array($node)) {
+        return [];
+    }
+
+    $attributes = is_string($node[0] ?? null) && is_array($node[1] ?? null) ? $node[1] : [];
+    $own = array_key_exists('__playwright_target__', $attributes) ? [traceText($attributes['id'] ?? null)] : [];
+
+    return array_merge($own, ...array_map(snapshotTargets(...), array_values($node)));
+}
+
+/**
  * The value of the environment variables, which the closure may change.
  *
  * @param  list<string>  $names
@@ -365,7 +383,7 @@ function harRecord(Closure $events, Closure $answer): array
     $written = new ArrayObject;
     $tracer = new HarTracer(static fn (string $name, string $bytes): string => 'resources/'.$name, static function (array $entry) use ($written): void {
         $written[] = $entry;
-    }, static fn (): float => 1_000.0);
+    }, static fn (): float => 1_000.0, static fn (string $name, array $line): string => 'resources/'.$name);
     [$session, $gone] = [$connection->createSession('t1', 'cdp-har-1'), $connection->createSession('t2', 'cdp-har-2')];
     $gone->destroy();
     $tracer->listen($session, $page);
@@ -968,6 +986,263 @@ it('keeps each request of the page with its response in the trace, as Playwright
         ->and($message)->toContain(' A trace of the test has been saved to [tests/Browser/Traces/'.Screenshot::name().'.zip]');
 });
 
+it('marks the target of each action in the snapshot at its input, so the trace viewer highlights it, as Playwright does', function (): void {
+    Playwright::setShouldTrace(false);
+    $page = visit(site().'/form.html');
+    $page->click('#plain')->type('#name', 'Ada')->typeSlowly('#notes', 'Hi', 0)->keys('#name', 'Tab')->check('#tick')->select('#pick', 'One')->hover('#target');
+    Playwright::setTimeout(1_500);
+    failure(fn (): mixed => $page->click('#missing'));
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $calls = array_map(traceText(...), array_column(eventsOf($events, 'before'), 'method', 'callId'));
+    $actions = ['click', 'fill', 'type', 'press', 'check', 'selectOption', 'hover'];
+    $targets = [];
+    // The lines of the wait for the element in the log of each call of a field or a key.
+    $waits = [];
+
+    foreach (eventsOf($events, 'log') as $log) {
+        $method = $calls[traceText($log['callId'] ?? null)] ?? '';
+
+        if (in_array($method, ['fill', 'type', 'press', 'selectOption'], true) && str_starts_with(traceText($log['message'] ?? null), 'waiting for locator(')) {
+            $waits[$method] = ($waits[$method] ?? 0) + 1;
+        }
+    }
+
+    foreach (snapshotsOf($events) as $snapshot) {
+        $method = $calls[$snapshot['callId']] ?? '';
+
+        if (in_array($method, $actions, true) && $snapshot['phase'] !== 'after') {
+            $targets[$snapshot['callId']] ??= [$method];
+            $targets[$snapshot['callId']][$snapshot['phase']] = snapshotTargets($snapshot['html']);
+        }
+    }
+
+    // Before a call no element is marked; at the input of an action its element is. The snapshot
+    // after it marks it too, but an element that has not changed there is a reference, `[[n, i]]`.
+    expect(array_values($targets))->toBe([
+        ['click', 'before' => [], 'action' => ['plain']],
+        ['fill', 'before' => [], 'action' => ['name']],
+        ['type', 'before' => [], 'action' => ['notes']],
+        ['press', 'before' => [], 'action' => ['name']],
+        ['check', 'before' => [], 'action' => ['tick']],
+        ['selectOption', 'before' => [], 'action' => ['pick']],
+        ['hover', 'before' => [], 'action' => ['target']],
+        ['click', 'before' => []],
+    ])
+        // The wait for the element before the input logs once, as in Playwright.
+        ->and($waits)->toBe(['fill' => 1, 'type' => 1, 'press' => 1, 'selectOption' => 1]);
+});
+
+it('keeps each WebSocket of the page with its frames in the trace, as Playwright does', function (): void {
+    fixtureServer('websocket.php', static function (string $address): void {
+        Playwright::setShouldTrace(false);
+        $page = visit(site().'/websocket.html?ws='.$address)->assertSeeIn('#log', 'echo Hello')->assertSeeIn('#log', '4 bytes')->assertSeeIn('#log', 'idle open');
+        $page->click('#close')->assertSeeIn('#state', 'closed');
+        Playwright::setTimeout(1_500);
+        failure(fn (): mixed => $page->click('#missing'));
+        $entries = zipEntries(Tracing::stopAll(true)[0]);
+        $network = traceEvents($entries['trace.network']);
+        $events = traceEvents($entries['trace.trace']);
+        $byUrl = traceEntriesByUrl($network);
+        $echo = $byUrl['ws://'.$address.'/echo?probe=1'] ?? null;
+        $idle = $byUrl['ws://'.$address.'/idle'] ?? null;
+        $of = static fn (mixed $entry, string ...$keys): array => array_map(static fn (string $key): mixed => data_get($entry, $key), $keys);
+        /** @var list<array{type: string, time: float, opcode: int, data: string}> $frames */
+        $frames = array_values(array_filter(array_map(static fn (string $line): mixed => json_decode($line, true), explode("\n", $entries[traceText(data_get($echo, 'response.content._file'))] ?? '')), static fn (mixed $frame): bool => is_array($frame) && in_array($frame['opcode'] ?? null, [1, 2], true)));
+        $data = static fn (string $type): array => array_values(array_map(static fn (array $frame): array => [$frame['opcode'], $frame['data']], array_filter($frames, static fn (array $frame): bool => $frame['type'] === $type)));
+        $times = array_column($frames, 'time') ?: [0.0];
+        $headersSize = data_get($echo, 'response.headersSize');
+        // As `_onWebSocket()`: the size of the response headers, then of each frame that came in.
+        $received = array_sum(array_map(static fn (array $frame): int => 6 + ($frame['opcode'] === 1 ? strlen($frame['data']) : strlen((string) base64_decode($frame['data'], true))), array_filter($frames, static fn (array $frame): bool => $frame['type'] === 'receive')));
+        $requestHeaders = array_map(static fn (mixed $header): string => strtolower(traceText(data_get($header, 'name'))), (array) data_get($echo, 'request.headers'));
+
+        expect(traceFormatErrors($network))->toBe([])
+            ->and($of($echo, '_resourceType', 'request.method', 'request.queryString', 'request.bodySize', 'response.status', 'response.statusText', 'response.content.mimeType', 'response.bodySize'))
+            ->toBe(['websocket', 'GET', [['name' => 'probe', 'value' => '1']], -1, 101, 'Switching Protocols', 'x-unknown', -1])
+            ->and($of($echo, 'pageref', '_frameref'))->toBe([data_get(eventsOf($events, 'event')[0] ?? null, 'params.pageId'), array_column(snapshotsOf($events), 'frameId', 'frameUrl')[site().'/websocket.html?ws='.$address] ?? null])
+            ->and($requestHeaders)->toContain('sec-websocket-key', 'upgrade')
+            ->and([data_get($echo, 'request.headersSize') > 0, data_get($echo, 'response.headersSize') > 0])->toBe([true, true])
+            ->and(traceText(data_get($echo, 'startedDateTime')))->toMatch('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/')
+            // Each frame with its direction, its opcode and its data; a binary frame in Base64.
+            ->and($data('send'))->toBe([[1, 'Hello'], [2, base64_encode("\x01\x02\x03\x04")]])
+            ->and($data('receive'))->toBe([[1, 'echo Hello'], [2, base64_encode("\x01\x02\x03\x04")]])
+            ->and(data_get($echo, 'time'))->toBe(max($times) - min($times))
+            ->and(data_get($echo, 'response._transferSize'))->toBe((is_int($headersSize) ? $headersSize : 0) + $received)
+            // The WebSocket that stays open goes at the end of the trace, without frames.
+            ->and($of($idle, 'response.status', 'time', 'response.content._file'))->toBe([101, -1, null]);
+    });
+});
+
+it('records a WebSocket as harTracer.ts does, also the events that a page seldom gives', function (): void {
+    $page = opened(site().'/frames.html')->page();
+    $connection = workerChrome()->connection();
+    $written = [];
+    $lines = [];
+    $tracer = new HarTracer(static fn (string $name, string $bytes): string => 'resources/'.$name, static function (array $entry) use (&$written): void {
+        $written[] = $entry;
+    }, static fn (): float => 1_000.0, static function (string $name, array $line) use (&$lines): string {
+        $lines[$name][] = $line;
+
+        return 'resources/'.$name;
+    });
+    [$session, $worker] = [$connection->createSession('t1', 'cdp-ws-1'), $connection->createSession('t2', 'cdp-ws-2')];
+    $tracer->listen($session, $page);
+    $tracer->listen($worker, null, serviceWorker: 'worker@t2');
+
+    $emit = static function (Session $session, string $method, array $params): void {
+        $session->emit('method:Network.'.$method, [$params]);
+    };
+    $frame = static fn (string $id, float $timestamp, int $opcode, string $data): array => ['requestId' => $id, 'timestamp' => $timestamp, 'response' => ['opcode' => $opcode, 'mask' => false, 'payloadData' => $data]];
+    $large = base64_encode(str_repeat("\0", 65_536));
+
+    // A service worker has no WebSocket; an id that no page created counts for nothing.
+    $emit($worker, 'webSocketCreated', ['requestId' => 'w', 'url' => 'ws://probe.test/w']);
+    $emit($worker, 'webSocketClosed', ['requestId' => 'w', 'timestamp' => 1.0]);
+    $emit($session, 'webSocketWillSendHandshakeRequest', ['requestId' => 'none', 'timestamp' => 1.0, 'wallTime' => 1.0, 'request' => ['headers' => []]]);
+    $emit($session, 'webSocketClosed', ['requestId' => 'none', 'timestamp' => 1.0]);
+
+    // A handshake refused with 403, its frames, then its end.
+    $emit($session, 'webSocketCreated', ['requestId' => 'a', 'url' => 'ws://probe.test/a?x=1#part']);
+    $emit($session, 'webSocketWillSendHandshakeRequest', ['requestId' => 'a', 'timestamp' => 10.0, 'wallTime' => 1_800_000_000.0, 'request' => ['headers' => ['Cookie' => 'k=v; m=n']]]);
+    $emit($session, 'webSocketHandshakeResponseReceived', ['requestId' => 'a', 'timestamp' => 10.1, 'response' => ['status' => 403, 'statusText' => 'Forbidden', 'headers' => ['Content-Type' => 'text/plain', 'Set-Cookie' => "s=1; Path=/\nt=2"]]]);
+    $emit($session, 'webSocketFrameSent', $frame('a', 10.5, 1, 'hi'));
+    $emit($session, 'webSocketFrameReceived', $frame('a', 11.0, 2, 'AQI='));
+    $emit($session, 'webSocketFrameReceived', $frame('a', 11.5, 1, str_repeat('x', 126)));
+    $emit($session, 'webSocketFrameReceived', $frame('a', 12.0, 2, $large));
+    $emit($session, 'webSocketFrameReceived', $frame('a', 13.0, 1, ''));
+    $emit($session, 'webSocketFrameReceived', $frame('none', 13.0, 1, 'lost'));
+    $emit($session, 'webSocketClosed', ['requestId' => 'a', 'timestamp' => 14.0]);
+    $emit($session, 'webSocketFrameReceived', $frame('a', 15.0, 1, 'late'));
+
+    // A WebSocket that fails before its request, as one whose connection was refused: its response
+    // counts for nothing, its error gives it the entry, as `webSocketError()` of `frames.ts` does.
+    $emit($session, 'webSocketCreated', ['requestId' => 'b', 'url' => 'ws://probe.test/b']);
+    $emit($session, 'webSocketHandshakeResponseReceived', ['requestId' => 'b', 'timestamp' => 1.0, 'response' => ['status' => 101, 'statusText' => 'Switching Protocols', 'headers' => []]]);
+    $emit($session, 'webSocketFrameError', ['requestId' => 'b', 'timestamp' => 1.0, 'errorMessage' => 'net::ERR_CONNECTION_REFUSED']);
+    $emit($session, 'webSocketClosed', ['requestId' => 'b', 'timestamp' => 1.0]);
+
+    // A request and WebSockets that stay open until the end of the record, which writes them in the
+    // order of their start. One WebSocket fails.
+    $main = $page->frames()->main()->id();
+    $open = static fn (string $id): array => ['requestId' => $id, 'timestamp' => 1.0, 'wallTime' => 1.0, 'type' => 'Fetch', 'frameId' => $main, 'request' => ['url' => 'http://probe.test/'.$id, 'method' => 'GET', 'headers' => []]];
+    $emit($session, 'requestWillBeSent', $open('r0'));
+    $emit($session, 'webSocketCreated', ['requestId' => 'c', 'url' => 'ws://probe.test/c']);
+    $emit($session, 'webSocketWillSendHandshakeRequest', ['requestId' => 'c', 'timestamp' => 1.0, 'wallTime' => 0.0, 'request' => ['headers' => []]]);
+    $emit($session, 'webSocketFrameError', ['requestId' => 'c', 'timestamp' => 2.0, 'errorMessage' => 'broken']);
+    $emit($session, 'requestWillBeSent', $open('r1'));
+    $emit($session, 'webSocketCreated', ['requestId' => 'f', 'url' => 'ws://probe.test/f']);
+    $emit($session, 'webSocketWillSendHandshakeRequest', ['requestId' => 'f', 'timestamp' => 1.0, 'wallTime' => 1.0, 'request' => ['headers' => []]]);
+    // A WebSocket that the page never asked for has no entry at the end either.
+    $emit($session, 'webSocketCreated', ['requestId' => 'e', 'url' => 'ws://probe.test/e']);
+
+    // A new document of a frame inside the page leaves the WebSockets of the page alone; one of
+    // its main frame leaves them, so their later events count for nothing.
+    $navigate = static function (string $frame) use ($page): void {
+        $listeners = new ReflectionProperty(FrameManager::class, 'listeners')->getValue($page->frames());
+
+        foreach (is_array($listeners) && is_array($listeners['Page.frameNavigated'] ?? null) ? $listeners['Page.frameNavigated'] : [] as $listener) {
+            assert($listener instanceof Closure);
+            $listener(['frame' => ['id' => $frame, 'url' => 'http://probe.test/', 'loaderId' => 'loader']]);
+        }
+    };
+    $emit($session, 'webSocketCreated', ['requestId' => 'g', 'url' => 'ws://probe.test/g']);
+    $emit($session, 'webSocketWillSendHandshakeRequest', ['requestId' => 'g', 'timestamp' => 1.0, 'wallTime' => 1.0, 'request' => ['headers' => []]]);
+    $navigate('cdp-child');
+    $emit($session, 'webSocketFrameSent', $frame('g', 2.0, 1, 'kept'));
+    $navigate($main);
+    $emit($session, 'webSocketFrameSent', $frame('g', 3.0, 1, 'dropped'));
+    $emit($session, 'webSocketClosed', ['requestId' => 'g', 'timestamp' => 4.0]);
+    $emit($session, 'webSocketWillSendHandshakeRequest', ['requestId' => 'e', 'timestamp' => 1.0, 'wallTime' => 1.0, 'request' => ['headers' => []]]);
+    $emit($session, 'webSocketClosed', ['requestId' => 'e', 'timestamp' => 4.0]);
+    // A WebSocket that the page has not asked for by the end of the record has no entry.
+    $emit($session, 'webSocketCreated', ['requestId' => 'h', 'url' => 'ws://probe.test/h']);
+    $early = count($written);
+    $tracer->stop(true);
+    $emit($session, 'webSocketCreated', ['requestId' => 'd', 'url' => 'ws://probe.test/d']);
+    $emit($session, 'webSocketClosed', ['requestId' => 'd', 'timestamp' => 1.0]);
+
+    $byName = [];
+
+    foreach ($written as $entry) {
+        $byName[basename((string) parse_url(traceText(data_get($entry, 'request.url')), PHP_URL_PATH))] = $entry;
+    }
+
+    $of = static fn (string $name, string ...$keys): array => array_map(static fn (string $key): mixed => data_get($byName[$name] ?? null, $key), $keys);
+    /** @var list<stdClass> $encoded */
+    $encoded = json_decode((string) json_encode(array_map(static fn (array $entry): array => ['type' => 'resource-snapshot', 'snapshot' => $entry], $written)), false);
+    $file = traceText(data_get($byName['a'] ?? null, 'response.content._file'));
+    $baseline = 1_800_000_000_000.0 - 10_000.0;
+
+    $gFile = traceText(data_get($byName['g'] ?? null, 'response.content._file'));
+
+    expect(array_keys($byName))->toBe(['a', 'b', 'r0', 'c', 'r1', 'f', 'g'])
+        ->and($early)->toBe(2)
+        ->and(array_column($lines[basename($gFile)] ?? [], 'data'))->toBe(['kept'])
+        ->and(traceFormatErrors($encoded))->toBe([])
+        ->and($of('a', 'request.url', 'request.queryString', 'request.cookies', 'request.headersSize', 'startedDateTime', 'pageref', '_frameref', '_monotonicTime'))
+        ->toBe(['ws://probe.test/a?x=1', [['name' => 'x', 'value' => '1']], [['name' => 'k', 'value' => 'v'], ['name' => 'm', 'value' => 'n']], 4 + 3 + 2 + 8 + 18, '2027-01-15T08:00:00.000Z', $page->guid(), 'frame@'.$page->frames()->main()->id(), 1_000.0])
+        // The status of 400 or more is the error; the size is that of the headers and of each frame that came in.
+        ->and($of('a', 'response.status', 'response.content.mimeType', 'response.cookies', 'response._failureText', 'response.headersSize', 'response._transferSize', 'time'))
+        ->toBe([403, 'text/plain', [['name' => 's', 'value' => '1', 'path' => '/'], ['name' => 't', 'value' => '2']], 'Forbidden: 403', 94, 94 + (6 + 2) + (8 + 126) + (14 + 65_536), 1_500.0])
+        ->and($file)->toStartWith('resources/')->toEndWith('.jsonl')
+        ->and(array_map(static fn (array $line): array => [$line['type'], $line['time'], $line['opcode']], $lines[basename($file)] ?? []))->toBe([
+            ['send', $baseline + 10_500.0, 1], ['receive', $baseline + 11_000.0, 2], ['receive', $baseline + 11_500.0, 1], ['receive', $baseline + 12_000.0, 2],
+        ])
+        ->and($of('b', 'request.headersSize', 'response.status', 'response._transferSize', 'response._failureText', 'time'))->toBe([-1, -1, -1, 'net::ERR_CONNECTION_REFUSED', -1])
+        ->and(traceText(data_get($byName['b'] ?? null, 'startedDateTime')))->toMatch('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/')
+        ->and($of('c', 'request.headersSize', 'response.status', 'response._failureText', 'response.content._file'))->toBe([4 + 3 + 2 + 8, -1, 'broken', null]);
+});
+
+it('keeps no frame of a WebSocket with PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES, but its time and its size, as tracing.ts does', function (): void {
+    $page = opened(site().'/frames.html')->page();
+    $connection = workerChrome()->connection();
+    $written = [];
+    $lines = [];
+    $append = static function (string $name, array $line) use (&$lines): string {
+        $lines[] = $line;
+
+        return 'resources/'.$name;
+    };
+    // A file of frames that cannot be written leaves the entry without one.
+    $lost = static fn (string $name, array $line): ?string => null;
+    $record = static function (string $id, Closure $append, bool $omit) use ($page, $connection, &$written): void {
+        $tracer = withEnvironment(['PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES'], static function () use ($omit, $append, &$written): HarTracer {
+            putenv($omit ? 'PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES=1' : 'PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES=');
+
+            return new HarTracer(static fn (string $name, string $bytes): string => 'resources/'.$name, static function (array $entry) use (&$written): void {
+                $written[] = $entry;
+            }, static fn (): float => 1_000.0, $append);
+        });
+        assert($tracer instanceof HarTracer);
+        $session = $connection->createSession('t-'.$id, 'cdp-'.$id);
+        $tracer->listen($session, $page);
+        $frame = static fn (float $timestamp, int $opcode, string $data): array => [['requestId' => $id, 'timestamp' => $timestamp, 'response' => ['opcode' => $opcode, 'mask' => false, 'payloadData' => $data]]];
+        $session->emit('method:Network.webSocketCreated', [['requestId' => $id, 'url' => 'ws://probe.test/'.$id]]);
+        $session->emit('method:Network.webSocketWillSendHandshakeRequest', [['requestId' => $id, 'timestamp' => 1.0, 'wallTime' => 1.0, 'request' => ['headers' => []]]]);
+        $session->emit('method:Network.webSocketFrameSent', $frame(2.0, 1, 'hi'));
+        $session->emit('method:Network.webSocketFrameReceived', $frame(2.5, 2, 'AQI='));
+        $session->emit('method:Network.webSocketClosed', [['requestId' => $id, 'timestamp' => 3.0]]);
+
+        $tracer->stop(true);
+    };
+    $record('omitted', $append, true);
+    $record('lost', $lost, false);
+    $record('kept', $append, false);
+    $of = static fn (int $index, string ...$keys): array => array_map(static fn (string $key): mixed => data_get($written[$index] ?? null, $key), $keys);
+    $tracing = Tracing::start('unwritable', []);
+    $resource = new ReflectionMethod(Tracing::class, 'appendResource')->invoke($tracing, 'missing/frames.jsonl', ['type' => 'send']);
+    $body = new ReflectionMethod(Tracing::class, 'storedResource')->invoke($tracing, 'missing/body.html', '<p>');
+    Tracing::stopAll(false);
+
+    expect(array_column($lines, 'data'))->toBe(['hi', 'AQI='])
+        ->and($of(0, 'request.url', 'time', 'response._transferSize', 'response.content._file'))->toBe(['ws://probe.test/omitted', 500.0, 6 + 2, null])
+        ->and($of(1, 'request.url', 'time', 'response._transferSize', 'response.content._file'))->toBe(['ws://probe.test/lost', 500.0, 6 + 2, null])
+        ->and($of(2, 'request.url', 'time', 'response._transferSize'))->toBe(['ws://probe.test/kept', 500.0, 6 + 2])
+        ->and(traceText(data_get($written[2] ?? null, 'response.content._file')))->toMatch('/^resources\/[0-9a-f]{32}\.jsonl$/')
+        // Tracing gives no name for a file that it could not write.
+        ->and($resource)->toBeNull()
+        ->and($body)->toBeNull();
+});
+
 it('records each kind of request as harTracer.ts does, also those that a page seldom makes, and never fails a call for a snapshot', function (): void {
     $page = opened(site().'/frames.html')->page();
     $connection = workerChrome()->connection();
@@ -979,7 +1254,7 @@ it('records each kind of request as harTracer.ts does, also those that a page se
         return 'resources/'.$name;
     }, static function (array $entry) use (&$written): void {
         $written[] = $entry;
-    }, static fn (): float => 1_000.0);
+    }, static fn (): float => 1_000.0, static fn (string $name, array $line): string => 'resources/'.$name);
     // Sessions that Chrome does not know: each call on them fails, and the last one is gone.
     [$session, $worker, $gone] = [$connection->createSession('t1', 'cdp-probe-1'), $connection->createSession('t2', 'cdp-probe-2'), $connection->createSession('t3', 'cdp-probe-3')];
     $gone->destroy();
@@ -1090,7 +1365,7 @@ it('records each kind of request as harTracer.ts does, also those that a page se
     // A record that is not saved drops the answers on their way and writes nothing.
     $dropped = new HarTracer(static fn (string $name, string $bytes): string => $name, static function (array $entry) use (&$written): void {
         $written[] = $entry;
-    }, static fn (): float => 1_000.0);
+    }, static fn (): float => 1_000.0, static fn (string $name, array $line): string => 'resources/'.$name);
     $dropped->listen($session, $page);
     $emit($session, 'requestWillBeSent', $request('dropped', [], ['method' => 'POST', 'hasPostData' => true]));
     $emit($session, 'requestWillBeSentExtraInfo', ['requestId' => 'dropped', 'headers' => ['Content-Length' => '1']]);

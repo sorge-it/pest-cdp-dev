@@ -67,8 +67,9 @@
         requestAnimationFrame(step);
     }
 
-    // `settle`: the box grows by a pixel at each frame, green, for the milliseconds after `load`,
-    // then turns red at 300 × 100 for good, with `window.settled`; without a number, it never stops.
+    // `settle`: the box grows by a pixel at each frame, green, from 21 to 320 pixels and again, for
+    // the milliseconds after `load`, then turns red at 300 × 100 for good, with `window.settled`;
+    // without a number, it never stops, also where frames come faster than 60 a second.
     if (params.has('settle')) {
         addEventListener('load', () => {
             const settle = params.get('settle');
@@ -84,7 +85,7 @@
                 }
 
                 frames++;
-                box.style.width = `${20 + frames}px`;
+                box.style.width = `${20 + (frames % 300)}px`;
                 box.style.background = '#00ff00';
                 requestAnimationFrame(step);
             };

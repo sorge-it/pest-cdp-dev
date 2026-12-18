@@ -233,8 +233,11 @@
   the saved traces, and then fails with the error of the stop. `--trace` reaches each worker of
   `--parallel`. A trace keeps a DOM snapshot of each frame before and after each call and at the
   input of an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of
-  another site, and each request of the page with its response and its body in `trace.network`. The
-  `Network` domain is on only while a trace records.
+  another site. The snapshot at the input marks the element of the action, so the trace viewer
+  highlights it. `trace.network` keeps each request of the page with its response and its body, and
+  each WebSocket of the page with its sent and received frames. With
+  `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` set, it keeps no frames, but still the time and the size
+  of each WebSocket, as Playwright does. The `Network` domain is on only while a trace records.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration)
   shows how, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)

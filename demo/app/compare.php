@@ -43,7 +43,7 @@ function row(string $label, string $original, string $cdp, string $change = '', 
 $original = medians('original');
 $cdp = medians('cdp');
 
-echo "  📦 \033[1;35mpest-plugin-browser-cdp\033[0m: the same 100 tests, 4 processes, no Node 🚀\n";
+echo "  📦 \033[1;35mpest-plugin-browser-cdp\033[0m: the same 100 tests, 4 processes, no Node\n";
 echo "  \033[2m# Medians of {$cdp['runs']} runs outside this recording, Docker with {$cdp['cpus']} CPUs,\033[0m\n";
 echo "  \033[2m# Debian 13, where /bin/sh is dash, Chrome for Testing {$cdp['chrome']} in both\033[0m\n\n";
 echo '  ', pad('', 24), "\033[1m", pad('pest-plugin-browser 5.3.0', 27), pad('pest-plugin-browser-cdp', 26), "\033[0m\n";

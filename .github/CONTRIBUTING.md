@@ -72,13 +72,13 @@ CPU time of this package is not below that of pest-plugin-browser 5.3.0, in 1 or
 
 `tests` runs the checks on five stacks: `locked`, the versions of `composer.lock` with Pest 5;
 `pest-4`, the newest versions that Pest 4 allows; `lowest-pest-4` and `lowest-pest-5`, the lowest
-versions that `composer.json` allows with Pest 4 and with Pest 5; and `newest`, the newest
-versions. Each stack runs `composer test`, but `newest` runs `composer test:static` and
-`composer test:coverage` instead. Each stack but `locked` audits what it installed. A job of its
-own runs `composer test:coverage` on the locked versions. Only CI runs the rest of `tests`:
-zizmor and actionlint on the workflows, ESLint on the JavaScript that the package sends to the
-browser, and `composer validate` and `composer audit` on `composer.lock`. ESLint runs in Docker,
-so the package needs no Node:
+versions that `composer.json` allows with Pest 4 and with Pest 5; and `newest`, the newest versions.
+Each stack runs `composer test`, but `newest` runs `composer test:static`, the checks of `composer
+test` without the suite, and `composer test:coverage` instead. Each stack but `locked` audits what
+it installed. A job of its own runs `composer test:coverage` on the locked versions. Only CI runs
+the rest of `tests`: zizmor and actionlint on the workflows, ESLint on the JavaScript that the
+package sends to the browser, and `composer validate` and `composer audit` on `composer.lock`.
+ESLint runs in Docker, so the package needs no Node:
 
 ```sh
 docker build --tag eslint docker/eslint

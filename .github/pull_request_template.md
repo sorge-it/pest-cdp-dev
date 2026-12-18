@@ -1,6 +1,6 @@
 ## What changes, and why
 
-<!-- What went wrong, or which method of pest-plugin-browser this builds, and why the change fixes it. -->
+<!-- What went wrong, or what the change adds within Scope, and why the change fixes it. -->
 
 ## Why it is in scope
 

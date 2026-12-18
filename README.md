@@ -1237,7 +1237,7 @@ test process reads the browser again; Playwright lets it go on at once in Node
 The WebAuthn credentials of `storageState` are in a Chrome virtual authenticator for the page,
 which also answers each frame of the page. Playwright 1.65.1 answers `navigator.credentials` with
 a script in each frame and signs in Node. Here Chrome checks a request as for a real key: a
-cross-site frame needs `allow="publickey-credentials-get"`, and the `rpId` must be the host of
+cross-origin frame needs `allow="publickey-credentials-get"`, and the `rpId` must be the host of
 the page or a domain above it, not an IP address. The reason: no Node, and a simpler build. PHP has
 no signer outside the page without `ext-openssl`; Chrome makes the credentials and signs with them
 itself.
@@ -1814,7 +1814,7 @@ or the timeout has passed, as in the original, so an image that a script replace
 
 `assertNoAccessibilityIssues()` waits for `networkidle` and for a `document.readyState` of
 `complete`. Then it loads axe-core 4.10.3, the version of 5.3.0, into the document and into each
-frame inside it, including a cross-site frame. A page without the assertion never gets
+frame inside it, including a cross-origin frame. A page without the assertion never gets
 axe-core. A frame with its own `window.axe` keeps it, and that axe runs, as in 5.3.0. Each frame
 waits for its document, as in 5.3.0; only a nested frame that the page removes in the meantime is
 skipped, as axe-core skips it. `axe.run()` gets the timeout that `pest()->browser()->timeout()`

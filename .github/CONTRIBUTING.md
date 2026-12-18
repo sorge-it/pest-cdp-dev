@@ -65,10 +65,10 @@ Debian 13 (x64), and on Alpine Linux for musl (x64, arm64, with the system's Chr
 The `tests` workflow runs on each pull request, on each push to `main`, on each tag `v*` and each
 week. The `pest-plugin-browser API` workflow runs each week, when started by hand, and on a pull
 request or a push to `main` that changes `tests/Fixtures/pest-plugin-browser-*.lock`,
-`tests/Tools/api.php` or the workflow. The `speed` workflow runs `make -C demo measure`, then `make
--C demo check`, each week, when started by hand, and on a pull request or a push to `main` that
-changes `src/`, `demo/`, `composer.json` or the workflow. It fails when the median wall time or CPU
-time of this package is not below that of pest-plugin-browser 5.3.0, in 1 or in 4 processes.
+`tests/Tools/api.php` or the workflow. The `speed` workflow runs `make -C demo measure`, then
+`make -C demo check`, each week, when started by hand, and on a pull request or a push to `main`
+that changes `src/`, `demo/`, `composer.json` or the workflow. It fails when the median wall time or
+CPU time of this package is not below that of pest-plugin-browser 5.3.0, in 1 or in 4 processes.
 
 `tests` runs the checks on five stacks: `locked`, the versions of `composer.lock` with Pest 5;
 `pest-4`, the newest versions that Pest 4 allows; `lowest-pest-4` and `lowest-pest-5`, the lowest

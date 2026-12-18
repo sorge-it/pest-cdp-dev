@@ -19,10 +19,10 @@ if ($server === false) {
 // A frame of the server, without a mask.
 $frame = static function (int $opcode, string $payload): string {
     $length = strlen($payload);
-    $head = chr(0x80 | $opcode);
+    $head = pack('C', 0x80 | $opcode);
 
     return $head.match (true) {
-        $length < 126 => chr($length),
+        $length < 126 => pack('C', $length),
         $length < 65_536 => chr(126).pack('n', $length),
         default => chr(127).pack('J', $length),
     }.$payload;

@@ -26,9 +26,9 @@ The demo runs the same 100 tests against a small shop in 4 processes with each s
 of five runs in Docker with 4 CPUs, pest-plugin-browser 5.3.0 needs 9.5 s of wall time and 20.5 s of
 CPU time, this package 5.4 s and 11.0 s ([measurements](#measurements)). The
 [`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
-measures both stacks again on a GitHub runner and fails when this package is not faster. "The
-original" means pest-plugin-browser. Its Playwright server runs on Node, and this README calls
-that server the Node server.
+measures both stacks again on a GitHub runner and fails when this package does not need less wall
+time and less CPU time. "The original" means pest-plugin-browser. Its Playwright server runs on
+Node, and this README calls that server the Node server.
 
 **Built for AI coding agents and CI.** A wait that times out, and a path in a test that no Laravel
 app serves, each fail with a message that names the cause ([error messages](#error-messages)).
@@ -249,8 +249,8 @@ it('shows the home page', function (): void {
 });
 ```
 
-The home page of a new Laravel app shows `Documentation`; otherwise, replace it with text from your
-home page. Run the test:
+The home page of a new Laravel app shows `Documentation`; if yours does not, replace it with text
+from your home page. Run the test:
 
 ```sh
 vendor/bin/pest tests/Browser/HomePageTest.php
@@ -274,7 +274,7 @@ pest-plugin-browser does. A server in another process, such as `php artisan serv
 transaction that the test has not committed.
 
 The test needs the `users` table, the `User` model and the `UserFactory` of a new Laravel app
-without a starter kit. Do step 5 of [installation](#installation) first. Save it as
+without a starter kit. Do step 5 of [installation](#installation) first. Save the test as
 `tests/Browser/DashboardTest.php`:
 
 ```php
@@ -379,19 +379,19 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Let Pest run `tests/Browser`, as step 5 of [installation](#installation) says | `vendor/bin/pest` passes and runs no browser test. |
 | With Laravel, let each browser test extend your `TestCase`, as step 5 says | The test fails before `visit('/dashboard')` or at the first call after it: the path needs the Laravel app of the test. |
 | Give `click()` and each other method with a selector the whole text of an element, `@name`, an `id` or a `name`, or a Playwright selector that matches one element, such as CSS or `role=button[name="Save"]`; add `>> nth=N` to a Playwright selector, such as `role=button[name="Delete"] >> nth=1`, to take one of several. [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()` | A Playwright selector that matches two elements fails, and a substring of an element's text matches nothing. |
-| Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector is CSS when it starts with `#`, `.` or `[`; otherwise when it holds one of `[ ] # > + ~ : * \| ^ , = ( )` or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does | `button` or `nav a` is read as an `id`, a `name` or the text of an element. Then `click()` waits until the timeout; for a single word such as `button`, it names `:root button` when the tag matches a visible element. `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as CSS, and so is a text with one of these characters, such as `Delete (3)`; `text="Delete (3)"` finds an element that holds that text itself, not in a child element. |
+| Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector is a Playwright selector, such as CSS, when it starts with `#`, `.` or `[`; otherwise when it holds one of `[ ] # > + ~ : * \| ^ , = ( )` or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does. Write `text="Delete (3)"` for a text with one of these characters; it finds an element that holds that text itself, not in a child element | `button` or `nav a` is read as an `id`, a `name` or the text of an element. Then `click()` waits until the timeout; for a single word such as `button`, it names `:root button` when the tag matches a visible element. `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as a Playwright selector, and so is a text with one of these characters, such as `Delete (3)`. |
 | Give `withHost()` a name below `.localhost`, such as `app.localhost`, or a name that DNS or `/etc/hosts` resolves to `127.0.0.1` | The page does not open: the browser names `net::ERR_NAME_NOT_RESOLVED`. |
-| Build your assets before the run, such as with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
+| Build your assets before the run, for example with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
 | Fill a field with `fill()` or `type()`, a select with `select()`, a checkbox with `check()` or `uncheck()`, a radio with `radio()` and a file input with `attach()`, not with `script()` | A value set with `script()` fires no `input` event, so a component that listens for it does not see the value. `fill()` refuses a select, a checkbox, a radio and a file input. |
 | Commit `.chrome-version`, unless `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` are set, and run Pest in the directory that holds it | The first call after `visit()` fails and names the file. |
 | Run `vendor/bin/cdp-browser install` as a step of its own before a run with `--parallel` or under a time limit, as step 4 of [installation](#installation) says | The first browser start downloads the browser and prints nothing; a run that a time limit ends downloads again what it had not finished ([browser process](#browser-process)). |
 | Run `pin` and `install` as the test user; add `--allow-root` only where root installs the browser | `pin`, and `install` of the pinned browser, stop, because a file that root owns breaks the next run as the test user. |
-| For `headed()`, `--headed`, `--debug` and a test with `debug()`, set `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` to a Chrome with a window and a ChromeDriver, as [configuration](#configuration) shows; on Linux, also run an X server, such as with `xvfb-run` | The browser does not start: the message names `CDP_BROWSER_CHROME`, or, without an X server, it is Playwright's. |
+| For `headed()`, `--headed`, `--debug` and a test with `debug()`, set `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` to a Chrome with a window and a ChromeDriver, as [configuration](#configuration) shows; on Linux, also run an X server, for example with `xvfb-run` | The browser does not start: the message names `CDP_BROWSER_CHROME`, or, without an X server, it is Playwright's. |
 | Set flags in `tests/Pest.php`, before the first `visit()` | A browser with other flags restarts at the next `visit()`, and the old browser's pages close. |
 | Start a container with an init process, such as `docker run --init` or `init: true` in Docker Compose | Each browser start leaves zombie processes when process 1, such as `tail -f /dev/null`, does not reap them. |
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under the `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A8 and A9](#app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
-| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, such as with `assertSee()` of text that only the response shows. This holds with Laravel, and with `httpCredentials` or the credentials of `proxy` for any app | The app server answers a request only while the test process waits for the browser, and with credentials, Chrome holds each request of the page until the test process reads the browser again: the check can run before the request reaches the server, so the test passes or fails by chance. A call that passes at once, such as `assertSee()` of text that was there before the action, does not wait for the request. With a timeout of 1000 ms or less, `assertSee()` reads once and does not wait. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
+| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, for example with `assertSee()` of text that only the response shows. This holds with Laravel, and with `httpCredentials` or the credentials of `proxy` for any app | The app server answers a request only while the test process waits for the browser, and with credentials, Chrome holds each request of the page until the test process reads the browser again: the check can run before the request reaches the server, so the test passes or fails by chance. A call that passes at once, such as `assertSee()` of text that was there before the action, does not wait for the request. With a timeout of 1000 ms or less, `assertSee()` reads once and does not wait. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
 | After an action, check a state that the page sets in a later frame or task, such as Alpine's `x-show` with `x-transition` or a CSS transition, with an assertion of the page, such as `assertVisible()` or `assertScript()`: it checks again in the browser until the timeout, as the example below shows | `script()`, `text()`, `value()` and `attribute()` read once, and can read before the page has set the state. In the original, each call goes through the Node server, so the same read can pass there by chance. |
 
 The menu of
@@ -442,7 +442,7 @@ Search for a part of the message:
 
 ## When to use it and when not to
 
-Use it for browser tests that use pest-plugin-browser's API on Pest 4.4 or later or Pest 5, where
+Use it for browser tests that use pest-plugin-browser's API on Pest 4.4 or later, or Pest 5, where
 Chrome is enough and the CI or Docker image should not need Node.
 
 Do not use it for:
@@ -693,7 +693,8 @@ keep them.
 
 ## pest-plugin-browser API
 
-Taken from the release of pest-plugin-browser that the first line of each API lock names:
+The table below comes from the release of pest-plugin-browser that the first line of each API lock
+names:
 [`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)
 for Pest 4, and
 [`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)
@@ -1180,7 +1181,7 @@ from the private app that the section [Measurements](#measurements) describes:
 | `--password-store=basic` | Keeps passwords in the user data directory, not in the system keyring. | No dialog or prompt of the browser stops a test. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromiumSwitches.ts |
 | `--use-mock-keychain` | Does not use the macOS Keychain, so no dialog asks for access. | No dialog or prompt of the browser stops a test. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromiumSwitches.ts |
 | `--enable-features=CDPScreenshotNewSurface` | Takes a screenshot from a new surface, so it does not wait for more frames. | A screenshot takes less time, as with pest-plugin-browser. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromiumSwitches.ts |
-| `--no-sandbox` | Starts the renderers without Chrome's sandbox. Most containers give Chrome no user namespace for it. | On Linux only, where most containers give Chrome no user namespace for its sandbox. On macOS, `chrome-headless-shell` starts with its sandbox and renders. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromium.ts |
+| `--no-sandbox` | Starts the renderers without Chrome's sandbox. Most containers give Chrome no user namespace for it. | On Linux only, where most containers give Chrome no user namespace for its sandbox. Playwright sets it on every platform unless `chromiumSandbox` is true; on macOS, the package leaves it out to close a security hole, so `chrome-headless-shell` starts with its sandbox and renders. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromium.ts |
 
 With `headed()`, `--headed` or `--debug`, the browser starts without `--headless`,
 `--hide-scrollbars`, `--mute-audio` and `--blink-settings`, because Playwright sets these four only
@@ -1203,13 +1204,13 @@ for a window, not `chromium-headless-shell`; the installer of this package pins 
 `CDP_BROWSER_CHROME`. The reason: a simpler build, with one pinned browser.
 
 **Trace.** A failed test with `--trace` names [trace.playwright.dev](https://trace.playwright.dev)
-in its failure and in the GitHub Actions job summary, and a run outside CI opens that page with
-`open` or `xdg-open`; you drop the trace file onto it. 5.3.0 opens the trace with
-`npx playwright show-trace` and names that command. The reason: no Node.
+in its failure, and a run outside CI opens that page with `open` or `xdg-open`; you drop the trace
+file onto it. 5.3.0 opens the trace with `npx playwright show-trace` and names that command in the
+failure; its GitHub Actions job summary names both. The reason: no Node.
 
-A trace takes the DOM snapshot in the isolated world of each frame, from the first call of
-the document on; Playwright takes it in the main world of the page, from an init script. A style
-sheet that the page changes through the CSSOM, such as with `insertRule()`, keeps its text from the
+A trace takes the DOM snapshot in the isolated world of each frame, from the first call of the
+document on; Playwright takes it in the main world of the page, from an init script. A style sheet
+that the page changes through the CSSOM, for example with `insertRule()`, keeps its text from the
 document, and a custom element keeps no state of its own in the snapshot. The reason: a simpler
 build, because the snapshot runs in the isolated world of the locator ([P2](#browser-flags)).
 
@@ -1257,6 +1258,10 @@ This fixes a fault in the code of 5.3.0.
 and answers the host with its port; the browser resolves the name, so it must be below `.localhost`
 or resolve to `127.0.0.1`, as the [rules for tests](#rules-for-tests) say. 5.3.0 also binds its
 Node server to the host. The reason: no Node.
+
+**Sandbox.** On macOS, the browser starts with Chrome's sandbox. Playwright passes `--no-sandbox` on
+every platform unless `chromiumSandbox` is true, and 5.3.0 does not set it
+([browser flags](#browser-flags)). The reason: to close a security hole of the original.
 
 **App server.** A path in a test that no Laravel app serves fails at once. The first call after
 `visit('/dashboard')`, and `navigate('/dashboard')`, then throw an exception that names the path and
@@ -1690,7 +1695,7 @@ drag cancels it, as in Playwright.
 
 `waitForKey()` prints `Press any key to continue...` and waits for a line on STDIN, such as a key
 and Enter on a terminal, while the app answers the page. `wait()` without seconds does the same, as
-in the original. At the end of STDIN, such as with `/dev/null`, the wait ends at once.
+in the original. At the end of STDIN, for example from `/dev/null`, the wait ends at once.
 
 `select()` makes the checks of `fill()` except the one for read-only, and then needs a select, as in
 Playwright. Each value picks the option of that value or label; a select with `multiple` takes
@@ -1789,19 +1794,19 @@ passed, as in the original, so it waits for a page that changes its URL or its t
 that is not a failed expectation, such as a route that Laravel does not
 know, ends the call at once.
 
-`back()` and `forward()` go to the entry before or after the current one in the history of the
-page, as Playwright does. To another document, they wait for its `load` event within the timeout,
-and the message names the wait and the URL, such as ``The event `load` after back() did not happen
-within 5000 ms on http://127.0.0.1:8000/users``. A step within the document, to another fragment or
-to an entry of `pushState()`, waits only while the document has no `load` yet. The type of the step
-that Chrome reports for the page tells the two apart, so an earlier `replaceState()` of the page
-does not end the wait, and neither does the document of an `iframe` that comes before the `load` of
-the page. A step of a frame inside the page alone, such as an `iframe` that went to another URL,
-ends when that frame has navigated, without a wait for its `load`. After a step that fails, the
-messages name the URL that the page last reported. At the start or the
-end of the history, they stay on the page. The first entry is the `about:blank` that the page opens
-with, so `back()` on the page of `visit()` goes there, as in the original. Each step loads the page
-again instead of from memory, because `Minimal` sets `--disable-back-forward-cache`; an answer with
+`back()` and `forward()` go to the entry before or after the current one in the history of the page,
+as Playwright does. To another document, they wait for its `load` event within the timeout, and the
+message names the wait and the URL, such as ``The event `load` after back() did not happen within
+5000 ms on http://127.0.0.1:8000/users``. A step within the document, to another fragment or to an
+entry of `pushState()`, waits only while the document has no `load` yet. The type of the step that
+Chrome reports for the page tells the two apart, so an earlier `replaceState()` of the page does not
+end the wait, and neither does the document of an `iframe` that comes before the `load` of the page.
+A step of a frame inside the page alone, such as an `iframe` that went to another URL, ends when
+that frame has navigated, without a wait for its `load`. After a step that fails, the messages name
+the URL that the page last reported. At the start or the end of the history, `back()` and
+`forward()` stay on the page. The first entry is the `about:blank` that the page opens with, so
+`back()` on the page of `visit()` goes there, as in the original. Each step loads the page again
+instead of from memory, because `Minimal` sets `--disable-back-forward-cache`; an answer with
 `Cache-Control: no-store` comes from the app each time. `chrome-headless-shell` never restores a
 page from memory. Chrome does restore it without that flag. Then the step ends once the page is
 back, because the page already had its `load` event.

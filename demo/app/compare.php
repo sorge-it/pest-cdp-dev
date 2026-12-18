@@ -37,7 +37,7 @@ function row(string $label, string $original, string $cdp, string $change = '', 
 {
     [$red, $green, $reset] = $colors ? ["\033[31m", "\033[32m", "\033[0m"] : ['', '', ''];
 
-    return '  '.pad($label, 18).$red.pad($original, 27).$reset.$green.pad($cdp, 26).$reset.$change."\n";
+    return '  '.pad($label, 24).$red.pad($original, 27).$reset.$green.pad($cdp, 26).$reset.$change."\n";
 }
 
 $original = medians('original');
@@ -45,17 +45,17 @@ $cdp = medians('cdp');
 
 echo "  📦 \033[1;35mpest-plugin-browser-cdp\033[0m: the same 100 tests, 4 processes, no Node 🚀\n";
 echo "  \033[2m# Medians of {$cdp['runs']} runs outside this recording, Docker with {$cdp['cpus']} CPUs,\033[0m\n";
-echo "  \033[2m# Debian 13, where /bin/sh is dash\033[0m\n\n";
-echo '  ', pad('', 18), "\033[1m", pad('pest-plugin-browser 5.3.0', 27), pad('pest-plugin-browser-cdp', 26), "\033[0m\n";
-echo '  ', pad('', 18), "\033[2m", pad('Playwright, Chrome '.$original['chrome'], 27), pad('Chrome '.$cdp['chrome'], 26), "\033[0m\n";
-echo '  ', str_repeat('─', 76), "\n";
+echo "  \033[2m# Debian 13, where /bin/sh is dash, Chrome for Testing {$cdp['chrome']} in both\033[0m\n\n";
+echo '  ', pad('', 24), "\033[1m", pad('pest-plugin-browser 5.3.0', 27), pad('pest-plugin-browser-cdp', 26), "\033[0m\n";
+echo '  ', pad('', 24), "\033[2m", pad('Playwright on Node', 27), pad('no Node', 26), "\033[0m\n";
+echo '  ', str_repeat('─', 82), "\n";
 echo row($original['passed'] && $cdp['passed'] ? '✅ Tests' : '❌ Tests', $original['tests'], $cdp['tests'], colors: false);
 echo row('⚡ Wall time', sprintf('%.1f s', $original['time']), sprintf('%.1f s', $cdp['time']), change($original['time'], $cdp['time']));
 echo row('🔥 CPU time', sprintf('%.1f s', $original['cpu']), sprintf('%.1f s', $cdp['cpu']), change($original['cpu'], $cdp['cpu']));
 echo row('🧠 Memory', $original['memory'].' MB', $cdp['memory'].' MB', change($original['memory'], $cdp['memory']));
-echo row('🧹 Left behind', $original['left'], $cdp['left']);
+echo row('🧹 Left after the run', $original['left'], $cdp['left']);
 
-echo '  ', str_repeat('─', 76), "\n";
+echo '  ', str_repeat('─', 82), "\n";
 // This package replaces the original in Composer, so a project that has the original removes it first.
 echo "\n     \033[2m# First check your suite: see “Rules for tests” in the README\033[0m\n";
 echo "  👉 \033[1mcomposer remove --dev pestphp/pest-plugin-browser\033[0m\n";

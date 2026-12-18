@@ -118,10 +118,10 @@
   answer the page.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
-- `withinFrame()` runs its callback in the frame of an `iframe`, of the same origin or of another
-  site, as in pest-plugin-browser 5.3.0. A click and a drag reach an element at its point on the
-  page; the keys go to the focused element of the frame. Each frame keeps its own JavaScript errors
-  and console logs, as in 5.3.0. A frame of another site goes offline with the page. The calls of
+- `withinFrame()` runs its callback in the frame of an `iframe`, same-origin or cross-site, as in
+  pest-plugin-browser 5.3.0. A click and a drag reach an element at its point on the page; the
+  keys go to the focused element of the frame. Each frame keeps its own JavaScript errors
+  and console logs, as in 5.3.0. A cross-site frame goes offline with the page. The calls of
   the tab, such as `screenshot()` and `withKeyDown()`, work in the callback, as
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   says. A selector takes `internal:control=enter-frame` and `internal:control=any-frame`, as in
@@ -155,13 +155,14 @@
 - `screen`, `forcedColors`, `contrast`, `javaScriptEnabled`, `bypassCSP`, `ignoreHTTPSErrors`,
   `serviceWorkers`, `acceptDownloads`, `selectorEngines`, `strictSelectors`,
   `testIdAttributeName`, `baseURL` and `noDefaultViewport` act as in Playwright 1.65.1;
-  `bypassCSP` and `ignoreHTTPSErrors` also hold in a frame of another site.
+  `bypassCSP` and `ignoreHTTPSErrors` also hold in a cross-site frame.
   [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes each. `clientCertificates` and `recordVideo` are out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `extraHTTPHeaders`, `httpCredentials`, `proxy` and `storageState` act as in Playwright 1.65.1,
-  with their checks and messages. The proxy takes the loopback only as `shouldProxyLoopback()` does,
-  and `storageState` sets the cookies, `localStorage`, IndexedDB, OPFS and the WebAuthn credentials.
+  with their checks and messages. The proxy also takes the loopback, unless `bypass` names one of
+  its hosts, as `shouldProxyLoopback()` of Playwright decides. `storageState` sets the cookies,
+  `localStorage`, IndexedDB, OPFS and the WebAuthn credentials.
   [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes each, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
@@ -170,9 +171,9 @@
   test calls the browser again;
   [rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests)
   names the call to make before a check of the server.
-- A frame of another site, a dedicated worker and a service worker get the state of the context,
-  as in Playwright 1.65.1: the network, the extra headers and the credentials, and a frame also
-  the position.
+- A cross-site frame, a dedicated worker and a service worker get the state of the context, as in
+  Playwright 1.65.1: offline, the extra headers and the HTTP authentication credentials, and a
+  frame also the position, the emulation and the WebAuthn credentials of its page.
 - A request for credentials that `httpCredentials` or `proxy` does not answer ends with the 401
   of the server or the 407 of the proxy with each build of Chrome.
   [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
@@ -185,9 +186,9 @@
   describes each.
 - `assertNoAccessibilityIssues()` checks the page and each frame inside it with axe-core 4.10.3, as
   in pest-plugin-browser 5.3.0, with its levels and its report. axe-core comes into the page with
-  the assertion only. `Pest\Browser\Enums\AccessibilityIssueLevel` and
-  `Pest\Browser\Support\AccessibilityFormatter` exist. Unlike in 5.3.0, a frame of another origin
-  counts, and the report names an element in a shadow root;
+  the assertion only. The package has `Pest\Browser\Enums\AccessibilityIssueLevel` and
+  `Pest\Browser\Support\AccessibilityFormatter`, as 5.3.0 does. Unlike in 5.3.0, a cross-origin
+  frame counts, and the report names an element in a shadow root;
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why.
 - The package holds `resources/js/axe.min.js` of axe-core 4.10.3, unchanged, under MPL-2.0, with
@@ -259,8 +260,8 @@
   Actions job summary lists each trace. When a trace fails to stop, the package still lists or opens
   the saved traces, and then fails with the error of the stop. `--trace` reaches each worker of
   `--parallel`. A trace keeps a DOM snapshot of each frame before and after each call and at the
-  input of an action, as the flags of its method in Playwright 1.65.1 say, also of a frame of
-  another site. The snapshot at the input marks the element of the action, so the trace viewer
+  input of an action, as the flags of its method in Playwright 1.65.1 say, also of a cross-site
+  frame. The snapshot at the input marks the element of the action, so the trace viewer
   highlights it. `trace.network` keeps each request of the page with its response and its body, and
   each WebSocket of the page with its sent and received frames. With
   `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` set, it keeps no frames, but still the time and the size

@@ -228,7 +228,7 @@ final class Tracing
         // As `onEntryFinished()`: each request as the event `resource-snapshot` in `trace.network`.
         $this->harTracer = new HarTracer($this->resource(...), function (array $entry): void {
             Quietly::run(fn (): int|false|null => $this->network?->fwrite($this->json(['type' => 'resource-snapshot', 'snapshot' => $entry])."\n"));
-        }, $this->now(...));
+        }, $this->now(...), $this->appendResource(...));
 
         $this->append([
             'version' => self::VERSION,
@@ -786,6 +786,24 @@ final class Tracing
         $file = 'resources/'.$name;
 
         if (! isset($this->resources[$file]) && Quietly::run(fn (): int|false => file_put_contents($this->directory.'/'.$name, $bytes)) !== false) {
+            $this->resources[$file] = $this->directory.'/'.$name;
+        }
+
+        return $file;
+    }
+
+    /**
+     * Appends the line of JSON to the file of the name in `resources/` of the ZIP, as
+     * `onContentBlobAppend()`. The line goes to disk at once.
+     *
+     * @param  array<string, mixed>  $line
+     * @return string the name in the ZIP
+     */
+    private function appendResource(string $name, array $line): string
+    {
+        $file = 'resources/'.$name;
+
+        if (Quietly::run(fn (): int|false => file_put_contents($this->directory.'/'.$name, $this->json($line)."\n", FILE_APPEND)) !== false) {
             $this->resources[$file] = $this->directory.'/'.$name;
         }
 

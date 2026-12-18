@@ -20,13 +20,15 @@ use stdClass;
 use Throwable;
 
 /**
- * Each request of the pages and the service workers of a context, with its response, as
- * `harTracer.ts` of Playwright 1.65.1 records it for a trace, with the parts of
- * `crNetworkManager.ts` that it reads. The bodies go to disk at once.
+ * Each request of the pages and the service workers of a context, with its response, and each
+ * WebSocket of a page with its frames, as `harTracer.ts` of Playwright 1.65.1 records them for a
+ * trace, with the parts of `crNetworkManager.ts` that it reads. The bodies and the frames go to
+ * disk at once.
  *
  * @internal
  *
  * @phpstan-type Header array{name: string, value: string}
+ * @phpstan-type Socket array{url: string, page: Page, entry: array{started: string, frame: string, monotonic: float}|null, baseline: float, oldest: float, newest: float, file: string, written: string|null, requestHeaders: list<Header>|null, response: array{status: int, statusText: string, headers: list<Header>}|null, transfer: int, failure: string|null}
  */
 final class HarTracer
 {
@@ -85,11 +87,22 @@ final class HarTracer
     private array $waiting = [];
 
     /**
+     * Each WebSocket of a page that has not closed, by its scope and its id, as `_webSockets` of
+     * `frames.ts`: its URL, its entry once the page has asked for it, the wall time of its
+     * timestamps, the time of its oldest and its newest frame, the file of its frames and its name
+     * in the ZIP once a frame has come, its request and its response.
+     *
+     * @var array<string, Socket>
+     */
+    private array $sockets = [];
+
+    /**
      * @param  Closure(string, string): string  $store  keeps the bytes under the name and gives the name in the ZIP
      * @param  Closure(array<string, mixed>): void  $write  writes the entry to `trace.network`
      * @param  Closure(): float  $now  the clock of the trace, in milliseconds
+     * @param  Closure(string, array<string, mixed>): string  $append  appends the line to the file of the name and gives the name in the ZIP
      */
-    public function __construct(private readonly Closure $store, private readonly Closure $write, private readonly Closure $now) {}
+    public function __construct(private readonly Closure $store, private readonly Closure $write, private readonly Closure $now, private readonly Closure $append) {}
 
     /**
      * Records the requests of the session: of a page, of a frame of another site in it, of a
@@ -108,6 +121,20 @@ final class HarTracer
             'loadingFinished' => fn (array $params) => $this->loadingFinished($scope, $session, $params),
             'loadingFailed' => fn (array $params) => $this->loadingFailed($scope, $params),
         ];
+
+        // As `crNetworkManager.ts`: a WebSocket belongs to a page, not to a service worker.
+        if ($page instanceof Page) {
+            $handlers = [
+                ...$handlers,
+                'webSocketCreated' => fn (array $params) => $this->webSocketCreated($scope, $page, $params),
+                'webSocketWillSendHandshakeRequest' => fn (array $params) => $this->webSocketRequest($scope, $params),
+                'webSocketHandshakeResponseReceived' => fn (array $params) => $this->webSocketResponse($scope, $params),
+                'webSocketFrameSent' => fn (array $params) => $this->webSocketFrame($scope, 'send', $params),
+                'webSocketFrameReceived' => fn (array $params) => $this->webSocketFrame($scope, 'receive', $params),
+                'webSocketFrameError' => fn (array $params) => $this->webSocketError($scope.' '.$this->text($params, 'requestId'), $this->text($params, 'errorMessage')),
+                'webSocketClosed' => fn (array $params) => $this->webSocketClosed($scope, $params),
+            ];
+        }
 
         foreach ($handlers as $method => $handler) {
             $session->on('method:Network.'.$method, function (array $params) use ($handler): void {
@@ -139,8 +166,9 @@ final class HarTracer
             $connection->abandon($id);
         }
 
-        $entries = $save ? array_map($this->entry(...), array_values($this->exchanges)) : [];
-        [$this->exchanges, $this->extra, $this->waiting] = [[], [], []];
+        // As `flushHarEntries()`: a WebSocket that has not closed goes as it is.
+        $entries = $save ? [...array_map($this->entry(...), array_values($this->exchanges)), ...array_values(array_filter(array_map($this->socketEntry(...), $this->sockets)))] : [];
+        [$this->exchanges, $this->extra, $this->waiting, $this->sockets] = [[], [], [], []];
 
         foreach ($entries as $entry) {
             ($this->write)($entry);
@@ -587,6 +615,242 @@ final class HarTracer
     }
 
     /**
+     * As `onWebSocketCreated()`: the WebSocket of the page, without its fragment.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function webSocketCreated(string $scope, Page $page, array $params): void
+    {
+        $this->sockets[$scope.' '.$this->text($params, 'requestId')] = [
+            'url' => explode('#', $this->text($params, 'url'), 2)[0],
+            'page' => $page,
+            'entry' => null,
+            'baseline' => 0.0,
+            'oldest' => INF,
+            'newest' => -INF,
+            'file' => bin2hex(random_bytes(16)).'.jsonl',
+            'written' => null,
+            'requestHeaders' => null,
+            'response' => null,
+            'transfer' => -1,
+            'failure' => null,
+        ];
+    }
+
+    /**
+     * As `_onWebSocketWillSendHandshakeRequest()` and `onWebSocketRequest()`: the entry of the
+     * WebSocket on its first request, then the headers of the request.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function webSocketRequest(string $scope, array $params): void
+    {
+        $key = $scope.' '.$this->text($params, 'requestId');
+
+        if (! isset($this->sockets[$key])) {
+            return;
+        }
+
+        $wallTime = self::number($params, 'wallTime') * 1_000;
+        $this->sockets[$key]['baseline'] = $wallTime - self::number($params, 'timestamp') * 1_000;
+        $this->notify($key, $wallTime);
+        $this->sockets[$key]['requestHeaders'] = $this->headers($this->object($params, 'request')['headers'] ?? null, true);
+    }
+
+    /**
+     * As `onWebSocketResponse()`: the status and the headers of the response; a status of 400 or
+     * more is the error of the WebSocket.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function webSocketResponse(string $scope, array $params): void
+    {
+        $key = $scope.' '.$this->text($params, 'requestId');
+
+        if (! isset($this->sockets[$key]['entry'])) {
+            return;
+        }
+
+        $response = $this->object($params, 'response');
+        $status = $this->integer($response, 'status');
+        $statusText = $this->text($response, 'statusText');
+        $headers = $this->headers($response['headers'] ?? null, true);
+        $this->sockets[$key]['response'] = ['status' => $status, 'statusText' => $statusText, 'headers' => $headers];
+        $this->sockets[$key]['transfer'] = max(0, $this->sockets[$key]['transfer']) + $this->responseHeadersSize($headers, $statusText);
+
+        if ($status >= 400) {
+            $this->webSocketError($key, $statusText.': '.$status);
+        }
+    }
+
+    /**
+     * As `recordMessage()` and `updateTime()` of `_onWebSocket()`: the frame as a line of the file
+     * of the WebSocket, and the time from its oldest to its newest frame. A frame that the page
+     * receives adds its size on the wire. A frame without data counts for nothing, as in
+     * `crNetworkManager.ts`.
+     *
+     * @param  'send'|'receive'  $type
+     * @param  array<array-key, mixed>  $params
+     */
+    private function webSocketFrame(string $scope, string $type, array $params): void
+    {
+        $key = $scope.' '.$this->text($params, 'requestId');
+        $frame = $this->object($params, 'response');
+        $data = $this->text($frame, 'payloadData');
+
+        if (! isset($this->sockets[$key]['entry']) || $data === '') {
+            return;
+        }
+
+        $socket = $this->sockets[$key];
+        $opcode = $this->integer($frame, 'opcode');
+        $wallTime = $socket['baseline'] + self::number($params, 'timestamp') * 1_000;
+        $socket['written'] = ($this->append)($socket['file'], ['type' => $type, 'time' => $wallTime, 'opcode' => $opcode, 'data' => $data]);
+        $socket['oldest'] = min($socket['oldest'], $wallTime);
+        $socket['newest'] = max($socket['newest'], $wallTime);
+
+        if ($type === 'receive') {
+            // As `base64ByteLength()` for a frame that is not text.
+            $length = $opcode === 1 ? strlen($data) : max(0, intdiv(strlen($data) * 3, 4) - match (true) {
+                ($data[-2] ?? '') === '=' => 2,
+                $data[-1] === '=' => 1,
+                default => 0,
+            });
+            // RFC 6455: 2 bytes of the frame, 4 of the mask, and 2 or 8 more for a longer payload.
+            $header = 6 + match (true) {
+                $length >= 65_536 => 8,
+                $length > 125 => 2,
+                default => 0,
+            };
+            $socket['transfer'] = max(0, $socket['transfer']) + $header + $length;
+        }
+
+        $this->sockets[$key] = $socket;
+    }
+
+    /**
+     * As `webSocketError()`: the error of the WebSocket, once it has its entry.
+     */
+    private function webSocketError(string $key, string $message): void
+    {
+        if (isset($this->sockets[$key]['entry'])) {
+            $this->sockets[$key]['failure'] = $message;
+        }
+    }
+
+    /**
+     * As `webSocketClosed()` and the event `Close` of `_onWebSocket()`: a WebSocket that the page
+     * has not asked for gets its entry now, and the entry goes to the trace.
+     *
+     * @param  array<array-key, mixed>  $params
+     */
+    private function webSocketClosed(string $scope, array $params): void
+    {
+        $key = $scope.' '.$this->text($params, 'requestId');
+
+        if (! isset($this->sockets[$key])) {
+            return;
+        }
+
+        $this->notify($key, null);
+        $entry = $this->socketEntry($this->sockets[$key]);
+        unset($this->sockets[$key]);
+
+        if ($entry !== null) {
+            ($this->write)($entry);
+        }
+    }
+
+    /**
+     * As `_onWebSocket()`, once for each WebSocket: the parts of its entry that `createHarEntry()`
+     * fills at once, for the main frame of the page, with the wall time of its first request,
+     * else the time now.
+     */
+    private function notify(string $key, ?float $wallTime): void
+    {
+        $socket = $this->sockets[$key];
+
+        if ($socket['entry'] === null) {
+            $this->sockets[$key]['entry'] = [
+                'started' => self::iso($wallTime !== null && $wallTime > 0 ? $wallTime : microtime(true) * 1_000),
+                'frame' => 'frame@'.$socket['page']->frames()->main()->id(),
+                'monotonic' => ($this->now)(),
+            ];
+        }
+    }
+
+    /**
+     * The entry of the WebSocket, as `createHarEntry()` and the handlers of `_onWebSocket()` fill
+     * it, or null before the page asked for it.
+     *
+     * @param  Socket  $socket
+     * @return array<string, mixed>|null
+     */
+    private function socketEntry(array $socket): ?array
+    {
+        $created = $socket['entry'];
+
+        if ($created === null) {
+            return null;
+        }
+
+        $url = $socket['url'];
+        $query = parse_url($url, PHP_URL_QUERY);
+        $requestHeaders = $socket['requestHeaders'];
+        $response = $socket['response'];
+        $responseHeaders = $response['headers'] ?? [];
+
+        return [
+            'pageref' => $socket['page']->guid(),
+            'startedDateTime' => $created['started'],
+            'time' => $socket['written'] === null ? -1 : $socket['newest'] - $socket['oldest'],
+            'request' => [
+                'method' => 'GET',
+                'url' => $url,
+                'httpVersion' => self::FALLBACK_HTTP_VERSION,
+                'cookies' => $this->cookies($requestHeaders ?? []),
+                'headers' => $requestHeaders ?? [],
+                'queryString' => $this->params(is_string($query) ? $query : ''),
+                'headersSize' => $requestHeaders === null ? -1 : $this->requestHeadersSize($requestHeaders, $url, 'GET'),
+                'bodySize' => -1,
+            ],
+            'response' => [
+                'status' => $response['status'] ?? -1,
+                'statusText' => $response['statusText'] ?? '',
+                'httpVersion' => self::FALLBACK_HTTP_VERSION,
+                'cookies' => array_map(static fn (array $header): array => self::cookie($header['value']), $this->named($responseHeaders, 'set-cookie')),
+                'headers' => $responseHeaders,
+                'content' => [
+                    'size' => -1,
+                    'mimeType' => $this->header($responseHeaders, 'content-type') ?? 'x-unknown',
+                    ...($socket['written'] === null ? [] : ['_file' => $socket['written']]),
+                ],
+                'headersSize' => $response === null ? -1 : $this->responseHeadersSize($responseHeaders, $response['statusText']),
+                'bodySize' => -1,
+                'redirectURL' => '',
+                '_transferSize' => $socket['transfer'],
+                ...($socket['failure'] === null ? [] : ['_failureText' => $socket['failure']]),
+            ],
+            'cache' => new stdClass,
+            'timings' => ['send' => -1, 'wait' => -1, 'receive' => -1],
+            '_frameref' => $created['frame'],
+            '_monotonicTime' => $created['monotonic'],
+            '_resourceType' => 'websocket',
+        ];
+    }
+
+    /**
+     * The cookies of the headers of a request, as `_recordRequestHeadersAndCookies()`.
+     *
+     * @param  list<Header>  $headers
+     * @return list<array<string, string|bool>>
+     */
+    private function cookies(array $headers): array
+    {
+        return array_merge([], ...array_map(static fn (array $header): array => array_map(self::cookie(...), explode(';', $header['value'])), $this->named($headers, 'cookie')));
+    }
+
+    /**
      * The entry of HAR, as `createHarEntry()` and the handlers of `HarTracer` fill it.
      *
      * @param  array<string, mixed>  $exchange
@@ -641,7 +905,7 @@ final class HarTracer
                 'method' => $method,
                 'url' => $url,
                 'httpVersion' => $version,
-                'cookies' => array_merge([], ...array_map(static fn (array $header): array => array_map(self::cookie(...), explode(';', $header['value'])), $this->named($requestHeaders, 'cookie'))),
+                'cookies' => $this->cookies($requestHeaders),
                 'headers' => $requestHeaders,
                 'queryString' => $this->params(is_string($query) ? $query : ''),
                 ...(is_array($exchange['postData']) ? ['postData' => $exchange['postData']] : []),

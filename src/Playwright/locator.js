@@ -2377,6 +2377,24 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         throw error;
     }
 
+    // As `markTargets` of `_callOnSelectorInternal()` and `markTargetElements()`: an action marks
+    // each match, a read of one element marks the first, and any other read marks none. The
+    // snapshotter of a trace keeps the mark, so the snapshot at the input highlights the target.
+    const mark = {
+        target: 'all', point: 'all', fill: 'all', select: 'all', focus: 'all', 'file input': 'all',
+        files: 'all', 'check state': 'all', checked: 'first', attribute: 'first', text: 'first',
+        'inner html': 'first', 'input value': 'first', enabled: 'first',
+    }[operation];
+
+    if (mark !== undefined) {
+        const init = { bubbles: true, cancelable: true, composed: true };
+        document.dispatchEvent(new CustomEvent('__playwright_reset_targets__', init));
+
+        for (const node of mark === 'all' ? elements : elements.slice(0, 1)) {
+            node.dispatchEvent(new CustomEvent('__playwright_mark_target__', init));
+        }
+    }
+
     const element = elements[0];
 
     const frame = () => new Promise((resolve) => world.requestAnimationFrame(resolve));
@@ -2883,7 +2901,9 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             return { ...answer, ...fill(argument) };
         case 'select':
             return { ...answer, ...selectOptions(argument) };
+        // `check state` is `checked` inside `check()` and `uncheck()`, so it marks as an action.
         case 'checked':
+        case 'check state':
             return { ...answer, ...checked() };
         case 'any checked':
             return { ...answer, ...anyChecked() };

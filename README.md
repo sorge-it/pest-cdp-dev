@@ -116,9 +116,10 @@ and [A10](#app-server), and parts of [A9](#app-server) and [R1](#calls-and-retri
 [A5](#app-server), [A9](#app-server), [C5](#browser-connection), [C7](#browser-connection),
 [R1](#calls-and-retries), [R5](#calls-and-retries) and [W3](#parallel-workers). 5.3.0 fixed
 [A3](#app-server), [A5](#app-server), [C2](#browser-connection), [R2](#calls-and-retries),
-[R4](#calls-and-retries), [W1](#parallel-workers) and [W2](#parallel-workers), and parts of
-[A9](#app-server), [B5](#browser-process), [C4](#browser-connection), [C5](#browser-connection),
-[R1](#calls-and-retries), [R5](#calls-and-retries) and [W3](#parallel-workers).
+[R4](#calls-and-retries), [R5](#calls-and-retries), [W1](#parallel-workers) and
+[W2](#parallel-workers), and parts of [A9](#app-server), [B5](#browser-process),
+[C4](#browser-connection), [C5](#browser-connection), [R1](#calls-and-retries) and
+[W3](#parallel-workers).
 amphp/http-server 3.4.7 fixed [A7](#app-server); 5.3.0 requires it, and a new install of
 4.3.1 gets it.
 [R5](#calls-and-retries) was reported against 5.0.1: 5.2.0 catches an unhandled rejection, and 5.3.0
@@ -389,7 +390,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Start a container with an init process, such as `docker run --init` or `init: true` in Docker Compose | Each browser start leaves zombie processes when process 1, such as `tail -f /dev/null`, does not reap them. |
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under the `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A8 and A9](#app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
-| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, such as with `assertSee()` of a text that only the response shows. This holds with Laravel, and with `httpCredentials` or the credentials of `proxy` for any app | The app server answers a request only while the test process waits for the browser, and with credentials, Chrome holds each request of the page until the test process reads the browser again: the check can run before the request reaches the server, so the test passes or fails by chance. A call that passes at once, such as `assertSee()` of a text that was there before the action, does not wait for the request. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
+| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, such as with `assertSee()` of a text that only the response shows. This holds with Laravel, and with `httpCredentials` or the credentials of `proxy` for any app | The app server answers a request only while the test process waits for the browser, and with credentials, Chrome holds each request of the page until the test process reads the browser again: the check can run before the request reaches the server, so the test passes or fails by chance. A call that passes at once, such as `assertSee()` of a text that was there before the action, does not wait for the request. With a timeout of 1000 ms or less, `assertSee()` reads once and does not wait. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
 | After an action, check a state that the page sets in a later frame or task, such as Alpine's `x-show` with `x-transition` or a CSS transition, with an assertion of the page, such as `assertVisible()` or `assertScript()`: it checks again in the browser until the timeout, as the example below shows | `script()`, `text()`, `value()` and `attribute()` read once, and can read before the page has set the state. In the original, each call goes through the Node server, so the same read can pass there by chance. |
 
 The menu of

@@ -272,9 +272,9 @@
   Playwright's.
 - `Livewire::test()` opens a Livewire component on a page of its own, and `assertSet()`,
   `assertNotSet()`, `assertSetStrict()` and `assertNotSetStrict()` of `TestableLivewire` assert a
-  property of the component until the timeout, or until an error of the app under
-  `withoutExceptionHandling()`, as in pest-plugin-browser 5.3.0. So
-  `Livewire::visit()` of livewire/livewire 4.x runs here.
+  property of the component until the timeout, or until an app error under
+  `withoutExceptionHandling()`, as in pest-plugin-browser 5.3.0. So `Livewire::visit()` of
+  livewire/livewire 4.x runs here.
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where the page of the component differs from 5.3.0.

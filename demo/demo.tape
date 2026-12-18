@@ -1,8 +1,8 @@
 # The reel of the README: the hook, the same 100 tests in 4 processes with pest-plugin-browser and
 # Playwright, then with this package, then the medians of both stacks side by side from
 # output/measure.txt, and the lines that install it.
-# `make -C demo gif`. Width 1280 instead of 1200: the width of the social preview (1280 × 640), so
-# the hook wraps the same way in both.
+# `make -C demo gif`. Width 1280 instead of 1200: the table of
+# demo/app/compare.php, the last beat, is 78 columns wide, and 1200 holds fewer at this font size.
 
 Output ../output/demo.gif
 

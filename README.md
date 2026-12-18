@@ -480,13 +480,14 @@ The table below decides each behavior it names. This question decides any other:
 
 > Is it something that a test, with Chrome or Chromium, can call or see through the API of
 > pest-plugin-browser: the methods [its table](#pest-plugin-browser-api) lists, with the environment
-> variables of pest-plugin-browser and Playwright that this README names, `Support\Selector` and the
-> command-line options of the original? Yes: in scope, and it behaves as the first peer of its layer
-> that has a rule for the case ([peers](#peers)); the original is the last peer of each layer. No:
-> out of scope, not replicated. In scope, the package differs from that peer only to save memory or
-> CPU, to gain speed, to simplify the build, to run without Node, to solve a known problem of the
-> original or a fault in its code, to name the cause of a failure or to close a security hole, with
-> its reason in the README.
+> variables `PEST_BROWSER_STATE_FILE` of pest-plugin-browser and
+> `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` of Playwright, `Support\Selector` and the command-line
+> options of the original? Yes: in scope, and it behaves as the first peer of its layer that has a
+> rule for the case ([peers](#peers)); the original is the last peer of each layer. No: out of
+> scope, not replicated. In scope, the package differs from that peer only to save memory or CPU, to
+> gain speed, to simplify the build, to run without Node, to solve a known problem of the original
+> or a fault in its code, to name the cause of a failure or to close a security hole, with its
+> reason in the README.
 
 | Behavior | Scope |
 |---|---|
@@ -640,8 +641,7 @@ The browser installer runs in `php` processes on `PHP_BINARY`
 `-c`, `-n` or `-d` option of the run. So set Xdebug for a run with `XDEBUG_MODE`, which they
 inherit.
 
-To watch or debug the tests, set one of these in `tests/Pest.php`, or give its option to one run;
-`withHost()` has no option:
+Set these in `tests/Pest.php`; each but `withHost()` also has an option for one run:
 
 ```php
 pest()->browser()->headed();                  // --headed: each browser starts with a window
@@ -986,9 +986,10 @@ cookies and the scoped instances that a request leaves are discarded.
 The code lives in the namespace `SorgeIt\PestPluginBrowserCdp`. When Composer loads the package,
 `Support\Aliases` points each name of pest-plugin-browser that the package has to its class, with
 `class_alias()`. It sets all aliases at once, because PHP loads no class for a type check. The
-package replaces pest-plugin-browser in Composer (`"replace": {"pestphp/pest-plugin-browser": "^4.0
-|| >=5.0 <5.4"}`), so Composer never installs both. The range ends before 5.4.0: a project that asks
-for 5.4 gets a conflict from Composer, not a missing method. The public API is each method that the
+package replaces pest-plugin-browser in Composer
+(`"replace": {"pestphp/pest-plugin-browser": "^4.0 || >=5.0 <5.4"}`), so Composer never installs
+both. The range ends before 5.4.0: a project that asks for 5.4 gets a conflict from Composer, not a
+missing method. The public API is each method that the
 [pest-plugin-browser API](#pest-plugin-browser-api) marks `built`, `Support\Selector`, and the
 settings of this package (`Chromium`, `Limits`, `Profiles\Flag`, `Profiles\Minimal` and
 `Profiles\Profile`). `Configuration`, `Playwright` and the enums and exceptions of that API carry
@@ -1603,20 +1604,21 @@ element of the selector, in an element inside it, or in the shadow root of the e
 selector works as in
 [Playwright 1.65.1](https://github.com/microsoft/playwright/blob/v1.65.1/docs/src/other-locators.md).
 Each engine that the Node server of Playwright 1.65.1 knows works here, except `aria-template=`,
-which is out of [scope](#scope). CSS takes Playwright's pseudo-classes, such as `:has-text()`,
-`:text-is()`, `:visible`, `:nth-match()` and `:light()`, and the layout of `:left-of()`,
-`:right-of()`, `:above()`, `:below()` and `:near()`. `xpath=` also works as `//…`, `(//…` and `..`,
-and `text=` as a quoted string and as `text=/regex/i`. `id=`, `data-testid=`, `data-test-id=` and
-`data-test=` each also take `:light`. `role=` takes the accessible name, the description and the
-states. The engines that `Support\Selector` writes work too, such as `internal:role=`,
-`internal:label=`, `internal:attr=` and `internal:testid=`. `>>` chains them. `nth=N` takes the
-match at that index at any place of the chain, counted from 0, or from the end when it is negative.
-At the end of the chain it gives one element or none, so no strict check fails. `visible=`, `*`,
-`internal:has=`, `internal:has-not=`, `internal:has-text=`, `internal:has-not-text=`,
-`internal:and=`, `internal:or=` and `internal:chain=` combine selectors as in Playwright.
-`aria-ref=` finds nothing, as in Playwright without an ARIA snapshot. A selector that Playwright
-does not parse fails with Playwright's message, such as `Unknown engine "left-of"` for `span >>
-left-of="#save"`, because the Node server of Playwright 1.65.1 knows the layout only as
+which is out of [scope](#scope), and `_react=` and `_vue=`, which fail as in Playwright 1.65.1,
+whose injected script has no engine for them. CSS takes Playwright's pseudo-classes, such as
+`:has-text()`, `:text-is()`, `:visible`, `:nth-match()` and `:light()`, and the layout of
+`:left-of()`, `:right-of()`, `:above()`, `:below()` and `:near()`. `xpath=` also works as `//…`,
+`(//…` and `..`, and `text=` as a quoted string and as `text=/regex/i`. `id=`, `data-testid=`,
+`data-test-id=` and `data-test=` each also take `:light`. `role=` takes the accessible name, the
+description and the states. The engines that `Support\Selector` writes work too, such as
+`internal:role=`, `internal:label=`, `internal:attr=` and `internal:testid=`. `>>` chains them.
+`nth=N` takes the match at that index at any place of the chain, counted from 0, or from the end
+when it is negative. At the end of the chain it gives one element or none, so no strict check fails.
+`visible=`, `*`, `internal:has=`, `internal:has-not=`, `internal:has-text=`,
+`internal:has-not-text=`, `internal:and=`, `internal:or=` and `internal:chain=` combine selectors as
+in Playwright. `aria-ref=` finds nothing, as in Playwright without an ARIA snapshot. A selector that
+Playwright does not parse fails with Playwright's message, such as `Unknown engine "left-of"` for
+`span >> left-of="#save"`, because the Node server of Playwright 1.65.1 knows the layout only as
 pseudo-classes. A method that runs once, such as `click()`, fails at once; any other method of the
 page repeats the call until the timeout, as the original does. CSS that the browser does not parse
 fails with the browser's `SyntaxError`, such as `'a >' is not a valid selector`. A method of the
@@ -1933,9 +1935,8 @@ says.
   Debian 13 and Ubuntu 24.04 or later, `deps` installs them.
 - No Node and no npm.
 - Laravel is optional. With Laravel, the package serves the app of the test to the browser. Without
-  it, `visit()` takes a full URL. The suite runs with the Laravel versions that
-  `orchestra/testbench` in `require-dev` of [`composer.json`](composer.json) allows; older versions
-  are not tested.
+  it, `visit()` takes a full URL. The suite runs with the lowest and the newest Laravel versions
+  that `require-dev` of [`composer.json`](composer.json) allows; others are not tested.
 - In a container, start it with an init process, such as `docker run --init` or `init: true` in
   Docker Compose. Chrome ends its helper processes, but the system reparents them to process 1. A
   process 1 that is not an init process, such as `tail -f /dev/null`, never reaps them,

@@ -379,7 +379,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Let Pest run `tests/Browser`, as step 5 of [installation](#installation) says | `vendor/bin/pest` passes and runs no browser test. |
 | With Laravel, let each browser test extend your `TestCase`, as step 5 says | The test fails before `visit('/dashboard')` or at the first call after it: the path needs the Laravel app of the test. |
 | Give `click()` and each other method with a selector the whole text of an element, `@name`, an `id` or a `name`, or a Playwright selector that matches one element, such as CSS or `role=button[name="Save"]`; add `>> nth=N` to a Playwright selector, such as `role=button[name="Delete"] >> nth=1`, to take one of several. [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()` | A Playwright selector that matches two elements fails, and a substring of an element's text matches nothing. |
-| Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector is CSS when it starts with `#`, `.` or `[`; otherwise when it holds one of `[ ] # > + ~ : * \| ^ , = ( )` or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does | `button` or `nav a` is read as an `id`, a `name` or the text of an element. Then `click()` waits until the timeout; for a single word such as `button`, it names `:root button` when the tag matches a visible element. `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as CSS, and so is a text with one of these characters, such as `Delete (3)`; write `text="Delete (3)"` for that text. |
+| Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector is CSS when it starts with `#`, `.` or `[`; otherwise when it holds one of `[ ] # > + ~ : * \| ^ , = ( )` or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does | `button` or `nav a` is read as an `id`, a `name` or the text of an element. Then `click()` waits until the timeout; for a single word such as `button`, it names `:root button` when the tag matches a visible element. `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as CSS, and so is a text with one of these characters, such as `Delete (3)`; `text="Delete (3)"` finds an element that holds that text itself, not in a child element. |
 | Give `withHost()` a name below `.localhost`, such as `app.localhost`, or a name that DNS or `/etc/hosts` resolves to `127.0.0.1` | The page does not open: the browser names `net::ERR_NAME_NOT_RESOLVED`. |
 | Build your assets before the run, such as with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
 | Fill a field with `fill()` or `type()`, a select with `select()`, a checkbox with `check()` or `uncheck()`, a radio with `radio()` and a file input with `attach()`, not with `script()` | A value set with `script()` fires no `input` event, so a component that listens for it does not see the value. `fill()` refuses a select, a checkbox, a radio and a file input. |
@@ -530,7 +530,7 @@ documentation and source; the demo numbers come from [measurements](#measurement
 | Browsers | Chrome, Firefox, Safari | Chrome; another one through a Selenium server | Chrome and Chromium | [Pest docs](https://pestphp.com/docs/browser-testing), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Scope](#scope) |
 | Demo wall time | 22.2 s in 1 Pest process and 9.5 s in 4, with Playwright 1.65.2 | not measured | 15.8 s in 1 Pest process and 5.4 s in 4 | [Measurements](#measurements) |
 | Demo CPU time | 18.3 s in 1 Pest process and 20.5 s in 4 | not measured | 9.9 s in 1 Pest process and 11.0 s in 4 | [Measurements](#measurements) |
-| Demo memory | 458 MB in 1 Pest process and 780 MB in 4, with Playwright 1.65.2 | not measured | 250 MB in 1 Pest process and 598 MB in 4 | [Measurements](#measurements) |
+| Demo memory | 458 MB in 1 Pest process and 780 MB in 4 | not measured | 250 MB in 1 Pest process and 598 MB in 4 | [Measurements](#measurements) |
 | Left after the demo on Debian | nothing; 5.3.0 starts the Node server with `exec` through the shell | not measured | nothing | [Measurements](#measurements), [PlaywrightNpmServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Servers/PlaywrightNpmServer.php) |
 
 ## Measurements
@@ -1312,10 +1312,10 @@ the run. The reason: a known problem, processes that stay ([browser process](#br
 **Selectors and frames.** A selector that enters a frame and fails names the selector, such as
 `Frame locators are not allowed inside composite locators, while querying "body >> internal:has=…"`.
 Playwright names the JavaScript locator that its code generator writes for it. A test in PHP writes
-the selector, not that locator, so the message names the selector. The reason: to name the cause of
-a failure. For the same reason, the option `testIdAttributeName` of `visit()` changes no message:
-Playwright reads it only to write such a locator, `getByTestId()`, for each match of a strict
-selector.
+the selector, not that locator, so the message names the selector. For the same reason, the option
+`testIdAttributeName` of `visit()` changes no message: Playwright reads it only to write such a
+locator, `getByTestId()`, for each match of a strict selector. The reason for both: to name the
+cause of a failure.
 
 In the callback of `withinFrame()`, the calls that Playwright has only on a page go to the tab: the
 keyboard, the mouse, `screenshot()`, `resize()`, `refresh()`, `back()` and `forward()`. 5.3.0
@@ -1471,13 +1471,13 @@ These are the details of A9:
 - **The original.** 4.3.1 and 5.0.x pass the fields of a URL-encoded form, and neither the fields
   nor the files of a multipart one. 5.1.0 and later read both. Each reads the body for each method
   but GET and applies no limit but `max_input_vars`, which `parse_str()` applies to the fields.
-  5.1.0 and later keep the whole type of a file and give an empty file for an empty file input.
-  5.1.x and 5.2.0 also keep the file of `files[cv]` under the flat key `files[cv]` instead of
-  nesting it, and delete, before the send, a file that the response sends. So a test there can
-  pass where production fails, or fail where it passes. 5.3.0 nests `files[cv]` and deletes a file
-  that the response sends after the send (pest-plugin-browser #318). pest-plugin-browser #286 was
-  closed without a merge. In 5.1.x, before pest-plugin-browser #285 in 5.2.0, each invalid UTF-8
-  sequence in a file becomes `?`.
+  5.1.0 and later keep the whole type of a file and give an empty file for an empty file input, so a
+  test with 5.3.0 can pass where production fails. 5.1.x and 5.2.0 also keep the file of `files[cv]`
+  under the flat key `files[cv]` instead of nesting it, and delete, before the send, a file that the
+  response sends. So a test there can pass where production fails, or fail where it passes. 5.3.0
+  nests `files[cv]` and deletes a file that the response sends after the send (pest-plugin-browser
+  #318). pest-plugin-browser #286 was closed without a merge. In 5.1.x, before pest-plugin-browser
+  #285 in 5.2.0, each invalid UTF-8 sequence in a file becomes `?`.
 
 ### Calls and retries
 

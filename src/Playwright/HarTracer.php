@@ -28,7 +28,7 @@ use Throwable;
  * @internal
  *
  * @phpstan-type Header array{name: string, value: string}
- * @phpstan-type Socket array{url: string, page: Page, entry: array{started: string, frame: string, monotonic: float}|null, baseline: float, oldest: float, newest: float, file: string, written: string|null, requestHeaders: list<Header>|null, response: array{status: int, statusText: string, headers: list<Header>}|null, transfer: int, failure: string|null}
+ * @phpstan-type Socket array{url: string, page: Page, entry: array{started: string, frame: string, monotonic: float}|null, baseline: float, oldest: float, newest: float, file: string, written: string|null, serial: int, requestHeaders: list<Header>|null, response: array{status: int, statusText: string, headers: list<Header>}|null, transfer: int, failure: string|null}
  */
 final class HarTracer
 {
@@ -61,6 +61,12 @@ final class HarTracer
     private static int $maxBodySize = 5_242_880;
 
     private bool $stopped = false;
+
+    /**
+     * Whether the frames of a WebSocket stay out of the record, as `setOmitWebSocketFrames()` with
+     * `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` in `tracing.ts`.
+     */
+    private readonly bool $omitFrames;
 
     private int $serial = 0;
 
@@ -97,12 +103,32 @@ final class HarTracer
     private array $sockets = [];
 
     /**
+     * The WebSockets that a navigation of the main frame of their page left, as `_clearWebSockets()`:
+     * they get no more events, and their entries go at the end of the record.
+     *
+     * @var list<Socket>
+     */
+    private array $left = [];
+
+    /**
+     * The frames of each page whose navigations this record follows, with its listener, by the
+     * scope of the page.
+     *
+     * @var array<string, array{FrameManager, Closure(array<array-key, mixed>): void}>
+     */
+    private array $followed = [];
+
+    /**
      * @param  Closure(string, string): string  $store  keeps the bytes under the name and gives the name in the ZIP
      * @param  Closure(array<string, mixed>): void  $write  writes the entry to `trace.network`
      * @param  Closure(): float  $now  the clock of the trace, in milliseconds
-     * @param  Closure(string, array<string, mixed>): string  $append  appends the line to the file of the name and gives the name in the ZIP
+     * @param  Closure(string, array<string, mixed>): ?string  $append  appends the line to the file of the name and gives the name in the ZIP, or null for a file that could not be written
      */
-    public function __construct(private readonly Closure $store, private readonly Closure $write, private readonly Closure $now, private readonly Closure $append) {}
+    public function __construct(private readonly Closure $store, private readonly Closure $write, private readonly Closure $now, private readonly Closure $append)
+    {
+        $omit = getenv('PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES');
+        $this->omitFrames = $omit !== false && $omit !== '';
+    }
 
     /**
      * Records the requests of the session: of a page, of a frame of another site in it, of a
@@ -143,6 +169,19 @@ final class HarTracer
                 }
             });
         }
+
+        // As `_onFrameNavigated()` of `crPage.ts`: a new document of the main frame leaves the
+        // WebSockets of the page, as `frameCommittedNewDocumentNavigation()` of `frames.ts` does.
+        if ($page instanceof Page && ! isset($this->followed[$scope])) {
+            $frames = $page->frames();
+            $listener = function (array $params) use ($scope, $frames): void {
+                if ($this->text($this->object($params, 'frame'), 'id') === $frames->main()->id()) {
+                    $this->clearWebSockets($scope);
+                }
+            };
+            $frames->on('Page.frameNavigated', $listener);
+            $this->followed[$scope] = [$frames, $listener];
+        }
     }
 
     /**
@@ -162,16 +201,27 @@ final class HarTracer
 
         $this->stopped = true;
 
+        foreach ($this->followed as [$frames, $listener]) {
+            $frames->off('Page.frameNavigated', $listener);
+        }
+
         foreach ($this->waiting as $id => $connection) {
             $connection->abandon($id);
         }
 
-        // As `flushHarEntries()`: a WebSocket that has not closed goes as it is.
-        $entries = $save ? [...array_map($this->entry(...), array_values($this->exchanges)), ...array_values(array_filter(array_map($this->socketEntry(...), $this->sockets)))] : [];
-        [$this->exchanges, $this->extra, $this->waiting, $this->sockets] = [[], [], [], []];
+        // As `flushHarEntries()`: each entry that has not ended goes as it is, a request or a
+        // WebSocket, in the order of their start, as `onEntryStarted()` added them.
+        $pending = $save ? [
+            ...array_map(fn (array $exchange): array => [$this->integer($exchange, 'serial'), $this->entry($exchange)], array_values($this->exchanges)),
+            ...array_map(fn (array $socket): array => [$socket['serial'], $this->socketEntry($socket)], [...$this->left, ...array_values($this->sockets)]),
+        ] : [];
+        usort($pending, static fn (array $one, array $other): int => $one[0] <=> $other[0]);
+        [$this->exchanges, $this->extra, $this->waiting, $this->sockets, $this->left, $this->followed] = [[], [], [], [], [], []];
 
-        foreach ($entries as $entry) {
-            ($this->write)($entry);
+        foreach ($pending as [, $entry]) {
+            if ($entry !== null) {
+                ($this->write)($entry);
+            }
         }
     }
 
@@ -630,6 +680,7 @@ final class HarTracer
             'newest' => -INF,
             'file' => bin2hex(random_bytes(16)).'.jsonl',
             'written' => null,
+            'serial' => 0,
             'requestHeaders' => null,
             'response' => null,
             'transfer' => -1,
@@ -705,7 +756,11 @@ final class HarTracer
         $socket = $this->sockets[$key];
         $opcode = $this->integer($frame, 'opcode');
         $wallTime = $socket['baseline'] + self::number($params, 'timestamp') * 1_000;
-        $socket['written'] = ($this->append)($socket['file'], ['type' => $type, 'time' => $wallTime, 'opcode' => $opcode, 'data' => $data]);
+        // As `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` of `tracing.ts`: no frame, but the time and the size.
+        if (! $this->omitFrames) {
+            $socket['written'] = ($this->append)($socket['file'], ['type' => $type, 'time' => $wallTime, 'opcode' => $opcode, 'data' => $data]) ?? $socket['written'];
+        }
+
         $socket['oldest'] = min($socket['oldest'], $wallTime);
         $socket['newest'] = max($socket['newest'], $wallTime);
 
@@ -729,11 +784,13 @@ final class HarTracer
     }
 
     /**
-     * As `webSocketError()`: the error of the WebSocket, once it has its entry.
+     * As `webSocketError()` of `frames.ts`: a WebSocket that the page has not asked for, such as one
+     * whose connection was refused, gets its entry now, then the error.
      */
     private function webSocketError(string $key, string $message): void
     {
-        if (isset($this->sockets[$key]['entry'])) {
+        if (isset($this->sockets[$key])) {
+            $this->notify($key, null);
             $this->sockets[$key]['failure'] = $message;
         }
     }
@@ -762,6 +819,23 @@ final class HarTracer
     }
 
     /**
+     * As `_clearWebSockets()`: the WebSockets of the page get no more events. One that the page has
+     * asked for keeps its entry until the end of the record.
+     */
+    private function clearWebSockets(string $scope): void
+    {
+        foreach ($this->sockets as $key => $socket) {
+            if (str_starts_with($key, $scope.' ')) {
+                unset($this->sockets[$key]);
+
+                if ($socket['entry'] !== null) {
+                    $this->left[] = $socket;
+                }
+            }
+        }
+    }
+
+    /**
      * As `_onWebSocket()`, once for each WebSocket: the parts of its entry that `createHarEntry()`
      * fills at once, for the main frame of the page, with the wall time of its first request,
      * else the time now.
@@ -770,12 +844,15 @@ final class HarTracer
     {
         $socket = $this->sockets[$key];
 
+        // The serial orders it among the requests, as `onEntryStarted()`.
         if ($socket['entry'] === null) {
-            $this->sockets[$key]['entry'] = [
+            $socket['serial'] = ++$this->serial;
+            $socket['entry'] = [
                 'started' => self::iso($wallTime !== null && $wallTime > 0 ? $wallTime : microtime(true) * 1_000),
                 'frame' => 'frame@'.$socket['page']->frames()->main()->id(),
                 'monotonic' => ($this->now)(),
             ];
+            $this->sockets[$key] = $socket;
         }
     }
 
@@ -803,7 +880,7 @@ final class HarTracer
         return [
             'pageref' => $socket['page']->guid(),
             'startedDateTime' => $created['started'],
-            'time' => $socket['written'] === null ? -1 : $socket['newest'] - $socket['oldest'],
+            'time' => $socket['newest'] >= $socket['oldest'] ? $socket['newest'] - $socket['oldest'] : -1,
             'request' => [
                 'method' => 'GET',
                 'url' => $url,

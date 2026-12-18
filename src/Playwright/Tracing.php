@@ -797,9 +797,9 @@ final class Tracing
      * `onContentBlobAppend()`. The line goes to disk at once.
      *
      * @param  array<string, mixed>  $line
-     * @return string the name in the ZIP
+     * @return string|null the name in the ZIP, or null while the file could not be written
      */
-    private function appendResource(string $name, array $line): string
+    private function appendResource(string $name, array $line): ?string
     {
         $file = 'resources/'.$name;
 
@@ -807,7 +807,7 @@ final class Tracing
             $this->resources[$file] = $this->directory.'/'.$name;
         }
 
-        return $file;
+        return isset($this->resources[$file]) ? $file : null;
     }
 
     /**

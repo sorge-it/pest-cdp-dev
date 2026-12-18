@@ -671,17 +671,19 @@ With `--trace` or `trace()`, a browser test records a Playwright 1.65.1 trace fo
 passes to `visit()`. The trace holds each call of the test as a step with its line, the calls to the
 browser in it and their log. It also holds a screencast, a DOM snapshot of each frame, each request
 of the page with its response and its body, each WebSocket of the page with its frames, the console,
-the errors of the page, and the PHP stack of each call with its source. The snapshots come before
-and after each call, and at the input of a click, a key or another input. The snapshot at the input
-marks the element of the action, so the trace viewer highlights it. A call of the keyboard or the
-mouse has none before it, and `title()` has none. A failed test keeps its traces in
-`tests/Browser/Traces`: `<test>.zip` for its first URL, `<test>-2.zip` for its second, and so on.
-Its failure names the file; a passed test keeps none, and the first browser test of a run removes
-the traces of the previous run. After the run, the package opens
-[trace.playwright.dev](https://trace.playwright.dev), the Playwright trace viewer, with `open` or
-`xdg-open`; drop the file onto the page, which reads it in the browser and uploads nothing.
-`trace(false)` keeps the traces and opens nothing. In CI, the package opens nothing and lists each
-trace in the GitHub Actions job summary; upload `tests/Browser/Traces` as an artifact to keep them.
+the errors of the page, and the PHP stack of each call with its source. With
+`PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` set, the trace keeps no frames of a WebSocket, but still
+its time and its size, as Playwright does. The snapshots come before and after each call, and at the
+input of a click, a key or another input. The snapshot at the input marks the element of the action,
+so the trace viewer highlights it. A call of the keyboard or the mouse has none before it, and
+`title()` has none. A failed test keeps its traces in `tests/Browser/Traces`: `<test>.zip` for its
+first URL, `<test>-2.zip` for its second, and so on. Its failure names the file; a passed test keeps
+none, and the first browser test of a run removes the traces of the previous run. After the run, the
+package opens [trace.playwright.dev](https://trace.playwright.dev), the Playwright trace viewer,
+with `open` or `xdg-open`; drop the file onto the page, which reads it in the browser and uploads
+nothing. `trace(false)` keeps the traces and opens nothing. In CI, the package opens nothing and
+lists each trace in the GitHub Actions job summary; upload `tests/Browser/Traces` as an artifact to
+keep them.
 
 ## pest-plugin-browser API
 
@@ -1005,7 +1007,7 @@ release.
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [calls and retries](#calls-and-retries). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds five things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the path of the trace with `--trace`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets no screenshot, console logs or JavaScript errors, so the failure does not wait twice. With `--debug` or `pest()->browser()->debug()`, it saves no screenshot, as in 5.3.0. |
 | `Playwright\Tracing` | Records the trace of a context in trace format 10 of Playwright 1.65.1, as `tracing.ts` does. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it Playwright's title. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, otherwise one every 200 ms, as `screencast.ts` does. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no `zip` extension, and takes ZIP64 past 65 535 entries or 4 GB. Each frame, also of another site, gives a DOM snapshot before, at and after each call, as the flags of the method in `protocolMetainfo.ts` say. `snapshotter.js`, the streamer of `snapshotterInjected.ts`, takes it. A snapshot names only what changed since the last one of its frame, and the `iframe` of a frame links to its snapshot. As `markTargetElements()` does, the locator marks each element that an action acts on, and the first one of a read, so the snapshot at the input of an action highlights its target. |
-| `Playwright\HarTracer` | Records each request of the pages and the service workers of a traced context as a HAR entry in `trace.network`, after `harTracer.ts` of Playwright 1.65.1: the response, the redirect, the failure, the cookies, the timings and the sizes. Each WebSocket of a page gets an entry from the `Network.webSocket*` events of CDP, with its handshake, its error and its sent and received frames in a file of `resources/`. The body of a response, except that of a script, and the body of a request go to `resources/` at once, up to 5 MB each; see [differences on purpose](#differences-on-purpose). A trace turns on the `Network` domain in each session of its context, and its end turns it off again. |
+| `Playwright\HarTracer` | Records each request of the pages and the service workers of a traced context as a HAR entry in `trace.network`, after `harTracer.ts` of Playwright 1.65.1: the response, the redirect, the failure, the cookies, the timings and the sizes. Each WebSocket of a page gets an entry from the `Network.webSocket*` events of CDP, with its handshake, its error and its sent and received frames in a file of `resources/`. With `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` set, it keeps no frames, but still the time and the size, as `tracing.ts` does. As in Playwright, a new document of the main frame stops the record of the WebSockets of the page, and the end of the trace writes each entry that has not ended in the order of its start. The body of a response, except that of a script, and the body of a request go to `resources/` at once, up to 5 MB each; see [differences on purpose](#differences-on-purpose). A trace turns on the `Network` domain in each session of its context, and its end turns it off again. |
 | `Support\JavaScriptSerializer` | Returns the value of `script()` as pest-plugin-browser does: a date as `DateTimeImmutable`, a BigInt as a string, `NaN` and `Infinity` as floats. |
 | `Drivers\LaravelHttpServer` | Serves the app of the test to the browser from the test process, as pest-plugin-browser does with amphp. `visit('/path')` loads from the same app. So the page sees the `RefreshDatabase` transaction, the user of `actingAs()`, `config()` set at run time, and the fakes. Before each browser test, it points `app.url` and the URL generator at the server and calls `forceScheme('http')`; at each request, it points them at the host of the request ([A10](#app-server)). It sends the files in `public/` directly. For a page that `visit()` opens, it clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does. |
 | `Drivers\FormBody` | Reads the fields and files of a request body as PHP does ([A9](#app-server)). A test sends each body of a set to `php -S` and compares what the app gets. |

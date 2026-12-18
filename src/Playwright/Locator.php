@@ -359,9 +359,9 @@ final class Locator
 
         $this->page->action('Frame', 'selectOption', $this->params(['options' => array_map(static fn (string $each): array => ['valueOrLabel' => $each], $values)]), function () use ($values): array {
             $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
-            $this->input('The select of', $deadline);
+            $waited = $this->input('The select of', $deadline);
 
-            return $this->act('The select of', 'select', $values, deadline: $deadline);
+            return $this->act('The select of', 'select', $values, deadline: $deadline, log: ! $waited);
         });
     }
 
@@ -390,9 +390,9 @@ final class Locator
         $this->page->action('Frame', 'type', $this->params(['text' => $text, ...($delay > 0 ? ['delay' => $delay] : [])]), function () use ($text, $delay): void {
             $timeout = Defaults::callTimeout();
             $deadline = hrtime(true) + $timeout * 1_000_000;
-            $this->input('The typing into', $deadline);
+            $waited = $this->input('The typing into', $deadline);
 
-            $this->act('The typing into', 'focus', deadline: $deadline);
+            $this->act('The typing into', 'focus', deadline: $deadline, log: ! $waited);
 
             if (! $this->page->keyboard()->type($text, $delay, $deadline)) {
                 throw TimeoutException::waiting(sprintf('The typing into `%s`', $this->name()), $this->page->url(), $timeout);
@@ -455,10 +455,10 @@ final class Locator
             $what = 'The press of '.$key.' on';
             $timeout = Defaults::callTimeout();
             $deadline = hrtime(true) + $timeout * 1_000_000;
-            $this->input($what, $deadline);
+            $waited = $this->input($what, $deadline);
 
-            $this->page->frames()->waitForSignalsCreatedBy(true, $this->navigation($what), $deadline, $timeout, function () use ($what, $key, $deadline): void {
-                $this->act($what, 'focus', deadline: $deadline);
+            $this->page->frames()->waitForSignalsCreatedBy(true, $this->navigation($what), $deadline, $timeout, function () use ($what, $key, $deadline, $waited): void {
+                $this->act($what, 'focus', deadline: $deadline, log: ! $waited);
                 $this->page->keyboard()->press($key);
             });
         });
@@ -540,8 +540,8 @@ final class Locator
     private function fillAs(string $what, string $value): void
     {
         $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
-        $this->input($what, $deadline);
-        $answer = $this->act($what, 'fill', $value, deadline: $deadline);
+        $waited = $this->input($what, $deadline);
+        $answer = $this->act($what, 'fill', $value, deadline: $deadline, log: ! $waited);
 
         if (($answer['input'] ?? false) !== true) {
             return;
@@ -560,14 +560,20 @@ final class Locator
      * Playwright finds the element before the input, so the snapshot at the input highlights it.
      *
      * @param  int  $deadline  of `hrtime(true)`, the one of the action
+     * @return bool whether it waited, so the wait of the action logs no second line, as Playwright
+     *              logs the wait for the element once
      */
-    private function input(string $what, int $deadline): void
+    private function input(string $what, int $deadline): bool
     {
-        if ($this->page->context()->tracing() instanceof Tracing) {
+        $waited = $this->page->context()->tracing() instanceof Tracing;
+
+        if ($waited) {
             $this->act($what, 'target', deadline: $deadline);
         }
 
         $this->page->input('Frame');
+
+        return $waited;
     }
 
     /**
@@ -602,9 +608,10 @@ final class Locator
      *
      * @param  (Closure(Answer): bool)|null  $then  the step after an answer that can act, false to wait on
      * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
+     * @param  bool  $log  false after a wait for the element of the same action, which logged it
      * @return Answer
      */
-    private function act(string $what, string $operation, mixed $argument = null, ?Closure $then = null, ?int $deadline = null): array
+    private function act(string $what, string $operation, mixed $argument = null, ?Closure $then = null, ?int $deadline = null, bool $log = true): array
     {
         $answer = ['count' => 0];
 
@@ -626,7 +633,7 @@ final class Locator
             }
 
             return ! $then instanceof Closure || $then($answer);
-        }, $deadline);
+        }, $deadline, $log);
 
         /** @var Answer $answer the answer of the check that ended the wait */
         return $answer;
@@ -803,10 +810,14 @@ final class Locator
 
     /**
      * @param  callable(): bool  $done
+     * @param  bool  $log  false for a wait that an earlier one of the action logged
      */
-    private function until(string $what, callable $done, ?int $deadline): void
+    private function until(string $what, callable $done, ?int $deadline, bool $log = true): void
     {
-        $this->page->log(sprintf('waiting for locator(%s)', $this->name()));
+        if ($log) {
+            $this->page->log(sprintf('waiting for locator(%s)', $this->name()));
+        }
+
         $logged = null;
 
         try {

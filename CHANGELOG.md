@@ -279,8 +279,8 @@
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where the page of the component differs from 5.3.0.
-- A test is a browser test when its first call of `visit(` follows whitespace, `(`, `,` or `:`,
-  as in pest-plugin-browser 5.3.0, so `expect(visit('/'))` marks one too.
+- A test is a browser test when its first call of `visit(` follows whitespace, `(`, `,` or `:`, as
+  in pest-plugin-browser 5.3.0, so a test with `expect(visit('/'))` is a browser test too.
   [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
   names the filter.
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns

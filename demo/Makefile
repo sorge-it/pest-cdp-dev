@@ -41,7 +41,7 @@ measure: preflight ## Write output/measure.txt: the versions, RUNS runs (5 by de
 	$(RUN) php measure.php > output/measure.txt
 	cat output/measure.txt
 
-check: build ## Fail when this package is not faster than the original in output/measure.txt, in 1 or in 4 processes
+check: build ## Fail when the median wall time or CPU time of this package in output/measure.txt is not below that of the original, in 1 or in 4 processes
 	$(RUN) php check.php
 
 # The last beat of the GIF, like the preview, shows the medians in output/measure.txt: after a

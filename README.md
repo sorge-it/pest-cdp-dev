@@ -7,8 +7,8 @@
 [![License](https://img.shields.io/packagist/l/sorge-it/pest-plugin-browser-cdp)](LICENSE)
 
 **Pest browser tests without Node or Playwright: 43% less wall time and 46% less CPU time for the
-same 100 demo tests in 4 processes.** `pest-plugin-browser-cdp` drives Chrome or Chromium from PHP, by
-default the headless Chrome `chrome-headless-shell`, over the Chrome DevTools Protocol (CDP). It
+same 100 demo tests in 4 processes.** `pest-plugin-browser-cdp` drives Chrome or Chromium from PHP,
+by default the headless Chrome `chrome-headless-shell`, over the Chrome DevTools Protocol (CDP). It
 replaces [pest-plugin-browser](https://github.com/pestphp/pest-plugin-browser) 4.x and 5.x up to
 5.3.x, on PHP 8.4 or later.
 
@@ -1595,14 +1595,14 @@ when it is negative. At the end of the chain it gives one element or none, so no
 `internal:has-not-text=`, `internal:and=`, `internal:or=` and `internal:chain=` combine selectors as
 in Playwright. `aria-ref=` finds nothing, as in Playwright without an ARIA snapshot;
 `aria-template=` is out of [scope](#scope). A selector that Playwright does not parse fails with
-Playwright's message, such as `Unknown engine "left-of"` for `span >> left-of="#save"`. The Node
-server of Playwright 1.65.1 knows the layout only as pseudo-classes. A method that runs once, such
-as `click()`, fails at once; any other method of the page repeats the call until the timeout, as the
-original does. CSS that the browser does not parse fails with the `SyntaxError` of the browser, such
-as `'a >' is not a valid selector`. A method of the page reads `//…` as an `id`, a `name` or a text;
-a text in quotes fails at the guess of an `id`, `[id=""…""]`, which is not valid CSS, as in the
-original. `Support\Selector` has each public method of the releases in the API locks and gives the
-same strings.
+Playwright's message, such as `Unknown engine "left-of"` for `span >> left-of="#save"`, because the
+Node server of Playwright 1.65.1 knows the layout only as pseudo-classes. A method that runs once,
+such as `click()`, fails at once; any other method of the page repeats the call until the timeout,
+as the original does. CSS that the browser does not parse fails with the `SyntaxError` of the
+browser, such as `'a >' is not a valid selector`. A method of the page reads `//…` as an `id`, a
+`name` or a text; a text in quotes fails at the guess of an `id`, `[id=""…""]`, which is not valid
+CSS, as in the original. `Support\Selector` has each public method of the releases in the API locks
+and gives the same strings.
 
 `internal:control=enter-frame` goes on in the frame of the `iframe` before it, such as
 `#editor >> internal:control=enter-frame >> p`, and `internal:control=any-frame` at the start of a

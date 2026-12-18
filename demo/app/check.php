@@ -39,8 +39,8 @@ foreach ([1, 4] as $processes) {
 echo sprintf('Medians of %d runs of each stack, from output/measure.txt.', medians('cdp')['runs']), "\n";
 
 if ($failures !== []) {
-    echo "\nThis package is not faster than the original:\n  ", implode("\n  ", $failures), "\n";
+    echo "\nThe median wall time or CPU time of this package is not below that of the original:\n  ", implode("\n  ", $failures), "\n";
     exit(1);
 }
 
-echo "\nThis package is faster than the original in wall time and in CPU time, in 1 and in 4 processes.\n";
+echo "\nThis package needs less wall time and less CPU time than the original, in 1 and in 4 processes.\n";

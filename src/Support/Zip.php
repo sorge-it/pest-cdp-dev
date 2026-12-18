@@ -11,9 +11,9 @@ use SplFileInfo;
 use SplFileObject;
 
 /**
- * A ZIP archive, each entry compressed with deflate through zlib, so a trace needs no extension
- * `zip`. Each entry streams from its file into the archive, so neither stays in memory. Past 65 535
- * entries or 4 GB, the archive takes the fields of ZIP64, as yazl of Playwright does.
+ * A ZIP archive, each entry compressed with deflate through zlib, so a trace needs no `zip`
+ * extension. Each entry streams from its file into the archive, so neither stays in memory. From
+ * 65,535 entries or 4 GiB, the archive takes the fields of ZIP64, as Playwright's yazl does.
  *
  * @internal
  */

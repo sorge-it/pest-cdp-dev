@@ -119,7 +119,7 @@ final class HarTracer
     private array $followed = [];
 
     /**
-     * @param  Closure(string, string): string  $store  keeps the bytes under the name and gives the name in the ZIP
+     * @param  Closure(string, string): ?string  $store  keeps the bytes under the name and gives the name in the ZIP, or null for a file that could not be written
      * @param  Closure(array<string, mixed>): void  $write  writes the entry to `trace.network`
      * @param  Closure(): float  $now  the clock of the trace, in milliseconds
      * @param  Closure(string, array<string, mixed>): ?string  $append  appends the line to the file of the name and gives the name in the ZIP, or null for a file that could not be written
@@ -423,12 +423,13 @@ final class HarTracer
             $data = $this->text($result, 'postData');
             $bytes = ($result['base64Encoded'] ?? null) === true ? (string) base64_decode($data, true) : $data;
             $type = $this->header($this->headerList($this->exchanges[$slot]['headers'] ?? null), 'content-type') ?? 'application/octet-stream';
+            $file = $bytes === '' ? null : ($this->store)(sha1($bytes).'.'.$this->extension($type), $bytes);
             $this->exchanges[$slot]['bodySize'] = strlen($bytes);
             $this->exchanges[$slot]['postData'] = $bytes === '' ? null : [
                 'mimeType' => $type,
                 'text' => '',
                 'params' => $type === 'application/x-www-form-urlencoded' ? $this->params($bytes) : [],
-                '_file' => ($this->store)(sha1($bytes).'.'.$this->extension($type), $bytes),
+                ...($file === null ? [] : ['_file' => $file]),
             ];
         });
     }

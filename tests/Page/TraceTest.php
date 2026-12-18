@@ -1230,6 +1230,7 @@ it('keeps no frame of a WebSocket with PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES, b
     $of = static fn (int $index, string ...$keys): array => array_map(static fn (string $key): mixed => data_get($written[$index] ?? null, $key), $keys);
     $tracing = Tracing::start('unwritable', []);
     $resource = new ReflectionMethod(Tracing::class, 'appendResource')->invoke($tracing, 'missing/frames.jsonl', ['type' => 'send']);
+    $body = new ReflectionMethod(Tracing::class, 'storedResource')->invoke($tracing, 'missing/body.html', '<p>');
     Tracing::stopAll(false);
 
     expect(array_column($lines, 'data'))->toBe(['hi', 'AQI='])
@@ -1238,7 +1239,8 @@ it('keeps no frame of a WebSocket with PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES, b
         ->and($of(2, 'request.url', 'time', 'response._transferSize'))->toBe(['ws://probe.test/kept', 500.0, 6 + 2])
         ->and(traceText(data_get($written[2] ?? null, 'response.content._file')))->toMatch('/^resources\/[0-9a-f]{32}\.jsonl$/')
         // Tracing gives no name for a file that it could not write.
-        ->and($resource)->toBeNull();
+        ->and($resource)->toBeNull()
+        ->and($body)->toBeNull();
 });
 
 it('records each kind of request as harTracer.ts does, also those that a page seldom makes, and never fails a call for a snapshot', function (): void {

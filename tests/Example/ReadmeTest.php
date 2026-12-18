@@ -183,12 +183,12 @@ it('fails a visit of a path without an app with the message of the README', func
         ->toStartWith('The path `/dashboard` needs the Laravel app of the test, and no app serves this test.');
 });
 
-it('says in the text that each method of the page is built, as the table of the API does, and counts none', function (): void {
+it('marks each method of the page built in the table of the API, links the text to where each one is described, and counts none', function (): void {
     $page = array_filter(readmeTable('| Method | State |'), static fn (array $row): bool => str_starts_with($row[0], '`Webpage::'));
     $readme = (string) file_get_contents(__DIR__.'/../../README.md');
 
     expect($page)->not->toBeEmpty()
         ->and(array_values(array_unique(array_column($page, 1))))->toBe(['built'])
-        ->and($readme)->toContain('Each method of `Webpage`, which takes each call on the page, is built;')
+        ->and(preg_replace('/\s+/', ' ', $readme))->toContain('[Selectors, actions and screenshots](#selectors-actions-and-screenshots) describes each of its methods')
         ->not->toMatch('/\b\d+ of (its|pest-plugin-browser\'s) \d+ methods/');
 });

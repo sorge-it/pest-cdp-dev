@@ -2,15 +2,51 @@
 
 ## Unreleased
 
+### Changed
+
+- Every method of the
+  [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api)
+  is built, or out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). No method
+  throws ``… is not built in pest-plugin-browser-cdp yet`` any more, and the README drops the
+  section "What it does not do yet".
 - A click, such as `click()`, `press()` or `submit()`, and each key of `keys()` wait within their
   timeout until a navigation of the page that they started has committed, as in Playwright
   1.65.1. So `assertDatabaseHas()` right after a form post finds its row.
   `noWaitAfter: true` skips the wait of a click.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes it.
-- The README drops the section "What it does not do yet": every method of the API table is built
-  or out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). A method no longer
-  throws ``… is not built in pest-plugin-browser-cdp yet``.
+- An option of `visit()` no longer throws ``… is not built``: each option is built or out of
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). An option out of scope, such
+  as `recordVideo`, throws a `NotImplementedException` that names it and links
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
+- The options of `visit()` go to the context and to the navigation as in pest-plugin-browser
+  5.3.0, through the Playwright 1.65.1 validator: a key that it does not know is dropped, also
+  in `navigate()`, and a wrong value fails with its message, such as
+  `colorScheme: expected one of (dark|light|no-preference|no-override)`. The message
+  ``The option `…` of `visit()` takes …`` is gone.
+- The title and six headings of the README have new names, and a link to an old name opens the
+  top of the README: the title is now "Pest browser tests without Node or Playwright", "The flags
+  of the browser" is now
+  [Browser flags](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-flags),
+  "The app server" is [App server](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server),
+  "The browser process" is
+  [Browser process](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-process), "The
+  connection to the browser" is
+  [Browser connection](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-connection),
+  "The API of pest-plugin-browser" is
+  [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api),
+  and "`Minimal`" is
+  [`Minimal` profile flags](https://github.com/sorge-it/pest-plugin-browser-cdp#minimal-profile-flags).
+  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context),
+  [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) and
+  [Limits](https://github.com/sorge-it/pest-plugin-browser-cdp#limits) are new.
+- Three messages are reworded: "The installer of the browser did not start." is now "The browser
+  installer did not start.", "The installer of the browser ended …" is now "The browser installer
+  ended …", in each of its three forms, and "The watchdog of the browser could not be started." is
+  now "The browser watchdog could not be started."
+
+### Added
+
 - `select()`, `check()`, `uncheck()`, `radio()`, `clear()`, `append()`, `typeSlowly()`,
   `attach()` and `submit()` act on a form as in pest-plugin-browser 5.3.0, with Playwright's checks
   and messages. [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
@@ -116,11 +152,6 @@
   number.
   [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
   describes each.
-- The options of `visit()` go to the context and to the navigation as in pest-plugin-browser
-  5.3.0, through the Playwright 1.65.1 validator: a key that it does not know is dropped, also
-  in `navigate()`, and a wrong value fails with its message, such as
-  `colorScheme: expected one of (dark|light|no-preference|no-override)`. The message
-  ``The option `…` of `visit()` takes …`` is gone.
 - `screen`, `forcedColors`, `contrast`, `javaScriptEnabled`, `bypassCSP`, `ignoreHTTPSErrors`,
   `serviceWorkers`, `acceptDownloads`, `selectorEngines`, `strictSelectors`,
   `testIdAttributeName`, `baseURL` and `noDefaultViewport` act as in Playwright 1.65.1;
@@ -146,10 +177,6 @@
   of the server or the 407 of the proxy with each build of Chrome.
   [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why.
-- An option of `visit()` no longer throws ``… is not built``: each option is built or out of
-  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). An option out of scope, such
-  as `recordVideo`, throws a `NotImplementedException` that names it and links
-  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `assertNoConsoleLogs()`, `assertNoSmoke()`, `assertNoBrokenImages()` and
   `assertNoMissingImages()` check a whole page at once, as in pest-plugin-browser 5.3.0, with its
   messages: the console logs of the tab since `visit()`, also before a navigation, then its
@@ -245,9 +272,9 @@
   Playwright's.
 - `Livewire::test()` opens a Livewire component on a page of its own, and `assertSet()`,
   `assertNotSet()`, `assertSetStrict()` and `assertNotSetStrict()` of `TestableLivewire` assert a
-  property of the component until the timeout, or until an error of the app under
-  `withoutExceptionHandling()`, as in pest-plugin-browser 5.3.0. So
-  `Livewire::visit()` of livewire/livewire 4.x runs here.
+  property of the component until the timeout, or until an app error under
+  `withoutExceptionHandling()`, as in pest-plugin-browser 5.3.0. So `Livewire::visit()` of
+  livewire/livewire 4.x runs here.
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where the page of the component differs from 5.3.0.
@@ -258,26 +285,6 @@
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns
   about reading, right after an action, a state that the page sets in a later frame or task, and
   shows an assertion that waits for it.
-- The title and six headings of the README have new names, and a link to an old name opens the
-  top of the README: the title is now "Pest browser tests without Node or Playwright", "The flags
-  of the browser" is now
-  [Browser flags](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-flags),
-  "The app server" is [App server](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server),
-  "The browser process" is
-  [Browser process](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-process), "The
-  connection to the browser" is
-  [Browser connection](https://github.com/sorge-it/pest-plugin-browser-cdp#browser-connection),
-  "The API of pest-plugin-browser" is
-  [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api),
-  and "`Minimal`" is
-  [`Minimal` profile flags](https://github.com/sorge-it/pest-plugin-browser-cdp#minimal-profile-flags).
-  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context),
-  [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) and
-  [Limits](https://github.com/sorge-it/pest-plugin-browser-cdp#limits) are new.
-- Three messages have new words: "The installer of the browser did not start." is now "The browser
-  installer did not start.", "The installer of the browser ended …" is now "The browser installer
-  ended …", in each of its three forms, and "The watchdog of the browser could not be started." is
-  now "The browser watchdog could not be started."
 
 ## 0.1.1 - 2026-12-11
 

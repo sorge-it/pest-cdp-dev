@@ -99,13 +99,13 @@ return [
                 $original = array_map(static fn (string $method): string => str_replace('static ', '', $method), $methods);
                 $reflection = new ReflectionClass($ours);
 
-                // A `__call()` or `__callStatic()` that the original does not have only
-                // throws, such as that of `pest()->browser()`. One that the original has
-                // hands the call to the page.
-                foreach (['__call', '__callStatic'] as $magic) {
-                    if ($reflection->hasMethod($magic) && ! in_array($magic, $original, true) && (string) $reflection->getMethod($magic)->getReturnType() !== 'never') {
-                        $found[] = $class.'::'.$magic.'()';
-                    }
+                // The `__call()` of `Configuration` and `Api\Webpage` and the `__callStatic()` of
+                // `Playwright` only throw, as the row says. The other classes with a `__call()`
+                // hand the call to the page.
+                $throwing = ['Configuration' => '__call', 'Api\Webpage' => '__call', 'Playwright\Playwright' => '__callStatic'];
+
+                if (isset($throwing[$class]) && (string) $reflection->getMethod($throwing[$class])->getReturnType() !== 'never') {
+                    $found[] = $class.'::'.$throwing[$class].'()';
                 }
 
                 foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {

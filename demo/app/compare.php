@@ -50,8 +50,8 @@ echo '  ', pad('', 18), "\033[1m", pad('pest-plugin-browser 5.3.0', 27), pad('pe
 echo '  ', pad('', 18), "\033[2m", pad('Playwright, Chrome '.$original['chrome'], 27), pad('Chrome '.$cdp['chrome'], 26), "\033[0m\n";
 echo '  ', str_repeat('─', 76), "\n";
 echo row($original['passed'] && $cdp['passed'] ? '✅ Tests' : '❌ Tests', $original['tests'], $cdp['tests'], colors: false);
-echo row('⚡ Time', sprintf('%.1f s', $original['time']), sprintf('%.1f s', $cdp['time']), change($original['time'], $cdp['time']));
-echo row('🔥 CPU in total', sprintf('%.1f s', $original['cpu']), sprintf('%.1f s', $cdp['cpu']), change($original['cpu'], $cdp['cpu']));
+echo row('⚡ Wall time', sprintf('%.1f s', $original['time']), sprintf('%.1f s', $cdp['time']), change($original['time'], $cdp['time']));
+echo row('🔥 CPU time', sprintf('%.1f s', $original['cpu']), sprintf('%.1f s', $cdp['cpu']), change($original['cpu'], $cdp['cpu']));
 echo row('🧠 Memory', $original['memory'].' MB', $cdp['memory'].' MB', change($original['memory'], $cdp['memory']));
 echo row('🧹 Left behind', $original['left'], $cdp['left']);
 

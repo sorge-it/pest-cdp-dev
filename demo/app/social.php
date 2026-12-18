@@ -9,8 +9,8 @@ declare(strict_types=1);
 require __DIR__.'/medians.php';
 
 /**
- * The time and the CPU of one stack, bold in its color; with the change against the original for
- * this package.
+ * The wall time and the CPU time of one stack, bold in its color; with the change against the
+ * original for this package.
  *
  * @param  array{tests: string, passed: bool, time: float, cpu: float, memory: int, left: string, runs: int, cpus: int, chrome: string}  $stack
  * @param  array{tests: string, passed: bool, time: float, cpu: float, memory: int, left: string, runs: int, cpus: int, chrome: string}|null  $original
@@ -24,8 +24,8 @@ function numbers(array $stack, string $color, ?array $original = null): string
         return $percent === null ? '' : sprintf(' (%+.0f%%)', $percent);
     };
 
-    return '⚡ Time '.$bold(sprintf('%.1f s', $stack['time']).$change('time'))
-        .'   🔥 CPU '.$bold(sprintf('%.1f s', $stack['cpu']).$change('cpu'));
+    return '⚡ Wall time '.$bold(sprintf('%.1f s', $stack['time']).$change('time'))
+        .'   🔥 CPU time '.$bold(sprintf('%.1f s', $stack['cpu']).$change('cpu'));
 }
 
 $original = medians('original');

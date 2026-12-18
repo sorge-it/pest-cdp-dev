@@ -271,6 +271,10 @@
   [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context),
   [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) and
   [Limits](https://github.com/sorge-it/pest-plugin-browser-cdp#limits) are new.
+- Four messages have new words: "The installer of the browser did not start." is now "The browser
+  installer did not start.", "The installer of the browser ended …" is now "The browser installer
+  ended …", in each of its three forms, and "The watchdog of the browser could not be started." is
+  now "The browser watchdog could not be started."
 
 ## 0.1.1 - 2026-12-11
 

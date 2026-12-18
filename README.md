@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/packagist/l/sorge-it/pest-plugin-browser-cdp)](LICENSE)
 
 **Pest browser tests without Node or Playwright: 43% less wall time and 46% less CPU time for the
-same 100 tests in 4 processes.** `pest-plugin-browser-cdp` drives Chrome or Chromium from PHP, by
+same 100 demo tests in 4 processes.** `pest-plugin-browser-cdp` drives Chrome or Chromium from PHP, by
 default the headless Chrome `chrome-headless-shell`, over the Chrome DevTools Protocol (CDP). It
 replaces [pest-plugin-browser](https://github.com/pestphp/pest-plugin-browser) 4.x and 5.x up to
 5.3.x, on PHP 8.4 or later.
@@ -503,7 +503,7 @@ The table below decides each behavior it names. This question decides any other:
 | The engine `aria-template=`, which Playwright uses for `toMatchAriaSnapshot()`, a method that pest-plugin-browser does not have. A selector with it throws a `NotImplementedException` that names it. | out |
 | A pin file other than `.chrome-version` in the working directory. Run `vendor/bin/cdp-browser pin` and `install` there, without `--pin-file`. | out |
 | `Configuration::httpServer()`, which 5.x adds: an app other than Laravel needs a server of your own | out |
-| `Configuration::inFirefox()` and `Configuration::inSafari()`: the package drives Chrome and Chromium only. `--browser` takes `chrome` only, and `Playwright::setDefaultBrowserType()` and `Playwright::browser()` take `BrowserType::CHROME` only; each throws the `BrowserNotSupportedException` of the original for `firefox` and `safari`. Its message names `chrome` as the only supported type. | out |
+| `Configuration::inFirefox()` and `Configuration::inSafari()`: the package drives Chrome and Chromium only. `--browser` takes `chrome` only, and `Playwright::setDefaultBrowserType()` and `Playwright::browser()` take `BrowserType::CHROME` only; each throws the `BrowserNotSupportedException` of the original for `firefox` and `safari`, or for `BrowserType::FIREFOX` and `BrowserType::SAFARI`. Its message names `chrome` as the only supported type. | out |
 | Windows: the package needs `ext-posix`, which PHP does not have there | out |
 | PHP below 8.4 | out |
 

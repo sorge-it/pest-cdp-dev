@@ -6,8 +6,8 @@
 
 - Every method of the
   [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api)
-  is built, or out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). No method
-  throws ``… is not built in pest-plugin-browser-cdp yet`` any more, and the README drops the
+  is built, or out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). A method
+  no longer throws ``… is not built in pest-plugin-browser-cdp yet``, and the README drops the
   section "What it does not do yet".
 - A click, such as `click()`, `press()` or `submit()`, and each key of `keys()` wait within their
   timeout until a navigation of the page that they started has committed, as in Playwright

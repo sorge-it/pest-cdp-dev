@@ -13,9 +13,9 @@ pest-plugin-browser with Playwright, for the same 100 demo tests in 4 processes.
 [pest-plugin-browser](https://github.com/pestphp/pest-plugin-browser) 4.x and 5.x up to 5.3.x, on
 PHP 8.4 or later.
 
-It is for projects that run end-to-end browser tests in Chrome or Chromium, on Pest 4.4 or later,
-or Pest 5, on macOS or Linux, and whose CI or Docker image has Node only for Playwright. It does not
-run on Windows and does not drive Firefox or Safari; see
+It is for projects that run end-to-end (E2E) browser tests in Chrome or Chromium, on Pest 4 from
+4.4, or Pest 5, on macOS or Linux, and whose CI or Docker image has Node only for Playwright. It
+does not run on Windows and does not drive Firefox or Safari; see
 [when to use it and when not to](#when-to-use-it-and-when-not-to). After the switch, the test image
 needs no Node, no npm package `playwright` and no `npx playwright install`. Your asset build, for
 example with Vite, may still need Node; run it in a separate stage or job.
@@ -130,7 +130,7 @@ error to PHP through a binding. Pest 4 needs the 4.x line, and 4.3.1 has none of
 
 You need PHP 8.4 or later with `ext-fileinfo`, `ext-posix`, `ext-sockets` and `ext-zlib`, macOS
 (tested on arm64) or Linux with glibc (on musl, with the system's Chromium), and
-[Pest](https://pestphp.com/docs/installation) 4.4 or later, or Pest 5; see
+[Pest](https://pestphp.com/docs/installation) 4 from 4.4, or Pest 5; see
 [requirements](#requirements) and, before the first run, [security](#security).
 
 1. Replace pest-plugin-browser. This package replaces it in Composer, so remove it first, if your
@@ -383,14 +383,14 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Build your assets before the run, for example with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
 | Fill a field with `fill()` or `type()`, a select with `select()`, a checkbox with `check()` or `uncheck()`, a radio with `radio()` and a file input with `attach()`, not with `script()` | A value set with `script()` fires no `input` event, so a component that listens for it does not see the value. `fill()` refuses a select, a checkbox, a radio and a file input. |
 | Commit `.chrome-version`, unless `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` are set, and run Pest in the directory that holds it | The first call after `visit()` fails and names the file. |
-| Run `vendor/bin/cdp-browser install` as a step of its own before a run with `--parallel` or under a time limit, as step 4 of [installation](#installation) says | The first browser start downloads the browser and prints nothing; a run that a time limit ends downloads again what it had not finished ([browser process](#browser-process)). |
+| Run `vendor/bin/cdp-browser install` as a step of its own before a run with `--parallel` or under a time limit, as step 4 of [installation](#installation) says | The first browser start downloads the browser and prints nothing; when a time limit ends the run, the next run downloads again what it had not finished ([browser process](#browser-process)). |
 | Run `pin` and `install` as the test user; add `--allow-root` only where root installs the browser | `pin`, and `install` of the pinned browser, stop, because a file that root owns breaks the next run as the test user. |
 | For `headed()`, `--headed`, `--debug` and a test with `debug()`, set `CDP_BROWSER_CHROME` and `CDP_BROWSER_CHROMEDRIVER` to a Chrome with a window and a ChromeDriver, as [configuration](#configuration) shows; on Linux, also run an X server, for example with `xvfb-run` | The browser does not start: the message names `CDP_BROWSER_CHROME`; without an X server, the message is Playwright's. |
 | Set flags in `tests/Pest.php`, before the first `visit()` | A browser with other flags restarts at the next `visit()`, and the old browser's pages close. |
 | Start a container with an init process, such as `docker run --init` or `init: true` in Docker Compose | Each browser start leaves zombie processes when process 1, such as `tail -f /dev/null`, does not reap them. |
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under the `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A8 and A9](#app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
-| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, for example with `assertSee()` of text that only the response shows. This holds with Laravel, and with `httpCredentials` or the credentials of `proxy` for any app | The app server answers a request only while the test process waits for the browser. With credentials, Chrome holds each request of the page until the test process reads the browser again. So the check can run before the request reaches the server, and the test passes or fails by chance. A call that passes at once, such as `assertSee()` of text that was there before the action, does not wait for the request. With a timeout of 1000 ms or less, `assertSee()` reads once and does not wait. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
+| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, for example with `assertSee()` of text that only the response shows. This holds with Laravel, and for any app with `httpCredentials` or the credentials of `proxy` | The app server answers a request only while the test process waits for the browser. With credentials, Chrome holds each request of the page until the test process reads the browser again. So the check can run before the request reaches the server, and the test passes or fails by chance. A call that passes at once, such as `assertSee()` of text that was there before the action, does not wait for the request. With a timeout of 1000 ms or less, `assertSee()` reads once and does not wait. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
 | After an action, check a state that the page sets in a later frame or task, such as Alpine's `x-show` with `x-transition` or a CSS transition, with an assertion of the page, such as `assertVisible()` or `assertScript()`: it checks again in the browser until the timeout, as the example below shows | `script()`, `text()`, `value()` and `attribute()` read once, and can read before the page has set the state. In the original, each call goes through the Node server, so the same read can pass there by chance. |
 
 The menu of
@@ -441,7 +441,7 @@ Search for a part of the message:
 
 ## When to use it and when not to
 
-Use it for browser tests that use pest-plugin-browser's API on Pest 4.4 or later, or Pest 5, where
+Use it for browser tests that use pest-plugin-browser's API on Pest 4 from 4.4, or Pest 5, where
 Chrome is enough and the CI or Docker image should not need Node.
 
 Do not use it for:
@@ -508,7 +508,7 @@ The table below decides each behavior it names. This question decides any other:
 | The engine `aria-template=`, which Playwright uses for `toMatchAriaSnapshot()`, a method that pest-plugin-browser does not have. A selector with it throws a `NotImplementedException` that names it. | out |
 | A pin file other than `.chrome-version` in the working directory. Run `vendor/bin/cdp-browser pin` and `install` there, without `--pin-file`. | out |
 | `Configuration::httpServer()`, which 5.x adds: an app other than Laravel needs a server of your own | out |
-| `Configuration::inFirefox()` and `Configuration::inSafari()` throw a `NotImplementedException` that names this section: the package drives Chrome and Chromium only. `--browser` takes `chrome` only, and `Playwright::setDefaultBrowserType()` and `Playwright::browser()` take `BrowserType::CHROME` only; these three throw the `BrowserNotSupportedException` of the original for `firefox` and `safari`, or for `BrowserType::FIREFOX` and `BrowserType::SAFARI`. Its message names `chrome` as the only supported type. `--browser` without a value gives `chrome` as the only example of a type, where 5.3.0 also gives `firefox` and `webkit`, to name a type that works. | out |
+| `Configuration::inFirefox()` and `Configuration::inSafari()` throw a `NotImplementedException` that names this section: the package drives Chrome and Chromium only. `--browser` takes `chrome` only, and `Playwright::setDefaultBrowserType()` and `Playwright::browser()` take `BrowserType::CHROME` only; these three throw the `BrowserNotSupportedException` of the original for `firefox` and `safari`, or for `BrowserType::FIREFOX` and `BrowserType::SAFARI`. Its message names `chrome` as the only supported type. | out |
 | Windows: the package needs `ext-posix`, which PHP does not have there | out |
 | PHP below 8.4 | out |
 
@@ -522,7 +522,7 @@ documentation and source; the demo numbers come from [measurements](#measurement
 | Drives the browser through | the Node server, over a WebSocket | ChromeDriver, over WebDriver | CDP over a pipe, from PHP | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [How it works](#how-it-works) |
 | Release | 5.3.0, by the Pest team; 4.3.1 for Pest 4 | 8.9.0, by the Laravel team | by Stefan Sorge; CHANGELOG.md lists each release | [pest-plugin-browser on Packagist](https://packagist.org/packages/pestphp/pest-plugin-browser), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [CHANGELOG.md](CHANGELOG.md) |
 | PHP | 8.4 or later; 8.3 or later with 4.3.1 | 8.2 or later | 8.4 or later | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
-| Test runner | 5.3.0 needs Pest 5.2.1 or later; 4.3.1 needs Pest 4.4.5 or later | PHPUnit or Pest, through `php artisan dusk` | Pest 4.4 or later, or Pest 5 | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
+| Test runner | 5.3.0 needs Pest 5.2.1 or later; 4.3.1 needs Pest 4.4.5 or later | PHPUnit or Pest, through `php artisan dusk` | Pest 4 from 4.4, or Pest 5 | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
 | Platforms | Playwright's, as its docs list them as of 2026-11-16: Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04 on x64 or arm64, Windows 11 or later, Windows Server 2019 or later, WSL, macOS 14 or later | those of ChromeDriver; the docs list no supported platform | macOS (tested on arm64), and Linux with glibc; Alpine Linux with the system's Chromium; no Windows | [Playwright docs](https://playwright.dev/docs/intro), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
 | Debugging | `--headed`, `--debug`, `--slow-mo` and `--trace`; a failure saves a screenshot and adds the console logs, and with `--trace` a trace that `npx playwright show-trace` opens | a screenshot and the page source of a failed test, and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | `--headed`, `--debug`, `--slow-mo` and `--trace`, with a Chrome that has a window for the first two; a failure saves a screenshot and adds the console logs, and with `--trace` a trace for the Playwright trace viewer | [Pest docs](https://pestphp.com/docs/browser-testing), [Plugin.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Plugin.php), [BrowserExpectationFailedException.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Exceptions/BrowserExpectationFailedException.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [Configuration](#configuration) |
 | Node and npm | needed: `npm install playwright@latest` and `npx playwright install` | not needed | not needed | [Pest docs](https://pestphp.com/docs/browser-testing), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
@@ -641,7 +641,7 @@ The browser installer runs in `php` processes on `PHP_BINARY`
 `-c`, `-n` or `-d` option of the run. So set Xdebug for a run with `XDEBUG_MODE`, which they
 inherit.
 
-Set these in `tests/Pest.php`; each but `withHost()` also has an option for one run:
+Set these in `tests/Pest.php`; each except `withHost()` also has an option for one run:
 
 ```php
 pest()->browser()->headed();                  // --headed: each browser starts with a window
@@ -1147,7 +1147,7 @@ from the private app that the section [Measurements](#measurements) describes:
 
 | Difference | Why | Cost with Playwright |
 |---|---|---|
-| `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: Chrome stops a `fetch()` of the page and sends the extra headers only then. A trace has it on while it records, because it keeps each request. With the network on, the package sets `maxPostDataSize` of `Network.enable` to 1, so an event carries no request body. While the page is offline, its requests end before they reach the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
+| `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: only with the network on does Chrome fail a `fetch()` of an offline page and send the extra headers. A trace has it on while it records, because it keeps each request. With the network on, the package sets `maxPostDataSize` of `Network.enable` to 1, so an event carries no request body. While the page is offline, its requests end before they reach the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
 | The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is less than half that size. | 9 s of browser CPU time in the runs of 2026-10-28, against the smaller locator of that time |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | A simpler build: `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
@@ -1204,6 +1204,10 @@ Each topic starts with a word in bold, in the order of the README.
 a window, not `chromium-headless-shell`; the browser installer pins only `chrome-headless-shell`,
 which has no window, so a start with it fails at once and names `CDP_BROWSER_CHROME`. The reason: a
 simpler build, with one pinned browser.
+
+**Browser type.** `--browser` without a value fails with
+`The "--browser" argument requires a value. Usage: --browser <browser-type> (e.g., chrome).`,
+where 5.3.0 also names `firefox` and `webkit`. The reason: to name only a type that works.
 
 **Trace.** A failed test with `--trace` names [trace.playwright.dev](https://trace.playwright.dev)
 in its failure, and a run outside CI opens that page with `open` or `xdg-open`; you drop the trace
@@ -1378,9 +1382,9 @@ Playwright 1.65.1, with these differences:
 - Image data that is not a whole zlib stream fails with
   `The image data of the PNG is not a whole zlib stream.`, where pngjs gives the message of zlib in
   Node. The reason: no Node, and PHP has no such message.
-- Image data shorter than what its width and height need reads as zero bytes, as pngjs reads it
-  under Node 24; so does short data in `IHDR` or `tRNS`, where Node throws a `RangeError`. The
-  reason: no Node, and one result for each PNG.
+- When the image data is shorter than its width and height need, the missing bytes read as zeros, as
+  pngjs reads them under Node 24; so do missing bytes in `IHDR` or `tRNS`, where Node throws a
+  `RangeError`. The reason: no Node, and one result for each PNG.
 
 5.3.0 is meant to write the diff view on each failure and to open it with `--diff`, but with
 Playwright 1.61 or later its client throws first, so 5.3.0 never writes it and `--diff` does
@@ -1554,8 +1558,7 @@ a `SIGTERM` within about 20 ms, and a `SIGKILL` when it has not ended 5 s later.
 A run that ends during the download keeps the archives it has finished, and the next run downloads
 the rest again. The other workers of `--parallel` wait for that download, and fail with
 `Another install in …` only when it takes longer than
-[`CDP_BROWSER_LOCK_TIMEOUT`](https://github.com/sorge-it/cdp-browser-installer#environment-variables)
-(600 s).
+[`CDP_BROWSER_LOCK_TIMEOUT`](https://github.com/sorge-it/cdp-browser-installer#environment-variables).
 
 ### Browser connection
 
@@ -1810,7 +1813,7 @@ that frame has navigated, without a wait for its `load`. After a step that fails
 the URL that the page last reported. At the start or the end of the history, `back()` and
 `forward()` stay on the page. The first entry is the `about:blank` that the page opens with, so
 `back()` on the page of `visit()` goes there, as in the original. Each step loads the page again
-instead of from memory, because `Minimal` sets `--disable-back-forward-cache`; an answer with
+instead of from memory, because `Minimal` sets `--disable-back-forward-cache`; a response with
 `Cache-Control: no-store` comes from the app each time. `chrome-headless-shell` never restores a
 page from memory. Chrome does restore it without that flag. Then the step ends once the page is
 back, because the page already had its `load` event.
@@ -1822,7 +1825,7 @@ unhandled rejection that reached `window`. `assertNoSmoke()` asserts no console 
 JavaScript errors, and fails with the message of the first one that fails. A log or an error of an
 `iframe` counts only in the callback of `withinFrame()`, as in 5.3.0. `assertNoBrokenImages()` waits
 for `load`, then asserts that no image of the document is broken. As in 5.3.0, an image is broken
-when the browser is done with it and it has no width, such as an image without a file, an answer
+when the browser is done with it and it has no width, such as an image without a file, a response
 that is not an image, or an `img` without `src`; an image that is still loading does not count. The
 message names the `src` of each, as the browser resolves it. `assertNoMissingImages()` is
 `assertNoBrokenImages()`, as in the original. Each of these assertions is repeated until it holds
@@ -1924,7 +1927,7 @@ says.
 ## Requirements
 
 - PHP 8.4 or later, with `ext-fileinfo`, `ext-posix`, `ext-sockets`, `ext-zlib` and `proc_open()`.
-- Pest 4.4 or later, or Pest 5. The package replaces pest-plugin-browser
+- Pest 4 from 4.4, or Pest 5. The package replaces pest-plugin-browser
   `^4.0 || >=5.0 <5.4`. A project that requires pest-plugin-browser 5.4 or later gets a conflict
   from Composer.
 - macOS (tested on arm64), or Linux with glibc on x64 or arm64. Composer refuses the package on

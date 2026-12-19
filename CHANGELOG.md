@@ -267,7 +267,8 @@
   highlights it. `trace.network` keeps each request of the page with its response and its body, and
   each WebSocket of the page with its sent and received frames. With
   `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` set, it keeps no frames, but still the time and the size
-  of each WebSocket, as Playwright does. The `Network` domain is on only while a trace records.
+  of each WebSocket, as Playwright does. While a trace records, the `Network` domain is on in each
+  session of its context.
   [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration)
   shows how, and
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)

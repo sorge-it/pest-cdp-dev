@@ -182,7 +182,7 @@
   [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why.
 - `assertNoConsoleLogs()`, `assertNoSmoke()`, `assertNoBrokenImages()` and
-  `assertNoMissingImages()` check the whole page, as in pest-plugin-browser 5.3.0, with its
+  `assertNoMissingImages()` check the page, as in pest-plugin-browser 5.3.0, with its
   messages: the console logs of the tab since `visit()`, also before a navigation, then its
   JavaScript errors, and each image that is broken after `load`. Each is repeated until it holds
   or the timeout has passed.

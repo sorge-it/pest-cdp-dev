@@ -478,16 +478,16 @@ Where the scope and the reference disagree, the scope wins.
 The table below decides each behavior it names. This question decides any other:
 
 > Is it something that a test, with Chrome or Chromium, can call or see through the API of
-> pest-plugin-browser: the methods [its table](#pest-plugin-browser-api) lists, with the environment
-> variables `PEST_BROWSER_STATE_FILE` and `GITHUB_STEP_SUMMARY` of pest-plugin-browser, the
-> variables by which it detects CI, and `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` of Playwright,
-> `Support\Selector` and the command-line options of the original? Yes: in scope, and it behaves as
-> the first peer of its layer that has a rule for the case ([peers](#peers)); the original is the
-> last peer of each layer. No: out of scope, not replicated. In scope, the package differs from that
-> peer only to save memory or CPU, to gain speed, to simplify the build, to run without Node, to
-> solve a known problem of the original or a fault in its code, to name the cause of a failure, to
-> close a security hole or, in layer 4, to let the page see the app of the test, with its reason in
-> the README.
+> pest-plugin-browser: the methods [its table](#pest-plugin-browser-api) lists, `Support\Selector`,
+> the command-line options of the original, and the environment variables `PEST_BROWSER_STATE_FILE`
+> and `GITHUB_STEP_SUMMARY` of pest-plugin-browser, those by which Pest detects CI, and
+> `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` of Playwright? Yes: in scope, and it behaves as the first
+> peer of its layer that has a rule for the case ([peers](#peers)); the original is the last peer of
+> each layer. No: out of scope, not replicated. In scope, the package differs from that peer only to
+> save memory or CPU, to gain speed, to simplify the build, to run without Node, to solve a known
+> problem of the original or a fault in its code, to name the cause of a failure, to close a
+> security hole or, in layer 4, to let the page see the app of the test, with its reason in the
+> README.
 
 | Behavior | Scope |
 |---|---|
@@ -977,9 +977,10 @@ test, and the row of the difference says so.
 | 4 | App state | the server calls Laravel's kernel | FrankenPHP (classic), pest-plugin-browser |
 
 FrankenPHP in its classic mode, not under Octane, is the peer: it starts each request with a new
-app. Layer 4 differs from it, as row 2 of [scope](#scope) says: the test and the app share one
-service container, so that a page sees the transaction, the user and the fakes of the test. What the
-test holds stays; the queued cookies and the scoped instances that a request leaves are discarded.
+app. Layer 4 differs from it, as the row of the app of the test in [scope](#scope) says: the test
+and the app share one service container, so that a page sees the transaction, the user and the fakes
+of the test. What the test holds stays; the queued cookies and the scoped instances that a request
+leaves are discarded.
 
 ### Classes and aliases
 
@@ -1580,8 +1581,8 @@ an engine, such as `#save`, `role=button[name="Save"]` or `xpath=//li`, `@name` 
 `data-test`, then an `id` or a `name`, and otherwise the whole text of an element. The methods that
 [calls and retries](#calls-and-retries) lists guess again at each check of their wait; a method that
 runs once, such as `click()`, guesses once. With a value, `check()`, `uncheck()` and `radio()` take
-the element whose `id` or `name` is the field and whose `value` is that value, and the call is
-retried until one matches, as in the original.
+only an element of the selector whose `value` is that value, and the call is retried until one
+matches, as in the original.
 
 Only a Playwright selector is strict: two matches fail it. These methods take several matches:
 

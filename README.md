@@ -23,7 +23,7 @@ example with Vite, may still need Node; run it in a separate stage or job.
 ![The same 100 Pest browser tests in 4 processes with pest-plugin-browser 5.3.0 and Playwright, then with pest-plugin-browser-cdp: 5.4 s of wall time instead of 9.5 s, 11.0 s of CPU time instead of 20.5 s, 598 MB of memory instead of 780 MB, and nothing left after the run with either stack; the GIF plays at twice the speed](https://raw.githubusercontent.com/sorge-it/pest-plugin-browser-cdp/main/demo/output/demo.gif)
 
 The demo runs the same 100 tests against a small shop in 4 processes with each stack. In the medians
-of five runs in Docker with 4 CPUs, pest-plugin-browser 5.3.0 needs 9.5 s of wall time and 20.5 s of
+of 5 runs in Docker with 4 CPUs, pest-plugin-browser 5.3.0 needs 9.5 s of wall time and 20.5 s of
 CPU time, this package 5.4 s and 11.0 s ([measurements](#measurements)). The
 [`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
 measures both stacks again on a GitHub runner and fails when this package does not need less wall
@@ -111,21 +111,20 @@ directories that stay after `SIGKILL`, and a hung Chrome that blocks the run
 ([B1, B2 and B4](#browser-process)). These reports are closed: two as completed, the others as
 not planned or as duplicates. This package handles each case itself.
 
-Fixed in a release: 5.0.1 fixed [A6](#app-server). 5.1.0 fixed [A1](#app-server), [A8](#app-server)
-and [A10](#app-server), and parts of [A9](#app-server) and [R1](#calls-and-retries). 5.2.0 fixed
-[A2](#app-server), [C3](#browser-connection) and [R3](#calls-and-retries), and parts of
-[A5](#app-server), [A9](#app-server), [C5](#browser-connection), [C7](#browser-connection),
-[R1](#calls-and-retries), [R5](#calls-and-retries) and [W3](#parallel-workers). 5.3.0 fixed
-[A3](#app-server), [A5](#app-server), [C2](#browser-connection), [R2](#calls-and-retries),
-[R4](#calls-and-retries), [R5](#calls-and-retries), [W1](#parallel-workers) and
-[W2](#parallel-workers), and parts of [A9](#app-server), [B5](#browser-process),
-[C4](#browser-connection), [C5](#browser-connection), [R1](#calls-and-retries) and
-[W3](#parallel-workers).
-amphp/http-server 3.4.7 fixed [A7](#app-server); 5.3.0 requires it, and a new install of
-4.3.1 gets it.
-[R5](#calls-and-retries) was reported against 5.0.1: 5.2.0 catches an unhandled rejection, and 5.3.0
-has the page report each error to PHP through a binding. Pest 4 needs the 4.x line, and 4.3.1 has
-none of these fixes except [A7](#app-server). This package solves these problems on Pest 4 too.
+Fixed in a release: 5.0.0 fixed part of [R1](#calls-and-retries). 5.0.1 fixed [A6](#app-server).
+5.1.0 fixed [A1](#app-server), [A8](#app-server) and [A10](#app-server), and parts of
+[A9](#app-server) and [R1](#calls-and-retries). 5.2.0 fixed [A2](#app-server),
+[C3](#browser-connection) and [R3](#calls-and-retries), and parts of [A5](#app-server),
+[A9](#app-server), [C5](#browser-connection), [C7](#browser-connection), [R1](#calls-and-retries),
+[R5](#calls-and-retries) and [W3](#parallel-workers). 5.3.0 fixed [A3](#app-server),
+[A5](#app-server), [C2](#browser-connection), [R2](#calls-and-retries), [R4](#calls-and-retries),
+[R5](#calls-and-retries), [W1](#parallel-workers) and [W2](#parallel-workers), and parts of
+[A9](#app-server), [B5](#browser-process), [C4](#browser-connection), [C5](#browser-connection),
+[R1](#calls-and-retries) and [W3](#parallel-workers). amphp/http-server 3.4.7 fixed
+[A7](#app-server); 5.3.0 requires it, and a new install of 4.3.1 gets it. [R5](#calls-and-retries)
+was reported against 5.0.1: 5.2.0 catches an unhandled rejection, and 5.3.0 has the page report each
+error to PHP through a binding. Pest 4 needs the 4.x line, and 4.3.1 has none of these fixes except
+[A7](#app-server). This package solves these problems on Pest 4 too.
 
 ## Installation
 
@@ -391,7 +390,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Start a container with an init process, such as `docker run --init` or `init: true` in Docker Compose | Each browser start leaves zombie processes when process 1, such as `tail -f /dev/null`, does not reap them. |
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under the `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A8 and A9](#app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
-| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, for example with `assertSee()` of text that only the response shows. This holds with Laravel, and with `httpCredentials` or the credentials of `proxy` for any app | The app server answers a request only while the test process waits for the browser, and with credentials, Chrome holds each request of the page until the test process reads the browser again: the check can run before the request reaches the server, so the test passes or fails by chance. A call that passes at once, such as `assertSee()` of text that was there before the action, does not wait for the request. With a timeout of 1000 ms or less, `assertSee()` reads once and does not wait. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
+| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, for example with `assertSee()` of text that only the response shows. This holds with Laravel, and with `httpCredentials` or the credentials of `proxy` for any app | The app server answers a request only while the test process waits for the browser. With credentials, Chrome holds each request of the page until the test process reads the browser again. So the check can run before the request reaches the server, and the test passes or fails by chance. A call that passes at once, such as `assertSee()` of text that was there before the action, does not wait for the request. With a timeout of 1000 ms or less, `assertSee()` reads once and does not wait. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
 | After an action, check a state that the page sets in a later frame or task, such as Alpine's `x-show` with `x-transition` or a CSS transition, with an assertion of the page, such as `assertVisible()` or `assertScript()`: it checks again in the browser until the timeout, as the example below shows | `script()`, `text()`, `value()` and `attribute()` read once, and can read before the page has set the state. In the original, each call goes through the Node server, so the same read can pass there by chance. |
 
 The menu of
@@ -480,21 +479,22 @@ The table below decides each behavior it names. This question decides any other:
 
 > Is it something that a test, with Chrome or Chromium, can call or see through the API of
 > pest-plugin-browser: the methods [its table](#pest-plugin-browser-api) lists, with the environment
-> variables `PEST_BROWSER_STATE_FILE` of pest-plugin-browser and
-> `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` of Playwright, `Support\Selector` and the command-line
-> options of the original? Yes: in scope, and it behaves as the first peer of its layer that has a
-> rule for the case ([peers](#peers)); the original is the last peer of each layer. No: out of
-> scope, not replicated. In scope, the package differs from that peer only to save memory or CPU, to
-> gain speed, to simplify the build, to run without Node, to solve a known problem of the original
-> or a fault in its code, to name the cause of a failure or to close a security hole, with its
-> reason in the README.
+> variables `PEST_BROWSER_STATE_FILE` and `GITHUB_STEP_SUMMARY` of pest-plugin-browser, the
+> variables by which it detects CI, and `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` of Playwright,
+> `Support\Selector` and the command-line options of the original? Yes: in scope, and it behaves as
+> the first peer of its layer that has a rule for the case ([peers](#peers)); the original is the
+> last peer of each layer. No: out of scope, not replicated. In scope, the package differs from that
+> peer only to save memory or CPU, to gain speed, to simplify the build, to run without Node, to
+> solve a known problem of the original or a fault in its code, to name the cause of a failure, to
+> close a security hole or, in layer 4, to let the page see the app of the test, with its reason in
+> the README.
 
 | Behavior | Scope |
 |---|---|
 | A pest-plugin-browser test runs here unchanged, for each method marked `built` in the [pest-plugin-browser API](#pest-plugin-browser-api), within the limits that the [rules for tests](#rules-for-tests) name | in |
 | With Laravel, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. Without Laravel, there is no app server. | in |
 | Each problem of the original in [why this exists](#why-this-exists) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
-| The `Minimal` profile by default; your own profile and your own flags in `tests/Pest.php` | in |
+| The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
 | The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
 | A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `httpServer()`, `inFirefox()` and `inSafari()`. | out |
@@ -524,7 +524,7 @@ documentation and source; the demo numbers come from [measurements](#measurement
 | PHP | 8.4 or later; 8.3 or later with 4.3.1 | 8.2 or later | 8.4 or later | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
 | Test runner | 5.3.0 needs Pest 5.2.1 or later; 4.3.1 needs Pest 4.4.5 or later | PHPUnit or Pest, through `php artisan dusk` | Pest 4.4 or later, or Pest 5 | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
 | Platforms | Playwright's, as its docs list them as of 2026-11-16: Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04 on x64 or arm64, Windows 11 or later, Windows Server 2019 or later, WSL, macOS 14 or later | those of ChromeDriver; the docs list no supported platform | macOS (tested on arm64), and Linux with glibc; Alpine Linux with the system's Chromium; no Windows | [Playwright docs](https://playwright.dev/docs/intro), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
-| Debugging | `--headed`, `--debug`, `--slow-mo` and `--trace`; a failure saves a screenshot and adds the console logs, and with `--trace` a trace that `npx playwright show-trace` opens | a screenshot of a failed test and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | `--headed`, `--debug`, `--slow-mo` and `--trace`, with a Chrome that has a window for the first two; a failure saves a screenshot and adds the console logs, and with `--trace` a trace for the Playwright trace viewer | [Pest docs](https://pestphp.com/docs/browser-testing), [Plugin.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Plugin.php), [BrowserExpectationFailedException.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Exceptions/BrowserExpectationFailedException.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [Configuration](#configuration) |
+| Debugging | `--headed`, `--debug`, `--slow-mo` and `--trace`; a failure saves a screenshot and adds the console logs, and with `--trace` a trace that `npx playwright show-trace` opens | a screenshot and the page source of a failed test, and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | `--headed`, `--debug`, `--slow-mo` and `--trace`, with a Chrome that has a window for the first two; a failure saves a screenshot and adds the console logs, and with `--trace` a trace for the Playwright trace viewer | [Pest docs](https://pestphp.com/docs/browser-testing), [Plugin.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Plugin.php), [BrowserExpectationFailedException.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Exceptions/BrowserExpectationFailedException.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [Configuration](#configuration) |
 | Node and npm | needed: `npm install playwright@latest` and `npx playwright install` | not needed | not needed | [Pest docs](https://pestphp.com/docs/browser-testing), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
 | Serves the app of the test | from the test process, with amphp | a server in another process, such as `php artisan serve` | from the test process, with `sorge-it/http-server` | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [How it works](#how-it-works) |
 | The page sees `RefreshDatabase` | yes | no: "your Dusk tests should never use the `RefreshDatabase` trait" | yes | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [A test with Laravel](#a-test-with-laravel) |
@@ -558,7 +558,7 @@ same samples, `run.php` splits the CPU time and the memory between Chrome, Node 
 [VHS](https://github.com/charmbracelet/vhs), a tool that records a terminal session as a GIF,
 shares these 4 CPUs with the tests while it records, so the numbers of the two runs in the GIF
 differ from the table, and their CPU time is that of the samples. The GIF's last screen shows the
-medians of the table in 4 processes. The table shows the median and the range of five runs of each
+medians of the table in 4 processes. The table shows the median and the range of 5 runs of each
 stack in 1 Pest process and in 4 (`--parallel --processes=4`), made without the recording, from
 [`demo/output/measure.txt`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/demo/output/measure.txt)
 (2026-12-16). That file also holds the versions: Debian 13 on arm64, where `/bin/sh` is dash, PHP
@@ -961,13 +961,13 @@ says which project decides a behavior.
 ### Peers
 
 Where the package chooses a behavior, it follows a peer. A call goes from the test through four
-layers, from the outside in, and the response goes the same way back. In
-each row, a peer comes before the peer it builds on: Playwright drives Chrome, FrankenPHP is built
-on Caddy, and Caddy on Go. In each row, the first peer with a rule for the case decides;
-pest-plugin-browser comes last. The package differs from that rule only to save memory or
-CPU, to gain speed, to simplify the build, to run without Node, to solve a known problem of the
-original or a fault in its code, to name the cause of a failure or to close a security hole, and
-the row of the difference says so.
+layers, from the outside in, and the response goes the same way back. In each row, a peer comes
+before the peer it builds on: Playwright drives Chrome, FrankenPHP is built on Caddy, and Caddy on
+Go. In each row, the first peer with a rule for the case decides; pest-plugin-browser comes last.
+The package differs from that rule only to save memory or CPU, to gain speed, to simplify the build,
+to run without Node, to solve a known problem of the original or a fault in its code, to name the
+cause of a failure, to close a security hole or, in layer 4, to let the page see the app of the
+test, and the row of the difference says so.
 
 | # | Layer | Who calls whom | Peers, from the outside in |
 |---|---|---|---|
@@ -977,9 +977,9 @@ the row of the difference says so.
 | 4 | App state | the server calls Laravel's kernel | FrankenPHP (classic), pest-plugin-browser |
 
 FrankenPHP in its classic mode, not under Octane, is the peer: it starts each request with a new
-app. Layer 4 differs from it: the test and the app share one service container, so that a page
-sees the transaction, the user and the fakes of the test. What the test holds stays; the queued
-cookies and the scoped instances that a request leaves are discarded.
+app. Layer 4 differs from it, as row 2 of [scope](#scope) says: the test and the app share one
+service container, so that a page sees the transaction, the user and the fakes of the test. What the
+test holds stays; the queued cookies and the scoped instances that a request leaves are discarded.
 
 ### Classes and aliases
 
@@ -1015,7 +1015,7 @@ Node server runs. The parts in the table below except `Api\AwaitableWebpage` and
 | `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the main world of the page, as in 4.3.1 and 5.3.0, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. In the main world, the locator keeps a reference to the page's `requestAnimationFrame` from its first call in the document, as Playwright's builtins do, and keeps its state out of the page's globals. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [calls and retries](#calls-and-retries). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds five things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the path of the trace with `--trace`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets no screenshot, console logs or JavaScript errors, so the failure does not wait twice. With `--debug` or `pest()->browser()->debug()`, it saves no screenshot, as in 5.3.0. |
-| `Playwright\Tracing` | Records the trace of a context in trace format 10 of Playwright 1.65.1, as `tracing.ts` does. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it Playwright's title. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, otherwise one every 200 ms, as `screencast.ts` does. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no `zip` extension, and switches to ZIP64 at 65,535 entries or 4 GiB. Each frame, also a cross-site one, gives a DOM snapshot before, at and after each call, as the flags of the method in `protocolMetainfo.ts` say. `snapshotter.js`, the streamer of `snapshotterInjected.ts`, takes it. A snapshot names only what changed since the last one of its frame, and the `iframe` of a frame links to its snapshot. As `markTargetElements()` does, the locator marks each element that an action acts on, and the first one of a read of one element; any other read marks none. So the snapshot at the input of an action highlights its target. |
+| `Playwright\Tracing` | Records the trace of a context in trace format 10 of Playwright 1.65.1, as `tracing.ts` does. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it Playwright's title. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, otherwise one every 200 ms, as `screencast.ts` does. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no `zip` extension, and switches to ZIP64 at 65,535 entries or 4 GiB. Each frame, also a cross-site one, gives a DOM snapshot before, at and after each call, as the flags of the method in `protocolMetainfo.ts` say. `snapshotter.js`, the streamer of `snapshotterInjected.ts`, takes it. A snapshot names only what changed since the last one of its frame, and the `iframe` of a frame links to its snapshot. As `markTargetElements()` does, the locator marks each element that an action acts on, and, for a read of one element, the first match; any other read marks none. So the snapshot at the input of an action highlights its target. |
 | `Playwright\HarTracer` | Records each request of the pages and the service workers of a traced context as a HAR entry in `trace.network`, after `harTracer.ts` of Playwright 1.65.1: the response, the redirect, the failure, the cookies, the timings and the sizes. Each WebSocket of a page gets an entry from the `Network.webSocket*` events of CDP, with its handshake, its error and its sent and received frames in a file of `resources/`. With `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` set, it keeps no frames, but still the time and the size, as `tracing.ts` does. As in Playwright, a new document in the main frame stops recording the page's WebSockets, and the end of the trace writes each entry that has not ended in the order of its start. The body of a response, except that of a script, and the body of a request go to `resources/` at once, up to 5 MB each; see [differences on purpose](#differences-on-purpose). A trace turns on the `Network` domain in each session of its context, and its end turns it off again. |
 | `Support\JavaScriptSerializer` | Returns the value of `script()` as pest-plugin-browser does: a date as `DateTimeImmutable`, a BigInt as a string, `NaN` and `Infinity` as floats. |
 | `Drivers\LaravelHttpServer` | Serves the app of the test to the browser from the test process, as pest-plugin-browser does with amphp. `visit('/path')` loads from the same app. So the page sees the `RefreshDatabase` transaction, the user of `actingAs()`, `config()` set at run time, and the fakes. Before each browser test, it points `app.url` and the URL generator at the server and calls `forceScheme('http')`; at each request, it points them at the host of the request ([A10](#app-server)). It sends the files in `public/` directly. For a page that `visit()` opens, it clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does. |
@@ -1034,7 +1034,7 @@ motion and a timeout of 5000 ms.
 Each page of `visit()` has a browser context of its own, with the settings of its chain. As in
 pest-plugin-browser, the first setting of a kind wins:
 `withHost('a.localhost')->withHost('b.localhost')` opens `a.localhost`, and an option of `visit()`
-comes before each setting of the chain.
+wins over each setting of the chain.
 
 - **Cookies.** `withCookie('name', 'value', $options)` and `withCookies([...])` set cookies in the
   context before the page opens, so the first request sends them. They add up in the order of the
@@ -1312,8 +1312,9 @@ and 5.3.0.
 
 **Browser process.** `Playwright::forget()` ends the browser of the worker at once, and the next
 `visit()` starts a new one. In 5.3.0 the browser belongs to the Node server, and `forget()` leaves
-it running there. Here the package owns the process, and a forgotten one would run until the end of
-the run. The reason: a known problem, processes that stay ([browser process](#browser-process)).
+it running there. Here the package owns the process, and a forgotten one would keep running until
+the run ends. The reason: a known problem, processes that stay
+([browser process](#browser-process)).
 
 **Selectors and frames.** A selector that enters a frame and fails names the selector, such as
 `Frame locators are not allowed inside composite locators, while querying "body >> internal:has=…"`.
@@ -1369,11 +1370,10 @@ Playwright 1.65.1, with these differences:
 - A screenshot that fails, such as during a navigation, fails the assertion with the browser
   error. Playwright waits for a navigation before each screenshot and takes a failed one again.
   The reason: to name the cause of a failure.
-- When the timeout passes while the first screenshot still differs, there is no previous
-  screenshot to compare it with. The message is
-  ``A match with the snapshot did not happen within … ms on ….``, as each timeout
-  message of the package reads, where Playwright says `Timeout 30000ms exceeded.`. The
-  reason: to name the cause of a failure.
+- When the timeout passes while the first screenshot still differs, there is no previous screenshot
+  to compare it with. The message has the form of each timeout message of the package,
+  ``A match with the snapshot did not happen within … ms on …``; Playwright says
+  `Timeout 30000ms exceeded`. The reason: to name the cause of a failure.
 - Image data that is not a whole zlib stream fails with
   `The image data of the PNG is not a whole zlib stream.`, where pngjs gives the message of zlib in
   Node. The reason: no Node, and PHP has no such message.
@@ -1414,8 +1414,9 @@ What a page sends is bounded:
   is dropped as it arrives.
 - A message that would not fit in the `memory_limit` once read is dropped as well.
 - A call whose response is dropped fails at once, names why and is not retried.
-- A request whose event is dropped, such as a form post of 20 MB, goes on all the same; with
-  `httpCredentials` or the credentials of `proxy`, which pause each request, the pipe keeps its id.
+- A request whose event is dropped, such as a form post of 20 MB, goes on all the same. With
+  `httpCredentials` or the credentials of `proxy`, which pause each request, the package keeps the
+  id of the paused request and lets it continue.
 - A screenshot is the largest response. The PNG of a long page full of photos or noise can be over
   16 MB: `screenshot()` then fails at once, and the message names `Limits::setMessage()`. Raise the
   limit, or take the viewport with `fullPage: false`.
@@ -1495,7 +1496,7 @@ package solves a known problem of the original.
 
 | # | What the package does | Peer | Original |
 |---|---|---|---|
-| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits up to the timeout itself. 4.3.1 retries each of them. `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()` run once as well, as in 5.3.0. The list below the table names the calls that are retried. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
+| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits on its own, up to the timeout. 4.3.1 retries each of them. `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()` run once as well, as in 5.3.0. The list below the table names the calls that are retried. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
 | R2 | Each attempt of a retry has the time that is left, but at least 1 s and twice the time of the slowest attempt before it, so a call that takes more than 1 s still ends. 5.3.0 gives each attempt the time that is left, at least 1 ms (#276); 5.2.0 cuts each attempt at 1 s. | pest-plugin-browser | [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276) |
 | R3 | An attempt that fails resets the assertion count without a deprecation, as in 5.3.0. | pest-plugin-browser | [pest-plugin-browser #253](https://github.com/pestphp/pest-plugin-browser/pull/253) |
 | R4 | A call that fails counts one assertion, as a PHPUnit assertion does, so Pest does not also report the test as risky, as in 5.3.0 (#298, #341). 5.2.0 counts none for a check that fails without `expect()`, such as `assertSee()`. | pest-plugin-browser | [pest-plugin-browser #298](https://github.com/pestphp/pest-plugin-browser/pull/298), [pest-plugin-browser #341](https://github.com/pestphp/pest-plugin-browser/pull/341) |
@@ -1579,8 +1580,8 @@ an engine, such as `#save`, `role=button[name="Save"]` or `xpath=//li`, `@name` 
 `data-test`, then an `id` or a `name`, and otherwise the whole text of an element. The methods that
 [calls and retries](#calls-and-retries) lists guess again at each check of their wait; a method that
 runs once, such as `click()`, guesses once. With a value, `check()`, `uncheck()` and `radio()` take
-an element of the `id` or the `name` with that value, and the call is retried until one matches, as
-in the original.
+the element whose `id` or `name` is the field and whose `value` is that value, and the call is
+retried until one matches, as in the original.
 
 Only a Playwright selector is strict: two matches fail it. These methods take several matches:
 
@@ -1837,7 +1838,7 @@ an impact: 0 `critical`, 1 `serious`, the default, 2 `moderate` and 3 `minor`. A
 an `InvalidArgumentException` after the waits, as in 5.3.0. A violation without an impact counts at
 each level. The message is the report of 5.3.0: the number of violations, then the impact, the help
 and its link of each, and for each element its selector, its HTML, the messages of its checks and
-the related elements. The assertion runs once and is not repeated until the timeout, as in 5.3.0.
+the related elements. The assertion runs once and is not retried, as in 5.3.0.
 
 `screenshot()` takes one pixel for each CSS pixel, as Playwright does with `scale: 'css'`. Before
 the capture it ends each finite animation and starts each infinite one again; after it, the infinite
@@ -1872,7 +1873,7 @@ that still changes after 30 s with `Failed to take two consecutive stable screen
 comparison runs in PHP with `ext-zlib`: it reads each kind of PNG as pngjs 7.0.0 does, with its
 messages. The same bytes need no decode. A comparison that would not fit into the `memory_limit`
 fails before the decode and names the limit; it takes about 40 bytes for each pixel of a screenshot
-of Chrome. The assertion runs once and is not repeated until the timeout, as in 5.3.0.
+of Chrome. The assertion runs once and is not retried, as in 5.3.0.
 
 A comparison that fails with a diff writes a diff view, as 5.3.0 is meant to, at
 `tests/Browser/Screenshots/ImageDiffView/<snapshot>.html`, named after the snapshot, and the
@@ -1900,14 +1901,14 @@ says.
   sandbox. A page that exploits a renderer bug then runs with the privileges of the test process.
   Where the sandbox works, turn it on as [configuration](#configuration) shows. On macOS, the
   sandbox is on.
-- **The app server has no authentication.** With Laravel, the package serves the app of the
-  test on `127.0.0.1` while the test runs. Any process on the host can send it requests. Each
-  request sees the app as the test sets it: its database and the user of `actingAs()`, without a
-  cookie.
-- **Other pages can read the app.** The package sets `cors.paths` to `['*']`, and Laravel's default
-  allows any origin. A page of any site in a browser on the host can send requests to the
-  server and read the responses. DNS rebinding does not reach it: the server answers a request
-  with a 421 and without the app when its `Host` header is neither its own address, such as
+- **The app server has no authentication.** With Laravel, the package serves the app of the test on
+  `127.0.0.1` while the test runs, as 5.3.0 does with its amphp server. Any process on the host can
+  send it requests. Each request sees the app as the test sets it: its database and the user of
+  `actingAs()`, without a cookie.
+- **Other pages can read the app.** The package sets `cors.paths` to `['*']`, as 5.3.0 does, and
+  Laravel's default allows any origin. A page of any site in a browser on the host can send requests
+  to the server and read the responses. DNS rebinding does not reach it: the server answers a
+  request with a 421 and without the app when its `Host` header is neither its own address, such as
   `127.0.0.1:49152`, nor a host that the running test names with `withHost()` or the option `host`,
   with the port of the server. The original accepts any `Host` header.
 - **No DevTools port.** The browser speaks CDP only over its pipe to the test process, so no other

@@ -494,7 +494,7 @@ The table below decides each behavior it names. This question decides any other:
 | With Laravel, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. Without Laravel, there is no app server. | in |
 | Each problem of the original in [why this exists](#why-this-exists) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
-| The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`. | in |
+| The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`, with its own environment variables, such as `CDP_BROWSER_PATH` and `CDP_BROWSER_LOCK_TIMEOUT`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
 | A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `httpServer()`, `inFirefox()` and `inSafari()`. | out |
 | A Laravel binding: a service provider, a config file or package discovery. `tests/Pest.php` sets everything. | out |
@@ -1015,8 +1015,8 @@ Node server runs. The parts in the table below except `Api\AwaitableWebpage` and
 | `Playwright\Page` (isolated world) | Runs the locator, `content()`, `url()`, `title()` and the preparation of a screenshot in an isolated world of each document, as Playwright runs its own code. This code sees the DOM of the page, but not its globals. So a page with fake timers or its own `querySelectorAll()` does not stop a click. `script()` runs in the main world of the page, as in 4.3.1 and 5.3.0, and so does the locator of a selector with an engine of the option `selectorEngines` without `contentScript`, as in Playwright. In the main world, the locator keeps a reference to the page's `requestAnimationFrame` from its first call in the document, as Playwright's builtins do, and keeps its state out of the page's globals. |
 | `Api\AwaitableWebpage` | As in pest-plugin-browser, retries a failed call until `Playwright::timeout()` has passed, if it is over 1000 ms, and reports a browser error as a failed expectation. A call that the browser did not respond to in time is not retried; see [calls and retries](#calls-and-retries). |
 | `Exceptions\BrowserExpectationFailedException` | As in pest-plugin-browser, adds five things to the message of a failure on a page: a screenshot in `tests/Browser/Screenshots/<test>.png`, the path of the trace with `--trace`, the console logs, the JavaScript errors and the app's last error. A page that is gone or does not respond gets no screenshot, console logs or JavaScript errors, so the failure does not wait twice. With `--debug` or `pest()->browser()->debug()`, it saves no screenshot, as in 5.3.0. |
-| `Playwright\Tracing` | Records the trace of a context in trace format 10 of Playwright 1.65.1, as `tracing.ts` does. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it Playwright's title. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, otherwise one every 200 ms, as `screencast.ts` does. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no `zip` extension, and switches to ZIP64 at 65,535 entries or 4 GiB. Each frame, also a cross-site one, gives a DOM snapshot before, at and after each call, as the flags of the method in `protocolMetainfo.ts` say. `snapshotter.js`, the streamer of `snapshotterInjected.ts`, takes it. A snapshot names only what changed since the last one of its frame, and the `iframe` of a frame links to its snapshot. As `markTargetElements()` does, the locator marks each element that an action acts on, and, for a read of one element, the first match; any other read marks none. So the snapshot at the input of an action highlights its target. |
-| `Playwright\HarTracer` | Records each request of the pages and the service workers of a traced context as a HAR entry in `trace.network`, after `harTracer.ts` of Playwright 1.65.1: the response, the redirect, the failure, the cookies, the timings and the sizes. Each WebSocket of a page gets an entry from the `Network.webSocket*` events of CDP, with its handshake, its error and its sent and received frames in a file of `resources/`. With `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` set, it keeps no frames, but still the time and the size, as `tracing.ts` does. As in Playwright, a new document in the main frame stops recording the page's WebSockets, and the end of the trace writes each entry that has not ended in the order of its start. The body of a response, except that of a script, and the body of a request go to `resources/` at once, up to 5 MB each; see [differences on purpose](#differences-on-purpose). A trace turns on the `Network` domain in each session of its context, and its end turns it off again. |
+| `Playwright\Tracing` | Records the trace of a context in trace format 10 of Playwright 1.65.1, as `tracing.ts` does. Each action carries the class, the method and the parameters of the call that 5.3.0 sends to Playwright, such as `Frame.click`, so the trace viewer gives it Playwright's title. The screencast comes from `Page.startScreencast` as JPEG frames: each frame within 500 ms of a call, otherwise one every 200 ms, as `ScreencastTracingRecorder` in `tracing.ts` does. The events and each frame go to a temporary directory of the trace as they arrive, so a long test does not hold them in memory. `Support\Zip` streams each file into the archive with zlib, so the trace needs no `zip` extension, and switches to ZIP64 at 65,535 entries or 4 GiB. Each frame, also a cross-site one, gives a DOM snapshot before, at and after each call, as the flags of the method in `protocolMetainfo.ts` say. `snapshotter.js`, the streamer of `snapshotterInjected.ts`, takes it. A snapshot names only what changed since the last one of its frame, and the `iframe` of a frame links to its snapshot. As `markTargetElements()` does, the locator marks each element that an action acts on, and, for a read of one element, the first match; any other read marks none. So the snapshot at the input of an action highlights its target. |
+| `Playwright\HarTracer` | Records each request of the pages and the service workers of a traced context as a HAR entry in `trace.network`, after `harTracer.ts` of Playwright 1.65.1: the response, the redirect, the failure, the cookies, the timings and the sizes. Each WebSocket of a page gets an entry from the `Network.webSocket*` events of CDP, with its handshake, its error and its sent and received frames in a file of `resources/`. With `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` set, it keeps no frames, but still the time and the size, as `tracing.ts` does. As in Playwright, a new document in the main frame stops recording the page's WebSockets, and the end of the trace writes each entry that has not ended in the order of its start. The body of a response, except that of a script, and the body of a request go to `resources/` at once, up to 5 MB each; see [differences on purpose](#differences-on-purpose). A trace turns on the `Network` domain in each session of its context, and its end turns it off again, unless the context is offline or sends extra headers ([P1](#browser-flags)). |
 | `Support\JavaScriptSerializer` | Returns the value of `script()` as pest-plugin-browser does: a date as `DateTimeImmutable`, a BigInt as a string, `NaN` and `Infinity` as floats. |
 | `Drivers\LaravelHttpServer` | Serves the app of the test to the browser from the test process, as pest-plugin-browser does with amphp. `visit('/path')` loads from the same app. So the page sees the `RefreshDatabase` transaction, the user of `actingAs()`, `config()` set at run time, and the fakes. Before each browser test, it points `app.url` and the URL generator at the server and calls `forceScheme('http')`; at each request, it points them at the host of the request ([A10](#app-server)). It sends the files in `public/` directly. For a page that `visit()` opens, it clears what Livewire, Inertia and Ziggy keep from one request for the next, as pest-plugin-browser does. |
 | `Drivers\FormBody` | Reads the fields and files of a request body as PHP does ([A9](#app-server)). A test sends each body of a set to `php -S` and compares what the app gets. |
@@ -1212,8 +1212,9 @@ the cause of a failure.
 
 **Trace.** A failed test with `--trace` names [trace.playwright.dev](https://trace.playwright.dev)
 in its failure, and a run outside CI opens that page with `open` or `xdg-open`; you drop the trace
-file onto it. 5.3.0 opens the trace with `npx playwright show-trace` and names that command in the
-failure; its GitHub Actions job summary names both. The reason: no Node.
+file onto it. 5.3.0 opens the trace with `node_modules/.bin/playwright show-trace` and names
+`npx playwright show-trace` in the failure; its GitHub Actions job summary names both. The reason:
+no Node.
 
 A trace takes the DOM snapshot in the isolated world of each frame, from the first call of the
 document on; Playwright takes it in the main world of the page, from an init script. A style sheet
@@ -1626,11 +1627,13 @@ in Playwright. `aria-ref=` finds nothing, as in Playwright without an ARIA snaps
 Playwright does not parse fails with Playwright's message, such as `Unknown engine "left-of"` for
 `span >> left-of="#save"`, because the Node server of Playwright 1.65.1 knows the layout only as
 pseudo-classes. A method that runs once, such as `click()`, fails at once; any other method of the
-page repeats the call until the timeout, as the original does. CSS that the browser does not parse
-fails with the browser's `SyntaxError`, such as `'a >' is not a valid selector`. A method of the
-page reads `//…` as an `id`, a `name` or the text of an element; a quoted string fails at the guess
-of an `id`, `[id=""…""]`, which is not valid CSS, as in the original. `Support\Selector` has each
-public method of the releases in the API locks and gives the same strings.
+page repeats the call until the timeout, as the original does. CSS that Playwright's CSS parser does
+not take, such as a combinator at the end or a pseudo-element, fails with a `SyntaxError` in the
+browser's wording, such as `'a >' is not a valid selector.`; other CSS that the browser does not
+parse fails with the browser's own `SyntaxError`. A method of the page reads `//…` as an `id`, a
+`name` or the text of an element; a quoted string fails at the guess of an `id`, `[id=""…""]`, which
+is not valid CSS, as in the original. `Support\Selector` has each public method of the releases in
+the API locks and gives the same strings.
 
 `internal:control=enter-frame` goes on in the frame of the `iframe` before it, such as
 `#editor >> internal:control=enter-frame >> p`, and `internal:control=any-frame` at the start of a
@@ -1862,23 +1865,24 @@ element into view in each box and each frame around it, at once, also on a page 
 
 `assertScreenshotMatches()` prepares the page as 5.3.0 does: it adds the style of 5.3.0, word for
 word, which turns off transitions and animations and sets Arial; the style stays in the page. Then
-it waits for `networkidle`, for a `document.readyState` of `complete` and for 100 ms, and takes the
-whole page or the viewport as `screenshot()` does. The screenshot goes to Pest's `toMatchSnapshot()`
-as a PNG in base64, as in 5.3.0, so a snapshot of 5.3.0 holds here, and one of this package holds in
-5.3.0. Pest stores the first screenshot, and `--update-snapshots` and a missing snapshot in CI
-behave as in Pest. When the bytes differ, the Playwright 1.65.1 comparison follows. It takes
-screenshots after 0, 100, 250 and 500 ms, then every 1000 ms. The first goes against the snapshot,
-and each later one against the one before it, until two in a row are equal. Then that screenshot
-goes against the snapshot. pixelmatch compares them with the values of 5.3.0 that Playwright keeps:
-a threshold of 0.3 and at most 300 different pixels, or 1% of the snapshot if that is fewer. The
-message is Playwright's, such as `1234 pixels (ratio 0.02 of all image pixels) are different.`, and
-the failure saves a screenshot of the page. A screenshot of another size always fails and names both
-sizes. A snapshot that is not a PNG fails with `Could not decode expected image as PNG.`. A page
-that still changes after 30 s fails with `Failed to take two consecutive stable screenshots.`. The
-comparison runs in PHP with `ext-zlib`: it reads each kind of PNG as pngjs 7.0.0 does, with its
-messages. The same bytes need no decode. A comparison that would not fit into the `memory_limit`
-fails before the decode and names the limit; it takes about 40 bytes for each pixel of a screenshot
-of Chrome. The assertion runs once and is not retried, as in 5.3.0.
+it waits for `networkidle`, which 5.3.0 asks for but never runs, for a `document.readyState` of
+`complete` and for 100 ms, and takes the whole page or the viewport as `screenshot()` does. The
+screenshot goes to Pest's `toMatchSnapshot()` as a PNG in base64, as in 5.3.0, so a snapshot of
+5.3.0 holds here, and one of this package holds in 5.3.0. Pest stores the first screenshot, and
+`--update-snapshots` and a missing snapshot in CI behave as in Pest. When the bytes differ, the
+Playwright 1.65.1 comparison follows. It takes screenshots after 0, 100, 250 and 500 ms, then every
+1000 ms. The first goes against the snapshot, and each later one against the one before it, until
+two in a row are equal. Then that screenshot goes against the snapshot. pixelmatch compares them
+with the values of 5.3.0 that Playwright keeps: a threshold of 0.3 and at most 300 different pixels,
+or 1% of the snapshot if that is fewer. The message is Playwright's, such as
+`1234 pixels (ratio 0.02 of all image pixels) are different.`, and the failure saves a screenshot of
+the page. A screenshot of another size always fails and names both sizes. A snapshot that is not a
+PNG fails with `Could not decode expected image as PNG.`. A page that still changes after 30 s fails
+with `Failed to take two consecutive stable screenshots.`. The comparison runs in PHP with
+`ext-zlib`: it reads each kind of PNG as pngjs 7.0.0 does, with its messages. The same bytes need no
+decode. A comparison that would not fit into the `memory_limit` fails before the decode and names
+the limit; it takes about 40 bytes for each pixel of a screenshot of Chrome. The assertion runs once
+and is not retried, as in 5.3.0.
 
 A comparison that fails with a diff writes a diff view, as 5.3.0 is meant to, at
 `tests/Browser/Screenshots/ImageDiffView/<snapshot>.html`, named after the snapshot, and the

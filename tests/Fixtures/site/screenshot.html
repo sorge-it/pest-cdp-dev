@@ -67,16 +67,23 @@
         requestAnimationFrame(step);
     }
 
-    // `settle`: the box grows by a pixel at each frame, green, from 21 to 320 pixels and again, for
+    // `settle`: the box grows by a pixel at each step, green, from 21 to 320 pixels and again, for
     // the milliseconds after `load`, then turns red at 300 × 100 for good, with `window.settled`;
-    // without a number, it never stops, also where frames come faster than 60 a second.
+    // without a number, it never stops. A step runs at each frame and every 5 ms, so the box also
+    // changes between two pictures where Chrome produces no frame of its own, as on macOS.
     if (params.has('settle')) {
         addEventListener('load', () => {
             const settle = params.get('settle');
             const end = settle === '' ? Infinity : performance.now() + Number(settle);
-            let frames = 0;
+            let steps = 0;
+            let timer = 0;
             const step = () => {
+                if (window.settled) {
+                    return;
+                }
+
                 if (performance.now() >= end) {
+                    clearInterval(timer);
                     box.style.width = '300px';
                     box.style.background = '#ff0000';
                     window.settled = true;
@@ -84,12 +91,19 @@
                     return;
                 }
 
-                frames++;
-                box.style.width = `${20 + (frames % 300)}px`;
+                steps++;
+                box.style.width = `${20 + (steps % 300)}px`;
                 box.style.background = '#00ff00';
-                requestAnimationFrame(step);
             };
-            requestAnimationFrame(step);
+            const frame = () => {
+                step();
+
+                if (! window.settled) {
+                    requestAnimationFrame(frame);
+                }
+            };
+            timer = setInterval(step, 5);
+            requestAnimationFrame(frame);
         });
     }
 

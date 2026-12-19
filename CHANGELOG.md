@@ -44,6 +44,9 @@
   installer did not start.", "The installer of the browser ended …" is now "The browser installer
   ended …", in each of its three forms, and "The watchdog of the browser could not be started." is
   now "The browser watchdog could not be started."
+- `Execution` and the exceptions of the Node server of pest-plugin-browser are out of
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope): a test that loads one fails
+  with `Class … not found`.
 
 ### Added
 
@@ -92,8 +95,8 @@
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
-- `fill()` and the read of a checked state take the implicit role of an element for
-  `aria-readonly` and `aria-checked`, as Playwright does, such as the `columnheader` role of a `th`.
+- `fill()` and the read of a checked state take the implicit role of an element, such as the
+  `columnheader` role of a `th`, for `aria-readonly` and `aria-checked`, as Playwright does.
 - `assertUrlIs()`, `assertPathBeginsWith()`, `assertPathContains()`, `assertPathEndsWith()`,
   `assertPathIsNot()`, `assertSchemeIs()`, `assertSchemeIsNot()`, `assertHostIs()`,
   `assertHostIsNot()`, `assertPortIs()`, `assertPortIsNot()`, `assertFragmentIs()`,
@@ -104,10 +107,10 @@
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
 - `back()` and `forward()` go through the history of the page as `goBack()` and `goForward()` of
-  Playwright: to another document they wait for its `load` event, also when an `iframe` in it has
-  its document first, and at the start or the end of the history they stay on the page. After a
-  step to another document, or a step that reached the browser and ran out of time, the error of
-  the app that the previous document left is dropped, as
+  Playwright do: to another document, they wait for its `load` event, also when an `iframe` in it
+  has its document first, and at the start or the end of the history they stay on the page. After a
+  step to another document, or a step that reached the browser and ran out of time, the error of the
+  app that the previous document left is dropped, as
   [A3](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server) says.
 - `click()` and `press()` take Playwright's click options that 5.3.0 passes on, such as
   `['button' => 'right']`, and a wrong value fails with the message that Playwright's validator
@@ -248,8 +251,6 @@
   the browser of the worker;
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why it ends here.
-- `Execution` and the exceptions of the Node server of pest-plugin-browser are out of
-  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `--trace`, `trace()` of `pest()->browser()`, `Playwright::setShouldTrace()`,
   `Playwright::shouldTrace()` and `Playwright::shouldOpenTraces()` record a Playwright 1.65.1 trace
   of each browser test, with the steps of the test, the calls to the browser, a screencast, the

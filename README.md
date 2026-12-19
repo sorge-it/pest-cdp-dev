@@ -77,15 +77,15 @@ are about the project.
 
 ## Why this exists
 
-I built this because my browser tests left Node servers behind on Debian; 5.3.0 fixed that case,
-but a `SIGTERM` still leaves one ([B5](#browser-process)).
+I built this because my browser tests left Playwright's Node servers behind on Debian; 5.3.0 fixed
+that case, but a `SIGTERM` still leaves one ([B5](#browser-process)).
 — [Stefan Sorge](#about-the-author)
 
-"The original" means pest-plugin-browser. It starts its Playwright server, which runs on Node and
-which this README calls the Node server, through a shell. PHP sends each call over a WebSocket to
-Node, and Node sends it to Chrome over CDP. Each step costs memory and CPU, and each step can fail.
-This package removes the middle step: PHP speaks CDP to Chrome. The [measurements](#measurements)
-show what the middle step costs.
+"The original" means pest-plugin-browser. It starts its Playwright server through a shell. That
+server runs on Node, and this README calls it the Node server. PHP sends each call over a WebSocket
+to Node, and Node sends it to Chrome over CDP. Each step costs memory and CPU, and each step can
+fail. This package removes the middle step: PHP speaks CDP to Chrome. The
+[measurements](#measurements) show what the middle step costs.
 
 **Known problems.** These are reports against the original: pull requests to pest-plugin-browser
 and issues in Pest and Playwright, as of 2026-12-08. Each ID in the list below links to the table
@@ -1206,8 +1206,9 @@ simpler build, with one pinned browser.
 
 **Browser type.** `--browser` without a value fails with
 `The "--browser" argument requires a value. Usage: --browser <browser-type> (e.g., chrome).`, where
-5.3.0 also names `firefox` and `webkit`. The reason: to name the cause of a failure: with `firefox`
-or `webkit`, the next run fails with `The specified browser type is not supported`.
+5.3.0 also names `firefox` and `webkit`. The usage names only a type that runs: `--browser firefox`
+and `--browser webkit` fail with `The specified browser type is not supported`. The reason: to name
+the cause of a failure.
 
 **Trace.** A failed test with `--trace` names [trace.playwright.dev](https://trace.playwright.dev)
 in its failure, and a run outside CI opens that page with `open` or `xdg-open`; you drop the trace
@@ -1455,7 +1456,7 @@ of the original; the limit of A8 is lower to save memory, as [limits](#limits) s
 |---|---|---|---|
 | A1 | A cookie that a request queues goes out with that response only. One that the test queues before the first request does not go out; a test that needs it uses `$this->withCookie()` of the Laravel test case. As in 5.1.0; 4.3.1 sends a queued cookie with each later response. | FrankenPHP | [pest-plugin-browser #257](https://github.com/pestphp/pest-plugin-browser/pull/257) |
 | A2 | A scoped instance that a request resolved is gone at the next request. One that the test bound or resolved before stays. As in 5.3.0. | FrankenPHP | [pest-plugin-browser #295](https://github.com/pestphp/pest-plugin-browser/pull/295) |
-| A3 | Under `withoutExceptionHandling()` an app error is thrown into the test once, as in 5.3.0 (#324); 5.2.0 throws it again at each later call. When `visit()`, `navigate()` or `refresh()` loads a new document, or `back()` or `forward()` goes to another document, the error that the previous document left is dropped, so the message of a failure does not name it. The same holds for the error at a step that reached the browser and ran out of time. A step within the document, a step that never went to the browser, or one at the start or end of the history keeps the error. | pest-plugin-browser | [Pest #2009](https://github.com/pestphp/pest/issues/2009), [pest-plugin-browser #324](https://github.com/pestphp/pest-plugin-browser/pull/324) |
+| A3 | Under `withoutExceptionHandling()` an app error is thrown into the test once, as in 5.3.0 (#324); 5.2.0 throws it again at each later call. `visit()`, `navigate()` and `refresh()` drop the error that the previous document left, except `navigate()` in the callback of `withinFrame()`, and `back()` and `forward()` drop it when they reach another document, so the message of a failure does not name it. The same holds for the error at a step that reached the browser and ran out of time. A step within the document, a step that never went to the browser, or one at the start or end of the history keeps the error. | pest-plugin-browser | [Pest #2009](https://github.com/pestphp/pest/issues/2009), [pest-plugin-browser #324](https://github.com/pestphp/pest-plugin-browser/pull/324) |
 | A4 | A file in `public/` goes out with its `Content-Length`, also a script whose asset URL the package rewrites. | FrankenPHP | [pest-plugin-browser #293](https://github.com/pestphp/pest-plugin-browser/pull/293) |
 | A5 | A streamed body goes out byte for byte, as in 5.3.0. | FrankenPHP | [pest-plugin-browser #267](https://github.com/pestphp/pest-plugin-browser/pull/267), [pest-plugin-browser #336](https://github.com/pestphp/pest-plugin-browser/pull/336) |
 | A6 | A file in `public/` over 8 KB goes out whole, as in 5.0.1; 4.3.1 cuts a script in `public/` over 8 KB at 8 KB. | FrankenPHP | [pest-plugin-browser #208](https://github.com/pestphp/pest-plugin-browser/pull/208) |
@@ -1872,8 +1873,8 @@ goes against the snapshot. pixelmatch compares them with the values of 5.3.0 tha
 a threshold of 0.3 and at most 300 different pixels, or 1% of the snapshot if that is fewer. The
 message is Playwright's, such as `1234 pixels (ratio 0.02 of all image pixels) are different.`, and
 the failure saves a screenshot of the page. A screenshot of another size always fails and names both
-sizes. A snapshot that is not a PNG fails with `Could not decode expected image as PNG.`, and
-`Failed to take two consecutive stable screenshots.` names a page that still changes after 30 s. The
+sizes. A snapshot that is not a PNG fails with `Could not decode expected image as PNG.`. A page
+that still changes after 30 s fails with `Failed to take two consecutive stable screenshots.`. The
 comparison runs in PHP with `ext-zlib`: it reads each kind of PNG as pngjs 7.0.0 does, with its
 messages. The same bytes need no decode. A comparison that would not fit into the `memory_limit`
 fails before the decode and names the limit; it takes about 40 bytes for each pixel of a screenshot

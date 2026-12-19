@@ -121,7 +121,7 @@
   answer the page.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
-- `withinFrame()` runs its callback in the frame of an `iframe`, same-origin or cross-site, as in
+- `withinFrame()` runs its callback in the frame of an `iframe`, same-site or cross-site, as in
   pest-plugin-browser 5.3.0. A click and a drag reach an element at its point on the page; the
   keys go to the focused element of the frame. Each frame keeps its own JavaScript errors
   and console logs, as in 5.3.0. A cross-site frame goes offline with the page. The calls of
@@ -182,9 +182,10 @@
   [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names why.
 - `assertNoConsoleLogs()`, `assertNoSmoke()`, `assertNoBrokenImages()` and
-  `assertNoMissingImages()` check a whole page at once, as in pest-plugin-browser 5.3.0, with its
+  `assertNoMissingImages()` check the page, as in pest-plugin-browser 5.3.0, with its
   messages: the console logs of the tab since `visit()`, also before a navigation, then its
-  JavaScript errors, and each image that is broken after `load`.
+  JavaScript errors, and each image that is broken after `load`. Each is repeated until it holds
+  or the timeout has passed.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes each.
 - `assertNoAccessibilityIssues()` checks the page and each frame inside it with axe-core 4.10.3, as

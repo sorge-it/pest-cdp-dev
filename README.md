@@ -1199,15 +1199,15 @@ security hole of the original.
 
 Each topic starts with a word in bold, in the order of the README.
 
-**Browser type.** `--browser` without a value fails with
-`Usage: --browser <browser-type> (e.g., chrome).`, where 5.3.0 also names `firefox` and `webkit`.
-The reason: to name the cause of a failure.
-
 **Window.** `headed()`, `--headed`, `--debug` and a test with `debug()` start the Chrome of
 `CDP_BROWSER_CHROME`, as [configuration](#configuration) shows. Playwright starts its `chromium` for
 a window, not `chromium-headless-shell`; the browser installer pins only `chrome-headless-shell`,
 which has no window, so a start with it fails at once and names `CDP_BROWSER_CHROME`. The reason: a
 simpler build, with one pinned browser.
+
+**Browser type.** `--browser` without a value fails with
+`The "--browser" argument requires a value. Usage: --browser <browser-type> (e.g., chrome).`,
+where 5.3.0 also names `firefox` and `webkit`. The reason: to name only a type that works.
 
 **Trace.** A failed test with `--trace` names [trace.playwright.dev](https://trace.playwright.dev)
 in its failure, and a run outside CI opens that page with `open` or `xdg-open`; you drop the trace
@@ -1382,10 +1382,9 @@ Playwright 1.65.1, with these differences:
 - Image data that is not a whole zlib stream fails with
   `The image data of the PNG is not a whole zlib stream.`, where pngjs gives the message of zlib in
   Node. The reason: no Node, and PHP has no such message.
-- When the image data is shorter than its width and height need, the missing bytes read as zeros,
-  as pngjs reads them under Node 24; so do missing bytes in `IHDR` or `tRNS`, where Node throws a
-  `RangeError`. The
-  reason: no Node, and one result for each PNG.
+- When the image data is shorter than its width and height need, the missing bytes read as zeros, as
+  pngjs reads them under Node 24; so do missing bytes in `IHDR` or `tRNS`, where Node throws a
+  `RangeError`. The reason: no Node, and one result for each PNG.
 
 5.3.0 is meant to write the diff view on each failure and to open it with `--diff`, but with
 Playwright 1.61 or later its client throws first, so 5.3.0 never writes it and `--diff` does

@@ -42,9 +42,9 @@
 
 ### Fixed
 
-- The README gives the reason why an attempt that timed out is not retried, and names the load
-  state that `assertNoAccessibilityIssues()` and `waitForKey()` wait for, which 5.3.0 never runs,
-  and the steps of a trace.
+- The README gives the reason why an attempt that timed out is not retried. It names that 5.3.0
+  never runs the wait for the load state of `assertNoAccessibilityIssues()` and `waitForKey()`, and
+  where the steps of a trace differ from 5.3.0.
 
 ## 0.2.0 - 2026-12-20
 

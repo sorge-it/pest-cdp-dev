@@ -37,6 +37,8 @@ it('drops an option that Playwright does not know, and names a wrong value as th
         ['noDefaultViewport' => true],
         ['waitUntil' => 'idle'],
         ['referer' => 1],
+        // JSON has no such number, so it fails before it reaches the browser.
+        ['deviceScaleFactor' => NAN],
     ]);
 
     expect($page->assertTitle('Fixture')->navigate(site().'/second.html', ['ignore' => true, 'colorScheme' => 'purple'])->url())->toBe(site().'/second.html')
@@ -56,6 +58,7 @@ it('drops an option that Playwright does not know, and names a wrong value as th
             '"deviceScaleFactor" option is not supported with null "viewport"',
             'waitUntil: expected one of (load|domcontentloaded|networkidle|commit)',
             'referer: expected string, got number',
+            'deviceScaleFactor: expected a finite number, got NAN',
         ])
         ->and(fn (): mixed => Worker::newContext(['noDefaultViewport' => true, 'isMobile' => true]))
         ->toThrow(BrowserException::class, '"isMobile" option is not supported with null "viewport"');

@@ -823,11 +823,11 @@ header that is neither the server's own address nor a host of the test, and the 
   cannot know before it fetches it, such as a compressed body from the cache; the entry keeps the
   size that it knows. Playwright keeps each body. Reason: to save memory, as Chrome gives a body
   whole, and PHP holds it several times while it decodes it.
-- **Trace steps.** Each call of the test is one step at the line of the test, also the first call
-  after `visit()`, and each assertion of `TestableLivewire`, such as `assertSet()`, is one step with
-  its reads. 5.3.0 gives the first call after `visit()` the line in `PendingAwaitablePage.php` of
-  `vendor`, and records each read of such an assertion as a step `script` of its own. Reason: to
-  name the cause of a failure.
+- **Trace steps.** Each call of the test is one step at the line of the test, also a call on the
+  object that `visit()` or `Livewire::test()` returns, and each assertion of `TestableLivewire`,
+  such as `assertSet()`, is one step with its reads. 5.3.0 gives such a call, such as the first call
+  after `visit()`, the line in `PendingAwaitablePage.php` of `vendor`, and records each read of such
+  an assertion as a step `script` of its own. Reason: to name the cause of a failure.
 - **Livewire.** The page of `Livewire::test()` holds the HTML of the component as it is. 5.3.0 puts
   it into the Blade template of the page, so Blade runs it a second time: `{{ 1 + 1 }}` shows as
   `2`, and an `@php` in it runs. Reason: a fault in the code of 5.3.0.

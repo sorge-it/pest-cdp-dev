@@ -87,7 +87,7 @@ to Node, and Node sends it to Chrome over CDP. Each step costs memory and CPU, a
 fail. This package removes the middle step: PHP speaks CDP to Chrome. The
 [measurements](#measurements) show what the middle step costs.
 
-pest-plugin-browser 5.3.0 still has known problems, such as a wait that returns at once
+pest-plugin-browser 5.3.0 has known problems, such as a wait that returns at once
 ([C4](#browser-connection)), a call without a response that waits forever
 ([C6](#browser-connection)) and no support for Alpine Linux ([C8](#browser-connection)). This
 package solves these problems on Pest 4 and Pest 5. On Pest 4, pest-plugin-browser stays on 4.3.1,
@@ -618,15 +618,7 @@ each worker. `withHost()` of a page and the option `host` of `visit()` win over 
 `pest()->browser()->withHost()`, and `pest()->browser()->withHost(null)` removes that host again.
 
 With `--trace` or `trace()`, a browser test records a Playwright trace for each URL that it
-passes to `visit()`. The trace holds each call of the test as a step with its line, the calls to the
-browser in it and their log. It also holds a screencast, a DOM snapshot of each frame, each request
-of the page with its response and its body, each WebSocket of the page with its frames, the console,
-the errors of the page, and the PHP stack of each call with its source. With
-`PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` set, the trace keeps no frames of a WebSocket, but still
-its time and its size, as Playwright does. The snapshots come before and after each call, and at the
-input of a click, a key or another input. The snapshot at the input marks the element of the action,
-so the trace viewer highlights it. A call of the keyboard or the mouse has none before it, and
-`title()` has none. A failed test keeps its traces in `tests/Browser/Traces`: `<test>.zip` for its
+passes to `visit()`. A failed test keeps its traces in `tests/Browser/Traces`: `<test>.zip` for its
 first URL, `<test>-2.zip` for its second, and so on. Its failure names the file; a passed test keeps
 none, and the first browser test of a run removes the traces of the previous run. After the run, the
 package opens [trace.playwright.dev](https://trace.playwright.dev), the Playwright trace viewer,
@@ -664,24 +656,12 @@ matches, [differences on purpose](#differences-on-purpose) where the methods dif
 
 ### Livewire
 
-`Pest\Browser\Api\Livewire::test()` opens a Livewire component, given by name, class or instance,
-with its parameters, on a page of its own with Livewire's styles and scripts. It returns a
-`TestableLivewire`, which sends each call to the page. `Livewire\Livewire::test()` is the test of
-Livewire itself and opens no browser. `assertSet()`, `assertNotSet()`, `assertSetStrict()` and
-`assertNotSetStrict()` read a property of the component in the page and check it with Pest's
-`toEqual()`, or in the strict variants with `toBe()`, until the timeout has passed, as 5.3.0 does,
-also under a timeout of 1000 ms or less. A value that differs fails with Pest's message and without
-a screenshot, as in 5.3.0. A read that fails with a browser error, such as on a page without the
-component, fails with that error at the timeout, and saves a screenshot when any other call of the
-page would. Under `withoutExceptionHandling()`, an app error ends the wait at once and fails the
-test with that error, after a read that passed and after one that failed, as in 5.3.0. With a trace,
-each assertion is one step with its reads. `Livewire::visit()` of
+`Pest\Browser\Api\Livewire::test()` opens a Livewire component on a page of its own and returns a
+`TestableLivewire`, as in 5.3.0. `Livewire::visit()` of
 [livewire/livewire 4.x](https://github.com/livewire/livewire/blob/4.x/src/LivewireManager.php) calls
-`Livewire::test()` of pest-plugin-browser when that class exists, so it runs here.
+`Livewire::test()` of pest-plugin-browser when that class exists, so it runs here;
 [livewire/livewire 3.x](https://github.com/livewire/livewire/blob/3.x/src/LivewireManager.php)
-always uses Dusk. The package does not require livewire/livewire. As in 5.3.0, a test that calls
-`Livewire::visit()` is a browser test, and one that calls only `Livewire::test()` of
-`Pest\Browser\Api\Livewire` is a browser test only below `tests/Browser/`.
+always uses Dusk. The package does not require livewire/livewire.
 
 ## How it works
 
@@ -734,99 +714,13 @@ Where that API takes, returns or throws them, they are public as types; their me
 
 ### Page context
 
-A page opens as with pest-plugin-browser: the desktop device (1728 × 1117 CSS pixels, device pixel
-ratio 2), the locale `en-US`, the timezone `UTC`, the light color scheme, no preference for reduced
-motion and a timeout of 5000 ms.
-
-Each page of `visit()` has a browser context of its own, with the settings of its chain. As in
-pest-plugin-browser, the first setting of a kind wins, so
-`withHost('a.localhost')->withHost('b.localhost')` opens `a.localhost`, and an option of `visit()`
-wins over each setting of the chain.
-
-- **Cookies.** `withCookie('name', 'value', $options)` and `withCookies([...])` set cookies in the
-  context before the page opens, so the first request sends them, in the order of the calls.
-  `$options` takes the fields of a Playwright cookie: `url`, `domain`, `path`, `expires`,
-  `httpOnly`, `secure`, `sameSite` and `partitionKey`. Without `url` and `domain`, a cookie gets the
-  URL of the page, as in 5.3.0; with a `url`, it gets its host as the domain, the directory of its
-  path as the path, and `secure` for `https`. A wrong value fails with Playwright's message, such as
-  `cookies[0].sameSite: expected one of (Strict|Lax|None)` or
-  `Cookie should have either url or path`.
-- **Host.** `withHost('app.localhost')`, or the option `host` of `visit()`, opens a path on that
-  host with the port of the app server, such as `http://app.localhost:49152/dashboard`. A full URL,
-  or a name such as `example.com`, opens as without it, and its later paths stay on its own host. A
-  path of `navigate()` stays on the host of `withHost()`. The app sees the host in
-  `request()->getHost()`, in `Route::domain()`, and in the URLs of `route()`, `url()` and `asset()`
-  ([A10](#app-server)). The browser resolves the name: Chrome gives each name below `.localhost` the
-  loopback address; another name needs DNS or `/etc/hosts`.
-- **Position.** `geolocation($latitude, $longitude)` gives the page that position, with an accuracy
-  of 0 and the permission `geolocation` for every origin. `from()->berlin()` and the 12 other
-  cities of `Enums\City` set the position, the timezone and the locale of the city, as in 5.3.0. The
-  options `geolocation` and `permissions` of `visit()` take Playwright's values, such as
-  `['permissions' => ['notifications']]`. A position out of range or an unknown permission fails
-  with Playwright's message, such as `Unknown permission: teleport`.
-- **Network.** `offline()` takes each page of the context off the network, and `online()` puts it
-  back, as `setOffline()` of Playwright does: a request fails, `navigator.onLine` follows, and the
-  page gets the `offline` or `online` event. A page that the context opens later starts in the same
-  state. The option `offline` of `visit()` opens the page without the network, so its first call
-  fails with `net::ERR_INTERNET_DISCONNECTED`, as in Playwright.
-- **Several pages.** `visit(['/', '/about'])` gives one page for each URL, under the keys of the
-  list, each in a context of its own and opened at its first call. A call goes to each page in the
-  order of the list, and a setting such as `on()->mobile()` or `withLocale()` holds for each page.
-  A call that reads, such as `url()`, fails after the first page with
-  `Attempted to fetch page information in multiple pages`; take the list apart to read one page:
-  `[$home, $about] = visit(['/', '/about'])`. The list also takes `foreach`, `count()`, `isset()`,
-  `$pages[1]` and `unset()`; a key that it does not have fails with `Offset … does not exist.`
-- **Options of `visit()`.** As in 5.3.0, each option goes to the context and to the navigation, and
-  both drop a key that Playwright's validator does not know, such as a typo; so does `navigate()`.
-  A wrong value of the context fails before the context and its page exist; a wrong `waitUntil` or
-  `referer` fails at the navigation, after them, as in Playwright and 5.3.0. Each fails with the
-  message of the validator, such as `viewport.width: expected integer, got string`, or of the checks
-  of a new context, such as `"deviceScaleFactor" option is not supported with null "viewport"`: the
-  device of `visit()` always sets a scale factor, so `noDefaultViewport` fails as in 5.3.0. A backed
-  enum is its value. `screen` sets `screen.width` and `screen.height` until a `resize()`, which sets
-  them to the viewport. `forcedColors` and `contrast` set the media features `forced-colors` and
-  `prefers-contrast`; without them, they are `none` and `no-preference`, and `no-override` leaves
-  them to the browser. `javaScriptEnabled: false` runs no script of the page; `script()` still
-  works. `bypassCSP` lets a page run what its Content Security Policy forbids, and
-  `ignoreHTTPSErrors` opens a page whose certificate the browser does not trust, each also in a
-  cross-site frame. `serviceWorkers: 'block'` makes `navigator.serviceWorker.register()` register
-  nothing. A download goes to a directory of the context in the user data directory, which goes
-  with the context; `acceptDownloads: 'deny'` cancels it.
-- **Headers, credentials and proxy.** `extraHTTPHeaders` takes a list of
-  `['name' => …, 'value' => …]`, as Playwright gets it from 5.3.0, and sends each header with each
-  request of the page; of two headers with the same name, regardless of case, the last wins.
-  `httpCredentials` takes a list of `['username' => …, 'password' => …]` with an optional `origin`.
-  When a server asks for credentials, the package answers with the first entry that has no `origin`
-  or the origin of the request. A wrong password ends with the 401 response: a second request for
-  credentials is canceled. As in Playwright, `send` changes only the requests of
-  `APIRequestContext`, which pest-plugin-browser does not have; a page sends the credentials when
-  the server asks for them. `proxy` takes `server`, `bypass`, `username` and `password`, and sends
-  each request of the page through the proxy, with the credentials when the proxy asks for them. As
-  in Playwright, the loopback, such as `127.0.0.1` or `localhost`, also goes through the proxy,
-  unless `bypass` names one of its hosts, such as `'bypass' => '127.0.0.1'`: then Chrome sends the
-  whole loopback past the proxy. A server without a scheme, such as `127.0.0.1:3128`, is `http`. A
-  SOCKS proxy fails with credentials, as in Playwright.
-- **Storage state.** `storageState` takes, as an array, the state that `storageState()` of
-  Playwright gives: `cookies`, `origins` with the `localStorage`, the IndexedDB databases and the
-  OPFS files of each origin, and the WebAuthn `credentials`. As in Playwright, the context gets the
-  cookies; then one temporary page opens each origin in turn, with an empty page for each of its
-  requests, writes the storage of that origin, and closes after the last one. A credential with
-  empty keys gets a new pair, and one with an empty `id` or `userHandle` gets 16 random bytes. Each
-  page of the context has the credentials in a Chrome virtual authenticator. A path of a file fails,
-  as in 5.3.0, with `storageState: expected object, got string`; read the file with `json_decode()`
-  first.
-- **Frames and workers.** A cross-site frame that Chrome runs in a process of its own, each
-  dedicated worker of a page and each service worker of the context get the state of the context,
-  as in Playwright: offline, the extra headers and the HTTP authentication credentials. A frame
-  also gets the position, the emulation and the WebAuthn credentials of its page.
-- **Selector engines.** `selectorEngines` adds engines by name, each with the `source` of an object
-  with `queryAll(root, selector)`, such as `['name' => 'tag', 'source' => '({ queryAll: (root,
-  name) => [...root.querySelectorAll(name)] })']`. As in Playwright, an engine runs where the page
-  runs and sees its globals, or, with `'contentScript' => true`, in the isolated world of the
-  locator. A name that Playwright keeps, such as `css`, fails with its message. `strictSelectors`,
-  `testIdAttributeName` and `baseURL` have no effect on the calls of 5.3.0, as in Playwright: 5.3.0
-  sends the strictness of each locator, names `data-testid` and `data-test` itself for `@`, and
-  gives the navigation a full URL.
+Each page of `visit()` has a browser context of its own, with the settings of its chain and the
+options of `visit()`. Each setting and each option behaves as in 5.3.0, takes Playwright's values
+and fails with Playwright's message, such as
+`cookies[0].sameSite: expected one of (Strict|Lax|None)`.
+[Differences on purpose](#differences-on-purpose) names where a setting differs: a path of
+`navigate()` after `withHost()`, a request for credentials that no entry answers, the paused
+requests with credentials, and the WebAuthn credentials of `storageState`.
 
 ### Browser flags
 
@@ -855,7 +749,7 @@ this package. This repository cannot repeat them:
 | Difference | Why | Cost with Playwright |
 |---|---|---|
 | `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: only with the network on does Chrome fail a `fetch()` of an offline page and send the extra headers. A trace has it on while it records, because it keeps each request. With the network on, the package sets `maxPostDataSize` of `Network.enable` to 1, so an event carries no request body. While the page is offline, its requests end before they reach the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
-| The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is less than half that size. | 9 s of browser CPU time in the runs of 2026-10-28, within the spread of the runs, measured against the locator of 2026-10-28, which was already smaller |
+| The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is less than half that size. | 9 s of browser CPU time in the runs of 2026-10-28, within the spread of the runs |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | A simpler build: `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
 
@@ -1267,10 +1161,6 @@ the end or a pseudo-element, fails with a `SyntaxError` in the browser's wording
 `'a >' is not a valid selector.` `Support\Selector` has each public method of the releases in the
 API locks and gives the same strings.
 
-An assertion of the URL or the title is repeated until it holds, as in the original; an error
-that is not a failed expectation, such as a route name that Laravel does not know in
-`assertRoute()`, ends it at once.
-
 `chrome-headless-shell` runs a cross-site frame in the process of the page. Under site isolation,
 as in Chrome by default or with `--site-per-process`, the device scale factor goes to the page
 only, as in Playwright, and some builds of Chrome then lay out such a frame at a smaller size under
@@ -1286,13 +1176,10 @@ of a screenshot of Chrome.
 A comparison that fails with a diff writes a diff view at
 `tests/Browser/Screenshots/ImageDiffView/<snapshot>.html`, and the message names the file:
 `The diff has been saved to [Tests/Browser/Screenshots/ImageDiffView/….html].` A view that cannot
-be written leaves the failure of the comparison, with the reason. The tab `Diff` shows the diff of
-pixelmatch, with each different pixel in red, and `Slider` lays the new screenshot over the
-snapshot. Each screenshot is inside the page, so it opens without the snapshots. With `--diff`,
+be written leaves the failure of the comparison, with the reason. With `--diff`,
 `pest()->browser()->diff()` or `assertScreenshotMatches(openDiff: true)`, the package opens the view
 with `open` on macOS or `xdg-open` elsewhere; `openDiff: false` keeps it closed, and a missing
-program fails nothing. `--diff` or `diff()` with `--parallel` fails at the start with the
-`OptionNotSupportedInParallelException` of 5.3.0.
+program fails nothing.
 
 ## Security
 

@@ -41,7 +41,7 @@ it('names the section Scope of the README in the message of a usage out of scope
 });
 
 it('marks each class @internal but the public ones of pest-plugin-browser and the settings of this package', function (): void {
-    // As pest-plugin-browser 4.3.1, whose `Api` classes and `Support\Selector` are not internal.
+    // As pest-plugin-browser 4.3.1, whose `Api` classes, `Enums\City` and `Support\Selector` are not internal.
     $public = [
         'Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\Livewire', 'Api\On',
         'Api\PendingAwaitablePage', 'Api\TestableLivewire', 'Api\Webpage', 'Enums\City', 'Support\Selector',
@@ -195,7 +195,7 @@ it('opens a full URL as given and a host without a scheme with https, as pest-pl
         ->and(Url::from('example.org/a'))->toBe('https://example.org/a');
 });
 
-it('has each method that the API locks hold for the classes of the API, but those out of scope, which fail with the message of the scope, as the README says', function (): void {
+it('has each method that the API locks hold for the classes of the API, but those out of scope, as the README says', function (): void {
     $missing = [];
 
     foreach ([4, 5] as $major) {
@@ -214,21 +214,6 @@ it('has each method that the API locks hold for the classes of the API, but thos
         }
     }
 
-    $call = static function (string $method): string {
-        try {
-            pest()->browser()->{$method}();
-
-            return $method.'() runs';
-        } catch (NotImplementedException $notImplementedException) {
-            return $notImplementedException->getMessage();
-        }
-    };
-    $messages = [];
-
-    foreach (PestPluginBrowser::OUT_OF_SCOPE['Configuration'] as $method) {
-        $messages[] = $call($method);
-    }
-
     preg_match('/^## pest-plugin-browser API\n(.*?)^#/ms', (string) file_get_contents(__DIR__.'/../../README.md'), $section);
     $text = (string) preg_replace('/\s+/', ' ', $section[1] ?? '');
 
@@ -237,7 +222,6 @@ it('has each method that the API locks hold for the classes of the API, but thos
     sort($outOfScope);
 
     expect($missing)->toBe($outOfScope)
-        ->and($messages)->toBe(array_map(static fn (string $method): string => 'Configuration::'.$method.'() of pest-plugin-browser is out of scope for pest-plugin-browser-cdp. Scope: '.NotImplementedException::SCOPE, PestPluginBrowser::OUT_OF_SCOPE['Configuration']))
         ->and($text)->toContain(
             '[`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)',
             '[`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)',

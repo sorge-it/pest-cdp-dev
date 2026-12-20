@@ -4,8 +4,15 @@
 
 ### Changed
 
-- The README is shorter, still in one file. No heading changes its name or its anchor; these
-  parts are removed, shortened or moved:
+- The README is shorter, still in one file, and describes the behavior of the API only where it
+  differs from pest-plugin-browser 5.3.0 or Playwright. No heading changes its name or its anchor;
+  these parts are removed, shortened or moved:
+  - [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context) no longer
+    describes each setting and option of a page; it names those that differ.
+  - [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) keeps which versions
+    of livewire/livewire run here.
+  - [Configuration](https://github.com/sorge-it/pest-plugin-browser-cdp#configuration) no longer
+    lists what a trace holds.
   - [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api)
     has no table of methods. It names the classes of the API and the API locks, and the three
     methods out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
@@ -26,12 +33,18 @@
   - The
     [comparison](https://github.com/sorge-it/pest-plugin-browser-cdp#comparison-with-pest-plugin-browser-and-laravel-dusk)
     drops the rows of the demo, which the measurements show.
-  - The running text of Measurements and How it works drops the versions of Playwright, Node and
-    Chrome that change with an update, and the system of the measurements. Measurements points
+  - The running text of the README drops the versions of Playwright, Node and Chrome that change
+    with an update, and the system of the measurements. Measurements points
     to `demo/output/measure.txt` for them, and [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works)
     to `THIRD-PARTY-NOTICES.md` for the releases of Playwright that the package ports.
 - The description in `composer.json` is shorter than 300 characters, so Packagist shows it whole.
 - `Enums\City` no longer carries `@internal`, as in pest-plugin-browser 5.3.0.
+
+### Fixed
+
+- The README says that `@name` finds `data-testid` or `data-test`, gives the reason why an
+  attempt that timed out is not retried, and names the differences of the load state before
+  `assertScreenshotMatches()`, `assertNoAccessibilityIssues()` and `waitForKey()`.
 
 ## 0.2.0 - 2026-12-20
 

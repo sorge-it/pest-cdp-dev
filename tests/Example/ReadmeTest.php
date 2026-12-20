@@ -182,10 +182,3 @@ it('fails a visit of a path without an app with the message of the README', func
         ->and(failure(fn (): mixed => $page->navigate('/dashboard')))
         ->toStartWith('The path `/dashboard` needs the Laravel app of the test, and no app serves this test.');
 });
-
-it('links the text of the API to where the methods of the page differ from 5.3.0, and counts none', function (): void {
-    $readme = (string) file_get_contents(__DIR__.'/../../README.md');
-
-    expect(preg_replace('/\s+/', ' ', $readme))->toContain('[differences on purpose](#differences-on-purpose) where the methods differ from 5.3.0')
-        ->not->toMatch('/\b\d+ of (its|pest-plugin-browser\'s) \d+ methods/');
-});

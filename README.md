@@ -542,10 +542,9 @@ below that of the original, in 1 or in 4 processes.
 Both stacks run the same Chrome: the Chrome for Testing that Playwright installs, which
 [`demo/app/cdp/.chrome-version`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/demo/app/cdp/.chrome-version)
 pins for this package; `measure.php` stops when the two Chromes differ. Playwright runs on a Node
-LTS release that [Playwright's docs](https://playwright.dev/docs/intro) list. `measure.txt` splits
-each median between Chrome, Node and PHP. After one more run of the original in 1 process, a
-check watched the Node server for 30 s after Pest had ended. The Node server ended within 1 s:
-5.3.0 fixed the case of dash in [B5](#browser-process).
+LTS release that [Playwright's docs](https://playwright.dev/docs/intro) list. After one more run of
+the original in 1 process, a check watched the Node server for 30 s after Pest had ended. The Node
+server ended within 1 s: 5.3.0 fixed the case of dash in [B5](#browser-process).
 
 ## Configuration
 
@@ -638,28 +637,28 @@ keep them.
 
 ## pest-plugin-browser API
 
-The API of pest-plugin-browser is the public methods of `Api\ArrayablePendingAwaitablePage`,
-`Api\AwaitableWebpage`, `Api\From`, `Api\Livewire`, `Api\On`, `Api\PendingAwaitablePage`,
-`Api\TestableLivewire`, `Api\Webpage`, `Browsable`, `Configuration` and `Playwright\Playwright`, as
-the API locks hold them:
+The API of pest-plugin-browser consists of the public methods of
+`Api\ArrayablePendingAwaitablePage`, `Api\AwaitableWebpage`, `Api\From`, `Api\Livewire`, `Api\On`,
+`Api\PendingAwaitablePage`, `Api\TestableLivewire`, `Api\Webpage`, `Browsable`, `Configuration` and
+`Playwright\Playwright`, as the API locks hold them:
 [`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)
 for Pest 4 and
 [`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)
 for Pest 5, each from the release that its first line names. The package has each of these
 methods, except `Configuration::httpServer()`, `inFirefox()` and `inSafari()`, which are out of
-[scope](#scope) and throw a `NotImplementedException` that names it. A test compares both locks
-with the classes of the package. [Scope](#scope) names what else is out, such as the methods of
-the object that `page()` returns. Each method behaves as in the original 5.3.0, also on Pest 4, and
+[scope](#scope): a call throws a `NotImplementedException` that links scope. A test compares both
+locks with the classes of the package. [Scope](#scope) names what else is out, such as the methods
+of the object that `page()` returns. Each method behaves as in the original 5.3.0, also on Pest 4, and
 each layer below it as the first of its [peers](#peers) with a rule for the case. Where the package
 differs, this README says so and gives the reason.
 
-`Configuration` is what `pest()->browser()` returns, `Browsable::visit()` is `visit()`, and
-`PendingAwaitablePage` is what `visit()` returns. `Webpage` takes each call on the page; `press()`
-is `click()`, as in the original.
-[Selectors, actions and screenshots](#selectors-actions-and-screenshots) describes the selectors
-of its methods, and [differences on purpose](#differences-on-purpose) where the methods differ from
-5.3.0, and [page context](#page-context) the
-settings of a page.
+`Configuration` is what `pest()->browser()` returns, and `Browsable::visit()` is `visit()`.
+`visit()` returns a `PendingAwaitablePage`, or an `ArrayablePendingAwaitablePage` for a list; each
+call on the page returns an `AwaitableWebpage`, which hands it to `Webpage`. `press()` is `click()`,
+as in the original. [Rules for tests](#rules-for-tests) say how a selector is read,
+[selectors, actions and screenshots](#selectors-actions-and-screenshots) which methods take several
+matches, [differences on purpose](#differences-on-purpose) where the methods differ from 5.3.0, and
+[page context](#page-context) the settings of a page.
 
 ### Livewire
 
@@ -727,9 +726,9 @@ both, and a project that asks for 5.4 gets a conflict from Composer, not a missi
 The public API is each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that the
 package has, `Support\Selector`, and the settings of this package: `Chromium`, `Limits`,
 `Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`, `Configuration`,
-`Playwright` and the enums and exceptions of that API carry `@internal`, as in 5.3.0, where
-`Enums\City` lacks it; what that API takes, returns and throws of them is public all the same.
-Everything else is `@internal` and can change in any release.
+`Playwright` and the enums and exceptions of that API carry `@internal`, as in 5.3.0, except that
+`Enums\City` does not carry it there. Where that API takes, returns or throws them, they are public
+all the same. Everything else is `@internal` and can change in any release.
 
 ### Page context
 
@@ -1036,11 +1035,18 @@ header that is neither the server's own address nor a host of the test.
 - **Broken PNG data.** Image data that is not a whole zlib stream fails with
   `The image data of the PNG is not a whole zlib stream.`, where pngjs gives the message of zlib in
   Node. Reason: to run without Node.
-- **Short PNG data.** Missing bytes of the image data read as zeros, as pngjs reads them;
-  [`tests/Fixtures/screenshots/pairs.json`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/screenshots/pairs.json)
-  holds its results;
-  so do missing bytes in `IHDR` or `tRNS`, where Node throws a `RangeError`. Reason: to run without
+- **Short PNG data.** Missing bytes of the image data read as zeros, as pngjs reads them, and so
+  do missing bytes in `IHDR` or `tRNS`, where Node throws a `RangeError`. Reason: to run without
   Node.
+- **Timeout messages.** At the timeout, `click()` names what stopped it, such as
+  `<span id="cover"> receives the click instead`, and `hover()` what receives the hover instead.
+  `drag()` names the source as `The drag of` and the target as `The drop onto`. `back()` and
+  `forward()` name the wait and the URL, such as
+  ``The event `load` after back() did not happen within 5000 ms on http://127.0.0.1:8000/users``.
+  Reason: to name the cause of a failure.
+- **Load state before a check.** `assertNoBrokenImages()` waits for `load`, and
+  `assertScreenshotMatches()` and `assertNoAccessibilityIssues()` for `networkidle`, which 5.3.0
+  asks for but never runs. Reason: a fault in the code of 5.3.0.
 - **Diff view.** A comparison that fails with a diff writes the diff view and opens it with `--diff`
   ([selectors, actions and screenshots](#selectors-actions-and-screenshots)). 5.3.0 is meant to, but
   with Playwright 1.61 or later its client throws first, so it never writes the view and `--diff`
@@ -1246,17 +1252,8 @@ the end or a pseudo-element, fails with a `SyntaxError` in the browser's wording
 `'a >' is not a valid selector.` `Support\Selector` has each public method of the releases in the
 API locks and gives the same strings.
 
-At the timeout, `click()` names what it waited for, such as
-`<span id="cover"> receives the click instead`, and `hover()` what receives the hover instead.
-`drag()` names the source as `The drag of` and the target as `The drop onto`.
-`back()` and `forward()` name the wait and the URL, such as
-``The event `load` after back() did not happen within 5000 ms on http://127.0.0.1:8000/users``.
-Reason: to name the cause of a failure.
-An error that is not a failed expectation, such as a route that Laravel does not know, ends an
-assertion of the URL or the title at once.
-
-`waitForKey()`, and `wait()` without seconds, wait for a line on STDIN; at the end of STDIN, for
-example from `/dev/null`, the wait ends at once.
+An assertion of the URL or the title is repeated until it holds, as in the original; the error of
+a route that Laravel does not know ends it at once.
 
 `chrome-headless-shell` runs a cross-site frame in the process of the page. Under site isolation,
 as in Chrome by default or with `--site-per-process`, the device scale factor goes to the page
@@ -1264,13 +1261,11 @@ only, as in Playwright, and some builds of Chrome then lay out such a frame at a
 the factor 2 of the default device. Pass `['deviceScaleFactor' => 1]` to `visit()` for the layout
 of the frame at its size.
 
-`assertScreenshotMatches()` and `assertNoAccessibilityIssues()` wait for `networkidle`, which 5.3.0
-asks for but never runs. Reason: a fault in the code of 5.3.0. A snapshot
-of 5.3.0 holds here, and one of this package holds in 5.3.0. The comparison runs in PHP with
-`ext-zlib` and reads each kind of PNG as pngjs does, with its messages, except those that
-[differences on purpose](#differences-on-purpose) names. A comparison that would
-not fit into the `memory_limit` fails before the decode and names the limit; it takes about 40
-bytes for each pixel of a screenshot of Chrome.
+A snapshot of 5.3.0 holds here, and one of this package holds in 5.3.0. The comparison runs in PHP
+with `ext-zlib` and reads each kind of PNG as pngjs does, with its messages, except those that
+[differences on purpose](#differences-on-purpose) names. A comparison that would not fit into the
+`memory_limit` fails before the decode and names the limit; it takes about 40 bytes for each pixel
+of a screenshot of Chrome.
 
 A comparison that fails with a diff writes a diff view at
 `tests/Browser/Screenshots/ImageDiffView/<snapshot>.html`, and the message names the file:

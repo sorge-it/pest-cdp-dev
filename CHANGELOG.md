@@ -10,22 +10,25 @@
     has no table of methods. It names the classes of the API and the API locks, and the three
     methods out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
   - [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-    no longer describes what behaves as in pest-plugin-browser 5.3.0;
-    [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-    names where the methods differ, with the reason for each.
+    no longer describes each method; it keeps which methods take several matches and the
+    screenshot comparison.
+    [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+    now also names the messages at a timeout and the load state before a check.
   - [Why this exists](https://github.com/sorge-it/pest-plugin-browser-cdp#why-this-exists) explains
     the known problems in a few sentences; the rule tables name each.
   - [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
     has no table of the internal classes and no longer names the filter of browser tests.
   - [Measurements](https://github.com/sorge-it/pest-plugin-browser-cdp#measurements) drops the
-    runs of a private app and the medians of Chrome, Node and PHP, which `demo/output/measure.txt`
-    holds. The
+    runs of a private app, and the medians of Chrome, Node and PHP, which `demo/output/measure.txt`
+    holds.
+  - The
     [comparison](https://github.com/sorge-it/pest-plugin-browser-cdp#comparison-with-pest-plugin-browser-and-laravel-dusk)
     drops the rows of the demo, which the measurements show.
   - The running text drops the versions of Playwright, Node and Chrome and the system of the
-    measurements, which change with an update. Measurements points to `demo/output/measure.txt`
-    for them, and [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works)
+    measurements that change with an update. Measurements points to `demo/output/measure.txt` for
+    them, and [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works)
     to `THIRD-PARTY-NOTICES.md` for the releases of Playwright that the package ports.
+- The description in `composer.json` is shorter than 300 characters, so Packagist shows it whole.
 
 ## 0.2.0 - 2026-12-19
 
@@ -216,8 +219,6 @@
   screenshot as a Pest snapshot. A screenshot whose bytes differ goes through the comparison of
   Playwright 1.65.1, with pixelmatch and the values of 5.3.0, and fails with Playwright's
   message. The comparison runs in PHP and reads each kind of PNG as pngjs 7.0.0 does.
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes both.
 - The package requires `ext-zlib`: the screenshot comparison inflates PNG files with it.
 - Parts of the package come from pixelmatch (ISC), in the Playwright 1.65.1 copy, and from
   pngjs 7.0.0 (MIT).

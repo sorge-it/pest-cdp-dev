@@ -186,6 +186,6 @@ it('fails a visit of a path without an app with the message of the README', func
 it('links the text of the API to where the methods of the page differ from 5.3.0, and counts none', function (): void {
     $readme = (string) file_get_contents(__DIR__.'/../../README.md');
 
-    expect(preg_replace('/\s+/', ' ', $readme))->toContain('[Selectors, actions and screenshots](#selectors-actions-and-screenshots) describes the selectors of its methods, and [differences on purpose](#differences-on-purpose) where the methods differ from 5.3.0')
+    expect(preg_replace('/\s+/', ' ', $readme))->toContain('[differences on purpose](#differences-on-purpose) where the methods differ from 5.3.0')
         ->not->toMatch('/\b\d+ of (its|pest-plugin-browser\'s) \d+ methods/');
 });

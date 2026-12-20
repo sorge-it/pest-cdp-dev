@@ -4,9 +4,9 @@
 
 ### Changed
 
-- The README is shorter, still in one file, and describes the behavior of the API only where it
-  differs from pest-plugin-browser 5.3.0 or Playwright. No heading changes its name or its anchor;
-  these parts are removed, shortened or moved:
+- The README is shorter, still in one file. It describes the behavior of the API where it differs
+  from pest-plugin-browser 5.3.0 or Playwright, and the settings that a test needs. No heading
+  changes its name or its anchor; these parts are removed, shortened or moved:
   - [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context) no longer
     describes each setting and option of a page; it names those that differ.
   - [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) keeps which versions
@@ -42,9 +42,9 @@
 
 ### Fixed
 
-- The README says that `@name` finds `data-testid` or `data-test`, gives the reason why an
-  attempt that timed out is not retried, and names the differences of the load state before
-  `assertScreenshotMatches()`, `assertNoAccessibilityIssues()` and `waitForKey()`.
+- The README gives the reason why an attempt that timed out is not retried, and names the load
+  state that `assertNoAccessibilityIssues()` and `waitForKey()` wait for, which 5.3.0 never runs,
+  and the steps of a trace.
 
 ## 0.2.0 - 2026-12-20
 
@@ -162,8 +162,6 @@
   Playwright 1.65.1.
 - `withCookie()` and `withCookies()` set cookies before the page opens, so the first request sends
   them, with Playwright's cookie fields, checks and messages.
-  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
-  describes them.
 - `withHost()` and the option `host` of `visit()` open a path on another host with the port of the
   app server. The app sees that host in the request, in `Route::domain()` and in the URLs of
   `route()`, `url()` and `asset()`, as [A10](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server)
@@ -182,22 +180,17 @@
 - `visit()` takes a list of URLs, as in pest-plugin-browser 5.3.0: a call goes to each page, and
   `[$first, $second] = visit([...])`, `foreach` and `$pages[1]` give one page, and `count()` their
   number.
-  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
-  describes each.
 - `screen`, `forcedColors`, `contrast`, `javaScriptEnabled`, `bypassCSP`, `ignoreHTTPSErrors`,
   `serviceWorkers`, `acceptDownloads`, `selectorEngines`, `strictSelectors`,
   `testIdAttributeName`, `baseURL` and `noDefaultViewport` act as in Playwright 1.65.1;
   `bypassCSP` and `ignoreHTTPSErrors` also hold in a cross-site frame.
-  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
-  describes each. `clientCertificates` and `recordVideo` are out of
+  `clientCertificates` and `recordVideo` are out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - `extraHTTPHeaders`, `httpCredentials`, `proxy` and `storageState` act as in Playwright 1.65.1,
   with their checks and messages. The proxy also takes the loopback, unless `bypass` names one of
   its hosts, as `shouldProxyLoopback()` of Playwright decides. `storageState` sets the cookies,
   `localStorage`, IndexedDB, OPFS and the WebAuthn credentials.
-  [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
-  describes each, and
-  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names how the WebAuthn credentials and the requests with credentials differ from Playwright. With
   `httpCredentials` or the credentials of `proxy`, a request of the page reaches the server when the
   test calls the browser again;
@@ -251,8 +244,6 @@
   `Playwright::shouldShowDiffOnScreenshotAssertions()` set and read this.
   `--diff` or `diff()` with `--parallel` fails at the start with the
   `OptionNotSupportedInParallelException` of 5.3.0.
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes the view.
 - `headed()`, `--headed` and `Playwright::headed()` start the browser with a window and the flags
   Playwright sets for `headless: false`; `Playwright::isHeadless()` follows. A window needs a Chrome
   that has one, set in `CDP_BROWSER_CHROME`: a start with `chrome-headless-shell` fails and names
@@ -304,8 +295,7 @@
   property of the component until the timeout, or until an app error under
   `withoutExceptionHandling()`, as in pest-plugin-browser 5.3.0. So `Livewire::visit()` of
   livewire/livewire 4.x runs here.
-  [Livewire](https://github.com/sorge-it/pest-plugin-browser-cdp#livewire) describes them, and
-  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where the page of the component differs from 5.3.0.
 - A test is a browser test when its first call of `visit(` follows whitespace, `(`, `,` or `:`, as
   in pest-plugin-browser 5.3.0, so a test with `expect(visit('/'))` is a browser test too.

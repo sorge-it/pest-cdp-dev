@@ -652,7 +652,7 @@ action or an assertion on the page returns an `AwaitableWebpage`, which hands th
 the original. [Rules for tests](#rules-for-tests) say how a selector is read,
 [selectors, actions and screenshots](#selectors-actions-and-screenshots) which methods take several
 matches, [differences on purpose](#differences-on-purpose) where the methods differ from 5.3.0, and
-[page context](#page-context) the settings of a page.
+[page context](#page-context) where the settings of a page differ.
 
 ### Livewire
 
@@ -717,10 +717,10 @@ Where that API takes, returns or throws them, they are public as types; their me
 Each page of `visit()` has a browser context of its own, with the settings of its chain and the
 options of `visit()`. Each setting and each option behaves as in 5.3.0, takes Playwright's values
 and fails with Playwright's message, such as
-`cookies[0].sameSite: expected one of (Strict|Lax|None)`.
-[Differences on purpose](#differences-on-purpose) names where a setting differs: a path of
-`navigate()` after `withHost()`, a request for credentials that no entry answers, the paused
-requests with credentials, and the WebAuthn credentials of `storageState`.
+`cookies[0].sameSite: expected one of (Strict|Lax|None)`, except where [scope](#scope) marks it
+`out` or [differences on purpose](#differences-on-purpose) names it: **`navigate()` after
+`withHost()`**, **Unanswered credentials**, **Paused requests**, **WebAuthn**, **Frame selector
+messages** for `testIdAttributeName`, and **`NAN` and `INF`**.
 
 ### Browser flags
 
@@ -823,6 +823,11 @@ header that is neither the server's own address nor a host of the test, and the 
   cannot know before it fetches it, such as a compressed body from the cache; the entry keeps the
   size that it knows. Playwright keeps each body. Reason: to save memory, as Chrome gives a body
   whole, and PHP holds it several times while it decodes it.
+- **Trace steps.** Each call of the test is one step at the line of the test, also the first call
+  after `visit()`, and each assertion of `TestableLivewire`, such as `assertSet()`, is one step with
+  its reads. 5.3.0 gives the first call after `visit()` the line in `PendingAwaitablePage.php` of
+  `vendor`, and records each read of such an assertion as a step `script` of its own. Reason: to
+  name the cause of a failure.
 - **Livewire.** The page of `Livewire::test()` holds the HTML of the component as it is. 5.3.0 puts
   it into the Blade template of the page, so Blade runs it a second time: `{{ 1 + 1 }}` shows as
   `2`, and an `@php` in it runs. Reason: a fault in the code of 5.3.0.
@@ -894,9 +899,9 @@ header that is neither the server's own address nor a host of the test, and the 
   Reason: a fault in the code of 5.3.0.
 - **`attach()`** with a path that is not a readable file, such as a directory, fails before the page
   is asked; the original sends a directory as an empty file. Reason: to name the cause of a failure.
-- **`NAN` and `INF`.** A click option with such a value fails with its own message, such as
-  `delay: expected a finite number, got NAN`: JSON, which carries the options to Playwright, has no
-  such number. Reason: to name the cause of a failure.
+- **`NAN` and `INF`.** A click option or an option of `visit()` with such a value fails with its own
+  message, such as `delay: expected a finite number, got NAN`: JSON, which carries the options to
+  Playwright, has no such number. Reason: to name the cause of a failure.
 - **`assertIndeterminate()`** first asserts, as `assertNotChecked()` does, that the element is not
   checked, then reads `indeterminate` of that same element: the element of the selector, or the
   field of its label, also one found by its text, such as `assertIndeterminate('Partly')`. 4.3.1 and
@@ -1060,7 +1065,8 @@ These are the details of A9:
 
 These rules cover the calls on a page, layer 1 of the [peers](#peers). As in pest-plugin-browser,
 a call that fails is retried until the timeout has passed; under a timeout of 1000 ms or less, it
-runs once, but the property assertions of [Livewire](#livewire) are retried there too, as in 5.3.0.
+runs once, but `assertSet()`, `assertNotSet()`, `assertSetStrict()` and `assertNotSetStrict()` of
+`TestableLivewire` are retried there too, as in 5.3.0.
 Each row has a test that carries its ID. Where a row differs from 5.3.0, the reason is that the
 package solves a known problem of the original.
 

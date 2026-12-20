@@ -13,7 +13,8 @@
     no longer describes each method; it keeps the selector engines, which methods take several
     matches, the frames and the screenshot comparison.
   - [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-    takes the messages and the load state before a check from Selectors, actions and screenshots,
+    takes the messages and the load state before a check from
+    [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots),
     and names the `BadMethodCallException` for a method that the API does not have.
   - [Why this exists](https://github.com/sorge-it/pest-plugin-browser-cdp#why-this-exists) explains
     the known problems in a few sentences; the rule tables name each.

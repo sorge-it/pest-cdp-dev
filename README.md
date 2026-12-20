@@ -8,13 +8,13 @@
 
 **Pest browser tests without Node or Playwright: 38% less wall time and 47% less CPU time than
 pest-plugin-browser with Playwright, for the same 100 demo tests in 4 processes.**
-`pest-plugin-browser-cdp` replaces
+`sorge-it/pest-plugin-browser-cdp` replaces
 [pest-plugin-browser](https://github.com/pestphp/pest-plugin-browser) 4.x and 5.x up to 5.3.x, on
 PHP 8.4 or later, and drives Chrome or Chromium from PHP over the Chrome DevTools Protocol (CDP), by
 default the headless Chrome `chrome-headless-shell`.
 
-It is for projects that run end-to-end (E2E) browser tests in Chrome or Chromium, on Pest 4 from
-4.4, or Pest 5, on macOS or Linux, and whose CI or Docker image has Node only for Playwright. It
+It is for projects that run end-to-end (E2E) browser tests in Chrome or Chromium, on Pest 4 (4.4 or
+later) or Pest 5, on macOS or Linux, and whose CI or Docker image has Node only for Playwright. It
 does not run on Windows and does not drive Firefox or Safari; see
 [when to use it and when not to](#when-to-use-it-and-when-not-to). After the switch, the test image
 needs no Node, no npm package `playwright` and no `npx playwright install`. Your asset build, for
@@ -26,7 +26,7 @@ The demo runs the same 100 tests against a small shop in 4 processes with each s
 of 5 runs in Docker with 4 CPUs, pest-plugin-browser 5.3.0 needs 9.9 s of wall time and 23.7 s of
 CPU time, this package 6.1 s and 12.5 s ([measurements](#measurements)). The
 [`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
-measures both stacks again on a GitHub runner and fails when this package does not need less wall
+measures both stacks again on a GitHub runner and fails unless this package needs both less wall
 time and less CPU time.
 
 **Built for AI coding agents and CI.** A wait that times out, and a path in a test that no Laravel
@@ -43,8 +43,8 @@ start removes a user data directory that a killed run left behind ([B2](#browser
   not Dusk's; see [comparison](#comparison-with-pest-plugin-browser-and-laravel-dusk).
 
 The API, its names and its behavior come from pest-plugin-browser by the Pest team. This package
-follows them and takes the code it reuses under its license; see [license](#license).
-[`chrome-php/chrome`](https://github.com/chrome-php/chrome) is the CDP client.
+follows them and takes the code it reuses under pest-plugin-browser's license; see
+[license](#license). [`chrome-php/chrome`](https://github.com/chrome-php/chrome) is the CDP client.
 
 ## Contents
 
@@ -89,10 +89,10 @@ fail. This package removes the middle step: PHP speaks CDP to Chrome. The
 
 pest-plugin-browser 5.3.0 still has known problems, such as a wait that returns at once
 ([C4](#browser-connection)), a call without a response that waits forever
-([C6](#browser-connection)) and no support for Alpine Linux ([C8](#browser-connection)). Pest 4
-needs the 4.x line, and 4.3.1 also lacks the fixes of 5.x.
-This package solves them on Pest 4 and Pest 5: the rule tables of [how it works](#how-it-works)
-name each problem with its report and the test that covers it.
+([C6](#browser-connection)) and no support for Alpine Linux ([C8](#browser-connection)). This
+package solves these problems on Pest 4 and Pest 5. On Pest 4, pest-plugin-browser stays on 4.3.1,
+which also lacks the fixes of 5.x. The rule tables of [how it works](#how-it-works) name each
+problem with its report and the test that covers it.
 
 ## Installation
 
@@ -202,8 +202,8 @@ The browser and the commands come from
 ## Quick start
 
 After the installation, a pest-plugin-browser test runs unchanged within the
-[rules for tests](#rules-for-tests). With Laravel, save this test as
-`tests/Browser/HomePageTest.php`:
+[rules for tests](#rules-for-tests) and the [differences on purpose](#differences-on-purpose). With
+Laravel, save this test as `tests/Browser/HomePageTest.php`:
 
 ```php
 <?php
@@ -357,7 +357,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Start a container with an init process, such as `docker run --init` or `init: true` in Docker Compose | Each browser start leaves zombie processes when process 1, such as `tail -f /dev/null`, does not reap them. |
 | With Laravel, keep a request body under 8 MB, or raise the limit with `Limits::setRequestBody()`, and keep it under the `post_max_size` of the PHP that runs Pest; keep a file under its `upload_max_filesize` ([A8 and A9](#app-server)) | The page gets a 413; over `post_max_size`, the 413 comes from the app, as in production. A file over `upload_max_filesize` gets an error. |
 | Keep a screenshot under 16 MB, with `fullPage: false` for the viewport, or raise the limit with `Limits::setMessage()` | `screenshot()` fails at once and names `Limits::setMessage()`. |
-| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, for example with `assertSee()` of text that only the response shows. This holds with Laravel, and for any app with `httpCredentials` or the credentials of `proxy` | The app server answers a request only while the test process waits for the browser. With credentials, Chrome holds each request of the page until the test process reads the browser again. So the check can run before the request reaches the server, and the test passes or fails by chance. A call that passes at once, such as `assertSee()` of text that was there before the action, does not wait for the request. With a timeout of 1000 ms or less, `assertSee()` reads once and does not wait. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
+| Between an action that calls `fetch()`, such as a `wire:click` of Livewire, and a check of the server, such as `assertDatabaseHas()`, wait on the page for the response, for example with `assertSee()` of text that only the response shows. This holds for a Laravel app, and for any app with `httpCredentials` or the credentials of `proxy` | The app server answers a request only while the test process waits for the browser. With credentials, Chrome holds each request of the page until the test process reads the browser again. So the check can run before the request reaches the server, and the test passes or fails by chance. A call that passes at once, such as `assertSee()` of text that was there before the action, does not wait for the request. With a timeout of 1000 ms or less, `assertSee()` reads once and does not wait. A form post needs no call: `click()` waits for its navigation, unless it has `noWaitAfter: true`. |
 | After an action, check a state that the page sets in a later frame or task, such as Alpine's `x-show` with `x-transition` or a CSS transition, with an assertion of the page, such as `assertVisible()` or `assertScript()`: it checks again in the browser until the timeout, as the example below shows | `script()`, `text()`, `value()` and `attribute()` read once, and can read before the page has set the state. In the original, each call goes through the Node server, so the same read can pass there by chance. |
 
 The menu of
@@ -404,11 +404,11 @@ Search for a part of the message:
 | `… is not supported when running tests in parallel` | A run with `--parallel` has `--headed`, `--debug`, `--diff` or `--slow-mo` other than `--slow-mo 0`, or the same setting in `tests/Pest.php`. 5.3.0 refuses the same. | Run without `--parallel`, or without the option. |
 | `Error setting storage state:` | The option `storageState` of `visit()` has a cookie that Playwright refuses, such as one without `url` and without `domain` and `path`, a credential with a `signCount` below 0, or a database or a file that the browser does not take. The line after it names the cause, as Playwright does. | Fix the value that the second line names. |
 | `Attempted to fetch page information in multiple pages` | A call on the pages of `visit()` with a list of URLs gave something other than a page, such as the value of `url()` or `script()`. | Take the list apart and call it on one page: `[$home, $about] = visit(['/', '/about'])`. |
-| `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase`; see step 5 of [installation](#installation). Without Laravel, give a full URL. |
+| `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase` and keep it below `tests/Browser/`; see step 5 of [installation](#installation). Without Laravel, give a full URL. |
 
 ## When to use it and when not to
 
-Use it for browser tests that use pest-plugin-browser's API on Pest 4 from 4.4, or Pest 5, where
+Use it for browser tests that use pest-plugin-browser's API on Pest 4 (4.4 or later) or Pest 5, where
 Chrome is enough and the CI or Docker image should not need Node.
 
 Do not use it for:
@@ -458,7 +458,7 @@ The table below decides each behavior it names. This question decides any other:
 
 | Behavior | Scope |
 |---|---|
-| A pest-plugin-browser test runs here unchanged, for each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that is not out of scope, within the limits that the [rules for tests](#rules-for-tests) name | in |
+| A pest-plugin-browser test runs here unchanged, for each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that is not out of scope, within the limits that the [rules for tests](#rules-for-tests) and the [differences on purpose](#differences-on-purpose) name | in |
 | With Laravel, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. Without Laravel, there is no app server. | in |
 | Each problem of the original in the rule tables of [how it works](#how-it-works) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
@@ -489,7 +489,7 @@ documentation and source; [measurements](#measurements) compares the time and me
 | Drives the browser through | the Node server, over a WebSocket | ChromeDriver, over WebDriver | CDP over a pipe, from PHP | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [How it works](#how-it-works) |
 | Release | 5.3.0, by the Pest team; 4.3.1 for Pest 4 | 8.9.0, by the Laravel team | by Stefan Sorge; CHANGELOG.md lists each release | [pest-plugin-browser on Packagist](https://packagist.org/packages/pestphp/pest-plugin-browser), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [CHANGELOG.md](CHANGELOG.md) |
 | PHP | 8.4 or later; 8.3 or later with 4.3.1 | 8.2 or later | 8.4 or later | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
-| Test runner | 5.3.0 needs Pest 5.2.1 or later; 4.3.1 needs Pest 4.4.5 or later | PHPUnit or Pest, through `php artisan dusk` | Pest 4 from 4.4, or Pest 5 | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
+| Test runner | 5.3.0 needs Pest 5.2.1 or later; 4.3.1 needs Pest 4.4.5 or later | PHPUnit or Pest, through `php artisan dusk` | Pest 4 (4.4 or later) or Pest 5 | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
 | Platforms | Playwright's, as its docs list them as of 2026-11-16: Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04 on x64 or arm64, Windows 11 or later, Windows Server 2019 or later, WSL, macOS 14 or later | those of ChromeDriver; the docs list no supported platform | macOS (tested on arm64), and Linux with glibc; Alpine Linux with the system's Chromium; no Windows | [Playwright docs](https://playwright.dev/docs/intro), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
 | Debugging | `--headed`, `--debug`, `--slow-mo` and `--trace`; a failure saves a screenshot and adds the console logs, and with `--trace` a trace that `npx playwright show-trace` opens | a screenshot and the page source of a failed test, and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | `--headed`, `--debug`, `--slow-mo` and `--trace`, with a Chrome that has a window for the first two; a failure saves a screenshot and adds the console logs, and with `--trace` a trace for the Playwright trace viewer | [Pest docs](https://pestphp.com/docs/browser-testing), [Plugin.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Plugin.php), [BrowserExpectationFailedException.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Exceptions/BrowserExpectationFailedException.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [Configuration](#configuration) |
 | Node and npm | needed: `npm install playwright@latest` and `npx playwright install` | not needed | not needed | [Pest docs](https://pestphp.com/docs/browser-testing), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
@@ -728,9 +728,9 @@ both, and a project that asks for 5.4 gets a conflict from Composer, not a missi
 The public API is each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that the
 package has, `Support\Selector`, and the settings of this package: `Chromium`, `Limits`,
 `Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`, `Configuration`,
-`Playwright` and the enums and exceptions of that API carry `@internal`, as in 5.3.0, except
-`Enums\City`, which 5.3.0 does not mark `@internal`. Where that API takes, returns or throws them,
-they are public all the same. Everything else is `@internal` and can change in any release.
+`Playwright` and the enums and exceptions of that API carry `@internal`; 5.3.0 marks all of them but
+`Enums\City`. Where that API takes, returns or throws them, they are public as types; their methods
+are `@internal`. Everything else is `@internal` and can change in any release.
 
 ### Page context
 
@@ -855,7 +855,7 @@ this package. This repository cannot repeat them:
 | Difference | Why | Cost with Playwright |
 |---|---|---|
 | `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: only with the network on does Chrome fail a `fetch()` of an offline page and send the extra headers. A trace has it on while it records, because it keeps each request. With the network on, the package sets `maxPostDataSize` of `Network.enable` to 1, so an event carries no request body. While the page is offline, its requests end before they reach the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
-| The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is less than half that size. | 9 s of browser CPU time in the runs of 2026-10-28, within the spread of the runs, against the smaller locator of that time |
+| The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is less than half that size. | 9 s of browser CPU time in the runs of 2026-10-28, within the spread of the runs, measured against the locator of 2026-10-28, which was already smaller |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | A simpler build: `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
 
@@ -958,9 +958,8 @@ header that is neither the server's own address nor a host of the test, and the 
   ([browser flags](#browser-flags)). Reason: to close a security hole of the original.
 - **A path without an app.** The first call after `visit('/dashboard')`, and
   `navigate('/dashboard')`, fail at once when no Laravel app serves the test, and name the path and
-  the fix. The original hands the path to the browser, which reports only an invalid URL. The
-  message of a wait that times out names `pest()->browser()->timeout()`. Reason: to name the cause
-  of a failure.
+  the fix. The original hands the path to the browser, which reports only an invalid URL. Reason:
+  to name the cause of a failure.
 - **App server per test.** The server stops after each test and listens on a new port for the next.
   In 4.3.1 and 5.3.0 it runs for the whole worker, so a request from a page that closed gets its
   response from the app of the next test, and under `withoutExceptionHandling()` its error fails the
@@ -1038,7 +1037,7 @@ header that is neither the server's own address nor a host of the test, and the 
   the cause of a failure.
 - **Undefined methods.** A method that the API does not have fails on `Configuration`,
   `Api\Webpage` and `Playwright` with a `BadMethodCallException` and `Call to undefined method`,
-  where 5.3.0 gets PHP's `Error`. Reason: to name the cause of a failure.
+  where 5.3.0 throws PHP's `Error`. Reason: to name the cause of a failure.
 - **Broken PNG data.** Image data that is not a whole zlib stream fails with
   `The image data of the PNG is not a whole zlib stream.`, where pngjs gives the message of zlib in
   Node. Reason: to run without Node.
@@ -1054,11 +1053,14 @@ header that is neither the server's own address nor a host of the test, and the 
   `drag()` names the source as `The drag of` and the target as `The drop onto`. `back()` and
   `forward()` name the wait and the URL, such as
   ``The event `load` after back() did not happen within 5000 ms on http://127.0.0.1:8000/users``.
-  Reason: to name the cause of a failure.
+  The message of a wait that times out names `pest()->browser()->timeout()`. Reason: to name the
+  cause of a failure.
 - **Load state before a check.** `assertNoBrokenImages()` waits for `load`, and
   `assertScreenshotMatches()` and `assertNoAccessibilityIssues()` for `networkidle`; 5.3.0 asks for
-  each of these waits but never runs it. A page that keeps a request open never reaches
-  `networkidle`, so these two fail at the timeout. Reason: a fault in the code of 5.3.0.
+  each of these waits but never runs it. `waitForKey()` waits for `load` before it waits for the
+  key, where 5.3.0 skips that wait as well. A page that has a request open, or starts one within
+  each 500 ms, never reaches `networkidle`, so `assertScreenshotMatches()` and
+  `assertNoAccessibilityIssues()` fail there at the timeout. Reason: a fault in the code of 5.3.0.
 - **Diff view.** A comparison that fails with a diff writes the diff view and opens it with `--diff`
   ([selectors, actions and screenshots](#selectors-actions-and-screenshots)). 5.3.0 is meant to, but
   with Playwright 1.61 or later its client throws first, so it never writes the view and `--diff`
@@ -1124,7 +1126,7 @@ of the original; the limit of A8 is lower to save memory, as [limits](#limits) s
 |---|---|---|---|
 | A1 | A cookie that a request queues goes out with that response only. One that the test queues before the first request does not go out; a test that needs it uses `$this->withCookie()` of the Laravel test case. As in 5.1.0; 4.3.1 sends a queued cookie with each later response. | FrankenPHP | [pest-plugin-browser #257](https://github.com/pestphp/pest-plugin-browser/pull/257) |
 | A2 | A scoped instance that a request resolved is gone at the next request. One that the test bound or resolved before stays. As in 5.3.0. | FrankenPHP | [pest-plugin-browser #295](https://github.com/pestphp/pest-plugin-browser/pull/295) |
-| A3 | Under `withoutExceptionHandling()` an app error is thrown into the test once, as in 5.3.0 (#324); 5.2.0 throws it again at each later call. `visit()`, `navigate()` and `refresh()` drop the error that the previous document left, except `navigate()` in the callback of `withinFrame()`, and `back()` and `forward()` drop it when they reach another document, so the message of a failure does not name it. The same holds for the error at a step that reached the browser and ran out of time. A step within the document, a step that never went to the browser, or one at the start or end of the history keeps the error. | pest-plugin-browser | [Pest #2009](https://github.com/pestphp/pest/issues/2009), [pest-plugin-browser #324](https://github.com/pestphp/pest-plugin-browser/pull/324) |
+| A3 | Under `withoutExceptionHandling()` an app error is thrown into the test once, as in 5.3.0 (#324); 5.2.0 throws it again at each later call. `visit()`, `navigate()` and `refresh()` drop the error that the previous document left, except `navigate()` in the callback of `withinFrame()`. `back()` and `forward()` drop it when they reach another document, so the message of a failure does not name it. The same holds for the error at a step that reached the browser and ran out of time. A step within the document, a step that never went to the browser, or one at the start or end of the history keeps the error. | pest-plugin-browser | [Pest #2009](https://github.com/pestphp/pest/issues/2009), [pest-plugin-browser #324](https://github.com/pestphp/pest-plugin-browser/pull/324) |
 | A4 | A file in `public/` goes out with its `Content-Length`, also a script whose asset URL the package rewrites. | FrankenPHP | [pest-plugin-browser #293](https://github.com/pestphp/pest-plugin-browser/pull/293) |
 | A5 | A streamed body goes out byte for byte, as in 5.3.0. | FrankenPHP | [pest-plugin-browser #267](https://github.com/pestphp/pest-plugin-browser/pull/267), [pest-plugin-browser #336](https://github.com/pestphp/pest-plugin-browser/pull/336) |
 | A6 | A file in `public/` over 8 KB goes out whole, as in 5.0.1; 4.3.1 cuts a script in `public/` over 8 KB at 8 KB. | FrankenPHP | [pest-plugin-browser #208](https://github.com/pestphp/pest-plugin-browser/pull/208) |
@@ -1170,7 +1172,7 @@ package solves a known problem of the original.
 
 | # | What the package does | Peer | Original |
 |---|---|---|---|
-| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). An action that failed after the page took it would run again, and a navigation would start another load. Each waits on its own, up to the timeout. 4.3.1 retries each of them. `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()` run once as well, as in 5.3.0. The list below the table names the calls that are retried. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
+| R1 | As in 5.3.0, these calls run once: `typeSlowly()` (5.0.0), `click()`, `press()`, `keys()` and `append()` (5.1.0), `navigate()` and `refresh()` (5.2.0), and `submit()` (5.3.0, #276). Retried, an action that failed after the page took it would run again, and a navigation would start another load. Each waits on its own, up to the timeout. 4.3.1 retries each of them. `rightClick()`, `pressAndWaitFor()`, `drag()`, `withKeyDown()` (#249), `withinFrame()` (#322), `back()` and `forward()` run once as well, as in 5.3.0. The list below the table names the calls that are retried. | pest-plugin-browser | [pest-plugin-browser 3bcf496](https://github.com/pestphp/pest-plugin-browser/commit/3bcf4964067238533a45f60db95acc170e27a936), [pest-plugin-browser #269](https://github.com/pestphp/pest-plugin-browser/pull/269), [pest-plugin-browser #280](https://github.com/pestphp/pest-plugin-browser/pull/280), [pest-plugin-browser #249](https://github.com/pestphp/pest-plugin-browser/pull/249), [pest-plugin-browser #322](https://github.com/pestphp/pest-plugin-browser/pull/322), [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276), [pest-plugin-browser #227](https://github.com/pestphp/pest-plugin-browser/pull/227), [pest-plugin-browser #302](https://github.com/pestphp/pest-plugin-browser/pull/302) |
 | R2 | Each attempt of a retry has the time that is left, but at least 1 s and twice the time of the slowest attempt before it, so a call that takes more than 1 s still ends. 5.3.0 gives each attempt the time that is left, at least 1 ms (#276); 5.2.0 cuts each attempt at 1 s. | pest-plugin-browser | [pest-plugin-browser #276](https://github.com/pestphp/pest-plugin-browser/pull/276) |
 | R3 | An attempt that fails resets the assertion count without a deprecation, as in 5.3.0. | pest-plugin-browser | [pest-plugin-browser #253](https://github.com/pestphp/pest-plugin-browser/pull/253) |
 | R4 | A call that fails counts one assertion, as a PHPUnit assertion does, so Pest does not also report the test as risky, as in 5.3.0 (#298, #341). 5.2.0 counts none for a check that fails without `expect()`, such as `assertSee()`. | pest-plugin-browser | [pest-plugin-browser #298](https://github.com/pestphp/pest-plugin-browser/pull/298), [pest-plugin-browser #341](https://github.com/pestphp/pest-plugin-browser/pull/341) |
@@ -1213,7 +1215,7 @@ known problem of the original.
 | B2 | When PHP and its watchdog both end, as after `kill -9` of both or the OOM killer, their user data directory stays. Once the browser has ended too, the lock that PHP, the browser and the watchdog held in it is free, and the next browser start in the same parent directory removes it; a link, a FIFO or a directory of another user is never touched. | Playwright | [Playwright #43618](https://github.com/microsoft/playwright/issues/43618), [Playwright #36682](https://github.com/microsoft/playwright/issues/36682) |
 | B3 | A child of `pcntl_fork()` that ends leaves the browser to the process that started it: only that process closes it. | pest-plugin-browser | [pest-plugin-browser #297](https://github.com/pestphp/pest-plugin-browser/pull/297) |
 | B4 | A browser that does not respond to a call to the browser itself within the timeout ends at once, and the next `visit()` starts a new one. A browser that does not end within 5 s after `Browser.close` is killed. | Playwright | [Playwright #41900](https://github.com/microsoft/playwright/issues/41900), [Playwright #42068](https://github.com/microsoft/playwright/issues/42068), [Playwright #39753](https://github.com/microsoft/playwright/issues/39753) |
-| B5 | While its browser runs, a test process runs no process besides the browser, the child processes of the browser and its watchdog (a `php` process); after the run, none stays. No Node server can stay after the run, as it does under pest-plugin-browser 4.3.1 and 5.2.0 on Linux where `/bin/sh` is dash; 5.3.0 starts the server with `exec` through the shell (#254), but a `SIGTERM` to the run still leaves it running (Pest #1825). The app server runs in the test process, so it cannot outlive a `SIGTERM`. The text below the table says how the installer, which runs before each browser start, ends with the run. | pest-plugin-browser | [Pest #1754](https://github.com/pestphp/pest/issues/1754), [Pest #2019](https://github.com/pestphp/pest/issues/2019), [pest-plugin-browser #169](https://github.com/pestphp/pest-plugin-browser/pull/169), [pest-plugin-browser #254](https://github.com/pestphp/pest-plugin-browser/pull/254), [pest-plugin-browser #281](https://github.com/pestphp/pest-plugin-browser/pull/281), [pest-plugin-browser #304](https://github.com/pestphp/pest-plugin-browser/pull/304), [pest-plugin-browser #211](https://github.com/pestphp/pest-plugin-browser/pull/211), [Pest #1825](https://github.com/pestphp/pest/issues/1825) |
+| B5 | While its browser runs, a test process runs no process besides the browser, the child processes of the browser and its watchdog (a `php` process); after the run, none stays. No Node server runs, so none can stay after the run, as one does under pest-plugin-browser 4.3.1 and 5.2.0 on Linux where `/bin/sh` is dash; 5.3.0 starts the server with `exec` through the shell (#254), but a `SIGTERM` to the run still leaves it running (Pest #1825). The app server runs in the test process, so it cannot outlive a `SIGTERM`. The text below the table says how the installer, which runs before each browser start, ends with the run. | pest-plugin-browser | [Pest #1754](https://github.com/pestphp/pest/issues/1754), [Pest #2019](https://github.com/pestphp/pest/issues/2019), [pest-plugin-browser #169](https://github.com/pestphp/pest-plugin-browser/pull/169), [pest-plugin-browser #254](https://github.com/pestphp/pest-plugin-browser/pull/254), [pest-plugin-browser #281](https://github.com/pestphp/pest-plugin-browser/pull/281), [pest-plugin-browser #304](https://github.com/pestphp/pest-plugin-browser/pull/304), [pest-plugin-browser #211](https://github.com/pestphp/pest-plugin-browser/pull/211), [Pest #1825](https://github.com/pestphp/pest/issues/1825) |
 | B6 | Browser tests run under `pest --mutate`. A mutant starts its own browser while the browser of the run before the mutants still runs, and no browser removes the user data directory of one that runs. The stream wrapper of Pest Mutate 5.0.2 makes each `flock()` a blocking shared lock, so the package opens the lock file of a user data directory without that wrapper. | pest-plugin-browser | [Pest #2072](https://github.com/pestphp/pest/issues/2072) |
 
 Each browser start, including a restart, runs the installer in three `php` processes on
@@ -1325,7 +1327,7 @@ says.
 ## Requirements
 
 - PHP 8.4 or later, with `ext-fileinfo`, `ext-posix`, `ext-sockets`, `ext-zlib` and `proc_open()`.
-- Pest 4 from 4.4, or Pest 5. The package replaces pest-plugin-browser
+- Pest 4 (4.4 or later) or Pest 5. The package replaces pest-plugin-browser
   `^4.0 || >=5.0 <5.4`. A project that requires pest-plugin-browser 5.4 or later gets a conflict
   from Composer.
 - macOS (tested on arm64), or Linux with glibc on x64 or arm64. Composer refuses the package on

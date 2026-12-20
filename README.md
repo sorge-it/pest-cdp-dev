@@ -89,9 +89,8 @@ fail. This package removes the middle step: PHP speaks CDP to Chrome. The
 
 pest-plugin-browser 5.3.0 still has known problems, such as a wait that returns at once
 ([C4](#browser-connection)), a call without a response that waits forever
-([C6](#browser-connection)), a Node server that a `SIGTERM` leaves running
-([B5](#browser-process)) and no support for Alpine Linux ([C8](#browser-connection)). Pest 4
-needs the 4.x line, and 4.3.1 has none of the fixes that 5.x made for such problems.
+([C6](#browser-connection)) and no support for Alpine Linux ([C8](#browser-connection)). Pest 4
+needs the 4.x line, and 4.3.1 also lacks the fixes of 5.x.
 This package solves them on Pest 4 and Pest 5: the rule tables of [how it works](#how-it-works)
 name each problem with its report and the test that covers it.
 
@@ -394,7 +393,7 @@ Search for a part of the message:
 | `… did not happen within … ms on …` | The page did not reach the state, or answer its last check, in time. The text after the URL says what the last check found, such as `no element matches` or `no element has this id, name or whole text`. For a single word such as `main` that matches only as the tag of a visible element, it names `:root main`, or `:root main >> nth=0` for several. | Check the selector and the page. Raise the timeout with `pest()->browser()->timeout()` only for a slow page. |
 | `Expected element […] to be present in the DOM` | No element matches the selector. A tag such as `main` is read as an `id`, a `name` or the text of an element. | Check the selector and the page. Write `:root main` for a tag. |
 | `Expected to see text […] within element […]` | No visible element inside the element of the selector holds the text, or no element matches the selector, as in the row above. | Check the text and the selector. |
-| `… matches … elements on …; a strict locator needs one` | A Playwright selector, such as CSS, matches more than one element, in a method that needs one, as [selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
+| `… matches … elements on …; a strict locator needs one` | A Playwright selector, such as CSS, matches more than one element, in a method other than those that [selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
 | ``The selector `…` on … is not valid`` | Playwright does not parse the selector, or its engine refuses it, such as `Unknown engine "foo"` for `foo=bar` or `"level" attribute is only supported for roles` for `role=button[level=2]`. A method that runs once, such as `click()`, fails at once; any other method of the page repeats the call until the timeout, as the original does. | Fix the selector as the text after `is not valid:` says. |
 | `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. For a frame: `Selector "…" resolved to …, <iframe> was expected`: the part before `internal:control=enter-frame` matched an element that is not an `iframe` or a `frame`. `frameLocator() matched elements in multiple frames`: a selector with `internal:control=any-frame` matched in more than one frame. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`; for a checkbox, `check()` or `uncheck()`; for a radio, `radio()`; for a file input, `attach()`. For a frame: before `enter-frame`, give a selector of the `iframe` itself, such as `#editor` or `#box >> iframe`. Narrow an `any-frame` selector to one frame, or enter that frame with `enter-frame`. |
 | `…: expected …` | An option of `visit()` or `navigate()` has a value that Playwright's validator refuses, such as `null` or a string for a number. The message names the path of the value, such as `viewport.width`, and what it expects, such as `colorScheme: expected one of (dark\|light\|no-preference\|no-override)`. | Give a value of the type that the message names, or leave the option out. |
@@ -517,7 +516,8 @@ between two samples. The memory is the peak of the sum of their PSS (proportiona
 counts the private memory of a process and its share of the memory that it shares with other
 processes. The samples miss the CPU time of a process after its last sample, and a process that
 starts and ends between two samples, so their CPU time is lower than that of the cgroup. From the
-same samples, `run.php` splits the CPU time and the memory between Chrome, Node and PHP.
+same samples, `run.php` splits the CPU time and the memory between Chrome, Node and PHP;
+`measure.txt` holds their medians.
 
 [VHS](https://github.com/charmbracelet/vhs), a tool that records a terminal session as a GIF,
 shares these 4 CPUs with the tests while it records, so the numbers of the two runs in the GIF
@@ -646,16 +646,18 @@ for Pest 4 and
 [`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)
 for Pest 5, each from the release that its first line names. The package has each of these
 methods, except `Configuration::httpServer()`, `inFirefox()` and `inSafari()`, which are out of
-[scope](#scope): a call throws a `NotImplementedException` that links scope. A test compares both
-locks with the classes of the package. [Scope](#scope) names what else is out, such as the methods
-of the object that `page()` returns. Each method behaves as in the original 5.3.0, also on Pest 4, and
-each layer below it as the first of its [peers](#peers) with a rule for the case. Where the package
+[scope](#scope): a call throws a `NotImplementedException` that names the section Scope. A test
+compares both locks with the classes of the package. On Pest 4, the package has each method of
+the lock for Pest 5 too. [Scope](#scope) names what else is out, such as the methods of the object
+that `page()` returns. Each method behaves as in the original 5.3.0, also on Pest 4, and each
+layer below the API as the first of its [peers](#peers) with a rule for the case. Where the package
 differs, this README says so and gives the reason.
 
 `Configuration` is what `pest()->browser()` returns, and `Browsable::visit()` is `visit()`.
-`visit()` returns a `PendingAwaitablePage`, or an `ArrayablePendingAwaitablePage` for a list; each
-call on the page returns an `AwaitableWebpage`, which hands it to `Webpage`. `press()` is `click()`,
-as in the original. [Rules for tests](#rules-for-tests) say how a selector is read,
+`visit()` returns a `PendingAwaitablePage`, or an `ArrayablePendingAwaitablePage` for a list. An
+action or an assertion on the page returns an `AwaitableWebpage`, which hands the call to
+`Webpage`; a read, such as `url()` or `text()`, returns its value. `press()` is `click()`, as in
+the original. [Rules for tests](#rules-for-tests) say how a selector is read,
 [selectors, actions and screenshots](#selectors-actions-and-screenshots) which methods take several
 matches, [differences on purpose](#differences-on-purpose) where the methods differ from 5.3.0, and
 [page context](#page-context) the settings of a page.
@@ -726,9 +728,9 @@ both, and a project that asks for 5.4 gets a conflict from Composer, not a missi
 The public API is each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that the
 package has, `Support\Selector`, and the settings of this package: `Chromium`, `Limits`,
 `Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`, `Configuration`,
-`Playwright` and the enums and exceptions of that API carry `@internal`, as in 5.3.0, except that
-`Enums\City` does not carry it there. Where that API takes, returns or throws them, they are public
-all the same. Everything else is `@internal` and can change in any release.
+`Playwright` and the enums and exceptions of that API carry `@internal`, as in 5.3.0, except
+`Enums\City`, which 5.3.0 does not mark `@internal`. Where that API takes, returns or throws them,
+they are public all the same. Everything else is `@internal` and can change in any release.
 
 ### Page context
 
@@ -775,7 +777,7 @@ wins over each setting of the chain.
   `[$home, $about] = visit(['/', '/about'])`. The list also takes `foreach`, `count()`, `isset()`,
   `$pages[1]` and `unset()`; a key that it does not have fails with `Offset … does not exist.`
 - **Options of `visit()`.** As in 5.3.0, each option goes to the context and to the navigation, and
-  each drops a key that Playwright's validator does not know, such as a typo; so does `navigate()`.
+  both drop a key that Playwright's validator does not know, such as a typo; so does `navigate()`.
   A wrong value of the context fails before the context and its page exist; a wrong `waitUntil` or
   `referer` fails at the navigation, after them, as in Playwright and 5.3.0. Each fails with the
   message of the validator, such as `viewport.width: expected integer, got string`, or of the checks
@@ -847,13 +849,13 @@ profile of the package. Set the profile and the flags in `tests/Pest.php`; see
 
 `Minimal` keeps the flags that make a page look and run as with pest-plugin-browser, and those
 that keep the browser quiet. The package differs from Playwright on purpose. The costs come from
-runs of a private Laravel app with 3 workers on 2026-10-28, which added one part of Playwright at a
-time to this package; this repository cannot repeat them:
+runs of a private Laravel app with 3 workers on 2026-10-28; each run added one part of Playwright to
+this package. This repository cannot repeat them:
 
 | Difference | Why | Cost with Playwright |
 |---|---|---|
 | `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: only with the network on does Chrome fail a `fetch()` of an offline page and send the extra headers. A trace has it on while it records, because it keeps each request. With the network on, the package sets `maxPostDataSize` of `Network.enable` to 1, so an event carries no request body. While the page is offline, its requests end before they reach the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
-| The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is less than half that size. | 9 s of browser CPU time in the runs of 2026-10-28, against the smaller locator of that time |
+| The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is less than half that size. | 9 s of browser CPU time in the runs of 2026-10-28, within the spread of the runs, against the smaller locator of that time |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | A simpler build: `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
 
@@ -898,16 +900,18 @@ these four only for a browser without a window.
 
 The package differs from pest-plugin-browser 5.3.0 or Playwright in the points below, each with its
 reason. [Browser flags](#browser-flags) names four more, P1 to P4, with their cost,
-[limits](#limits) the limits of 8 MB and 16 MB, and [security](#security) the 421 for a `Host`
-header that is neither the server's own address nor a host of the test.
+[limits](#limits) the limits of 8 MB and 16 MB, [security](#security) the 421 for a `Host`
+header that is neither the server's own address nor a host of the test, and the rule tables of
+[how it works](#how-it-works) each problem of the original that the package solves.
 
 - **Window.** `headed()`, `--headed`, `--debug` and a test with `debug()` start the Chrome of
   `CDP_BROWSER_CHROME` ([configuration](#configuration)); without it, the start fails at once and
   names that variable. Playwright starts its `chromium` for a window. Reason: a simpler build, with
   one pinned browser, `chrome-headless-shell`, which has no window.
 - **Browser type.** `--browser` without a value fails with a usage that names only `chrome`, where
-  5.3.0 also names `firefox` and `webkit`, which fail here with
-  `The specified browser type is not supported`. Reason: to name the cause of a failure.
+  5.3.0 also names `firefox` and `webkit`; `firefox` fails here with
+  `The specified browser type is not supported`, as `webkit` does in 5.3.0 too. Reason: to name
+  the cause of a failure.
 - **Trace viewer.** A failed test with `--trace` names
   [trace.playwright.dev](https://trace.playwright.dev), and a run outside CI opens it with `open` or
   `xdg-open`; drop the trace file onto it. 5.3.0 opens the trace with
@@ -1032,21 +1036,28 @@ header that is neither the server's own address nor a host of the test.
   differs, the message is ``A match with the snapshot did not happen within … ms on …``, the form of
   each timeout message of the package; Playwright says `Timeout 30000ms exceeded`. Reason: to name
   the cause of a failure.
+- **Undefined methods.** A method that the API does not have fails on `Configuration`,
+  `Api\Webpage` and `Playwright` with a `BadMethodCallException` and `Call to undefined method`,
+  where 5.3.0 gets PHP's `Error`. Reason: to name the cause of a failure.
 - **Broken PNG data.** Image data that is not a whole zlib stream fails with
   `The image data of the PNG is not a whole zlib stream.`, where pngjs gives the message of zlib in
   Node. Reason: to run without Node.
 - **Short PNG data.** Missing bytes of the image data read as zeros, as pngjs reads them, and so
   do missing bytes in `IHDR` or `tRNS`, where Node throws a `RangeError`. Reason: to run without
   Node.
-- **Timeout messages.** At the timeout, `click()` names what stopped it, such as
+- **Messages.** A wait that times out ends with `… did not happen within … ms on …`, a selector
+  that matches more than one element with `… matches … elements on …; a strict locator needs one`,
+  and a selector that Playwright does not parse with ``The selector `…` on … is not valid``, as
+  [error messages](#error-messages) lists; Playwright says `Timeout …ms exceeded` or
+  `strict mode violation`. At the timeout, `click()` names what stopped it, such as
   `<span id="cover"> receives the click instead`, and `hover()` what receives the hover instead.
   `drag()` names the source as `The drag of` and the target as `The drop onto`. `back()` and
   `forward()` name the wait and the URL, such as
   ``The event `load` after back() did not happen within 5000 ms on http://127.0.0.1:8000/users``.
   Reason: to name the cause of a failure.
 - **Load state before a check.** `assertNoBrokenImages()` waits for `load`, and
-  `assertScreenshotMatches()` and `assertNoAccessibilityIssues()` for `networkidle`, which 5.3.0
-  asks for but never runs. Reason: a fault in the code of 5.3.0.
+  `assertScreenshotMatches()` and `assertNoAccessibilityIssues()` for `networkidle`; 5.3.0 asks for
+  each of these waits but never runs it. Reason: a fault in the code of 5.3.0.
 - **Diff view.** A comparison that fails with a diff writes the diff view and opens it with `--diff`
   ([selectors, actions and screenshots](#selectors-actions-and-screenshots)). 5.3.0 is meant to, but
   with Playwright 1.61 or later its client throws first, so it never writes the view and `--diff`
@@ -1252,8 +1263,9 @@ the end or a pseudo-element, fails with a `SyntaxError` in the browser's wording
 `'a >' is not a valid selector.` `Support\Selector` has each public method of the releases in the
 API locks and gives the same strings.
 
-An assertion of the URL or the title is repeated until it holds, as in the original; the error of
-a route that Laravel does not know ends it at once.
+An assertion of the URL or the title is repeated until it holds, as in the original; an error
+that is not a failed expectation, such as a route name that Laravel does not know in
+`assertRoute()`, ends it at once.
 
 `chrome-headless-shell` runs a cross-site frame in the process of the page. Under site isolation,
 as in Chrome by default or with `--site-per-process`, the device scale factor goes to the page

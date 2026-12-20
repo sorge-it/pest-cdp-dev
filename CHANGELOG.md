@@ -5,32 +5,33 @@
 ### Changed
 
 - The README is shorter, still in one file. No heading changes its name or its anchor; these
-  parts are removed or shortened:
+  parts are removed, shortened or moved:
   - [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api)
     has no table of methods. It names the classes of the API and the API locks, and the three
     methods out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
   - [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-    no longer describes each method; it keeps which methods take several matches and the
-    screenshot comparison.
-    [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-    now also names the messages at a timeout and the load state before a check.
+    no longer describes each method; it keeps the selector engines, which methods take several
+    matches, the frames and the screenshot comparison.
+  - [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+    takes the messages and the load state before a check from Selectors, actions and screenshots,
+    and names the `BadMethodCallException` for a method that the API does not have.
   - [Why this exists](https://github.com/sorge-it/pest-plugin-browser-cdp#why-this-exists) explains
     the known problems in a few sentences; the rule tables name each.
   - [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
     has no table of the internal classes and no longer names the filter of browser tests.
   - [Measurements](https://github.com/sorge-it/pest-plugin-browser-cdp#measurements) drops the
-    runs of a private app, and the medians of Chrome, Node and PHP, which `demo/output/measure.txt`
-    holds.
+    runs of a private app, and the split of the medians between Chrome, Node and PHP, which
+    `demo/output/measure.txt` holds.
   - The
     [comparison](https://github.com/sorge-it/pest-plugin-browser-cdp#comparison-with-pest-plugin-browser-and-laravel-dusk)
     drops the rows of the demo, which the measurements show.
-  - The running text drops the versions of Playwright, Node and Chrome and the system of the
-    measurements that change with an update. Measurements points to `demo/output/measure.txt` for
-    them, and [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works)
+  - The running text drops the versions of Playwright, Node and Chrome that change with an update,
+    and the system of the measurements. Measurements points to `demo/output/measure.txt` for them,
+    and [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works)
     to `THIRD-PARTY-NOTICES.md` for the releases of Playwright that the package ports.
 - The description in `composer.json` is shorter than 300 characters, so Packagist shows it whole.
 
-## 0.2.0 - 2026-12-19
+## 0.2.0 - 2026-12-20
 
 ### Changed
 
@@ -299,8 +300,7 @@
 
 ## 0.1.1 - 2026-12-11
 
-- The README, CONTRIBUTING and the description in `composer.json` describe the package as it is
-  meant to be.
+- The README, CONTRIBUTING and the description in `composer.json` describe the package as it is.
 
 ## 0.1.0 - 2026-12-11 (withdrawn)
 

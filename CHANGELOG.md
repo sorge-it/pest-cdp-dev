@@ -25,9 +25,9 @@
   - The
     [comparison](https://github.com/sorge-it/pest-plugin-browser-cdp#comparison-with-pest-plugin-browser-and-laravel-dusk)
     drops the rows of the demo, which the measurements show.
-  - The running text drops the versions of Playwright, Node and Chrome that change with an update,
-    and the system of the measurements. Measurements points to `demo/output/measure.txt` for them,
-    and [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works)
+  - The running text of Measurements and How it works drops the versions of Playwright, Node and
+    Chrome that change with an update, and the system of the measurements. Measurements points
+    to `demo/output/measure.txt` for them, and [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works)
     to `THIRD-PARTY-NOTICES.md` for the releases of Playwright that the package ports.
 - The description in `composer.json` is shorter than 300 characters, so Packagist shows it whole.
 

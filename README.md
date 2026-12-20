@@ -1057,7 +1057,8 @@ header that is neither the server's own address nor a host of the test, and the 
   Reason: to name the cause of a failure.
 - **Load state before a check.** `assertNoBrokenImages()` waits for `load`, and
   `assertScreenshotMatches()` and `assertNoAccessibilityIssues()` for `networkidle`; 5.3.0 asks for
-  each of these waits but never runs it. Reason: a fault in the code of 5.3.0.
+  each of these waits but never runs it. A page that keeps a request open never reaches
+  `networkidle`, so these two fail at the timeout. Reason: a fault in the code of 5.3.0.
 - **Diff view.** A comparison that fails with a diff writes the diff view and opens it with `--diff`
   ([selectors, actions and screenshots](#selectors-actions-and-screenshots)). 5.3.0 is meant to, but
   with Playwright 1.61 or later its client throws first, so it never writes the view and `--diff`

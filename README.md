@@ -87,9 +87,11 @@ to Node, and Node sends it to Chrome over CDP. Each step costs memory and CPU, a
 fail. This package removes the middle step: PHP speaks CDP to Chrome. The
 [measurements](#measurements) show what the middle step costs.
 
-pest-plugin-browser 5.3.0 still has known problems, such as a wait that returns at once, a call
-without a response that waits forever, a Node server that a `SIGTERM` leaves running, and no Alpine
-Linux. Pest 4 needs the 4.x line, and 4.3.1 has none of the fixes that 5.x made for such problems.
+pest-plugin-browser 5.3.0 still has known problems, such as a wait that returns at once
+([C4](#browser-connection)), a call without a response that waits forever
+([C6](#browser-connection)), a Node server that a `SIGTERM` leaves running
+([B5](#browser-process)) and no support for Alpine Linux ([C8](#browser-connection)). Pest 4
+needs the 4.x line, and 4.3.1 has none of the fixes that 5.x made for such problems.
 This package solves them on Pest 4 and Pest 5: the rule tables of [how it works](#how-it-works)
 name each problem with its report and the test that covers it.
 
@@ -115,10 +117,10 @@ You need PHP 8.4 or later with `ext-fileinfo`, `ext-posix`, `ext-sockets` and `e
    sudo "$(command -v php)" vendor/bin/cdp-browser deps
    ```
 
-   - On Debian and Ubuntu, `deps` installs them through apt. It knows only the package names in
-     use since the 64-bit `time_t` transition. On an older release or without apt, install `curl`,
-     `unzip` and `zipinfo`, do steps 3 and 4, then install the libraries that `ldd` lists as
-     `not found` for each path that `install` prints.
+   - On Debian 13 and Ubuntu 24.04 or later, `deps` installs them through apt. It knows only the
+     package names in use since the 64-bit `time_t` transition. On an older release or without
+     apt, install `curl`, `unzip` and `zipinfo`, do steps 3 and 4, then install the libraries that
+     `ldd` lists as `not found` for each path that `install` prints.
    - On Alpine Linux, `deps` installs the system's `chromium` and `chromium-chromedriver` through
      apk, but not `curl`, `unzip` or `zipinfo`. Skip step 3, and set
      `CDP_BROWSER_CHROME=/usr/bin/chromium` and `CDP_BROWSER_CHROMEDRIVER=/usr/bin/chromedriver`
@@ -395,7 +397,7 @@ Search for a part of the message:
 | `… matches … elements on …; a strict locator needs one` | A Playwright selector, such as CSS, matches more than one element, in a method that needs one, as [selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
 | ``The selector `…` on … is not valid`` | Playwright does not parse the selector, or its engine refuses it, such as `Unknown engine "foo"` for `foo=bar` or `"level" attribute is only supported for roles` for `role=button[level=2]`. A method that runs once, such as `click()`, fails at once; any other method of the page repeats the call until the timeout, as the original does. | Fix the selector as the text after `is not valid:` says. |
 | `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. For a frame: `Selector "…" resolved to …, <iframe> was expected`: the part before `internal:control=enter-frame` matched an element that is not an `iframe` or a `frame`. `frameLocator() matched elements in multiple frames`: a selector with `internal:control=any-frame` matched in more than one frame. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`; for a checkbox, `check()` or `uncheck()`; for a radio, `radio()`; for a file input, `attach()`. For a frame: before `enter-frame`, give a selector of the `iframe` itself, such as `#editor` or `#box >> iframe`. Narrow an `any-frame` selector to one frame, or enter that frame with `enter-frame`. |
-| `…: expected …` | An option of `visit()` or `navigate()` has a value that the Playwright validator refuses, such as `null` or a string for a number. The message names the path of the value, such as `viewport.width`, and what it expects, such as `colorScheme: expected one of (dark\|light\|no-preference\|no-override)`. | Give a value of the type that the message names, or leave the option out. |
+| `…: expected …` | An option of `visit()` or `navigate()` has a value that Playwright's validator refuses, such as `null` or a string for a number. The message names the path of the value, such as `viewport.width`, and what it expects, such as `colorScheme: expected one of (dark\|light\|no-preference\|no-override)`. | Give a value of the type that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. A browser with a window adds the end of its error output after `Browser logs:`, as Playwright does. | On Linux, do step 2 of [installation](#installation). Without a window, start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
 | `… has no window: chrome-headless-shell runs only headless` | `headed()`, `--headed`, `--debug` or `debug()` asks for a window, and the pinned browser, `chrome-headless-shell`, has none. | Set `CDP_BROWSER_CHROME` to a Chrome with a window, such as `/usr/bin/google-chrome` or `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, and `CDP_BROWSER_CHROMEDRIVER` to a ChromeDriver that responds to `--version`, such as the one whose path `install` prints, for that run. |
 | `Looks like you launched a headed browser without having a XServer running` | A browser with a window started on Linux without an X server, such as in a container. The message is Playwright's. | Run Pest under `xvfb-run`, or without `headed()`, `--headed`, `--debug` and `debug()`. |
@@ -459,14 +461,14 @@ The table below decides each behavior it names. This question decides any other:
 |---|---|
 | A pest-plugin-browser test runs here unchanged, for each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that is not out of scope, within the limits that the [rules for tests](#rules-for-tests) name | in |
 | With Laravel, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. Without Laravel, there is no app server. | in |
-| Each problem of the original in [why this exists](#why-this-exists) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
+| Each problem of the original in the rule tables of [how it works](#how-it-works) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
 | The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`, with its own environment variables, such as `CDP_BROWSER_PATH` and `CDP_BROWSER_LOCK_TIMEOUT`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
 | A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `httpServer()`, `inFirefox()` and `inSafari()`. | out |
 | A Laravel binding: a service provider, a config file or package discovery. `tests/Pest.php` sets everything. | out |
 | A driver for an app other than Laravel, such as Symfony | out |
-| The methods of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()` or `Playwright::browser()->launch()`: the [pest-plugin-browser API](#pest-plugin-browser-api) does not list them, although the API locks do. A method that is missing here fails with PHP's `Call to undefined method`. The methods that are there are `@internal` and can change in any release. | out |
+| The methods of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()` or `Playwright::browser()->launch()`: the [pest-plugin-browser API](#pest-plugin-browser-api) does not name their classes, although the API locks list them. A method that is missing here fails with PHP's `Call to undefined method`. The methods that are there are `@internal` and can change in any release. | out |
 | `Playwright\Client`: this package has no Node server and no client for its protocol. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
 | `Execution`, `BrowserAlreadyClosedException`, `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that loads one fails with `Class … not found`, and a `catch` of one catches nothing. | out |
 | The option `clientCertificates` of `visit()`: Playwright sends the requests through a TLS proxy of its own in Node. A list with a certificate throws a `NotImplementedException` that names this section; an empty list sends nothing, as in Playwright. | out |
@@ -496,7 +498,6 @@ documentation and source; [measurements](#measurements) compares the time and me
 | The page sees `RefreshDatabase` | yes | no: "your Dusk tests should never use the `RefreshDatabase` trait" | yes | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [A test with Laravel](#a-test-with-laravel) |
 | API | pest-plugin-browser's | Dusk's | pest-plugin-browser's | [pest-plugin-browser API](#pest-plugin-browser-api), [Dusk docs](https://laravel.com/docs/13.x/dusk) |
 | Browsers | Chrome, Firefox, Safari | Chrome; another one through a Selenium server | Chrome and Chromium | [Pest docs](https://pestphp.com/docs/browser-testing), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Scope](#scope) |
-| Left after the demo on Debian | nothing; 5.3.0 starts the Node server with `exec` through the shell | not measured | nothing | [Measurements](#measurements), [PlaywrightNpmServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Servers/PlaywrightNpmServer.php) |
 
 ## Measurements
 
@@ -541,13 +542,10 @@ below that of the original, in 1 or in 4 processes.
 Both stacks run the same Chrome: the Chrome for Testing that Playwright installs, which
 [`demo/app/cdp/.chrome-version`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/demo/app/cdp/.chrome-version)
 pins for this package; `measure.php` stops when the two Chromes differ. Playwright runs on a Node
-LTS release that [Playwright's docs](https://playwright.dev/docs/intro) list. The memory medians
-differ by 208 MB in 1 process and by 193 MB in 4. In 4 processes, the samples give these medians:
-Chrome 15.5 s and 432 MB with Playwright, 8.6 s and 403 MB with this package; Node 3.9 s and
-198 MB; PHP 2.1 s and 133 MB with Playwright, 1.6 s and 166 MB with this package. The medians of
-the parts do not add up exactly to the median of the sum. After
-one more run of the original in 1 process, a check watched the Node server for 30 s after Pest had
-ended. The Node server ended within 1 s: 5.3.0 fixed the case of dash in [B5](#browser-process).
+LTS release that [Playwright's docs](https://playwright.dev/docs/intro) list. `measure.txt` splits
+each median between Chrome, Node and PHP. After one more run of the original in 1 process, a
+check watched the Node server for 30 s after Pest had ended. The Node server ended within 1 s:
+5.3.0 fixed the case of dash in [B5](#browser-process).
 
 ## Configuration
 
@@ -650,14 +648,17 @@ for Pest 4 and
 for Pest 5, each from the release that its first line names. The package has each of these
 methods, except `Configuration::httpServer()`, `inFirefox()` and `inSafari()`, which are out of
 [scope](#scope) and throw a `NotImplementedException` that names it. A test compares both locks
-with the classes of the package. Each method behaves as in the original and, below it, as in
-Playwright. This README describes only where the package differs.
+with the classes of the package. [Scope](#scope) names what else is out, such as the methods of
+the object that `page()` returns. Each method behaves as in the original 5.3.0, also on Pest 4, and
+each layer below it as the first of its [peers](#peers) with a rule for the case. Where the package
+differs, this README says so and gives the reason.
 
 `Configuration` is what `pest()->browser()` returns, `Browsable::visit()` is `visit()`, and
 `PendingAwaitablePage` is what `visit()` returns. `Webpage` takes each call on the page; `press()`
 is `click()`, as in the original.
 [Selectors, actions and screenshots](#selectors-actions-and-screenshots) describes the selectors
-of its methods and where the methods differ from 5.3.0, and [page context](#page-context) the
+of its methods, and [differences on purpose](#differences-on-purpose) where the methods differ from
+5.3.0, and [page context](#page-context) the
 settings of a page.
 
 ### Livewire
@@ -725,9 +726,10 @@ both, and a project that asks for 5.4 gets a conflict from Composer, not a missi
 
 The public API is each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that the
 package has, `Support\Selector`, and the settings of this package: `Chromium`, `Limits`,
-`Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`, `Configuration` and
-`Playwright` carry `@internal`, but their methods of that API are public all the same. Everything
-else is `@internal` and can change in any release.
+`Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`, `Configuration`,
+`Playwright` and the enums and exceptions of that API carry `@internal`, as in 5.3.0, where
+`Enums\City` lacks it; what that API takes, returns and throws of them is public all the same.
+Everything else is `@internal` and can change in any release.
 
 ### Page context
 
@@ -889,9 +891,9 @@ time to this package; this repository cannot repeat them:
 | `--enable-features=CDPScreenshotNewSurface` | Takes a screenshot from a new surface, so it does not wait for more frames. | A screenshot takes less time, as with pest-plugin-browser. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromiumSwitches.ts |
 | `--no-sandbox` | Starts the renderers without Chrome's sandbox. Most containers give Chrome no user namespace for it. | On Linux only, where most containers give Chrome no user namespace for its sandbox. Playwright sets it on every platform unless `chromiumSandbox` is true; on macOS, the package leaves it out to close a security hole, so `chrome-headless-shell` starts with its sandbox and renders. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromium.ts |
 
-With `headed()`, `--headed` or `--debug`, the browser starts without `--headless`,
-`--hide-scrollbars`, `--mute-audio` and `--blink-settings`, because Playwright sets these four only
-for a browser without a window.
+With `headed()`, `--headed`, `--debug` or a test with `debug()`, the browser starts without
+`--headless`, `--hide-scrollbars`, `--mute-audio` and `--blink-settings`, because Playwright sets
+these four only for a browser without a window.
 
 ### Differences on purpose
 
@@ -1033,11 +1035,12 @@ header that is neither the server's own address nor a host of the test.
   the cause of a failure.
 - **Broken PNG data.** Image data that is not a whole zlib stream fails with
   `The image data of the PNG is not a whole zlib stream.`, where pngjs gives the message of zlib in
-  Node. Reason: no Node, and PHP has no such message.
-- **Short PNG data.** Missing bytes of the image data read as zeros, as pngjs reads them for
-  [`tests/Fixtures/screenshots/pairs.json`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/screenshots/pairs.json);
-  so do missing bytes in `IHDR` or `tRNS`, where Node throws a `RangeError`. Reason: no Node, and
-  one result for each PNG.
+  Node. Reason: to run without Node.
+- **Short PNG data.** Missing bytes of the image data read as zeros, as pngjs reads them;
+  [`tests/Fixtures/screenshots/pairs.json`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/screenshots/pairs.json)
+  holds its results;
+  so do missing bytes in `IHDR` or `tRNS`, where Node throws a `RangeError`. Reason: to run without
+  Node.
 - **Diff view.** A comparison that fails with a diff writes the diff view and opens it with `--diff`
   ([selectors, actions and screenshots](#selectors-actions-and-screenshots)). 5.3.0 is meant to, but
   with Playwright 1.61 or later its client throws first, so it never writes the view and `--diff`
@@ -1237,9 +1240,9 @@ selector is strict: two matches fail it. These methods take several matches:
   original does.
 - `assertRadioNotSelected()` without a value reads each radio of the group.
 
-Each selector engine of Playwright works here, except `aria-template=`, which is out of
-[scope](#scope). CSS that Playwright's CSS parser does not take, such as a combinator at the end or
-a pseudo-element, fails with a `SyntaxError` in the browser's wording, such as
+Each selector engine of Playwright behaves here as in Playwright, except `aria-template=`, which
+is out of [scope](#scope). CSS that Playwright's CSS parser does not take, such as a combinator at
+the end or a pseudo-element, fails with a `SyntaxError` in the browser's wording, such as
 `'a >' is not a valid selector.` `Support\Selector` has each public method of the releases in the
 API locks and gives the same strings.
 
@@ -1248,12 +1251,12 @@ At the timeout, `click()` names what it waited for, such as
 `drag()` names the source as `The drag of` and the target as `The drop onto`.
 `back()` and `forward()` name the wait and the URL, such as
 ``The event `load` after back() did not happen within 5000 ms on http://127.0.0.1:8000/users``.
+Reason: to name the cause of a failure.
 An error that is not a failed expectation, such as a route that Laravel does not know, ends an
 assertion of the URL or the title at once.
 
 `waitForKey()`, and `wait()` without seconds, wait for a line on STDIN; at the end of STDIN, for
-example from `/dev/null`, the wait ends at once. `assertNoAccessibilityIssues()` gives `axe.run()`
-the timeout that `pest()->browser()->timeout()` sets, but at least 5000 ms.
+example from `/dev/null`, the wait ends at once.
 
 `chrome-headless-shell` runs a cross-site frame in the process of the page. Under site isolation,
 as in Chrome by default or with `--site-per-process`, the device scale factor goes to the page
@@ -1261,9 +1264,11 @@ only, as in Playwright, and some builds of Chrome then lay out such a frame at a
 the factor 2 of the default device. Pass `['deviceScaleFactor' => 1]` to `visit()` for the layout
 of the frame at its size.
 
-`assertScreenshotMatches()` waits for `networkidle`, which 5.3.0 asks for but never runs. A snapshot
+`assertScreenshotMatches()` and `assertNoAccessibilityIssues()` wait for `networkidle`, which 5.3.0
+asks for but never runs. Reason: a fault in the code of 5.3.0. A snapshot
 of 5.3.0 holds here, and one of this package holds in 5.3.0. The comparison runs in PHP with
-`ext-zlib` and reads each kind of PNG as pngjs does, with its messages. A comparison that would
+`ext-zlib` and reads each kind of PNG as pngjs does, with its messages, except those that
+[differences on purpose](#differences-on-purpose) names. A comparison that would
 not fit into the `memory_limit` fails before the decode and names the limit; it takes about 40
 bytes for each pixel of a screenshot of Chrome.
 
@@ -1322,7 +1327,7 @@ says.
   `chromium` and `chromedriver`, both together. See
   [Alpine and other musl systems](https://github.com/sorge-it/cdp-browser-installer#alpine-and-other-musl-systems).
 - `curl`, and `unzip` and `zipinfo` of Info-ZIP, to install the browser. macOS has them. On
-  Debian and Ubuntu since the 64-bit `time_t` transition, `deps` installs them.
+  Debian 13 and Ubuntu 24.04 or later, `deps` installs them.
 - No Node and no npm.
 - Laravel is optional. With Laravel, the package serves the app of the test to the browser. Without
   it, `visit()` takes a full URL. The suite runs with the lowest and the newest Laravel versions

@@ -4,27 +4,28 @@
 
 ### Changed
 
-- The README is shorter, in one file as before. No heading changes its name or its anchor; these
+- The README is shorter, still in one file. No heading changes its name or its anchor; these
   parts are removed or shortened:
   - [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api)
     has no table of methods. It names the classes of the API and the API locks, and the three
     methods out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
   - [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-    keeps only the selectors and what differs from pest-plugin-browser 5.3.0.
-  - [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-    gives one item for each difference, with its reason.
+    no longer describes what behaves as in pest-plugin-browser 5.3.0;
+    [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+    names where the methods differ, with the reason for each.
   - [Why this exists](https://github.com/sorge-it/pest-plugin-browser-cdp#why-this-exists) explains
     the known problems in a few sentences; the rule tables name each.
   - [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
-    has no table of the internal classes.
+    has no table of the internal classes and no longer names the filter of browser tests.
   - [Measurements](https://github.com/sorge-it/pest-plugin-browser-cdp#measurements) drops the
-    runs of a private app, and the
+    runs of a private app and the medians of Chrome, Node and PHP, which `demo/output/measure.txt`
+    holds. The
     [comparison](https://github.com/sorge-it/pest-plugin-browser-cdp#comparison-with-pest-plugin-browser-and-laravel-dusk)
     drops the rows of the demo, which the measurements show.
-  - The running text drops the versions of Playwright, Node, Chrome and Debian that change with
-    an update. The measurements point to `demo/output/measure.txt` for them, and
-    [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works) to
-    `THIRD-PARTY-NOTICES.md` for the releases of Playwright that the package ports.
+  - The running text drops the versions of Playwright, Node and Chrome and the system of the
+    measurements, which change with an update. Measurements points to `demo/output/measure.txt`
+    for them, and [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works)
+    to `THIRD-PARTY-NOTICES.md` for the releases of Playwright that the package ports.
 
 ## 0.2.0 - 2026-12-19
 
@@ -37,8 +38,6 @@
   timeout until a navigation of the page that they started has committed, as in Playwright
   1.65.1. So `assertDatabaseHas()` right after a form post finds its row.
   `noWaitAfter: true` skips the wait of a click.
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes it.
 - Each option of `visit()` is built or out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). An option out of scope, such
   as `recordVideo`, throws a `NotImplementedException` that names it and links
@@ -76,8 +75,7 @@
 
 - `select()`, `check()`, `uncheck()`, `radio()`, `clear()`, `append()`, `typeSlowly()`,
   `attach()` and `submit()` act on a form as in pest-plugin-browser 5.3.0, with Playwright's checks
-  and messages. [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes each.
+  and messages.
 - `keys()` takes each key of Playwright's US layout by its character, its name or its code,
   such as `@`, `F1` or `KeyA`, with the modifiers before a `+`, such as `Shift+Tab` or
   `ControlOrMeta+A`, as in Playwright. `typeSlowly()` types each character of the US layout with
@@ -89,9 +87,7 @@
   `assertEnabled()`, `assertDisabled()`, `assertButtonEnabled()`, `assertButtonDisabled()`,
   `assertFocused()` and `assertNotFocused()` assert its value or its state, as in
   pest-plugin-browser 5.3.0, with its messages and Playwright's semantics.
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes each, and
-  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where `assertIndeterminate()` and `assertRadioNotSelected()` differ from 5.3.0.
 - An element is disabled as in Playwright: `aria-disabled` counts for an element whose role takes
   it, and the nearest one of `true` or `false` decides, also across a shadow root. Each action
@@ -105,9 +101,7 @@
   `assertAttributeContains()`, `assertAttributeDoesntContain()`, `assertAriaAttribute()`,
   `assertDataAttribute()` and `assertScript()` assert the content of the page or of an element, as
   in pest-plugin-browser 5.3.0, with its messages and Playwright's semantics.
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes each, and
-  [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where `assertCount()` and `assertScript()` differ from 5.3.0.
 - Each Playwright 1.65.1 selector engine finds elements as in Playwright: Playwright's
   pseudo-classes in CSS, such as `:has-text()`, `:visible` and `:near()`, `xpath=`, `text=`, `id=`,
@@ -117,8 +111,6 @@
   its message: a method that runs once, such as `click()`, at once, and any other method of the
   page after the timeout, as the original does. `aria-template=` is out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes each.
 - `fill()` and the read of a checked state take the implicit role of an element, such as the
   `columnheader` role of a `th`, for `aria-readonly` and `aria-checked`, as Playwright does.
 - `assertUrlIs()`, `assertPathBeginsWith()`, `assertPathContains()`, `assertPathEndsWith()`,
@@ -128,8 +120,6 @@
   `assertQueryStringMissing()`, `assertRoute()`, `assertTitle()` and `assertTitleContains()` assert
   the URL and the title of the page, as in pest-plugin-browser 5.3.0, with its messages, and each
   is repeated until it holds.
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes each.
 - `back()` and `forward()` go through the history of the page as `goBack()` and `goForward()` of
   Playwright do: to another document, they wait for its `load` event, also when an `iframe` in it
   has its document first, and at the start or the end of the history they stay on the page. After a
@@ -143,8 +133,6 @@
   without seconds work as in pest-plugin-browser 5.3.0, with the mouse and the keyboard of
   Playwright: `drag()` gets HTML drag events from Chrome, and the waits for a key let the app
   answer the page.
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes each.
 - `withinFrame()` runs its callback in the frame of an `iframe`, same-site or cross-site, as in
   pest-plugin-browser 5.3.0. A click and a drag reach an element at its point on the page; the
   keys go to the focused element of the frame. Each frame keeps its own JavaScript errors
@@ -153,8 +141,6 @@
   [differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   says. A selector takes `internal:control=enter-frame` and `internal:control=any-frame`, as in
   Playwright 1.65.1.
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes each.
 - `withCookie()` and `withCookies()` set cookies before the page opens, so the first request sends
   them, with Playwright's cookie fields, checks and messages.
   [Page context](https://github.com/sorge-it/pest-plugin-browser-cdp#page-context)
@@ -210,8 +196,6 @@
   messages: the console logs of the tab since `visit()`, also before a navigation, then its
   JavaScript errors, and each image that is broken after `load`. Each is repeated until it holds
   or the timeout has passed.
-  [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
-  describes each.
 - `assertNoAccessibilityIssues()` checks the page and each frame inside it with axe-core 4.10.3, as
   in pest-plugin-browser 5.3.0, with its levels and its report. axe-core comes into the page with
   the assertion only. The package has `Pest\Browser\Enums\AccessibilityIssueLevel` and
@@ -308,8 +292,6 @@
   names where the page of the component differs from 5.3.0.
 - A test is a browser test when its first call of `visit(` follows whitespace, `(`, `,` or `:`, as
   in pest-plugin-browser 5.3.0, so a test with `expect(visit('/'))` is a browser test too.
-  [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
-  names the filter.
 - [Rules for tests](https://github.com/sorge-it/pest-plugin-browser-cdp#rules-for-tests) warns
   about reading, right after an action, a state that the page sets in a later frame or task, and
   shows an assertion that waits for it.

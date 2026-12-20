@@ -16,11 +16,12 @@ use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 use SorgeIt\PestPluginBrowserCdp\Support\Url;
 
 /**
- * The methods of pest-plugin-browser that the class of the same name here has.
+ * The public methods of the class of this name here, static ones as `static name`, as the API
+ * locks of pest-plugin-browser write them.
  *
  * @return list<string>
  */
-function built(string $class): array
+function publicMethods(string $class): array
 {
     $ours = 'SorgeIt\\PestPluginBrowserCdp\\'.$class;
 
@@ -28,12 +29,10 @@ function built(string $class): array
         return [];
     }
 
-    $names = array_map(
+    return array_map(
         static fn (ReflectionMethod $method): string => ($method->isStatic() ? 'static ' : '').$method->getName(),
         new ReflectionClass($ours)->getMethods(ReflectionMethod::IS_PUBLIC),
     );
-
-    return array_values(array_intersect(PestPluginBrowser::METHODS[$class], $names));
 }
 
 it('names the section Scope of the README in the message of a usage out of scope', function (): void {
@@ -42,10 +41,10 @@ it('names the section Scope of the README in the message of a usage out of scope
 });
 
 it('marks each class @internal but the public ones of pest-plugin-browser and the settings of this package', function (): void {
-    // As pest-plugin-browser 4.3.1, whose `Api` classes and `Support\Selector` are not internal.
+    // As pest-plugin-browser 4.3.1, whose `Api` classes, `Enums\City` and `Support\Selector` are not internal.
     $public = [
         'Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\Livewire', 'Api\On',
-        'Api\PendingAwaitablePage', 'Api\TestableLivewire', 'Api\Webpage', 'Support\Selector',
+        'Api\PendingAwaitablePage', 'Api\TestableLivewire', 'Api\Webpage', 'Enums\City', 'Support\Selector',
         'Chromium', 'Limits', 'Profiles\Flag', 'Profiles\Minimal', 'Profiles\Profile',
     ];
     $unmarked = [];
@@ -196,30 +195,38 @@ it('opens a full URL as given and a host without a scheme with https, as pest-pl
         ->and(Url::from('example.org/a'))->toBe('https://example.org/a');
 });
 
-it('lists each method of pest-plugin-browser in the README with its state', function (): void {
-    $readme = (string) file_get_contents(__DIR__.'/../../README.md');
-    preg_match_all('/^\| `([A-Za-z\\\\]+)::([A-Za-z0-9]+)\(\)` \| (built|out of scope) \|$/m', $readme, $rows, PREG_SET_ORDER);
-    $listed = [];
+it('has each method that the API locks hold for the classes of the API, but those out of scope, as the README says', function (): void {
+    $missing = [];
 
-    foreach ($rows as [, $class, $method, $state]) {
-        $listed[$class.'::'.$method] = $state;
-    }
-
-    $expected = [];
-
-    foreach (PestPluginBrowser::METHODS as $class => $methods) {
-        $built = built($class);
-
-        foreach ($methods as $method) {
-            $short = substr($class, (int) strrpos('\\'.$class, '\\'));
-            $expected[$short.'::'.str_replace('static ', '', $method)] = match (true) {
-                in_array($method, $built, true) => 'built',
-                in_array($method, PestPluginBrowser::OUT_OF_SCOPE[$class] ?? [], true) => 'out of scope',
-                // A state that the README does not have: each method is built or out of scope.
-                default => 'missing',
-            };
+    foreach ([4, 5] as $major) {
+        foreach (array_intersect_key(apiLock($major)[3], PestPluginBrowser::METHODS) as $class => $methods) {
+            foreach (array_diff($methods, publicMethods($class)) as $method) {
+                $missing[] = $class.'::'.$method;
+            }
         }
     }
 
-    expect($listed)->toBe($expected);
+    $outOfScope = [];
+
+    foreach (PestPluginBrowser::OUT_OF_SCOPE as $class => $methods) {
+        foreach ($methods as $method) {
+            $outOfScope[] = $class.'::'.$method;
+        }
+    }
+
+    preg_match('/^## pest-plugin-browser API\n(.*?)^#/ms', (string) file_get_contents(__DIR__.'/../../README.md'), $section);
+    $text = (string) preg_replace('/\s+/', ' ', $section[1] ?? '');
+
+    $missing = array_values(array_unique($missing));
+    sort($missing);
+    sort($outOfScope);
+
+    expect($missing)->toBe($outOfScope)
+        ->and($text)->toContain(
+            '[`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)',
+            '[`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)',
+            'except `Configuration::httpServer()`, `inFirefox()` and `inSafari()`, which are out of [scope](#scope)',
+            ...array_map(static fn (string $class): string => '`'.$class.'`', array_keys(PestPluginBrowser::METHODS)),
+        )
+        ->and(PestPluginBrowser::OUT_OF_SCOPE)->toBe(['Configuration' => ['httpServer', 'inFirefox', 'inSafari']]);
 });

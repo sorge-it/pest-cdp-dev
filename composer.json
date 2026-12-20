@@ -1,6 +1,6 @@
 {
     "name": "sorge-it/pest-plugin-browser-cdp",
-    "description": "Pest browser tests without Node or Playwright, in less wall time and CPU time than pest-plugin-browser with Playwright for the same demo tests: PHP drives Chrome or Chromium over the Chrome DevTools Protocol. Replaces pest-plugin-browser 4.x and 5.x up to 5.3.x, on PHP 8.4 or later, on macOS or Linux.",
+    "description": "Pest browser tests without Node or Playwright, in less wall time and CPU time than pest-plugin-browser for the same demo tests: PHP drives Chrome or Chromium over the Chrome DevTools Protocol. Replaces pest-plugin-browser 4.x and 5.x up to 5.3.x, on Pest 4.4+ or 5, PHP 8.4+, macOS or Linux.",
     "type": "library",
     "license": "(MIT AND Apache-2.0 AND MPL-2.0 AND ISC)",
     "keywords": ["pest", "pest-plugin", "pest-plugin-browser", "browser-testing", "e2e-testing", "coding-agents", "testing", "cdp", "chrome-devtools-protocol", "chrome", "headless-chrome", "chrome-headless-shell", "chromium", "playwright", "laravel", "php", "pestphp", "chrome-for-testing"],

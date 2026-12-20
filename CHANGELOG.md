@@ -1,21 +1,45 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The README is shorter, in one file as before. No heading changes its name or its anchor; these
+  parts are removed or shortened:
+  - [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api)
+    has no table of methods. It names the classes of the API and the API locks, and the three
+    methods out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
+  - [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
+    keeps only the selectors and what differs from pest-plugin-browser 5.3.0.
+  - [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+    gives one item for each difference, with its reason.
+  - [Why this exists](https://github.com/sorge-it/pest-plugin-browser-cdp#why-this-exists) explains
+    the known problems in a few sentences; the rule tables name each.
+  - [Classes and aliases](https://github.com/sorge-it/pest-plugin-browser-cdp#classes-and-aliases)
+    has no table of the internal classes.
+  - [Measurements](https://github.com/sorge-it/pest-plugin-browser-cdp#measurements) drops the
+    runs of a private app, and the
+    [comparison](https://github.com/sorge-it/pest-plugin-browser-cdp#comparison-with-pest-plugin-browser-and-laravel-dusk)
+    drops the rows of the demo, which the measurements show.
+  - The running text drops the versions of Playwright, Node, Chrome and Debian that change with
+    an update. The measurements point to `demo/output/measure.txt` for them, and
+    [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works) to
+    `THIRD-PARTY-NOTICES.md` for the releases of Playwright that the package ports.
+
 ## 0.2.0 - 2026-12-19
 
 ### Changed
 
 - Every method of the
   [pest-plugin-browser API](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api)
-  is built, or out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). Methods
-  no longer throw ``… is not built in pest-plugin-browser-cdp yet``, and the README drops the
-  section "What it does not do yet".
+  is built, or out of [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 - A click, such as `click()`, `press()` or `submit()`, and each key of `keys()` wait within their
   timeout until a navigation of the page that they started has committed, as in Playwright
   1.65.1. So `assertDatabaseHas()` right after a form post finds its row.
   `noWaitAfter: true` skips the wait of a click.
   [Selectors, actions and screenshots](https://github.com/sorge-it/pest-plugin-browser-cdp#selectors-actions-and-screenshots)
   describes it.
-- An option of `visit()` no longer throws ``… is not built``: each option is built or out of
+- Each option of `visit()` is built or out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). An option out of scope, such
   as `recordVideo`, throws a `NotImplementedException` that names it and links
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
@@ -293,9 +317,7 @@
 ## 0.1.1 - 2026-12-11
 
 - The README, CONTRIBUTING and the description in `composer.json` describe the package as it is
-  meant to be. A section on what it does not do yet
-  and the column State of [the API table](https://github.com/sorge-it/pest-plugin-browser-cdp#pest-plugin-browser-api)
-  name what is missing.
+  meant to be.
 
 ## 0.1.0 - 2026-12-11 (withdrawn)
 

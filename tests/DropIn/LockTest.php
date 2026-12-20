@@ -30,35 +30,6 @@ const NOT_LISTED = [
 ];
 
 /**
- * The version and commit of a lock of pest-plugin-browser, its names, and the methods by class.
- *
- * @return array{string, string, list<string>, array<string, list<string>>}
- */
-function apiLock(int $major): array
-{
-    $lines = file(__DIR__.'/../Fixtures/pest-plugin-browser-'.$major.'.lock', FILE_IGNORE_NEW_LINES) ?: [];
-
-    if (preg_match('/^# pest-plugin-browser v(\S+) at ([0-9a-f]{40}) \(\d{4}-\d{2}-\d{2}\)$/', (string) array_shift($lines), $head) !== 1) {
-        throw new UnexpectedValueException(sprintf('The lock of %d.x names no version and commit in its first line.', $major));
-    }
-
-    $names = [];
-    $methods = [];
-
-    foreach ($lines as $line) {
-        if (preg_match('/^(?:class|trait|interface|enum) (\S+)$/', $line, $name) === 1) {
-            $names[] = $name[1];
-        } elseif (preg_match('/^method (\S+) ((?:static )?\w+)$/', $line, $method) === 1) {
-            $methods[$method[1]][] = $method[2];
-        } elseif (preg_match('/^uses \S+ \S+$/', $line) !== 1) {
-            throw new UnexpectedValueException(sprintf('The lock of %d.x has a line that is not a name, a method or a trait of another package: "%s"', $major, $line));
-        }
-    }
-
-    return [$head[1], $head[2], $names, $methods];
-}
-
-/**
  * Each list of both locks together, sorted and without duplicates.
  *
  * @param  list<list<string>>  $lists

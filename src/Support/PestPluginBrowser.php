@@ -6,7 +6,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Support;
 
 /**
  * The public methods of pest-plugin-browser, read from the versions below: those of the last 4.x
- * for Pest 4, and those that the last 5.x adds for Pest 5. The README lists each with its state.
+ * for Pest 4, and those that the last 5.x adds for Pest 5. The README names the ones out of scope.
  *
  * @internal
  */

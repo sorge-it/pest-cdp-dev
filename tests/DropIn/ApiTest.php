@@ -44,7 +44,7 @@ it('marks each class @internal but the public ones of pest-plugin-browser and th
     // As pest-plugin-browser 4.3.1, whose `Api` classes and `Support\Selector` are not internal.
     $public = [
         'Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\Livewire', 'Api\On',
-        'Api\PendingAwaitablePage', 'Api\TestableLivewire', 'Api\Webpage', 'Support\Selector',
+        'Api\PendingAwaitablePage', 'Api\TestableLivewire', 'Api\Webpage', 'Enums\City', 'Support\Selector',
         'Chromium', 'Limits', 'Profiles\Flag', 'Profiles\Minimal', 'Profiles\Profile',
     ];
     $unmarked = [];

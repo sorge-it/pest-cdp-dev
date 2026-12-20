@@ -344,7 +344,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Leave out the settings of `pest()->browser()`, the options of `visit()` and the selector engines that [scope](#scope) marks `out` | The call throws a `NotImplementedException` that names the section Scope. |
 | Let Pest run `tests/Browser`, as step 5 of [installation](#installation) says | `vendor/bin/pest` passes and runs no browser test. |
 | With Laravel, let each browser test extend your `TestCase`, as step 5 says | The test fails before `visit('/dashboard')` or at the first call after it: the path needs the Laravel app of the test. |
-| Give each method with a selector, such as `click()`, the whole text of an element, `@name`, an `id`, a `name`, or a Playwright selector that matches one element, such as CSS or `role=button[name="Save"]`. To take one of several matches, add `>> nth=N` to a Playwright selector, such as `role=button[name="Delete"] >> nth=1`. [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()` | A Playwright selector that matches two elements fails, and a substring of an element's text matches nothing. |
+| Give each method with a selector, such as `click()`, the whole text of an element, `@name` for `data-testid` or `data-test`, an `id`, a `name`, or a Playwright selector that matches one element, such as CSS or `role=button[name="Save"]`. To take one of several matches, add `>> nth=N` to a Playwright selector, such as `role=button[name="Delete"] >> nth=1`. [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()` | A Playwright selector that matches two elements fails, and a substring of an element's text matches nothing. |
 | Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector that starts with `#`, `.` or `[` is a Playwright selector, such as CSS. So is one that holds one of `[ ] # > + ~ : * \| ^ , = ( )`, or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does. Write `text="Delete (3)"` for a text with one of these characters; it finds an element that holds that text itself, not in a child element | `button` or `nav a` is read as an `id`, a `name` or the text of an element. Then `click()` waits until the timeout; for a single word such as `button`, it names `:root button` when the tag matches a visible element. `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as a Playwright selector, and so is a text with one of these characters, such as `Delete (3)`. |
 | Give `withHost()` a name below `.localhost`, such as `app.localhost`, or a name that DNS or `/etc/hosts` resolves to `127.0.0.1` | The page does not open: the browser names `net::ERR_NAME_NOT_RESOLVED`. |
 | Build your assets before the run, for example with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
@@ -408,8 +408,8 @@ Search for a part of the message:
 
 ## When to use it and when not to
 
-Use it for browser tests that use pest-plugin-browser's API on Pest 4 (4.4 or later) or Pest 5, where
-Chrome is enough and the CI or Docker image should not need Node.
+Use it for browser tests that use pest-plugin-browser's API on Pest 4 (4.4 or later) or Pest 5,
+where Chrome is enough and the CI or Docker image should not need Node.
 
 Do not use it for:
 
@@ -689,7 +689,7 @@ always uses Dusk. The package does not require livewire/livewire. As in 5.3.0, a
 the original or Playwright; [browser flags](#browser-flags) names P1 to P4, and [limits](#limits)
 the limits of a page. The rule tables, from [app server](#app-server) to
 [browser connection](#browser-connection), list each solved problem with its test. [Peers](#peers)
-says which project decides a behavior. Where this README compares the package with Playwright, it
+says which project decides a behavior. Where How it works compares the package with Playwright, it
 means the releases whose code the package ports;
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) names the tag for each file.
 
@@ -726,11 +726,11 @@ The code lives in the namespace `SorgeIt\PestPluginBrowserCdp`. When Composer lo
 both, and a project that asks for 5.4 gets a conflict from Composer, not a missing method.
 
 The public API is each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that the
-package has, `Support\Selector`, and the settings of this package: `Chromium`, `Limits`,
-`Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`, `Configuration`,
-`Playwright` and the enums and exceptions of that API carry `@internal`; 5.3.0 marks all of them but
-`Enums\City`. Where that API takes, returns or throws them, they are public as types; their methods
-are `@internal`. Everything else is `@internal` and can change in any release.
+package has, `Support\Selector`, `Enums\City`, and the settings of this package: `Chromium`,
+`Limits`, `Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`, `Configuration`,
+`Playwright` and the other enums and the exceptions of that API carry `@internal`, as in 5.3.0.
+Where that API takes, returns or throws them, they are public as types; their methods are
+`@internal`. Everything else is `@internal` and can change in any release.
 
 ### Page context
 
@@ -825,8 +825,8 @@ wins over each setting of the chain.
   runs and sees its globals, or, with `'contentScript' => true`, in the isolated world of the
   locator. A name that Playwright keeps, such as `css`, fails with its message. `strictSelectors`,
   `testIdAttributeName` and `baseURL` have no effect on the calls of 5.3.0, as in Playwright: 5.3.0
-  sends the strictness of each locator, names `data-testid` itself for `@`, and gives the
-  navigation a full URL.
+  sends the strictness of each locator, names `data-testid` and `data-test` itself for `@`, and
+  gives the navigation a full URL.
 
 ### Browser flags
 
@@ -973,9 +973,9 @@ header that is neither the server's own address nor a host of the test, and the 
   temporary file. Reason: to save memory.
 - **Slow scripts.** `script()` and `assertScript()` do not retry a script that the browser did not
   answer in time: each attempt has the time that [R2](#calls-and-retries) gives, and a script that
-  throws gets one last attempt after a timeout over 1000 ms. 5.3.0 gives each attempt the time that
-  is left and runs a slow script again, so a script with a side effect, such as a `fetch()` that
-  posts, runs twice for one slow response. Reason: a fault in the code of 5.3.0.
+  throws gets one last attempt after a timeout over 1000 ms, as in 5.3.0. 5.3.0 gives each attempt
+  the time that is left and runs a slow script again, so a script with a side effect, such as a
+  `fetch()` that posts, runs twice for one slow response. Reason: a fault in the code of 5.3.0.
 - **Failed reads.** When the last attempt of an assertion other than `assertScript()` gets no
   response, the failure reports the message of the attempt before, not the timeout. Reason: to name
   the cause of a failure.
@@ -1184,7 +1184,8 @@ On the calls that are retried:
   `hover()` are retried, as in 4.3.1 and 5.3.0, also after the action fails, such as `check()` of
   an element that is not a checkbox. pest-plugin-browser #302 and #227 propose taking `fill()`
   and `type()` out of the retries.
-- In this package, an attempt that timed out is not retried. Instead, each check in the wait of
+- In this package, an attempt that timed out is not retried, where 5.3.0 makes one last attempt:
+  the page may have run the call, and a retry would run it twice. Instead, each check in the wait of
   `fill()`, `type()`, `clear()`, `select()`, `check()`, `uncheck()`, `attach()` and `hover()`
   guesses the `id`, the `name` or the text again, as each attempt of the original does. The same
   holds for `value()`, `text()`, `attribute()` and the assertions that wait on the value, the

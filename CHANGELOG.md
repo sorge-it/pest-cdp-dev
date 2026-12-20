@@ -31,6 +31,7 @@
     to `demo/output/measure.txt` for them, and [How it works](https://github.com/sorge-it/pest-plugin-browser-cdp#how-it-works)
     to `THIRD-PARTY-NOTICES.md` for the releases of Playwright that the package ports.
 - The description in `composer.json` is shorter than 300 characters, so Packagist shows it whole.
+- `Enums\City` no longer carries `@internal`, as in pest-plugin-browser 5.3.0.
 
 ## 0.2.0 - 2026-12-20
 
@@ -301,7 +302,7 @@
 
 ## 0.1.1 - 2026-12-11
 
-- The README, CONTRIBUTING and the description in `composer.json` describe the package as it is.
+- The README, CONTRIBUTING and the description in `composer.json` are reworded.
 
 ## 0.1.0 - 2026-12-11 (withdrawn)
 

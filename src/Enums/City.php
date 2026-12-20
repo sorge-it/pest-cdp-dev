@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Enums;
 
 /**
- * The cities of `from()` in pest-plugin-browser, each with its timezone, locale and position.
- *
- * @internal
+ * The cities of `from()` in pest-plugin-browser, each with its timezone, locale and position. Public,
+ * as in 5.3.0.
  */
 enum City: string
 {

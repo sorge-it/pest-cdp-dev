@@ -8,6 +8,7 @@
 /.gitattributes export-ignore
 /.gitignore export-ignore
 /composer.lock export-ignore
+/context7.json export-ignore
 /phpstan.neon export-ignore
 /phpunit.xml export-ignore
 /pint.json export-ignore

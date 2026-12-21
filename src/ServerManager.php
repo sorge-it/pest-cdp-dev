@@ -76,9 +76,7 @@ final class ServerManager
         return $this->nullable ??= new NullableHttpServer;
     }
 
-    /**
-     * The server in this process that the wait loops serve, once one runs.
-     */
+    /** The server in this process that the wait loops serve, once one runs. */
     public function served(): ?Server
     {
         $http = $this->factory instanceof Closure ? $this->own : $this->laravel;
@@ -102,9 +100,7 @@ final class ServerManager
         }
     }
 
-    /**
-     * Stops each server, at the end of the run.
-     */
+    /** Stops each server, at the end of the run. */
     public function close(): void
     {
         try {

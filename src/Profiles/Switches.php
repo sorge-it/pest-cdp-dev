@@ -31,9 +31,7 @@ final class Switches
      */
     public const array HEADLESS = ['--headless', '--hide-scrollbars', '--mute-audio', '--blink-settings'];
 
-    /**
-     * @var array<string, array{string, string}> the argument => what it does, its source
-     */
+    /** @var array<string, array{string, string}> the argument => what it does, its source */
     private const array SWITCHES = [
         '--headless' => ['Starts the browser without a window. `chrome-headless-shell` has none in any case.', self::PLAYWRIGHT_LAUNCH],
         '--hide-scrollbars' => ['Draws no scrollbars, so a screenshot shows only the page.', self::PLAYWRIGHT_LAUNCH],

@@ -11,9 +11,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Support;
  */
 final class Step
 {
-    /**
-     * The longest text of an argument in a title; a longer one ends with `…`.
-     */
+    /** The longest text of an argument in a title; a longer one ends with `…`. */
     private const int MAX_ARGUMENT_LENGTH = 60;
 
     /**

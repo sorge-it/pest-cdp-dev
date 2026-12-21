@@ -16,9 +16,7 @@ enum BrowserType: string
     case FIREFOX = 'firefox';
     case SAFARI = 'safari';
 
-    /**
-     * The name of the browser type in Playwright.
-     */
+    /** The name of the browser type in Playwright. */
     public function toPlaywrightName(): string
     {
         return match ($this) {

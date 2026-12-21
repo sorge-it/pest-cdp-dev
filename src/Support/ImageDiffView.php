@@ -33,9 +33,7 @@ final class ImageDiffView
         .compare input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
         CSS;
 
-    /**
-     * The page with the PNG files in base64, as `generate()` of pest-plugin-browser.
-     */
+    /** The page with the PNG files in base64, as `generate()` of pest-plugin-browser. */
     public static function generate(string $expected, string $actual, string $diff, string $title): string
     {
         $title = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE);

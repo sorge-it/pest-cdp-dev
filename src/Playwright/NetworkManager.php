@@ -31,9 +31,7 @@ final class NetworkManager
      */
     private const array NETWORK = ['Network.enable', ['maxPostDataSize' => 1]];
 
-    /**
-     * The body of each request of the page of the storage state, as Playwright fulfills it.
-     */
+    /** The body of each request of the page of the storage state, as Playwright fulfills it. */
     private const string BLANK = '<html></html>';
 
     /**
@@ -187,9 +185,7 @@ final class NetworkManager
         return ['Network.emulateNetworkConditions', ['offline' => $this->offline, 'latency' => 0, 'downloadThroughput' => -1, 'uploadThroughput' => -1]];
     }
 
-    /**
-     * As `headersArrayToObject()`, for a page after `mergeHeaders()`.
-     */
+    /** As `headersArrayToObject()`, for a page after `mergeHeaders()`. */
     private function headerObject(bool $merged): stdClass
     {
         $headers = [];

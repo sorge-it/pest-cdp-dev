@@ -12,14 +12,10 @@ namespace SorgeIt\PestPluginBrowserCdp\Support;
  */
 final class PestPluginBrowser
 {
-    /**
-     * @var list<string>
-     */
+    /** @var list<string> */
     public const array VERSIONS = ['4.3.1', '5.3.0'];
 
-    /**
-     * @var array<string, list<string>> class below `SorgeIt\PestPluginBrowserCdp` => methods, static ones as `static name`
-     */
+    /** @var array<string, list<string>> class below `SorgeIt\PestPluginBrowserCdp` => methods, static ones as `static name` */
     public const array METHODS = [
         'Api\ArrayablePendingAwaitablePage' => ['count', 'getIterator', 'offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset'],
         'Api\AwaitableWebpage' => ['page'],

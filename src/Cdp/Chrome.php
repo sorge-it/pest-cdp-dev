@@ -22,9 +22,7 @@ use Throwable;
  */
 final class Chrome
 {
-    /**
-     * The bytes of the end of the error output that the message of a failed start shows.
-     */
+    /** The bytes of the end of the error output that the message of a failed start shows. */
     private const int LOGS = 4_096;
 
     /**
@@ -223,9 +221,7 @@ final class Chrome
         return ! $this->closed && $this->connection->isConnected() && proc_get_status($this->process)['running'];
     }
 
-    /**
-     * The user data directory, which goes with the browser.
-     */
+    /** The user data directory, which goes with the browser. */
     public function profile(): string
     {
         return $this->profile;
@@ -236,9 +232,7 @@ final class Chrome
         return $this->pid;
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     public function arguments(): array
     {
         return $this->arguments;
@@ -262,9 +256,7 @@ final class Chrome
         }
     }
 
-    /**
-     * Ends the browser, kills it after 5 s, and removes its profile. A second call does nothing.
-     */
+    /** Ends the browser, kills it after 5 s, and removes its profile. A second call does nothing. */
     public function close(): void
     {
         if ($this->closed || posix_getpid() !== $this->owner) {

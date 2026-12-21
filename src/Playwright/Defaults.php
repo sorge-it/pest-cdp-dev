@@ -27,9 +27,7 @@ final class Defaults
         self::$callTimeout = $timeout;
     }
 
-    /**
-     * The timeout of each call to the browser; 0, which means no timeout in Playwright, is a day.
-     */
+    /** The timeout of each call to the browser; 0, which means no timeout in Playwright, is a day. */
     public static function callTimeout(): int
     {
         return self::$callTimeout > 0 ? self::$callTimeout : self::NO_TIMEOUT;

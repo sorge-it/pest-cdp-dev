@@ -59,9 +59,7 @@ final class Validator
         return is_string($value) ? $value : throw self::invalid(sprintf('%s: expected string, got %s', $path, self::type($value)));
     }
 
-    /**
-     * A buffer, which the protocol carries in base64.
-     */
+    /** A buffer, which the protocol carries in base64. */
     public static function binary(mixed $value, string $path): string
     {
         return is_string($value) ? $value : throw self::invalid(sprintf('%s: expected base64-encoded buffer, got %s', $path, self::type($value)));
@@ -89,9 +87,7 @@ final class Validator
         return is_int($value) || floor($value) === $value ? (int) $value : throw self::invalid(sprintf('%s: expected integer, got float %s', $path, $value));
     }
 
-    /**
-     * @param  list<string>  $values
-     */
+    /** @param  list<string>  $values */
     public static function enum(mixed $value, string $path, array $values): string
     {
         return is_string($value) && in_array($value, $values, true) ? $value : throw self::invalid(sprintf('%s: expected one of (%s)', $path, implode('|', $values)));
@@ -135,17 +131,13 @@ final class Validator
         return $path === '' ? $key : $path.'.'.$key;
     }
 
-    /**
-     * `json_encode()` of 5.3.0 cannot send NaN or an infinity.
-     */
+    /** `json_encode()` of 5.3.0 cannot send NaN or an infinity. */
     private static function finite(int|float $value, string $path): int|float
     {
         return is_int($value) || is_finite($value) ? $value : throw self::invalid(sprintf('%s: expected a finite number, got %s', $path, is_nan($value) ? 'NAN' : ($value > 0 ? 'INF' : '-INF')));
     }
 
-    /**
-     * The type of the value as JavaScript names it after JSON: an array and null are objects.
-     */
+    /** The type of the value as JavaScript names it after JSON: an array and null are objects. */
     private static function type(mixed $value): string
     {
         return match (true) {

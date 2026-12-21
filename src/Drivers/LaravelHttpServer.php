@@ -155,9 +155,7 @@ final class LaravelHttpServer implements HttpServer, InProcessServer
         }
     }
 
-    /**
-     * The server, while it runs; the wait loops of the browser serve it.
-     */
+    /** The server, while it runs; the wait loops of the browser serve it. */
     #[Override]
     public function server(): ?Server
     {
@@ -171,9 +169,7 @@ final class LaravelHttpServer implements HttpServer, InProcessServer
         return $this->server instanceof Server ? $this->server->url() : '';
     }
 
-    /**
-     * The address of the server, or the host of `Playwright::host()` with the port of the server.
-     */
+    /** The address of the server, or the host of `Playwright::host()` with the port of the server. */
     private function origin(): string
     {
         $host = Playwright::host();
@@ -181,9 +177,7 @@ final class LaravelHttpServer implements HttpServer, InProcessServer
         return $host === null ? $this->url() : 'http://'.$host.$this->port();
     }
 
-    /**
-     * The port of the server, after its colon.
-     */
+    /** The port of the server, after its colon. */
     private function port(): string
     {
         $url = $this->url();
@@ -447,9 +441,7 @@ final class LaravelHttpServer implements HttpServer, InProcessServer
         return $decoded !== '/' && is_file($file) ? $file : null;
     }
 
-    /**
-     * @param  string  $origin  the origin of the request, which a built script names
-     */
+    /** @param  string  $origin  the origin of the request, which a built script names */
     private function asset(string $file, string $origin): Response
     {
         $types = class_exists(MimeTypes::class) ? (new MimeTypes)->getMimeTypes(pathinfo($file, PATHINFO_EXTENSION)) : [];
@@ -467,9 +459,7 @@ final class LaravelHttpServer implements HttpServer, InProcessServer
         return new Response(200, $headers, file: $file);
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private function cookies(HttpRequest $request): array
     {
         $cookies = [];

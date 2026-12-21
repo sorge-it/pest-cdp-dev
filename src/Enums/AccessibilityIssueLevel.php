@@ -17,9 +17,7 @@ enum AccessibilityIssueLevel: string
     case LevelTwo = 'moderate';
     case LevelThree = 'minor';
 
-    /**
-     * The impact of the level, or null for a number outside 0 to 3.
-     */
+    /** The impact of the level, or null for a number outside 0 to 3. */
     public static function tryFromLevel(int $level): ?self
     {
         return match ($level) {

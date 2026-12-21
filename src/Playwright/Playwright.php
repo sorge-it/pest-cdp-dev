@@ -16,14 +16,10 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
  */
 final class Playwright
 {
-    /**
-     * The milliseconds of `--slow-mo` without a value, and of `slowMo()` without an argument.
-     */
+    /** The milliseconds of `--slow-mo` without a value, and of `slowMo()` without an argument. */
     public const int DEFAULT_SLOW_MO = 500;
 
-    /**
-     * @var array<string, BrowserFactory> by the name of the browser type in Playwright
-     */
+    /** @var array<string, BrowserFactory> by the name of the browser type in Playwright */
     private static array $browserTypes = [];
 
     private static bool $headless = true;
@@ -46,17 +42,13 @@ final class Playwright
 
     private static ?string $host = null;
 
-    /**
-     * @param  array<array-key, mixed>  $arguments
-     */
+    /** @param  array<array-key, mixed>  $arguments */
     public static function __callStatic(string $name, array $arguments): never
     {
         throw new BadMethodCallException(sprintf('Call to undefined method %s::%s()', self::class, $name));
     }
 
-    /**
-     * The browser of the type, which holds the browser of this worker. Only Chrome.
-     */
+    /** The browser of the type, which holds the browser of this worker. Only Chrome. */
     public static function browser(BrowserType $browserType): BrowserFactory
     {
         if ($browserType !== BrowserType::CHROME) {
@@ -68,9 +60,7 @@ final class Playwright
         return self::$browserTypes[$name] ??= new BrowserFactory;
     }
 
-    /**
-     * Closes the browser and its pages; the next `visit()` starts a new one.
-     */
+    /** Closes the browser and its pages; the next `visit()` starts a new one. */
     public static function close(): void
     {
         self::browser(BrowserType::CHROME)->close();
@@ -86,9 +76,7 @@ final class Playwright
         self::close();
     }
 
-    /**
-     * Starts each browser from now on with a window.
-     */
+    /** Starts each browser from now on with a window. */
     public static function headed(): void
     {
         self::$headless = false;
@@ -99,9 +87,7 @@ final class Playwright
         return self::$headless;
     }
 
-    /**
-     * Opens the diff view of each failed `assertScreenshotMatches()`, as `--diff` does.
-     */
+    /** Opens the diff view of each failed `assertScreenshotMatches()`, as `--diff` does. */
     public static function setShouldDiffOnScreenshotAssertions(): void
     {
         self::$shouldDiffOnScreenshotAssertions = true;
@@ -137,9 +123,7 @@ final class Playwright
         return self::$timeout;
     }
 
-    /**
-     * Milliseconds that each action waits after it, as `slowMo` of Playwright; 0 for none.
-     */
+    /** Milliseconds that each action waits after it, as `slowMo` of Playwright; 0 for none. */
     public static function setSlowMo(int $milliseconds): void
     {
         self::$slowMo = $milliseconds;
@@ -203,25 +187,19 @@ final class Playwright
         return self::$shouldOpenTraces;
     }
 
-    /**
-     * Whether the running test opened a page that is still open.
-     */
+    /** Whether the running test opened a page that is still open. */
     public static function hasContexts(): bool
     {
         return self::browser(BrowserType::CHROME)->hasContexts();
     }
 
-    /**
-     * Closes the pages and contexts of the test; the browser stays for the next one.
-     */
+    /** Closes the pages and contexts of the test; the browser stays for the next one. */
     public static function reset(): void
     {
         self::browser(BrowserType::CHROME)->reset();
     }
 
-    /**
-     * Only Chrome: another type fails at once.
-     */
+    /** Only Chrome: another type fails at once. */
     public static function setDefaultBrowserType(BrowserType $browserType): void
     {
         if ($browserType !== BrowserType::CHROME) {

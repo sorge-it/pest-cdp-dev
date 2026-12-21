@@ -22,9 +22,7 @@ final class TimeoutException extends RuntimeException
 
     private bool $unanswered = false;
 
-    /**
-     * What did not happen, without the advice; empty for a call the browser did not answer.
-     */
+    /** What did not happen, without the advice; empty for a call the browser did not answer. */
     private string $wait = '';
 
     public static function waiting(string $what, string $url, int $timeout, ?Throwable $previous = null): self
@@ -46,9 +44,7 @@ final class TimeoutException extends RuntimeException
         return $exception;
     }
 
-    /**
-     * Whether the exception or one of its causes is a call the browser did not answer.
-     */
+    /** Whether the exception or one of its causes is a call the browser did not answer. */
     public static function isUnanswered(?Throwable $exception): bool
     {
         for (; $exception instanceof Throwable; $exception = $exception->getPrevious()) {
@@ -60,9 +56,7 @@ final class TimeoutException extends RuntimeException
         return false;
     }
 
-    /**
-     * The same wait, with the reason why it did not end, such as that no element matches.
-     */
+    /** The same wait, with the reason why it did not end, such as that no element matches. */
     public function because(string $reason): self
     {
         return self::wait($this->wait.': '.$reason, $this);

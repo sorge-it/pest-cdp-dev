@@ -37,14 +37,10 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
 {
     use HandleArguments;
 
-    /**
-     * The options of the colour scheme; `--light` wins over `--dark`, as in pest-plugin-browser.
-     */
+    /** The options of the colour scheme; `--light` wins over `--dark`, as in pest-plugin-browser. */
     private const array SCHEMES = ['--dark' => ColorScheme::DARK, '--light' => ColorScheme::LIGHT];
 
-    /**
-     * The global through which a parallel run hands its options to its workers, as in 5.3.0.
-     */
+    /** The global through which a parallel run hands its options to its workers, as in 5.3.0. */
     private const string PARALLEL_ARGUMENTS_GLOBAL = 'BROWSER_ARGUMENTS';
 
     /**
@@ -190,9 +186,7 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
         }
     }
 
-    /**
-     * Closes the contexts and stops the server of the test that ended.
-     */
+    /** Closes the contexts and stops the server of the test that ended. */
     private static function cleanUp(): void
     {
         $browsed = Worker::reset() || ServerManager::instance()->served() instanceof Server;
@@ -206,9 +200,7 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
         }
     }
 
-    /**
-     * Stops the traces of the test, and saves them if the test failed.
-     */
+    /** Stops the traces of the test, and saves them if the test failed. */
     private static function stopTracing(): void
     {
         $status = TestSuite::getInstance()->test?->status();

@@ -31,9 +31,7 @@ abstract class TestCase extends Testbench
         $app->make(Repository::class)->set('app.key', 'base64:'.base64_encode(random_bytes(32)));
     }
 
-    /**
-     * @param  Router  $router
-     */
+    /** @param  Router  $router */
     #[Override]
     protected function defineRoutes($router): void
     {

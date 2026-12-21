@@ -14,9 +14,7 @@ use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
  */
 trait Browsable
 {
-    /**
-     * Runs before each browser test: the app of the test answers the browser from here on.
-     */
+    /** Runs before each browser test: the app of the test answers the browser from here on. */
     public function __markAsBrowserTest(): void
     {
         ServerManager::instance()->http()->bootstrap();

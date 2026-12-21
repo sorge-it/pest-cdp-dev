@@ -16,9 +16,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Support;
  */
 final class Selector
 {
-    /**
-     * Whether pest-plugin-browser reads the string as a CSS selector, not as a text.
-     */
+    /** Whether pest-plugin-browser reads the string as a CSS selector, not as a text. */
     public static function isExplicit(string $selector): bool
     {
         foreach (['#', '.', '[', 'internal:'] as $start) {
@@ -103,9 +101,7 @@ final class Selector
         return self::escapeForAttributeSelector($text, $exact);
     }
 
-    /**
-     * A value for an attribute selector in quotes; with `i` after it when the case does not count.
-     */
+    /** A value for an attribute selector in quotes; with `i` after it when the case does not count. */
     public static function escapeForAttributeSelector(string $text, bool $exact = false): string
     {
         $escaped = str_replace(['\\', '"'], ['\\\\', '\\"'], $text);

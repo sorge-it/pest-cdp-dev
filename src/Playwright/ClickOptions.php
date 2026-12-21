@@ -19,9 +19,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
  */
 final readonly class ClickOptions
 {
-    /**
-     * The modifiers that `modifiers` takes.
-     */
+    /** The modifiers that `modifiers` takes. */
     public const array MODIFIERS = ['Alt', 'Control', 'ControlOrMeta', 'Meta', 'Shift'];
 
     /**

@@ -29,9 +29,7 @@ abstract class TestCase extends Testbench
         $app->make(Repository::class)->set('app.key', 'base64:'.base64_encode(random_bytes(32)));
     }
 
-    /**
-     * @return list<class-string<ServiceProvider>>
-     */
+    /** @return list<class-string<ServiceProvider>> */
     #[Override]
     protected function getPackageProviders($app): array
     {

@@ -57,9 +57,7 @@ final readonly class Screenshotter
 
     private const string AFTER = '() => window.__cdpScreenshotCleanup?.()';
 
-    /**
-     * @param  float  $deviceScaleFactor  the device pixels of one CSS pixel in the context; not 0
-     */
+    /** @param  float  $deviceScaleFactor  the device pixels of one CSS pixel in the context; not 0 */
     public function __construct(
         private FrameManager $frames,
         private float $deviceScaleFactor,
@@ -172,9 +170,7 @@ final readonly class Screenshotter
         return $picture;
     }
 
-    /**
-     * @param  array{x: float, y: float, width: float, height: float, scale: float|int}  $clip  in CSS pixels of the page
-     */
+    /** @param  array{x: float, y: float, width: float, height: float, scale: float|int}  $clip  in CSS pixels of the page */
     private function take(array $clip, bool $beyondViewport): string
     {
         $result = $this->frames->main()->send('Page.captureScreenshot', [

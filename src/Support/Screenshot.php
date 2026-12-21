@@ -20,9 +20,7 @@ final class Screenshot
         return TestSuite::getInstance()->rootPath.'/tests/Browser/Screenshots';
     }
 
-    /**
-     * The path of the file; a name without an extension gets `.png`.
-     */
+    /** The path of the file; a name without an extension gets `.png`. */
     public static function path(string $filename): string
     {
         $path = self::dir().'/'.ltrim($filename, '/');
@@ -30,9 +28,7 @@ final class Screenshot
         return pathinfo($path, PATHINFO_EXTENSION) === '' ? $path.'.png' : $path;
     }
 
-    /**
-     * The name of a screenshot of the running test, as pest-plugin-browser names it.
-     */
+    /** The name of a screenshot of the running test, as pest-plugin-browser names it. */
     public static function name(): string
     {
         // @phpstan-ignore-next-line Pest's test() gives a proxy of the running test case here.
@@ -56,9 +52,7 @@ final class Screenshot
         return $filename;
     }
 
-    /**
-     * Removes the screenshots of an earlier run, as pest-plugin-browser does at the start.
-     */
+    /** Removes the screenshots of an earlier run, as pest-plugin-browser does at the start. */
     public static function cleanup(): void
     {
         foreach ([self::dir().'/Sliders', self::dir().'/ImageDiffView', self::dir()] as $directory) {

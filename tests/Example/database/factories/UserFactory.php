@@ -19,9 +19,7 @@ final class UserFactory extends Factory
     /** @var class-string<User> */
     protected $model = User::class;
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     #[Override]
     public function definition(): array
     {

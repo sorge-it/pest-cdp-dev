@@ -138,9 +138,7 @@ final class Call
         return new $gone(sprintf('%s failed: %s', $what, $exception->getMessage()), $exception->getCode(), $exception);
     }
 
-    /**
-     * @param  array<array-key, mixed>  $result
-     */
+    /** @param  array<array-key, mixed>  $result */
     public static function string(array $result, string $key): string
     {
         $value = $result[$key] ?? null;
@@ -152,9 +150,7 @@ final class Call
         return $value;
     }
 
-    /**
-     * @param  array<string, mixed>  $params
-     */
+    /** @param  array<string, mixed>  $params */
     private static function post(ChromePhpConnection|Session $channel, string $method, array $params): ResponseReader
     {
         return self::guarded($channel, $method, static fn (): ResponseReader => $channel->sendMessage(new Message($method, $params)));
@@ -211,9 +207,7 @@ final class Call
         }
     }
 
-    /**
-     * Drops the answer to the message when it arrives, unless it is read already.
-     */
+    /** Drops the answer to the message when it arrives, unless it is read already. */
     private static function abandon(ResponseReader $reader): void
     {
         $connection = $reader->getConnection();

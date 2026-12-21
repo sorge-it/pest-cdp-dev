@@ -25,9 +25,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Support;
  */
 final class AccessibilityFormatter
 {
-    /**
-     * @param  Violations  $violations
-     */
+    /** @param  Violations  $violations */
     public static function format(array $violations): string
     {
         $lines = [sprintf('%d Accessibility issues found', count($violations))];

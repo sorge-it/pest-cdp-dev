@@ -35,9 +35,7 @@ final class Tracing
 {
     private const int VERSION = 10;
 
-    /**
-     * The milliseconds between two frames of the screencast while no call runs, as `throttledRate`.
-     */
+    /** The milliseconds between two frames of the screencast while no call runs, as `throttledRate`. */
     private const int THROTTLED_RATE = 200;
 
     /**
@@ -46,9 +44,7 @@ final class Tracing
      */
     private const int UNTHROTTLE_DURATION = 500;
 
-    /**
-     * The milliseconds of the snapshot after a call, as the timeout of `onAfterCall()`.
-     */
+    /** The milliseconds of the snapshot after a call, as the timeout of `onAfterCall()`. */
     private const int AFTER_TIMEOUT = 3_000;
 
     /**
@@ -69,9 +65,7 @@ final class Tracing
         'Page.mouseMove' => false, 'Page.mouseDown' => false, 'Page.mouseUp' => false, 'Page.mouseClick' => false,
     ];
 
-    /**
-     * The methods without the flag `snapshot` in `protocolMetainfo.ts`.
-     */
+    /** The methods without the flag `snapshot` in `protocolMetainfo.ts`. */
     private const array WITHOUT_SNAPSHOT = ['Frame.title', 'Tracing.tracingGroup'];
 
     /**
@@ -106,9 +100,7 @@ final class Tracing
      */
     private static array $recording = [];
 
-    /**
-     * The number of the last call or group, for the ids of the process.
-     */
+    /** The number of the last call or group, for the ids of the process. */
     private static int $ordinal = 0;
 
     /**
@@ -117,36 +109,24 @@ final class Tracing
      */
     private static string $temporary = '';
 
-    /**
-     * The source of `snapshotter.js`, read once for the process.
-     */
+    /** The source of `snapshotter.js`, read once for the process. */
     private static ?string $snapshotter = null;
 
-    /**
-     * The path of the ZIP if the test fails; null once the trace has stopped.
-     */
+    /** The path of the ZIP if the test fails; null once the trace has stopped. */
     private ?string $path;
 
-    /**
-     * The directory of the files of the trace until it stops, as `tracesDir` of Playwright.
-     */
+    /** The directory of the files of the trace until it stops, as `tracesDir` of Playwright. */
     private readonly string $directory;
 
-    /**
-     * The events, each as a line of JSON; null once the trace has stopped.
-     */
+    /** The events, each as a line of JSON; null once the trace has stopped. */
     private ?SplFileObject $events;
 
-    /**
-     * The requests, each as a line of JSON; null once the trace has stopped.
-     */
+    /** The requests, each as a line of JSON; null once the trace has stopped. */
     private ?SplFileObject $network;
 
     private readonly HarTracer $harTracer;
 
-    /**
-     * The global of the streamer of the snapshots in each frame, as `_snapshotStreamer`.
-     */
+    /** The global of the streamer of the snapshots in each frame, as `_snapshotStreamer`. */
     private readonly string $streamer;
 
     /**
@@ -198,9 +178,7 @@ final class Tracing
      */
     private array $stacks = [];
 
-    /**
-     * Until when each frame of the screencast counts, in the milliseconds of `now()`.
-     */
+    /** Until when each frame of the screencast counts, in the milliseconds of `now()`. */
     private float $unthrottledUntil = 0.0;
 
     private float $lastFrame = 0.0;
@@ -320,9 +298,7 @@ final class Tracing
         return $frames;
     }
 
-    /**
-     * The path where the trace goes if the test fails, or null once it has stopped.
-     */
+    /** The path where the trace goes if the test fails, or null once it has stopped. */
     public function path(): ?string
     {
         return $this->path;
@@ -440,9 +416,7 @@ final class Tracing
         }
     }
 
-    /**
-     * Adds the line to the log of the call that runs, as `onCallLog()`.
-     */
+    /** Adds the line to the log of the call that runs, as `onCallLog()`. */
     public function log(string $message): void
     {
         if ($this->call !== null) {
@@ -552,17 +526,13 @@ final class Tracing
         return $id;
     }
 
-    /**
-     * Ends the innermost group.
-     */
+    /** Ends the innermost group. */
     private function end(): void
     {
         $this->append(['type' => 'after', 'callId' => (string) array_pop($this->groups), 'endTime' => $this->now()]);
     }
 
-    /**
-     * @param  array<string, mixed>  $params
-     */
+    /** @param  array<string, mixed>  $params */
     private function event(string $method, array $params, ?Page $page = null): void
     {
         $this->append(['type' => 'event', 'time' => $this->now(), 'class' => 'BrowserContext', 'method' => $method, 'params' => $params, ...($page instanceof Page ? ['pageId' => $page->guid()] : [])]);
@@ -663,9 +633,7 @@ final class Tracing
         }
     }
 
-    /**
-     * @param  array<array-key, mixed>  $params  of `Page.screencastFrame`
-     */
+    /** @param  array<array-key, mixed>  $params  of `Page.screencastFrame` */
     private function screencastFrame(Page $page, array $params, float $now): void
     {
         $this->lastFrame = $now;
@@ -851,9 +819,7 @@ final class Tracing
         return (string) json_encode($event, JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION);
     }
 
-    /**
-     * Milliseconds of a monotonic clock to the microsecond, as `monotonicTime()`.
-     */
+    /** Milliseconds of a monotonic clock to the microsecond, as `monotonicTime()`. */
     private function now(): float
     {
         return floor(hrtime(true) / 1_000) / 1_000;

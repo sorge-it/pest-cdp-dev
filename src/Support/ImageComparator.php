@@ -31,9 +31,7 @@ final class ImageComparator
      */
     private const int PEAK = 28;
 
-    /**
-     * The bytes of the greys of the diff, at most 65536 colours, rounded up.
-     */
+    /** The bytes of the greys of the diff, at most 65536 colours, rounded up. */
     private const int GREYS = 16 << 20;
 
     /**

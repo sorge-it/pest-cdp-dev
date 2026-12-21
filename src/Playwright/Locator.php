@@ -57,19 +57,13 @@ final class Locator
      */
     private static array $mainWorld = [];
 
-    /**
-     * The frame of the last answer, which holds the element of an action.
-     */
+    /** The frame of the last answer, which holds the element of an action. */
     private ?Frame $frame = null;
 
-    /**
-     * Why the last attempt of a wait did not succeed.
-     */
+    /** Why the last attempt of a wait did not succeed. */
     private ?string $reason = null;
 
-    /**
-     * The hint of `tag()` in this wait, or null before the first miss.
-     */
+    /** The hint of `tag()` in this wait, or null before the first miss. */
     private ?string $tag = null;
 
     /**
@@ -143,9 +137,7 @@ final class Locator
         return $this->owners($this->frame(), 1)[0] ?? null;
     }
 
-    /**
-     * Whether one of the elements is visible: a box of some size, and visible by its style.
-     */
+    /** Whether one of the elements is visible: a box of some size, and visible by its style. */
     public function isAnyVisible(): bool
     {
         return $this->read('isVisible', [], fn (): bool => ($this->query('visible', strict: false)['visible'] ?? false) === true, strict: false);
@@ -228,9 +220,7 @@ final class Locator
         }, strict: false);
     }
 
-    /**
-     * As `locator.isEnabled()` of Playwright, once the element is in the page.
-     */
+    /** As `locator.isEnabled()` of Playwright, once the element is in the page. */
     public function isEnabled(): bool
     {
         return $this->read('isEnabled', [], fn (): bool => ! $this->isDisabled());
@@ -338,9 +328,7 @@ final class Locator
         $this->page->action('Frame', 'fill', $this->params(['value' => $value]), fn () => $this->fillAs('The fill of', $value));
     }
 
-    /**
-     * As `locator.clear()` of Playwright, a fill with an empty value.
-     */
+    /** As `locator.clear()` of Playwright, a fill with an empty value. */
     public function clear(): void
     {
         $this->page->action('Frame', 'fill', $this->params(['value' => '']), fn () => $this->fillAs('The clear of', ''));
@@ -365,17 +353,13 @@ final class Locator
         });
     }
 
-    /**
-     * As `locator.check()` of Playwright: clicks a checkbox or a radio that is not checked.
-     */
+    /** As `locator.check()` of Playwright: clicks a checkbox or a radio that is not checked. */
     public function check(): void
     {
         $this->page->action('Frame', 'check', $this->params(), fn () => $this->setChecked('The check of', true));
     }
 
-    /**
-     * As `locator.uncheck()` of Playwright: clicks a checkbox that is checked.
-     */
+    /** As `locator.uncheck()` of Playwright: clicks a checkbox that is checked. */
     public function uncheck(): void
     {
         $this->page->action('Frame', 'uncheck', $this->params(), fn () => $this->setChecked('The uncheck of', false));
@@ -490,9 +474,7 @@ final class Locator
         return [$point[0], $point[1], $width, $height];
     }
 
-    /**
-     * The frame where the last query found the element, or the frame of the page before one.
-     */
+    /** The frame where the last query found the element, or the frame of the page before one. */
     public function frame(): Frame
     {
         return $this->frame ?? $this->page->frame();
@@ -524,9 +506,7 @@ final class Locator
         return $this->page->trace('Frame', $method, $this->params($params, $strict), $read);
     }
 
-    /**
-     * The function of the engine for the isolated world, or for the world where the page runs.
-     */
+    /** The function of the engine for the isolated world, or for the world where the page runs. */
     private function source(bool $isolated): string
     {
         self::$engine ??= (string) file_get_contents(__DIR__.'/locator.js');
@@ -534,9 +514,7 @@ final class Locator
         return $isolated ? self::$engine : self::$mainWorldEngine ??= sprintf(self::MAIN_WORLD, self::$engine);
     }
 
-    /**
-     * The fill of `fill()`, named as the action that calls it.
-     */
+    /** The fill of `fill()`, named as the action that calls it. */
     private function fillAs(string $what, string $value): void
     {
         $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
@@ -644,9 +622,7 @@ final class Locator
         return new BrowserException(sprintf('%s `%s` on %s failed: %s.', $what, $this->name(), $this->page->url(), $reason));
     }
 
-    /**
-     * The wait for the commit of the navigation that the action started, named after the action.
-     */
+    /** The wait for the commit of the navigation that the action started, named after the action. */
     private function navigation(string $what): string
     {
         return sprintf('The commit of the navigation that %s `%s` started', lcfirst($what), $this->name());
@@ -748,9 +724,7 @@ final class Locator
         return $blocked;
     }
 
-    /**
-     * Whether an element matches; more than one fails a strict locator, as in Playwright.
-     */
+    /** Whether an element matches; more than one fails a strict locator, as in Playwright. */
     private function matched(int $count): bool
     {
         if ($count === 0) {
@@ -947,9 +921,7 @@ final class Locator
         return $this->engine($this->frame(), [[], 'hit', null, false, true], $this->isolated)['blocked'] ?? null;
     }
 
-    /**
-     * Ends the interceptor of the last click as `hit()`, without a wait for the answer.
-     */
+    /** Ends the interceptor of the last click as `hit()`, without a wait for the answer. */
     private function endHit(): void
     {
         $engines = $this->page->context()->options()['selectorEngines'] ?? [];

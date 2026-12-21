@@ -1070,9 +1070,10 @@ These are the details of A9:
 **A server of your own.** `pest()->browser()->httpServer()` in `tests/Pest.php` takes a factory of
 a server of your own in place of the app server, such as one for an app other than Laravel. The
 server implements `Pest\Browser\Contracts\HttpServer`; the factory and the `LogicException` of a
-late call behave as in 5.3.0. While a page loads, `Playwright::host()` is the host of the page,
-also after `navigate()`, as [differences on purpose](#differences-on-purpose) says for
-`withHost()`. The package drives two kinds of server:
+late call behave as in 5.3.0. While `visit()` and `navigate()` load a page, `Playwright::host()` is
+the host of the page, as [differences on purpose](#differences-on-purpose) says for `withHost()`;
+other loads, such as `refresh()` or a click, see the host of `withHost()`, as in 5.3.0. The
+package drives two kinds of server:
 
 - **In a process of its own**, such as `php -S` that `start()` launches. The package does nothing
   but open the URLs of `rewrite()`.

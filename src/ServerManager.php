@@ -88,8 +88,8 @@ final class ServerManager
 
     /**
      * Stops each server in the test process after each test, also when the last test had no app,
-     * so the next test answers no request of a page before it. A server of the factory in a
-     * process of its own runs on until the run ends, as in 5.3.0.
+     * so a page of one test gets no answer during the next. A server of the factory in a process
+     * of its own runs on until the run ends, as in 5.3.0.
      */
     public function stop(): void
     {

@@ -6,6 +6,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Api;
 
 use PHPUnit\Framework\Assert;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
+use SorgeIt\PestPluginBrowserCdp\Contracts\HostedHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Enums\Device;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
@@ -171,8 +172,10 @@ final class PendingAwaitablePage
             $context->trace(Screenshot::name());
         }
 
-        if ($host !== null) {
-            ServerManager::instance()->http()->allowHost($host);
+        $http = ServerManager::instance()->http();
+
+        if ($host !== null && $http instanceof HostedHttpServer) {
+            $http->allowHost($host);
         }
 
         $url = Url::from($this->url, $host);

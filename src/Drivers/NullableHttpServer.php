@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Drivers;
 
 use Override;
-use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
+use SorgeIt\PestPluginBrowserCdp\Contracts\HostedHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use Throwable;
 
@@ -16,7 +16,7 @@ use Throwable;
  *
  * @internal
  */
-final class NullableHttpServer implements HttpServer
+final class NullableHttpServer implements HostedHttpServer
 {
     #[Override]
     public function rewrite(string $url, ?string $host = null): never

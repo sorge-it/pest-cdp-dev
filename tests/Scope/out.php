@@ -142,10 +142,17 @@ return [
         },
     ],
     [
-        'row' => 'A driver for an app other than Laravel',
+        'row' => 'A driver in the package for an app other than Laravel',
         'finds' => static fn (): array => array_values(array_filter(
             sourceClasses(),
-            static fn (string $class): bool => is_subclass_of($class, HttpServer::class) && ! in_array($class, [LaravelHttpServer::class, NullableHttpServer::class], true),
+            static fn (string $class): bool => ! interface_exists($class) && is_subclass_of($class, HttpServer::class) && ! in_array($class, [LaravelHttpServer::class, NullableHttpServer::class], true),
+        )),
+    ],
+    [
+        'row' => 'A server of your own in the test process on amphp',
+        'finds' => static fn (): array => array_values(array_filter(
+            array_map(strval(...), array_keys((array) (composerJson()['require'] ?? []))),
+            static fn (string $package): bool => str_starts_with($package, 'amphp/') || str_starts_with($package, 'revolt/'),
         )),
     ],
     [
@@ -233,10 +240,6 @@ return [
 
             return $found;
         },
-    ],
-    [
-        'row' => '`Configuration::httpServer()`',
-        'finds' => static fn (): array => $refused('httpServer'),
     ],
     [
         'row' => '`Configuration::inFirefox()` and `Configuration::inSafari()`',

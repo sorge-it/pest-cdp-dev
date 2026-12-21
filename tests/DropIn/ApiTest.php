@@ -45,7 +45,7 @@ it('marks each class @internal but the public ones of pest-plugin-browser and th
     $public = [
         'Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\Livewire', 'Api\On',
         'Api\PendingAwaitablePage', 'Api\TestableLivewire', 'Api\Webpage', 'Enums\City', 'Support\Selector',
-        'Chromium', 'Limits', 'Profiles\Flag', 'Profiles\Minimal', 'Profiles\Profile',
+        'Chromium', 'Limits', 'Profiles\Flag', 'Profiles\Minimal', 'Profiles\Profile', 'Contracts\InProcessServer',
     ];
     $unmarked = [];
     $scripts = [];
@@ -225,8 +225,8 @@ it('has each method that the API locks hold for the classes of the API, but thos
         ->and($text)->toContain(
             '[`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)',
             '[`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)',
-            'except `Configuration::httpServer()`, `inFirefox()` and `inSafari()`, which are out of [scope](#scope)',
+            'except `Configuration::inFirefox()` and `inSafari()`, which are out of [scope](#scope)',
             ...array_map(static fn (string $class): string => '`'.$class.'`', array_keys(PestPluginBrowser::METHODS)),
         )
-        ->and(PestPluginBrowser::OUT_OF_SCOPE)->toBe(['Configuration' => ['httpServer', 'inFirefox', 'inSafari']]);
+        ->and(PestPluginBrowser::OUT_OF_SCOPE)->toBe(['Configuration' => ['inFirefox', 'inSafari']]);
 });

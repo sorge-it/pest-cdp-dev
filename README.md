@@ -460,13 +460,15 @@ The table below decides each behavior it names. This question decides any other:
 |---|---|
 | A pest-plugin-browser test runs here unchanged, for each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that is not out of scope, within the limits that the [rules for tests](#rules-for-tests) and the [differences on purpose](#differences-on-purpose) name | in |
 | With Laravel, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. Without Laravel, there is no app server. | in |
+| `Configuration::httpServer()` with a server of your own, in a process of its own or in the test process on `sorge-it/http-server`, as [app server](#app-server) says | in |
 | Each problem of the original in the rule tables of [how it works](#how-it-works) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
 | The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`, with its own environment variables, such as `CDP_BROWSER_PATH` and `CDP_BROWSER_LOCK_TIMEOUT`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
-| A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `httpServer()`, `inFirefox()` and `inSafari()`. | out |
+| A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `inFirefox()` and `inSafari()`. | out |
 | A Laravel binding: a service provider, a config file or package discovery. `tests/Pest.php` sets everything. | out |
-| A driver for an app other than Laravel, such as Symfony | out |
+| A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes one of your own | out |
+| A server of your own in the test process on amphp, as the original's `LaravelHttpServer`: the package runs no Revolt event loop, so such a server answers no request | out |
 | The methods of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()` or `Playwright::browser()->launch()`: the [pest-plugin-browser API](#pest-plugin-browser-api) does not name their classes, although the API locks list them. A method that is missing here fails with PHP's `Call to undefined method`. The methods that are there are `@internal` and can change in any release. | out |
 | `Playwright\Client`: this package has no Node server and no client for its protocol. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
 | `Execution`, `BrowserAlreadyClosedException`, `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that loads one fails with `Class … not found`, and a `catch` of one catches nothing. | out |
@@ -474,7 +476,6 @@ The table below decides each behavior it names. This question decides any other:
 | The option `recordVideo` of `visit()`: Playwright records each page with ffmpeg. The option throws a `NotImplementedException` that names this section. | out |
 | The engine `aria-template=`, which Playwright uses for `toMatchAriaSnapshot()`, a method that pest-plugin-browser does not have. A selector with it throws a `NotImplementedException` that names it. | out |
 | A pin file other than `.chrome-version` in the working directory. Run `vendor/bin/cdp-browser pin` and `install` there, without `--pin-file`. | out |
-| `Configuration::httpServer()`, which 5.x adds: an app other than Laravel needs a server of your own | out |
 | `Configuration::inFirefox()` and `Configuration::inSafari()` throw a `NotImplementedException` that names this section: the package drives Chrome and Chromium only. `--browser` takes `chrome` only, and `Playwright::setDefaultBrowserType()` and `Playwright::browser()` take `BrowserType::CHROME` only; these three throw the `BrowserNotSupportedException` of the original for `firefox` and `safari`, or for `BrowserType::FIREFOX` and `BrowserType::SAFARI`. Its message names `chrome` as the only supported type. | out |
 | Windows: the package needs `ext-posix`, which PHP does not have there | out |
 | PHP below 8.4 | out |
@@ -637,7 +638,7 @@ The API of pest-plugin-browser consists of the public methods of
 for Pest 4 and
 [`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)
 for Pest 5, each from the release that its first line names. The package has each of these
-methods, except `Configuration::httpServer()`, `inFirefox()` and `inSafari()`, which are out of
+methods, except `Configuration::inFirefox()` and `inSafari()`, which are out of
 [scope](#scope): a call throws a `NotImplementedException` that names the section Scope. A test
 compares both locks with the classes of the package. On Pest 4, the package has each method of
 the lock for Pest 5 too. [Scope](#scope) names what else is out, such as the methods of the object
@@ -707,8 +708,9 @@ both, and a project that asks for 5.4 gets a conflict from Composer, not a missi
 
 The public API is each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that the
 package has, `Support\Selector`, `Enums\City`, and the settings of this package: `Chromium`,
-`Limits`, `Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`, `Configuration`,
-`Playwright` and the other enums and the exceptions of that API carry `@internal`, as in 5.3.0.
+`Limits`, `Profiles\Flag`, `Profiles\Minimal`, `Profiles\Profile` and `Contracts\InProcessServer`.
+`Browsable`, `Configuration`, `Contracts\HttpServer`, `Playwright` and the other enums and the
+exceptions of that API carry `@internal`, as in 5.3.0.
 Where that API takes, returns or throws them, they are public as types; their methods are
 `@internal`. Everything else is `@internal` and can change in any release.
 
@@ -1060,6 +1062,27 @@ These are the details of A9:
   passes. 5.3.0 nests `files[cv]` and deletes a file that the response sends after the send
   (pest-plugin-browser #318). pest-plugin-browser #286 was closed without a merge. In 5.1.x, before
   pest-plugin-browser #285 in 5.2.0, each invalid UTF-8 sequence in a file becomes `?`.
+
+**A server of your own.** As in 5.3.0, `pest()->browser()->httpServer()` in `tests/Pest.php` takes
+a factory of a server of your own in place of the app server, such as one for an app other than
+Laravel. The server implements `Pest\Browser\Contracts\HttpServer` with the methods and
+signatures of 5.3.0, and the factory runs once, at the first use of a server. After that, a call
+to `httpServer()` throws a `LogicException`, as in 5.3.0. The server runs until the run ends.
+`rewrite()` reads the host of `withHost()` and of the option `host` of `visit()` from
+`Playwright::host()`. The package drives two kinds of server:
+
+- **In a process of its own**, such as `php -S` that `start()` launches. The package does nothing
+  but open the URLs of `rewrite()`.
+- **In the test process**, on [`sorge-it/http-server`](https://github.com/sorge-it/http-server),
+  which this package requires. The server also implements
+  `SorgeIt\PestPluginBrowserCdp\Contracts\InProcessServer`, whose `server()` returns the
+  `SorgeIt\HttpServer\Server` while it runs. The package serves it while a test waits for the
+  browser, as it serves the Laravel app. The original's servers in the test process run on amphp;
+  this package runs no Revolt event loop, so such a server answers no request.
+
+```php
+pest()->browser()->httpServer(fn (): HttpServer => new SymfonyServer);
+```
 
 ### Calls and retries
 

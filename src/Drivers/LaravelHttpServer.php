@@ -21,7 +21,8 @@ use SorgeIt\HttpServer\Limits as HttpLimits;
 use SorgeIt\HttpServer\Request as HttpRequest;
 use SorgeIt\HttpServer\Response;
 use SorgeIt\HttpServer\Server;
-use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
+use SorgeIt\PestPluginBrowserCdp\Contracts\HostedHttpServer;
+use SorgeIt\PestPluginBrowserCdp\Contracts\InProcessServer;
 use SorgeIt\PestPluginBrowserCdp\GlobalState;
 use SorgeIt\PestPluginBrowserCdp\Limits;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -40,7 +41,7 @@ use Throwable;
  *
  * @internal
  */
-final class LaravelHttpServer implements HttpServer
+final class LaravelHttpServer implements HostedHttpServer, InProcessServer
 {
     private const string ICON = '/favicon.ico';
 
@@ -155,6 +156,7 @@ final class LaravelHttpServer implements HttpServer
     /**
      * The server, while it runs; the wait loops of the browser serve it.
      */
+    #[Override]
     public function server(): ?Server
     {
         return $this->server;

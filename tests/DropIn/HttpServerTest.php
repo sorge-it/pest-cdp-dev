@@ -104,7 +104,9 @@ final class SameProcessServer implements HttpServer, InProcessServer
 
     public function rewrite(string $url): string
     {
-        return $this->running()->url().$url;
+        $address = $this->running()->address();
+
+        return 'http://'.(Playwright::host() ?? substr($address, 0, (int) strrpos($address, ':'))).substr($address, (int) strrpos($address, ':')).$url;
     }
 
     public function flush(): void {}
@@ -128,7 +130,7 @@ final class SameProcessServer implements HttpServer, InProcessServer
 
     private function running(): Server
     {
-        return $this->server ??= new Server(static fn (Request $request): Response => new Response(200, ['Content-Type' => 'text/html'], '<p>Answered in the Pest process at '.$request->path().'</p>'));
+        return $this->server ??= new Server(static fn (Request $request): Response => new Response(200, ['Content-Type' => 'text/html'], '<p>Answered in the Pest process at '.$request->path().' for the host '.(Playwright::host() ?? 'of the server').'</p>'));
     }
 }
 
@@ -158,6 +160,12 @@ describe('a server in the Pest process', function (): void {
 
     it('serves a server on sorge-it/http-server in the Pest process that httpServer() gives', function (): void {
         visit('/welcome')->assertSee('Answered in the Pest process at /welcome');
+    });
+
+    it('gives a server of httpServer() the host of the option host while the page loads, as 5.3.0', function (): void {
+        visit('/welcome', ['host' => 'app.localhost'])->assertSee('Answered in the Pest process at /welcome for the host app.localhost');
+
+        expect(Playwright::host())->toBeNull();
     });
 });
 

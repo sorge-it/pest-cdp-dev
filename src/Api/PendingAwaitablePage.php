@@ -178,13 +178,17 @@ final class PendingAwaitablePage
             $http->allowHost($host);
         }
 
-        $url = Url::from($this->url, $host);
+        // As `withTemporaryHost()` of 5.3.0: a server of `httpServer()` reads the host from
+        // `Playwright::host()`, also while it answers the requests of the page as it loads.
+        return Url::onHost($http instanceof HostedHttpServer ? null : $host, function () use ($context, $options, $host): AwaitableWebpage {
+            $url = Url::from($this->url, $host);
 
-        if ($this->cookies !== []) {
-            $context->addCookies($this->cookieUrls($this->cookies, $url));
-        }
+            if ($this->cookies !== []) {
+                $context->addCookies($this->cookieUrls($this->cookies, $url));
+            }
 
-        return new AwaitableWebpage($context->newPage($host)->goto($url, $options), $url);
+            return new AwaitableWebpage($context->newPage($host)->goto($url, $options), $url);
+        });
     }
 
     /**

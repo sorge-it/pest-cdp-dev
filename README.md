@@ -428,9 +428,9 @@ Do not use it for:
 - a project that keeps some tests on pest-plugin-browser: the package replaces it in Composer, so
   the project has either the package or pest-plugin-browser, not both. Use pest-plugin-browser for
   the whole project.
-- serving an app other than Laravel from the test process: the app server serves Laravel only.
-  Start your app yourself and give `visit()` its full URL, as
-  [a test without Laravel](#a-test-without-laravel) shows.
+- a server of your own for 5.3.0 that serves an app in the test process on amphp: the package
+  runs no Revolt event loop, so the server answers no request. Port it to `sorge-it/http-server`
+  for [`httpServer()`](#app-server), or use pest-plugin-browser.
 
 ### Scope
 
@@ -707,10 +707,11 @@ The code lives in the namespace `SorgeIt\PestPluginBrowserCdp`. When Composer lo
 both, and a project that asks for 5.4 gets a conflict from Composer, not a missing method.
 
 The public API is each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that the
-package has, `Support\Selector`, `Enums\City`, and the settings of this package: `Chromium`,
-`Limits`, `Profiles\Flag`, `Profiles\Minimal`, `Profiles\Profile` and `Contracts\InProcessServer`.
-`Browsable`, `Configuration`, `Contracts\HttpServer`, `Playwright` and the other enums and the
-exceptions of that API carry `@internal`, as in 5.3.0.
+package has, `Support\Selector`, `Enums\City`, `Contracts\HttpServer` of
+[`httpServer()`](#app-server), the settings of this package: `Chromium`, `Limits`,
+`Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`, and its contract
+`Contracts\InProcessServer`. `Browsable`, `Configuration`, `Playwright` and the other enums and
+the exceptions of that API carry `@internal`, as in 5.3.0.
 Where that API takes, returns or throws them, they are public as types; their methods are
 `@internal`. Everything else is `@internal` and can change in any release.
 

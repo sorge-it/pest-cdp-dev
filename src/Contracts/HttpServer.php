@@ -9,8 +9,7 @@ use Throwable;
 /**
  * The server that answers the pages of `visit()`, with the methods and signatures of
  * pest-plugin-browser 5.3.0, so a server written for it, given to `httpServer()`, runs here too.
- *
- * @internal
+ * Public, as in 5.3.0.
  */
 interface HttpServer
 {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Support;
 
+use Closure;
 use SorgeIt\PestPluginBrowserCdp\Contracts\HostedHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
@@ -29,6 +30,31 @@ final class Url
     }
 
     /**
+     * Runs the call with `Playwright::host()` on the host, and puts the host before back after
+     * it, as `withTemporaryHost()` of 5.3.0. Without a host, only runs the call.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $call
+     * @return TResult
+     */
+    public static function onHost(?string $host, Closure $call): mixed
+    {
+        if ($host === null) {
+            return $call();
+        }
+
+        $before = Playwright::host();
+        Playwright::setHost($host);
+
+        try {
+            return $call();
+        } finally {
+            Playwright::setHost($before);
+        }
+    }
+
+    /**
      * A server of `httpServer()` reads the host of the option `host` from `Playwright::host()`,
      * as in 5.3.0.
      */
@@ -40,17 +66,6 @@ final class Url
             return $http->rewrite($path, $host);
         }
 
-        if ($host === null) {
-            return $http->rewrite($path);
-        }
-
-        $before = Playwright::host();
-        Playwright::setHost($host);
-
-        try {
-            return $http->rewrite($path);
-        } finally {
-            Playwright::setHost($before);
-        }
+        return self::onHost($host, static fn (): string => $http->rewrite($path));
     }
 }

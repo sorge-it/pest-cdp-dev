@@ -40,12 +40,14 @@ it('names the section Scope of the README in the message of a usage out of scope
         ->and(headingAnchors((string) file_get_contents(__DIR__.'/../../README.md')))->toContain(parse_url(NotImplementedException::SCOPE, PHP_URL_FRAGMENT));
 });
 
-it('marks each class @internal but the public ones of pest-plugin-browser and the settings of this package', function (): void {
-    // As pest-plugin-browser 4.3.1, whose `Api` classes, `Enums\City` and `Support\Selector` are not internal.
+it('marks each class @internal but the public ones of pest-plugin-browser and the settings and the contract of this package', function (): void {
+    // As pest-plugin-browser 4.3.1, whose `Api` classes, `Enums\City` and `Support\Selector` are
+    // not internal, and 5.3.0, whose `Contracts\HttpServer` is not.
     $public = [
         'Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\Livewire', 'Api\On',
         'Api\PendingAwaitablePage', 'Api\TestableLivewire', 'Api\Webpage', 'Enums\City', 'Support\Selector',
-        'Chromium', 'Limits', 'Profiles\Flag', 'Profiles\Minimal', 'Profiles\Profile', 'Contracts\InProcessServer',
+        'Contracts\HttpServer', 'Chromium', 'Limits', 'Profiles\Flag', 'Profiles\Minimal', 'Profiles\Profile',
+        'Contracts\InProcessServer',
     ];
     $unmarked = [];
     $scripts = [];

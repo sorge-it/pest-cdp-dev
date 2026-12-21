@@ -1351,6 +1351,9 @@ and a coding agent read the same output and act on it the same way.
 
 PHP packages:
 
+- [pest-plugin-browser-cdp](https://github.com/sorge-it/pest-plugin-browser-cdp): Pest browser tests
+  without Node or Playwright; PHP drives Chrome over the Chrome DevTools Protocol, with the API of
+  pest-plugin-browser
 - [http-server](https://github.com/sorge-it/http-server): an in-process HTTP/1.1 server for Pest
   and PHPUnit browser tests; the page sees the test's `RefreshDatabase` transaction, `actingAs()`
   user and fakes

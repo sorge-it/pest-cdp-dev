@@ -30,8 +30,7 @@ final class Url
 
     /**
      * As `withTemporaryHost()` of 5.3.0: the server reads the host of the page from
-     * `Playwright::host()` during the call, null for its own address, even after `withHost()`
-     * set another.
+     * `Playwright::host()` during the call. Without a host, `Playwright::host()` stays.
      *
      * @template TResult
      *
@@ -40,6 +39,10 @@ final class Url
      */
     public static function onHost(?string $host, Closure $call): mixed
     {
+        if ($host === null) {
+            return $call();
+        }
+
         $before = Playwright::host();
         Playwright::setHost($host);
 

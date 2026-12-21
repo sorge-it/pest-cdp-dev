@@ -47,8 +47,9 @@ describe('a server in the test process', function (): void {
         visit('/welcome')->assertSee('Answered in the test process at /welcome');
     });
 
-    it('gives a server of httpServer() the host of the option host while the page loads, as 5.3.0', function (): void {
-        visit('/welcome', ['host' => 'app.localhost'])->assertSee('Answered in the test process at /welcome for the host app.localhost');
+    it('gives a server of httpServer() the host of the page while the page loads, also after navigate()', function (): void {
+        $page = visit('/welcome', ['host' => 'app.localhost'])->assertSee('Answered in the test process at /welcome for the host app.localhost');
+        $page->navigate('/next')->assertSee('Answered in the test process at /next for the host app.localhost');
 
         expect(Playwright::host())->toBeNull();
     });

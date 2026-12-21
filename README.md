@@ -430,9 +430,10 @@ Do not use it for:
 - a project that keeps some tests on pest-plugin-browser: the package replaces it in Composer, so
   the project has either the package or pest-plugin-browser, not both. Use pest-plugin-browser for
   the whole project.
-- a server of your own for 5.3.0 that serves an app in the test process on amphp: the package
-  runs no Revolt event loop, so the server answers no request. Port it to `sorge-it/http-server`
-  for [`httpServer()`](#app-server), or use pest-plugin-browser.
+- a server of your own for 5.3.0 that serves an app in the test process on amphp, as the
+  [`LaravelHttpServer` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php)
+  does: the package runs no Revolt event loop, so the server answers no request. Port it to
+  `sorge-it/http-server` for [`httpServer()`](#app-server), or use pest-plugin-browser.
 
 ### Scope
 
@@ -1068,9 +1069,10 @@ These are the details of A9:
 
 **A server of your own.** `pest()->browser()->httpServer()` in `tests/Pest.php` takes a factory of
 a server of your own in place of the app server, such as one for an app other than Laravel. The
-server implements `Pest\Browser\Contracts\HttpServer`; the factory, the host in
-`Playwright::host()` and the `LogicException` of a late call behave as in 5.3.0. The package
-drives two kinds of server:
+server implements `Pest\Browser\Contracts\HttpServer`; the factory and the `LogicException` of a
+late call behave as in 5.3.0. While a page loads, `Playwright::host()` is the host of the page,
+also after `navigate()`, as [differences on purpose](#differences-on-purpose) says for
+`withHost()`. The package drives two kinds of server:
 
 - **In a process of its own**, such as `php -S` that `start()` launches. The package does nothing
   but open the URLs of `rewrite()`.
@@ -1078,8 +1080,8 @@ drives two kinds of server:
   which this package requires. The server also implements
   `SorgeIt\PestPluginBrowserCdp\Contracts\InProcessServer`, whose `server()` returns the
   `SorgeIt\HttpServer\Server` while it runs. The package serves it while a test waits for the
-  browser, as it serves the Laravel app. The original's servers in the test process run on amphp;
-  this package runs no Revolt event loop, so such a server answers no request.
+  browser, as it serves the Laravel app. A server on amphp does not run here; see
+  [when to use it and when not to](#when-to-use-it-and-when-not-to).
 
 ```php
 pest()->browser()->httpServer(fn (): HttpServer => new SymfonyServer);

@@ -119,7 +119,9 @@ final readonly class Webpage
      */
     public function navigate(string $url, array $options = []): self
     {
-        $this->page->goto(Url::from($url, $this->page->host()), $options);
+        $host = $this->page->host();
+        // The server reads the host also while it answers the requests of the page as it loads.
+        Url::onHost($host, fn (): Page => $this->page->goto(Url::from($url, $host), $options));
 
         return $this;
     }

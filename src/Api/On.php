@@ -27,9 +27,7 @@ final class On
         private readonly array $cookies,
     ) {}
 
-    /**
-     * @param  array<array-key, mixed>  $arguments
-     */
+    /** @param  array<array-key, mixed>  $arguments */
     public function __call(string $name, array $arguments): mixed
     {
         $this->pending ??= new PendingAwaitablePage($this->url, $this->options, $this->device, $this->cookies);

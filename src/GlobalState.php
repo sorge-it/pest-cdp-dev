@@ -17,9 +17,7 @@ use SorgeIt\PestPluginBrowserCdp\Contracts\Cleanable;
  */
 final class GlobalState
 {
-    /**
-     * @var list<class-string<Cleanable>>
-     */
+    /** @var list<class-string<Cleanable>> */
     private const array CLEANERS = [Ziggy::class, Livewire::class, Inertia::class];
 
     public static function flush(): void

@@ -13,8 +13,6 @@ use SorgeIt\HttpServer\Server;
  */
 interface InProcessServer
 {
-    /**
-     * The server while it runs, else null.
-     */
+    /** The server while it runs, else null. */
     public function server(): ?Server;
 }

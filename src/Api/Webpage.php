@@ -43,25 +43,19 @@ final readonly class Webpage
             }
         }';
 
-    /**
-     * @param  string  $initialUrl  the URL of `visit()`, which the messages of assertions name
-     */
+    /** @param  string  $initialUrl  the URL of `visit()`, which the messages of assertions name */
     public function __construct(
         private Page $page,
         private string $initialUrl,
     ) {}
 
-    /**
-     * @param  array<array-key, mixed>  $arguments
-     */
+    /** @param  array<array-key, mixed>  $arguments */
     public function __call(string $name, array $arguments): never
     {
         throw new BadMethodCallException(sprintf('Call to undefined method %s::%s()', self::class, $name));
     }
 
-    /**
-     * The HTML of the page, with its doctype.
-     */
+    /** The HTML of the page, with its doctype. */
     public function content(): string
     {
         return $this->page->content();
@@ -81,9 +75,7 @@ final readonly class Webpage
         return $this->page->evaluate($content);
     }
 
-    /**
-     * Sets the size of the viewport in CSS pixels.
-     */
+    /** Sets the size of the viewport in CSS pixels. */
     public function resize(int $width, int $height): self
     {
         $this->page->setViewportSize($width, $height);
@@ -91,9 +83,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Waits for a load state: `load`, `domcontentloaded` or `networkidle`.
-     */
+    /** Waits for a load state: `load`, `domcontentloaded` or `networkidle`. */
     public function waitForEvent(string $state): self
     {
         $this->page->waitForLoadState($state);
@@ -101,9 +91,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Loads the page again and waits for its `load` event.
-     */
+    /** Loads the page again and waits for its `load` event. */
     public function refresh(): self
     {
         $this->page->reload();
@@ -137,9 +125,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Puts each page of the context back on the network, and the page gets the event `online`.
-     */
+    /** Puts each page of the context back on the network, and the page gets the event `online`. */
     public function online(): self
     {
         $this->page->context()->setOffline(false);
@@ -205,17 +191,13 @@ final readonly class Webpage
         return $this->wait();
     }
 
-    /**
-     * Dumps the HTML of the page with `dd()` of symfony/var-dumper and ends the run.
-     */
+    /** Dumps the HTML of the page with `dd()` of symfony/var-dumper and ends the run. */
     public function dd(): never
     {
         dd($this->page->content());
     }
 
-    /**
-     * Opens the shell of Pest with the state of the app, as `test()->shell()` does.
-     */
+    /** Opens the shell of Pest with the state of the app, as `test()->shell()` does. */
     public function shell(): self
     {
         Shell::open();
@@ -223,9 +205,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Opens the shell of Pest, as `shell()`.
-     */
+    /** Opens the shell of Pest, as `shell()`. */
     public function tinker(): self
     {
         return $this->shell();
@@ -246,9 +226,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Clicks the element with the right button, so the page gets `contextmenu`.
-     */
+    /** Clicks the element with the right button, so the page gets `contextmenu`. */
     public function rightClick(string $text): self
     {
         $this->guessLocator($text)->click(new ClickOptions(button: 'right'));
@@ -266,9 +244,7 @@ final readonly class Webpage
         return $this->click($button, $options);
     }
 
-    /**
-     * Clicks the button, then waits the seconds while the app answers the page.
-     */
+    /** Clicks the button, then waits the seconds while the app answers the page. */
     public function pressAndWaitFor(string $button, int|float $seconds = 1): self
     {
         return $this->press($button)->wait($seconds);
@@ -324,9 +300,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Fills the field with the value in place of its text, as pest-plugin-browser does.
-     */
+    /** Fills the field with the value in place of its text, as pest-plugin-browser does. */
     public function fill(string $field, string $value): self
     {
         $this->waitingLocator($field)->fill($value);
@@ -334,9 +308,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * As in pest-plugin-browser, the same as `fill()`.
-     */
+    /** As in pest-plugin-browser, the same as `fill()`. */
     public function type(string $field, string $value): self
     {
         return $this->fill($field, $value);
@@ -357,9 +329,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Fills the field with its value and the text after it, as pest-plugin-browser does.
-     */
+    /** Fills the field with its value and the text after it, as pest-plugin-browser does. */
     public function append(string $field, string $value): self
     {
         $locator = $this->guessLocator($field);
@@ -369,9 +339,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Empties the field, as `fill()` with an empty value.
-     */
+    /** Empties the field, as `fill()` with an empty value. */
     public function clear(string $field): self
     {
         $this->waitingLocator($field)->clear();
@@ -391,9 +359,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Clicks the radio of the name or `id` and the value, as pest-plugin-browser does.
-     */
+    /** Clicks the radio of the name or `id` and the value, as pest-plugin-browser does. */
     public function radio(string $field, string $value): self
     {
         $this->waitingLocator($field, $value)->click();
@@ -401,9 +367,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Checks the checkbox, of the value if one is given, as pest-plugin-browser does.
-     */
+    /** Checks the checkbox, of the value if one is given, as pest-plugin-browser does. */
     public function check(string $field, ?string $value = null): self
     {
         $this->waitingLocator($field, $value)->check();
@@ -411,9 +375,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Unchecks the checkbox, of the value if one is given, as pest-plugin-browser does.
-     */
+    /** Unchecks the checkbox, of the value if one is given, as pest-plugin-browser does. */
     public function uncheck(string $field, ?string $value = null): self
     {
         $this->waitingLocator($field, $value)->uncheck();
@@ -421,9 +383,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Gives the file input the file of the path, as pest-plugin-browser does.
-     */
+    /** Gives the file input the file of the path, as pest-plugin-browser does. */
     public function attach(string $field, string $path): self
     {
         $this->waitingLocator($field)->setInputFiles($path);
@@ -431,9 +391,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Clicks the submit button, `[type="submit"]`, as pest-plugin-browser does.
-     */
+    /** Clicks the submit button, `[type="submit"]`, as pest-plugin-browser does. */
     public function submit(): self
     {
         $this->guessLocator('[type="submit"]')->click();
@@ -441,9 +399,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Moves the mouse over the element, as pest-plugin-browser does.
-     */
+    /** Moves the mouse over the element, as pest-plugin-browser does. */
     public function hover(string $selector): self
     {
         $this->waitingLocator($selector)->hover();
@@ -531,9 +487,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * `assertNoBrokenImages()`, as in the original.
-     */
+    /** `assertNoBrokenImages()`, as in the original. */
     public function assertNoMissingImages(): self
     {
         return $this->assertNoBrokenImages();
@@ -571,9 +525,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts that an element with the text, matched case-insensitively, is visible.
-     */
+    /** Asserts that an element with the text, matched case-insensitively, is visible. */
     public function assertSee(string|int|float $text): self
     {
         $text = (string) $text;
@@ -600,9 +552,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * As in pest-plugin-browser, the same as `assertSee()`: the repetition of each call waits.
-     */
+    /** As in pest-plugin-browser, the same as `assertSee()`: the repetition of each call waits. */
     public function waitForText(string|int|float $text): self
     {
         return $this->assertSee($text);
@@ -635,9 +585,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts that the element holds some text, as `textContent` gives it, hidden or not.
-     */
+    /** Asserts that the element holds some text, as `textContent` gives it, hidden or not. */
     public function assertSeeAnythingIn(string $selector): self
     {
         $text = $this->waitingLocator($selector)->textContent();
@@ -682,9 +630,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts that an element of the selector is in the document, visible or not.
-     */
+    /** Asserts that an element of the selector is in the document, visible or not. */
     public function assertPresent(string $selector): self
     {
         expect($this->guessLocator($selector)->count())->toBeGreaterThan(0, sprintf('Expected element [%s] to be present in the DOM on the page initially with the url [%s], but it was not found.', $selector, $this->initialUrl));
@@ -692,9 +638,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts that no element of the selector is in the document, visible or not.
-     */
+    /** Asserts that no element of the selector is in the document, visible or not. */
     public function assertNotPresent(string $selector): self
     {
         expect($this->guessLocator($selector)->count())->toBe(0, sprintf('Expected element [%s] not to be present in the DOM on the page initially with the url [%s], but it was found.', $selector, $this->initialUrl));
@@ -702,9 +646,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts the number of elements of the selector in the document, visible or not.
-     */
+    /** Asserts the number of elements of the selector in the document, visible or not. */
     public function assertCount(string $selector, int $expected): self
     {
         $count = $this->guessLocator($selector)->count();
@@ -714,9 +656,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts that the HTML of the page, as `content()` gives it, holds the code.
-     */
+    /** Asserts that the HTML of the page, as `content()` gives it, holds the code. */
     public function assertSourceHas(string $code): self
     {
         expect(str_contains($this->page->content(), $code))->toBeTrue(sprintf('Expected page source to contain [%s] on the page initially with the url [%s], but it was not found.', $code, $this->initialUrl));
@@ -786,9 +726,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts that the attribute holds the value as a part of it, case-sensitively.
-     */
+    /** Asserts that the attribute holds the value as a part of it, case-sensitively. */
     public function assertAttributeContains(string $selector, string $attribute, string|int|float $value): self
     {
         $value = (string) $value;
@@ -818,17 +756,13 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * As `assertAttribute()` with `aria-` before the name.
-     */
+    /** As `assertAttribute()` with `aria-` before the name. */
     public function assertAriaAttribute(string $selector, string $attribute, string|int|float $value): self
     {
         return $this->assertAttribute($selector, 'aria-'.$attribute, $value);
     }
 
-    /**
-     * As `assertAttribute()` with `data-` before the name.
-     */
+    /** As `assertAttribute()` with `data-` before the name. */
     public function assertDataAttribute(string $selector, string $attribute, string|int|float $value): self
     {
         return $this->assertAttribute($selector, 'data-'.$attribute, $value);
@@ -854,9 +788,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts the path of the current URL; `*` stands for any text.
-     */
+    /** Asserts the path of the current URL; `*` stands for any text. */
     public function assertPathIs(string $path): self
     {
         $actual = $this->urlPart(PHP_URL_PATH);
@@ -873,9 +805,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * As in pest-plugin-browser, an empty path fails the `assert()` of PHP when assertions run.
-     */
+    /** As in pest-plugin-browser, an empty path fails the `assert()` of PHP when assertions run. */
     public function assertPathBeginsWith(string $path): self
     {
         $actual = $this->urlPart(PHP_URL_PATH);
@@ -887,9 +817,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * As in pest-plugin-browser, an empty path fails the `assert()` of PHP when assertions run.
-     */
+    /** As in pest-plugin-browser, an empty path fails the `assert()` of PHP when assertions run. */
     public function assertPathEndsWith(string $path): self
     {
         $actual = $this->urlPart(PHP_URL_PATH);
@@ -1016,9 +944,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts the fragment; `*` stands for any text.
-     */
+    /** Asserts the fragment; `*` stands for any text. */
     public function assertFragmentIs(string $fragment): self
     {
         $actual = $this->urlPart(PHP_URL_FRAGMENT);
@@ -1098,9 +1024,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts the title of the page, as `document.title` gives it.
-     */
+    /** Asserts the title of the page, as `document.title` gives it. */
     public function assertTitle(string|int|float $title): self
     {
         $title = (string) $title;
@@ -1111,9 +1035,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts that the title of the page holds the text, case-sensitively.
-     */
+    /** Asserts that the title of the page holds the text, case-sensitively. */
     public function assertTitleContains(string|int|float $title): self
     {
         $title = (string) $title;
@@ -1124,25 +1046,19 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * The value of the field, or of the field of its label, as pest-plugin-browser reads it.
-     */
+    /** The value of the field, or of the field of its label, as pest-plugin-browser reads it. */
     public function value(string $selector): string
     {
         return $this->waitingLocator($selector)->inputValue();
     }
 
-    /**
-     * The text of the element and of each node in it, hidden or not, as `textContent` gives it.
-     */
+    /** The text of the element and of each node in it, hidden or not, as `textContent` gives it. */
     public function text(string $selector): ?string
     {
         return $this->waitingLocator($selector)->textContent();
     }
 
-    /**
-     * The attribute of the element, or null without it.
-     */
+    /** The attribute of the element, or null without it. */
     public function attribute(string $selector, string $attribute): ?string
     {
         return $this->waitingLocator($selector)->getAttribute($attribute);
@@ -1168,9 +1084,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts that the checkbox, of the value if one is given, is checked.
-     */
+    /** Asserts that the checkbox, of the value if one is given, is checked. */
     public function assertChecked(string $field, string|int|float|null $value = null): self
     {
         $value = $value === null ? null : (string) $value;
@@ -1232,9 +1146,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Asserts the value of the select, as `value()` reads it.
-     */
+    /** Asserts the value of the select, as `value()` reads it. */
     public function assertSelected(string $field, string|int|float $value): self
     {
         $value = (string) $value;
@@ -1301,9 +1213,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * Saves a PNG of the page under `tests/Browser/Screenshots`, named after the test if no name is given.
-     */
+    /** Saves a PNG of the page under `tests/Browser/Screenshots`, named after the test if no name is given. */
     public function screenshot(bool $fullPage = true, ?string $filename = null): self
     {
         // As pest-plugin-browser: the name comes before the first message to the browser.
@@ -1353,9 +1263,7 @@ final readonly class Webpage
         return $this;
     }
 
-    /**
-     * The part of the current URL as `parse_url()` gives it, or the default without it.
-     */
+    /** The part of the current URL as `parse_url()` gives it, or the default without it. */
     private function urlPart(int $component, string $default = ''): string
     {
         $part = parse_url($this->page->url(), $component);
@@ -1372,9 +1280,7 @@ final readonly class Webpage
         return str_replace('\*', '.*', preg_quote($value, '/'));
     }
 
-    /**
-     * The part of a message that names the value of a checkbox, as pest-plugin-browser writes it.
-     */
+    /** The part of a message that names the value of a checkbox, as pest-plugin-browser writes it. */
     private function withValue(?string $value): string
     {
         return $value === null ? '' : sprintf(' with value [%s]', $value);

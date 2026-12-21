@@ -25,9 +25,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
  */
 final class Mouse
 {
-    /**
-     * The bit of each button in the mask of an event of CDP.
-     */
+    /** The bit of each button in the mask of an event of CDP. */
     private const array BUTTONS = ['left' => 1, 'right' => 2, 'middle' => 4];
 
     /**
@@ -112,9 +110,7 @@ final class Mouse
         });
     }
 
-    /**
-     * Presses the button at the point of the mouse; during a drag it does nothing.
-     */
+    /** Presses the button at the point of the mouse; during a drag it does nothing. */
     public function down(string $button = 'left', int $clickCount = 1): void
     {
         $this->page->action('Page', 'mouseDown', ['button' => $button, 'clickCount' => $clickCount], function () use ($button, $clickCount): void {
@@ -127,9 +123,7 @@ final class Mouse
         });
     }
 
-    /**
-     * Lets the button go at the point of the mouse; during a drag it drops.
-     */
+    /** Lets the button go at the point of the mouse; during a drag it drops. */
     public function up(string $button = 'left', int $clickCount = 1): void
     {
         $this->page->action('Page', 'mouseUp', ['button' => $button, 'clickCount' => $clickCount], function () use ($button, $clickCount): void {
@@ -216,9 +210,7 @@ final class Mouse
         $this->intercepted = $data;
     }
 
-    /**
-     * @return array{string, array<string, mixed>}
-     */
+    /** @return array{string, array<string, mixed>} */
     private function moved(float $x, float $y): array
     {
         return ['Input.dispatchMouseEvent', [
@@ -232,9 +224,7 @@ final class Mouse
         ]];
     }
 
-    /**
-     * @return array{string, array<string, mixed>}|null
-     */
+    /** @return array{string, array<string, mixed>}|null */
     private function pressed(string $button, int $clickCount): ?array
     {
         $this->lastButton = $button;
@@ -256,9 +246,7 @@ final class Mouse
         ]];
     }
 
-    /**
-     * @return array{string, array<string, mixed>}
-     */
+    /** @return array{string, array<string, mixed>} */
     private function released(string $button, int $clickCount): array
     {
         $this->lastButton = 'none';

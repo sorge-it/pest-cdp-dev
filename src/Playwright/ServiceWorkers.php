@@ -25,19 +25,13 @@ use WeakMap;
  */
 final class ServiceWorkers
 {
-    /**
-     * As the browser session of Playwright, for service workers only: a page attaches on its own.
-     */
+    /** As the browser session of Playwright, for service workers only: a page attaches on its own. */
     public const array AUTO_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'service_worker', 'exclude' => false]]];
 
-    /**
-     * @var WeakMap<Chrome, self>|null
-     */
+    /** @var WeakMap<Chrome, self>|null */
     private static ?WeakMap $browsers = null;
 
-    /**
-     * @var array<string, Context>
-     */
+    /** @var array<string, Context> */
     private array $contexts = [];
 
     /**
@@ -49,9 +43,7 @@ final class ServiceWorkers
 
     private function __construct(private readonly Connection $connection) {}
 
-    /**
-     * The service workers of the browser; the first call lets each attach.
-     */
+    /** The service workers of the browser; the first call lets each attach. */
     public static function of(Chrome $chrome): self
     {
         self::$browsers ??= new WeakMap;
@@ -89,9 +81,7 @@ final class ServiceWorkers
         return array_values(array_map(static fn (array $worker): Session => $worker[0], array_filter($this->sessions, static fn (array $worker): bool => $worker[1] === $id)));
     }
 
-    /**
-     * @param  array<array-key, mixed>  $params  of `Target.attachedToTarget`
-     */
+    /** @param  array<array-key, mixed>  $params  of `Target.attachedToTarget` */
     private function attached(array $params): void
     {
         $target = is_array($params['targetInfo'] ?? null) ? $params['targetInfo'] : [];
@@ -116,9 +106,7 @@ final class ServiceWorkers
         });
     }
 
-    /**
-     * @param  array<array-key, mixed>  $params  of `Target.detachedFromTarget`
-     */
+    /** @param  array<array-key, mixed>  $params  of `Target.detachedFromTarget` */
     private function detached(array $params): void
     {
         $id = $params['sessionId'] ?? null;

@@ -18,9 +18,7 @@ use SorgeIt\PestPluginBrowserCdp\Profiles\Switches;
  */
 final class Chromium
 {
-    /**
-     * The flags the package sets itself, and why no profile may set them.
-     */
+    /** The flags the package sets itself, and why no profile may set them. */
     private const array RESERVED = [
         '--remote-debugging-pipe' => 'the package speaks CDP over it',
         '--remote-debugging-port' => 'a port lets another process drive the browser',
@@ -29,14 +27,10 @@ final class Chromium
 
     private static ?Profile $profile = null;
 
-    /**
-     * @var array<string, string> the name => the argument
-     */
+    /** @var array<string, string> the name => the argument */
     private static array $added = [];
 
-    /**
-     * @var array<string, true> a name, or an argument with its value
-     */
+    /** @var array<string, true> a name, or an argument with its value */
     private static array $removed = [];
 
     public static function useProfile(Profile $profile): void
@@ -67,9 +61,7 @@ final class Chromium
         }
     }
 
-    /**
-     * Removes each flag of that name, or, given with its value, the flag with that value.
-     */
+    /** Removes each flag of that name, or, given with its value, the flag with that value. */
     public static function removeArguments(string ...$arguments): void
     {
         foreach ($arguments as $argument) {

@@ -34,9 +34,7 @@ final class FrameManager
      */
     public const array AUTO_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'iframe', 'exclude' => false], ['type' => 'worker', 'exclude' => false]]];
 
-    /**
-     * The same for a dedicated worker, which can start workers of its own.
-     */
+    /** The same for a dedicated worker, which can start workers of its own. */
     private const array WORKER_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'worker', 'exclude' => false]]];
 
     /**
@@ -74,9 +72,7 @@ final class FrameManager
      */
     private array $lifecycles = [];
 
-    /**
-     * @var array<string, string>
-     */
+    /** @var array<string, string> */
     private array $urls = [];
 
     /**
@@ -86,14 +82,10 @@ final class FrameManager
      */
     private array $worlds = [];
 
-    /**
-     * @var array<string, Frame>
-     */
+    /** @var array<string, Frame> */
     private array $frames = [];
 
-    /**
-     * @var array<string, list<Closure(array<array-key, mixed>): void>>
-     */
+    /** @var array<string, list<Closure(array<array-key, mixed>): void>> */
     private array $listeners = [];
 
     /**
@@ -138,9 +130,7 @@ final class FrameManager
         return $this->main;
     }
 
-    /**
-     * The frame of the id, or null for a frame that the page does not hold.
-     */
+    /** The frame of the id, or null for a frame that the page does not hold. */
     public function frame(string $id): ?Frame
     {
         if ($id === $this->mainId) {
@@ -203,25 +193,19 @@ final class FrameManager
         return $this->lifecycles[$id] ?? [];
     }
 
-    /**
-     * The URL that the frame last committed, or null before its first.
-     */
+    /** The URL that the frame last committed, or null before its first. */
     public function url(string $id): ?string
     {
         return $this->urls[$id] ?? null;
     }
 
-    /**
-     * The id of the main world of a frame inside the page, or null while it has none.
-     */
+    /** The id of the main world of a frame inside the page, or null while it has none. */
     public function world(string $id): ?int
     {
         return $this->worlds[$id][1] ?? null;
     }
 
-    /**
-     * Whether the frame runs in a process of its own, with a session of its own.
-     */
+    /** Whether the frame runs in a process of its own, with a session of its own. */
     public function ownsSession(string $id): bool
     {
         return isset($this->sessions[$id]);
@@ -327,17 +311,13 @@ final class FrameManager
         $this->listeners[$method][] = $listener;
     }
 
-    /**
-     * @param  Closure(array<array-key, mixed>): void  $listener
-     */
+    /** @param  Closure(array<array-key, mixed>): void  $listener */
     public function off(string $method, Closure $listener): void
     {
         $this->listeners[$method] = array_values(array_filter($this->listeners[$method] ?? [], static fn (Closure $each): bool => $each !== $listener));
     }
 
-    /**
-     * Reads the events of the session that tell the frames, their documents and their worlds.
-     */
+    /** Reads the events of the session that tell the frames, their documents and their worlds. */
     private function listen(Session $session): void
     {
         $id = $session->getSessionId();
@@ -535,9 +515,7 @@ final class FrameManager
         return $id;
     }
 
-    /**
-     * Whether the frame is the other frame or inside it.
-     */
+    /** Whether the frame is the other frame or inside it. */
     private function under(string $frame, string $other): bool
     {
         for ($id = $frame; $id !== $other; $id = $this->parents[$id]) {

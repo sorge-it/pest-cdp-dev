@@ -22,9 +22,7 @@ final readonly class BrowserTestIdentifier
         return self::usesBrowserFolder($factory) || self::usesVisit(self::tokens($factory));
     }
 
-    /**
-     * A closure with a call of `debug(`, on anything, such as `->debug()` of a page.
-     */
+    /** A closure with a call of `debug(`, on anything, such as `->debug()` of a page. */
     public static function isDebugTest(TestCaseMethodFactory $factory): bool
     {
         $tokens = self::tokens($factory);

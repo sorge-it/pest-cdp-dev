@@ -42,9 +42,7 @@ final class PendingAwaitablePage
         private readonly array $cookies = [],
     ) {}
 
-    /**
-     * @param  array<array-key, mixed>  $arguments
-     */
+    /** @param  array<array-key, mixed>  $arguments */
     public function __call(string $name, array $arguments): mixed
     {
         $count = Assert::getCount();
@@ -65,9 +63,7 @@ final class PendingAwaitablePage
         return new On($this->url, $this->options, $this->device, $this->cookies);
     }
 
-    /**
-     * The city of the page: its position, timezone and locale.
-     */
+    /** The city of the page: its position, timezone and locale. */
     public function from(): From
     {
         return new From($this->url, $this->options, $this->device, $this->cookies);
@@ -108,9 +104,7 @@ final class PendingAwaitablePage
         return $this->with(['host' => $host]);
     }
 
-    /**
-     * The position of the page, with the permission `geolocation`.
-     */
+    /** The position of the page, with the permission `geolocation`. */
     public function geolocation(float $latitude, float $longitude): self
     {
         return $this->with(['geolocation' => ['latitude' => $latitude, 'longitude' => $longitude], 'permissions' => ['geolocation']]);
@@ -137,9 +131,7 @@ final class PendingAwaitablePage
         return new self($this->url, $this->options, $this->device, [...$this->cookies, ...$cookies]);
     }
 
-    /**
-     * @param  array<string, mixed>  $options
-     */
+    /** @param  array<string, mixed>  $options */
     private function with(array $options): self
     {
         return new self($this->url, [...$options, ...$this->options], $this->device, $this->cookies);

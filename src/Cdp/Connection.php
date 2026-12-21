@@ -25,19 +25,13 @@ final class Connection extends ChromePhpConnection
 {
     private const int FORGET = 300_000_000_000;
 
-    /**
-     * @var array<int, int> the ids of messages whose answer nobody reads, and when they were given up
-     */
+    /** @var array<int, int> the ids of messages whose answer nobody reads, and when they were given up */
     private array $abandoned = [];
 
-    /**
-     * @var array<int, Closure(array<array-key, mixed>|null): void> what takes the answer to each message, by its id
-     */
+    /** @var array<int, Closure(array<array-key, mixed>|null): void> what takes the answer to each message, by its id */
     private array $callbacks = [];
 
-    /**
-     * Dispatches every message that has arrived, events and answers.
-     */
+    /** Dispatches every message that has arrived, events and answers. */
     #[Override]
     public function readData(): bool
     {
@@ -52,9 +46,7 @@ final class Connection extends ChromePhpConnection
         return $read;
     }
 
-    /**
-     * Dispatches one message, and drops it if it answers a message nobody waits for.
-     */
+    /** Dispatches one message, and drops it if it answers a message nobody waits for. */
     #[Override]
     public function readLine(): bool
     {
@@ -110,9 +102,7 @@ final class Connection extends ChromePhpConnection
         return max(Defaults::callTimeout(), 1);
     }
 
-    /**
-     * Drops the answer to the message, now or when it arrives.
-     */
+    /** Drops the answer to the message, now or when it arrives. */
     public function abandon(int $id): void
     {
         unset($this->callbacks[$id]);
@@ -134,9 +124,7 @@ final class Connection extends ChromePhpConnection
         return array_keys($this->abandoned);
     }
 
-    /**
-     * Sends a message whose answer nobody reads, such as one from inside an event listener.
-     */
+    /** Sends a message whose answer nobody reads, such as one from inside an event listener. */
     public function sendWithoutAnswer(Session $session, Message $message): void
     {
         $this->abandon($session->sendMessage($message)->getMessage()->getId());

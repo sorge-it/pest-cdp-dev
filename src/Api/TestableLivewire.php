@@ -30,9 +30,7 @@ final readonly class TestableLivewire
         private string $componentId,
     ) {}
 
-    /**
-     * @param  array<array-key, mixed>  $arguments
-     */
+    /** @param  array<array-key, mixed>  $arguments */
     public function __call(string $name, array $arguments): mixed
     {
         $result = $this->awaitablePage->{$name}(...$arguments);
@@ -42,9 +40,7 @@ final readonly class TestableLivewire
             : $result;
     }
 
-    /**
-     * Asserts that the property of the component equals the value, or is the value with `$strict`.
-     */
+    /** Asserts that the property of the component equals the value, or is the value with `$strict`. */
     public function assertSet(string $property, mixed $value, bool $strict = false): self
     {
         return $this->expectProperty(__FUNCTION__, func_get_args(), $property, $value, $strict, not: false);

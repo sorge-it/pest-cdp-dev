@@ -16,9 +16,7 @@ use SorgeIt\PestPluginBrowserCdp\ServerManager;
  */
 final class Url
 {
-    /**
-     * @param  string|null  $host  the host of the page for a path, with the port of the server
-     */
+    /** @param  string|null  $host  the host of the page for a path, with the port of the server */
     public static function from(string $url, ?string $host = null): string
     {
         return match (true) {

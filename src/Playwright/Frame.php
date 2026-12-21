@@ -33,18 +33,14 @@ use Throwable;
  */
 final class Frame
 {
-    /**
-     * The load states of Playwright and the lifecycle events of Chrome that mark them.
-     */
+    /** The load states of Playwright and the lifecycle events of Chrome that mark them. */
     private const array LOAD_STATES = [
         'load' => 'load',
         'domcontentloaded' => 'DOMContentLoaded',
         'networkidle' => 'networkIdle',
     ];
 
-    /**
-     * The group of the handles that a call keeps only until its end.
-     */
+    /** The group of the handles that a call keeps only until its end. */
     private const string HANDLES = '__pest_browser_cdp_handles';
 
     /**
@@ -115,14 +111,10 @@ final class Frame
 
     private bool $crashed = false;
 
-    /**
-     * See `documents()`.
-     */
+    /** See `documents()`. */
     private int $documents = 0;
 
-    /**
-     * See `steps()`.
-     */
+    /** See `steps()`. */
     private int $steps = 0;
 
     /**
@@ -250,9 +242,7 @@ final class Frame
         }
     }
 
-    /**
-     * The page crashed: from now on each call and each wait fails at once.
-     */
+    /** The page crashed: from now on each call and each wait fails at once. */
     public function markCrashed(): void
     {
         $this->crashed = true;
@@ -296,17 +286,13 @@ final class Frame
         });
     }
 
-    /**
-     * Goes to the entry before the current one in the history; see `go()`.
-     */
+    /** Goes to the entry before the current one in the history; see `go()`. */
     public function back(): void
     {
         $this->go(-1, 'back()');
     }
 
-    /**
-     * Goes to the entry after the current one in the history; see `go()`.
-     */
+    /** Goes to the entry after the current one in the history; see `go()`. */
     public function forward(): void
     {
         $this->go(1, 'forward()');
@@ -330,9 +316,7 @@ final class Frame
         return $this->steps;
     }
 
-    /**
-     * Returns at once when the frame has reached the state, as in Playwright.
-     */
+    /** Returns at once when the frame has reached the state, as in Playwright. */
     public function waitForLoadState(string $state): void
     {
         $event = self::LOAD_STATES[$state] ?? throw new BrowserException(sprintf('state: expected one of (load|domcontentloaded|networkidle), got %s.', $state));
@@ -478,9 +462,7 @@ final class Frame
         }
     }
 
-    /**
-     * @param  bool  $isolated  in the isolated world of the current document, else where the page runs
-     */
+    /** @param  bool  $isolated  in the isolated world of the current document, else where the page runs */
     public function evaluateRaw(string $expression, bool $isolated = false): mixed
     {
         $params = [
@@ -660,9 +642,7 @@ final class Frame
         return $this->parent instanceof self ? $this->ownerCall($this->parent, $function, $arguments) : null;
     }
 
-    /**
-     * The value at the keys in the nested arrays of an answer of CDP, or null.
-     */
+    /** The value at the keys in the nested arrays of an answer of CDP, or null. */
     private static function at(mixed $value, string ...$keys): mixed
     {
         foreach ($keys as $key) {
@@ -904,9 +884,7 @@ final class Frame
         }
     }
 
-    /**
-     * @return string|null the loader of the navigation; null for one inside the document, which has none
-     */
+    /** @return string|null the loader of the navigation; null for one inside the document, which has none */
     private function navigate(string $url, ?string $referer, int $timeout): ?string
     {
         // The session of the page, not that of the frame: Chrome does not answer on the session of
@@ -984,9 +962,7 @@ final class Frame
         return $this->isolatedWorld;
     }
 
-    /**
-     * The world where the page runs in a frame inside the page, once its document has one.
-     */
+    /** The world where the page runs in a frame inside the page, once its document has one. */
     private function mainWorld(): int
     {
         $world = null;
@@ -1097,9 +1073,7 @@ final class Frame
         $this->defined[$name] = true;
     }
 
-    /**
-     * @param  array<array-key, mixed>  $details  `exceptionDetails` of CDP
-     */
+    /** @param  array<array-key, mixed>  $details  `exceptionDetails` of CDP */
     private function thrown(array $details): string
     {
         $exception = $details['exception'] ?? null;

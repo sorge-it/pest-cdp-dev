@@ -175,9 +175,7 @@ final class Keyboard
         'Enter' => ["\n", "\r"],
     ];
 
-    /**
-     * The modifiers and the bit of each in the mask of an event of CDP.
-     */
+    /** The modifiers and the bit of each in the mask of an event of CDP. */
     private const array MODIFIERS = ['Alt' => 1, 'Control' => 2, 'Meta' => 4, 'Shift' => 8];
 
     /**
@@ -202,14 +200,10 @@ final class Keyboard
      */
     private array $modifiers = [];
 
-    /**
-     * @param  bool  $mac  as `process.platform` of the server of Playwright: `ControlOrMeta` is `Meta`, and a key sends the editing commands of macOS
-     */
+    /** @param  bool  $mac  as `process.platform` of the server of Playwright: `ControlOrMeta` is `Meta`, and a key sends the editing commands of macOS */
     public function __construct(private readonly Page $page, private readonly bool $mac = PHP_OS_FAMILY === 'Darwin') {}
 
-    /**
-     * Whether each key of the combination, such as `Shift+Tab`, is a key of the layout.
-     */
+    /** Whether each key of the combination, such as `Shift+Tab`, is a key of the layout. */
     public static function knows(string $combination): bool
     {
         return array_all(self::split($combination), static fn (string $key): bool => self::find($key === 'ControlOrMeta' ? 'Control' : $key) !== null);
@@ -252,9 +246,7 @@ final class Keyboard
         });
     }
 
-    /**
-     * Lets the key go, as `keyboard.up()` of Playwright.
-     */
+    /** Lets the key go, as `keyboard.up()` of Playwright. */
     public function up(string $key): void
     {
         $this->page->action('Page', 'keyboardUp', ['key' => $key], function () use ($key): void {
@@ -376,9 +368,7 @@ final class Keyboard
         return $restore;
     }
 
-    /**
-     * The modifiers that are down, as the mask of an event of CDP.
-     */
+    /** The modifiers that are down, as the mask of an event of CDP. */
     public function mask(): int
     {
         return array_sum(array_map(static fn (string $modifier): int => self::MODIFIERS[$modifier], $this->modifiers));
@@ -409,9 +399,7 @@ final class Keyboard
         return $keys;
     }
 
-    /**
-     * @return array{key: string, code: string, keyCode: int, text: string, location: int, shifted?: Key}|null
-     */
+    /** @return array{key: string, code: string, keyCode: int, text: string, location: int, shifted?: Key}|null */
     private static function find(string $name): ?array
     {
         if (self::$keys === null) {

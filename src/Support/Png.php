@@ -27,19 +27,13 @@ final class Png
 {
     public const string SIGNATURE = "\x89PNG\r\n\x1a\n";
 
-    /**
-     * The samples of a pixel of each colour type.
-     */
+    /** The samples of a pixel of each colour type. */
     private const array CHANNELS = [0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4];
 
-    /**
-     * The chunks that pngjs reads and checks the CRC of; it skips each other ancillary chunk.
-     */
+    /** The chunks that pngjs reads and checks the CRC of; it skips each other ancillary chunk. */
     private const array KNOWN = ['IHDR', 'IEND', 'IDAT', 'PLTE', 'tRNS', 'gAMA'];
 
-    /**
-     * The passes of Adam7: the first column and row of each, and the steps between them.
-     */
+    /** The passes of Adam7: the first column and row of each, and the steps between them. */
     private const array PASSES = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
 
     private int $offset = 0;
@@ -100,17 +94,13 @@ final class Png
         return [$header['width'], $header['height'], (self::CHANNELS[$header['colorType']] ?? 4) * min($header['depth'], 16) / 8];
     }
 
-    /**
-     * A CRC as the signed number that pngjs names.
-     */
+    /** A CRC as the signed number that pngjs names. */
     private function signed(int $crc): int
     {
         return $crc > 0x7FFFFFFF ? $crc - 0x100000000 : $crc;
     }
 
-    /**
-     * @return array<array-key, int>
-     */
+    /** @return array<array-key, int> */
     private function unpack(string $format, string $bytes): array
     {
         /** @var array<array-key, int> $values each format reads integers */
@@ -119,9 +109,7 @@ final class Png
         return $values;
     }
 
-    /**
-     * @return Image
-     */
+    /** @return Image */
     private function decode(): array
     {
         if ($this->take(8) !== self::SIGNATURE) {
@@ -188,9 +176,7 @@ final class Png
         return $this->pixels($header, $data, $palette, $transparent);
     }
 
-    /**
-     * @return Header
-     */
+    /** @return Header */
     private function header(string $content): array
     {
         ['width' => $width, 'height' => $height, 'depth' => $depth, 'colorType' => $colorType, 'compression' => $compression, 'filter' => $filter, 'interlace' => $interlace]
@@ -435,17 +421,13 @@ final class Png
         }
     }
 
-    /**
-     * The bytes after the last one read.
-     */
+    /** The bytes after the last one read. */
     private function left(): int
     {
         return strlen($this->bytes) - $this->offset;
     }
 
-    /**
-     * The next bytes, as the reader of pngjs gives them: it waits for each read in full.
-     */
+    /** The next bytes, as the reader of pngjs gives them: it waits for each read in full. */
     private function take(int $count): string
     {
         $left = strlen($this->bytes) - $this->offset;
@@ -460,9 +442,7 @@ final class Png
         return $bytes;
     }
 
-    /**
-     * The next bytes up to the count, as pngjs reads the data of IDAT, then the rest in full.
-     */
+    /** The next bytes up to the count, as pngjs reads the data of IDAT, then the rest in full. */
     private function takeUpTo(int $count): string
     {
         $left = strlen($this->bytes) - $this->offset;
@@ -475,9 +455,7 @@ final class Png
         return $bytes;
     }
 
-    /**
-     * As the parser of pngjs: an error ends the reads, so bytes left after it are the error.
-     */
+    /** As the parser of pngjs: an error ends the reads, so bytes left after it are the error. */
     private function fail(string $message): never
     {
         throw new UnexpectedValueException($this->left() > 0 ? 'unrecognised content at end of stream' : $message);

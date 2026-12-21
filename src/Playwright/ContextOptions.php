@@ -23,14 +23,10 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
  */
 final class ContextOptions
 {
-    /**
-     * As Playwright, before the scripts of each document of a context with `serviceWorkers: 'block'`.
-     */
+    /** As Playwright, before the scripts of each document of a context with `serviceWorkers: 'block'`. */
     public const string BLOCK_SERVICE_WORKERS = "\nif (self.ServiceWorkerContainer) ServiceWorkerContainer.prototype.register = async () => { console.warn('Service Worker registration blocked by Playwright'); };\n";
 
-    /**
-     * The engines that `Selectors` of Playwright keeps for itself.
-     */
+    /** The engines that `Selectors` of Playwright keeps for itself. */
     private const array PREDEFINED_ENGINES = [
         'css', 'css:light', 'xpath', 'xpath:light', '_react', '_vue', 'text', 'text:light', 'id', 'id:light', 'data-testid', 'data-testid:light',
         'data-test-id', 'data-test-id:light', 'data-test', 'data-test:light', 'nth', 'visible', 'internal:control', 'internal:has', 'internal:has-not',
@@ -209,9 +205,7 @@ final class ContextOptions
         ];
     }
 
-    /**
-     * As `json_encode()` of 5.3.0: a backed enum is its value, at any depth.
-     */
+    /** As `json_encode()` of 5.3.0: a backed enum is its value, at any depth. */
     private static function json(mixed $value): mixed
     {
         return match (true) {
@@ -221,9 +215,7 @@ final class ContextOptions
         };
     }
 
-    /**
-     * @return array{width: int, height: int}
-     */
+    /** @return array{width: int, height: int} */
     private static function size(mixed $value, string $path): array
     {
         $size = Validator::object($value, $path);
@@ -251,9 +243,7 @@ final class ContextOptions
         ];
     }
 
-    /**
-     * @param  array{longitude: float, latitude: float, accuracy: float}|null  $geolocation
-     */
+    /** @param  array{longitude: float, latitude: float, accuracy: float}|null  $geolocation */
     private static function verifyGeolocation(?array $geolocation): void
     {
         match (true) {
@@ -265,9 +255,7 @@ final class ContextOptions
         };
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private static function clientCertificate(mixed $value, string $path): array
     {
         $certificate = Validator::object($value, $path);
@@ -281,9 +269,7 @@ final class ContextOptions
         ], static fn (?string $field): bool => $field !== null);
     }
 
-    /**
-     * @return array{dir: ?string, size: ?array{width: int, height: int}, fps: ?int, showActions: ?array<string, mixed>}
-     */
+    /** @return array{dir: ?string, size: ?array{width: int, height: int}, fps: ?int, showActions: ?array<string, mixed>} */
     private static function recordVideo(mixed $value, string $path): array
     {
         $video = Validator::object($value, $path);
@@ -296,9 +282,7 @@ final class ContextOptions
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function showActions(mixed $value, string $path): array
     {
         $actions = Validator::object($value, $path);
@@ -321,9 +305,7 @@ final class ContextOptions
         ];
     }
 
-    /**
-     * @return array{name: string, source: string, contentScript: bool}
-     */
+    /** @return array{name: string, source: string, contentScript: bool} */
     private static function selectorEngine(mixed $value, string $path): array
     {
         $engine = Validator::object($value, $path);
@@ -335,9 +317,7 @@ final class ContextOptions
         ];
     }
 
-    /**
-     * @return array{name: string, value: string}
-     */
+    /** @return array{name: string, value: string} */
     private static function nameValue(mixed $value, string $path): array
     {
         $pair = Validator::object($value, $path);
@@ -348,9 +328,7 @@ final class ContextOptions
         ];
     }
 
-    /**
-     * @return array{username: string, password: string, origin: ?string, send: ?string}
-     */
+    /** @return array{username: string, password: string, origin: ?string, send: ?string} */
     private static function httpCredentials(mixed $value, string $path): array
     {
         $credentials = Validator::object($value, $path);
@@ -363,9 +341,7 @@ final class ContextOptions
         ];
     }
 
-    /**
-     * @return array{server: string, bypass: ?string, username: ?string, password: ?string}
-     */
+    /** @return array{server: string, bypass: ?string, username: ?string, password: ?string} */
     private static function proxy(mixed $value, string $path): array
     {
         $proxy = Validator::object($value, $path);
@@ -501,9 +477,7 @@ final class ContextOptions
         ];
     }
 
-    /**
-     * @return array{path: string, type: string, base64: ?string}
-     */
+    /** @return array{path: string, type: string, base64: ?string} */
     private static function opfsEntry(mixed $value, string $path): array
     {
         $entry = Validator::object($value, $path);

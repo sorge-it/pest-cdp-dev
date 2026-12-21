@@ -18,9 +18,7 @@ use SorgeIt\PestPluginBrowserCdp\Playwright\Defaults;
  */
 final class Pipe implements SocketInterface, WaitForDataInterface
 {
-    /**
-     * The error code of the answer that stands for one too long; Chrome's own codes are -32000 and lower.
-     */
+    /** The error code of the answer that stands for one too long; Chrome's own codes are -32000 and lower. */
     public const int TOO_LONG = -31999;
 
     /**
@@ -37,14 +35,10 @@ final class Pipe implements SocketInterface, WaitForDataInterface
 
     private string $buffer = '';
 
-    /**
-     * The start of a message that is too long, while its rest arrives; null otherwise.
-     */
+    /** The start of a message that is too long, while its rest arrives; null otherwise. */
     private ?string $dropping = null;
 
-    /**
-     * The last bytes of that message, as far as it arrived: an event names its session there.
-     */
+    /** The last bytes of that message, as far as it arrived: an event names its session there. */
     private string $droppedEnd = '';
 
     private bool $open = true;
@@ -114,9 +108,7 @@ final class Pipe implements SocketInterface, WaitForDataInterface
         return $this->open;
     }
 
-    /**
-     * @return list<string> every complete message that has arrived
-     */
+    /** @return list<string> every complete message that has arrived */
     #[Override]
     public function receiveData(): array
     {

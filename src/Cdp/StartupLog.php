@@ -18,14 +18,10 @@ namespace SorgeIt\PestPluginBrowserCdp\Cdp;
  */
 final class StartupLog
 {
-    /**
-     * The line of the output that Playwright rewrites as a missing X server.
-     */
+    /** The line of the output that Playwright rewrites as a missing X server. */
     public const string MARKER = 'Missing X server';
 
-    /**
-     * `kNoXServerRunningError` of Playwright, word for word.
-     */
+    /** `kNoXServerRunningError` of Playwright, word for word. */
     public const string NO_X_SERVER = "Looks like you launched a headed browser without having a XServer running.\nSet either 'headless: true' or use 'xvfb-run <your-playwright-app>' before running Playwright.\n\n<3 Playwright Team";
 
     /**
@@ -37,9 +33,7 @@ final class StartupLog
         return str_contains($logs, self::MARKER) ? "\nBrowser logs:\n\n".self::box(self::NO_X_SERVER, 1) : '';
     }
 
-    /**
-     * The text in a box of lines, as `wrapInASCIIBox()` of Playwright.
-     */
+    /** The text in a box of lines, as `wrapInASCIIBox()` of Playwright. */
     private static function box(string $text, int $padding): string
     {
         $lines = explode("\n", $text);

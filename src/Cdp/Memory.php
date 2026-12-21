@@ -41,9 +41,7 @@ final class Memory
             : null;
     }
 
-    /**
-     * The bytes of a value of `memory_limit`, such as `128M`; 0 for no limit.
-     */
+    /** The bytes of a value of `memory_limit`, such as `128M`; 0 for no limit. */
     private static function bytes(string $value): int
     {
         $number = (int) $value;

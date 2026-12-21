@@ -48,9 +48,7 @@ use UnexpectedValueException;
  */
 final class Page
 {
-    /**
-     * The HTML of Playwright's `page.content()`: the doctype and the document element.
-     */
+    /** The HTML of Playwright's `page.content()`: the doctype and the document element. */
     private const string CONTENT = <<<'JS'
         (() => {
             let html = '';
@@ -83,9 +81,7 @@ final class Page
         })
         JS;
 
-    /**
-     * As `addStyleContent()` of Playwright: the style in the head, once it has loaded.
-     */
+    /** As `addStyleContent()` of Playwright: the style in the head, once it has loaded. */
     private const string ADD_STYLE = <<<'JS'
         async (content) => {
             const style = document.createElement('style');
@@ -100,9 +96,7 @@ final class Page
         }
         JS;
 
-    /**
-     * Two frames of the page, as the wait of `rafrafTimeout()` of Playwright.
-     */
+    /** Two frames of the page, as the wait of `rafrafTimeout()` of Playwright. */
     private const string RAFRAF = 'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))';
 
     /**
@@ -111,19 +105,13 @@ final class Page
      */
     private const string ALL_ORIGINS = 'axe.configure({ allowedOrigins: ["<unsafe_all_origins>"] })';
 
-    /**
-     * The options of a picture that 5.3.0 sends with `screenshot` and `expectScreenshot`.
-     */
+    /** The options of a picture that 5.3.0 sends with `screenshot` and `expectScreenshot`. */
     private const array SCREENSHOT = ['type' => 'png', 'caret' => 'hide', 'animations' => 'disabled', 'scale' => 'css'];
 
-    /**
-     * The source of axe-core, read once for the process.
-     */
+    /** The source of axe-core, read once for the process. */
     private static ?string $axe = null;
 
-    /**
-     * The actions that run now, one inside another; only the outermost one waits for slowMo.
-     */
+    /** The actions that run now, one inside another; only the outermost one waits for slowMo. */
     private static int $acting = 0;
 
     private bool $strictLocators = true;
@@ -135,14 +123,10 @@ final class Page
      */
     private array $viewport = [1280, 720];
 
-    /**
-     * The frame that the calls of a frame of Playwright go to.
-     */
+    /** The frame that the calls of a frame of Playwright go to. */
     private Frame $frame;
 
-    /**
-     * The tab of a page of `inFrame()`; null for the tab itself.
-     */
+    /** The tab of a page of `inFrame()`; null for the tab itself. */
     private ?self $tab = null;
 
     private readonly FrameManager $frames;
@@ -166,9 +150,7 @@ final class Page
      */
     private array $javaScriptErrors = [];
 
-    /**
-     * @var array<string, list<array{message: string}>>
-     */
+    /** @var array<string, list<array{message: string}>> */
     private array $consoleLogs = [];
 
     /**
@@ -220,25 +202,19 @@ final class Page
         return $page;
     }
 
-    /**
-     * The frame that the calls of a frame of Playwright go to.
-     */
+    /** The frame that the calls of a frame of Playwright go to. */
     public function frame(): Frame
     {
         return $this->frame;
     }
 
-    /**
-     * Whether the page is still open and has not crashed, so a call can reach it.
-     */
+    /** Whether the page is still open and has not crashed, so a call can reach it. */
     public function isOpen(): bool
     {
         return $this->frame->broken() === null;
     }
 
-    /**
-     * The frames of the tab.
-     */
+    /** The frames of the tab. */
     public function frames(): FrameManager
     {
         return $this->frames;
@@ -263,9 +239,7 @@ final class Page
         }
     }
 
-    /**
-     * @param  string  $selector  a selector of Playwright, with its engines and `>>`
-     */
+    /** @param  string  $selector  a selector of Playwright, with its engines and `>>` */
     public function locator(string $selector): Locator
     {
         return new Locator($this, $selector, $this->strictLocators);
@@ -376,9 +350,7 @@ final class Page
         });
     }
 
-    /**
-     * Waits the seconds while the test server answers the page.
-     */
+    /** Waits the seconds while the test server answers the page. */
     public function wait(float $seconds): void
     {
         $deadline = hrtime(true) + (int) ($seconds * 1e9);
@@ -424,9 +396,7 @@ final class Page
         return $this->keyboard;
     }
 
-    /**
-     * The mouse of the page, as `page.mouse` of Playwright: a point in CSS pixels of the viewport.
-     */
+    /** The mouse of the page, as `page.mouse` of Playwright: a point in CSS pixels of the viewport. */
     public function mouse(): Mouse
     {
         return $this->mouse;
@@ -543,9 +513,7 @@ final class Page
         return $this->tab()->frame->steps();
     }
 
-    /**
-     * Returns at once when the page has reached the state, as in Playwright.
-     */
+    /** Returns at once when the page has reached the state, as in Playwright. */
     public function waitForLoadState(string $state = 'load'): void
     {
         $this->frame->waitForLoadState($state);
@@ -624,9 +592,7 @@ final class Page
         }
     }
 
-    /**
-     * As `title()` of Playwright: `document.title`, read in the isolated world.
-     */
+    /** As `title()` of Playwright: `document.title`, read in the isolated world. */
     public function title(): string
     {
         $title = $this->trace('Frame', 'title', [], fn (): mixed => $this->frame->evaluateRaw('document.title', isolated: true));
@@ -744,17 +710,13 @@ final class Page
         $this->context->tracing()?->input($class, $method, $point);
     }
 
-    /**
-     * Adds the line to the log of the action of the trace that runs.
-     */
+    /** Adds the line to the log of the action of the trace that runs. */
     public function log(string $message): void
     {
         $this->context->tracing()?->log($message);
     }
 
-    /**
-     * The id of the tab in a trace, as the guid of a page of Playwright.
-     */
+    /** The id of the tab in a trace, as the guid of a page of Playwright. */
     public function guid(): string
     {
         return 'page@'.$this->tab()->page->getSession()->getTargetId();
@@ -783,9 +745,7 @@ final class Page
         $connection->sendWithoutAnswer($session, new Message($method, $params));
     }
 
-    /**
-     * The loop of `expectScreenshot()`.
-     */
+    /** The loop of `expectScreenshot()`. */
     private function compareScreenshot(bool $fullPage, string $expected, string $name, bool $openDiff, int $timeout): void
     {
         $comparator = new ImageComparator;
@@ -873,9 +833,7 @@ final class Page
         return new ExpectationFailedException(sprintf('%s The diff has been saved to %s.', $message, $named));
     }
 
-    /**
-     * The value of `evaluate()`.
-     */
+    /** The value of `evaluate()`. */
     private function evaluateInPage(string $pageFunction): mixed
     {
         $code = trim($pageFunction);
@@ -924,9 +882,7 @@ final class Page
         return (string) base64_decode($this->picture($fullPage), true);
     }
 
-    /**
-     * Loads axe-core into the frame unless it has `window.axe`.
-     */
+    /** Loads axe-core into the frame unless it has `window.axe`. */
     private function loadAxe(Frame $frame): void
     {
         if ($frame->evaluateRaw('typeof window.axe === "undefined"') === true) {
@@ -935,9 +891,7 @@ final class Page
         }
     }
 
-    /**
-     * The tab that the calls of the page of Playwright go to.
-     */
+    /** The tab that the calls of the page of Playwright go to. */
     private function tab(): self
     {
         return $this->tab ?? $this;
@@ -952,9 +906,7 @@ final class Page
         $this->frame->send('Runtime.evaluate', ['expression' => '0']);
     }
 
-    /**
-     * @param  array<array-key, mixed>  $params  of `Runtime.bindingCalled`, with the `frameId` of `FrameManager`
-     */
+    /** @param  array<array-key, mixed>  $params  of `Runtime.bindingCalled`, with the `frameId` of `FrameManager` */
     private function report(array $params): void
     {
         $entry = json_decode(Json::wellFormed(Call::string($params, 'payload')), true);

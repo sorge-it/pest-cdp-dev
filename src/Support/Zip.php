@@ -21,9 +21,7 @@ final class Zip
 {
     private const int CHUNK = 1 << 20;
 
-    /**
-     * The value of a field of four bytes that stands for a field of ZIP64, and of a field of two.
-     */
+    /** The value of a field of four bytes that stands for a field of ZIP64, and of a field of two. */
     private const int WIDE = 0xFFFFFFFF;
 
     private const int WIDE_COUNT = 0xFFFF;
@@ -91,17 +89,13 @@ final class Zip
         self::put($zip, pack('VvvvvVVv', 0x06054B50, 0, 0, $entriesField, $entriesField, self::field(strlen($central)), self::field($start), 0));
     }
 
-    /**
-     * The value in a field of four bytes, or the mark of its field of ZIP64.
-     */
+    /** The value in a field of four bytes, or the mark of its field of ZIP64. */
     private static function field(int $value): int
     {
         return $value >= self::$limit ? self::WIDE : $value;
     }
 
-    /**
-     * Writes all the bytes, or fails.
-     */
+    /** Writes all the bytes, or fails. */
     private static function put(SplFileObject $zip, string $bytes): int
     {
         if (Quietly::run(static fn (): int|false => $zip->fwrite($bytes)) !== strlen($bytes)) {

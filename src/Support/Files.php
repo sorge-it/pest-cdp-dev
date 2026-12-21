@@ -14,9 +14,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
  */
 final class Files
 {
-    /**
-     * Makes the directory of the file.
-     */
+    /** Makes the directory of the file. */
     public static function directoryOf(string $path): void
     {
         // Another worker may make it at the same time.
@@ -25,9 +23,7 @@ final class Files
         }
     }
 
-    /**
-     * Removes the directory and the files in it.
-     */
+    /** Removes the directory and the files in it. */
     public static function remove(string $directory): void
     {
         foreach (glob($directory.'/*') ?: [] as $file) {

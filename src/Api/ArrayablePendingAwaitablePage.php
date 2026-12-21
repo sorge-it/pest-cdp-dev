@@ -24,9 +24,7 @@ use Traversable;
  */
 final class ArrayablePendingAwaitablePage implements ArrayAccess, Countable, IteratorAggregate
 {
-    /**
-     * @param  array<array-key, PendingAwaitablePage|On>  $pages
-     */
+    /** @param  array<array-key, PendingAwaitablePage|On>  $pages */
     public function __construct(private array $pages) {}
 
     /**
@@ -53,25 +51,19 @@ final class ArrayablePendingAwaitablePage implements ArrayAccess, Countable, Ite
         return $this;
     }
 
-    /**
-     * @return Traversable<array-key, PendingAwaitablePage|On>
-     */
+    /** @return Traversable<array-key, PendingAwaitablePage|On> */
     public function getIterator(): Traversable
     {
         return new ArrayIterator($this->pages);
     }
 
-    /**
-     * @param  array-key  $offset
-     */
+    /** @param  array-key  $offset */
     public function offsetExists(mixed $offset): bool
     {
         return isset($this->pages[$offset]);
     }
 
-    /**
-     * @param  array-key  $offset
-     */
+    /** @param  array-key  $offset */
     public function offsetGet(mixed $offset): PendingAwaitablePage|On
     {
         return $this->pages[$offset] ?? throw new OutOfBoundsException(sprintf('Offset %s does not exist.', $offset));
@@ -90,9 +82,7 @@ final class ArrayablePendingAwaitablePage implements ArrayAccess, Countable, Ite
         }
     }
 
-    /**
-     * @param  array-key  $offset
-     */
+    /** @param  array-key  $offset */
     public function offsetUnset(mixed $offset): void
     {
         unset($this->pages[$offset]);

@@ -62,14 +62,10 @@ final class Context
         'screen-wake-lock' => ['wakeLockScreen'],
     ];
 
-    /**
-     * The largest `expires` of a cookie, the end of the year 9999, as in Playwright.
-     */
+    /** The largest `expires` of a cookie, the end of the year 9999, as in Playwright. */
     private const int MAX_COOKIE_EXPIRES = 253_402_300_799;
 
-    /**
-     * The hosts of the loopback that `shouldProxyLoopback()` of Playwright reads in `bypass`.
-     */
+    /** The hosts of the loopback that `shouldProxyLoopback()` of Playwright reads in `bypass`. */
     private const array LOOPBACK = ['localhost', '127.0.0.1', '::1', '[::]', '[::1]', '<loopback>', '<-loopback>'];
 
     /**
@@ -92,14 +88,10 @@ final class Context
      */
     private const array AUTHENTICATOR = ['protocol' => 'ctap2', 'transport' => 'internal', 'hasResidentKey' => true, 'hasUserVerification' => true, 'isUserVerified' => true, 'automaticPresenceSimulation' => true];
 
-    /**
-     * @var list<string>
-     */
+    /** @var list<string> */
     private array $initScripts = [];
 
-    /**
-     * @var list<Page>
-     */
+    /** @var list<Page> */
     private array $pages = [];
 
     private readonly NetworkManager $network;
@@ -111,16 +103,12 @@ final class Context
      */
     private array $credentials = [];
 
-    /**
-     * The directory of the downloads, in the profile of the browser; null while they are denied.
-     */
+    /** The directory of the downloads, in the profile of the browser; null while they are denied. */
     private ?string $downloads = null;
 
     private ?Tracing $tracing = null;
 
-    /**
-     * @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them
-     */
+    /** @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them */
     private function __construct(
         private readonly Chrome $chrome,
         private readonly string $id,
@@ -333,9 +321,7 @@ final class Context
         return $this->tracing = Tracing::start($title, $this->options, $this->untrace(...));
     }
 
-    /**
-     * The trace of the context while it records, or null.
-     */
+    /** The trace of the context while it records, or null. */
     public function tracing(): ?Tracing
     {
         return $this->tracing?->path() === null ? null : $this->tracing;
@@ -354,9 +340,7 @@ final class Context
         }
     }
 
-    /**
-     * The page that the context opened last and that is still open, if any.
-     */
+    /** The page that the context opened last and that is still open, if any. */
     public function lastPage(): ?Page
     {
         $open = array_filter($this->pages, static fn (Page $page): bool => $page->isOpen());
@@ -364,9 +348,7 @@ final class Context
         return $open === [] ? null : $open[array_key_last($open)];
     }
 
-    /**
-     * Closes the context and its pages. A call after the browser ended does nothing.
-     */
+    /** Closes the context and its pages. A call after the browser ended does nothing. */
     public function close(): void
     {
         if (! $this->chrome->isRunning()) {
@@ -386,9 +368,7 @@ final class Context
         }
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function options(): array
     {
         return $this->options;
@@ -537,9 +517,7 @@ final class Context
         ];
     }
 
-    /**
-     * Base64 with padding, as CDP reads a binary, from base64url.
-     */
+    /** Base64 with padding, as CDP reads a binary, from base64url. */
     private function base64(string $base64url): string
     {
         $base64 = strtr($base64url, '-_', '+/');
@@ -625,9 +603,7 @@ final class Context
         return $credentials;
     }
 
-    /**
-     * The credentials of the storage state in a virtual authenticator of the page.
-     */
+    /** The credentials of the storage state in a virtual authenticator of the page. */
     private function authenticate(Page $page): void
     {
         if ($this->credentials === []) {

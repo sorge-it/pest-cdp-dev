@@ -17,22 +17,16 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 final class TraceReporter
 {
-    /**
-     * The trace viewer of Playwright, which takes a trace that is dropped onto it.
-     */
+    /** The trace viewer of Playwright, which takes a trace that is dropped onto it. */
     public const string VIEWER = 'https://trace.playwright.dev';
 
-    /**
-     * The variables that a CI service sets, as `Ci` of Pest 5 reads them; Pest 4 has no such class.
-     */
+    /** The variables that a CI service sets, as `Ci` of Pest 5 reads them; Pest 4 has no such class. */
     private const array CI = [
         'CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'CIRCLECI', 'TRAVIS', 'APPVEYOR', 'BITBUCKET_BUILD_NUMBER', 'BUILDKITE', 'TEAMCITY_VERSION',
         'JENKINS_URL', 'SYSTEM_COLLECTIONURI', 'CI_NAME', 'TASKCLUSTER_ROOT_URL', 'DRONE', 'WERCKER', 'NEVERCODE', 'SEMAPHORE', 'NETLIFY', 'NOW_BUILDER',
     ];
 
-    /**
-     * @param  bool  $open  whether to open the trace viewer when the run is not on CI
-     */
+    /** @param  bool  $open  whether to open the trace viewer when the run is not on CI */
     public static function report(bool $open): void
     {
         $traces = Trace::saved();

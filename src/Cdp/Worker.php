@@ -22,14 +22,10 @@ final class Worker
 {
     private static ?Chrome $chrome = null;
 
-    /**
-     * @var list<Context>
-     */
+    /** @var list<Context> */
     private static array $contexts = [];
 
-    /**
-     * @param  array<string, mixed>  $options  the context options of Playwright
-     */
+    /** @param  array<string, mixed>  $options  the context options of Playwright */
     public static function newContext(array $options): Context
     {
         $context = Context::create(self::chrome(), $options);
@@ -58,17 +54,13 @@ final class Worker
         return $had;
     }
 
-    /**
-     * Whether the running test opened a page: its context stays until the test ends.
-     */
+    /** Whether the running test opened a page: its context stays until the test ends. */
     public static function hasContexts(): bool
     {
         return self::$contexts !== [];
     }
 
-    /**
-     * The page that the running test opened last and that is still open, if any.
-     */
+    /** The page that the running test opened last and that is still open, if any. */
     public static function lastPage(): ?Page
     {
         if (! self::$chrome?->isRunning()) {

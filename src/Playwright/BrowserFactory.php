@@ -14,25 +14,19 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
  */
 final class BrowserFactory
 {
-    /**
-     * Closes the browser and its pages.
-     */
+    /** Closes the browser and its pages. */
     public function close(): void
     {
         Worker::close();
     }
 
-    /**
-     * Whether the browser has a context, that is, whether the running test opened a page.
-     */
+    /** Whether the browser has a context, that is, whether the running test opened a page. */
     public function hasContexts(): bool
     {
         return Worker::hasContexts();
     }
 
-    /**
-     * Closes the contexts of the test; the browser stays.
-     */
+    /** Closes the contexts of the test; the browser stays. */
     public function reset(): void
     {
         Worker::reset();

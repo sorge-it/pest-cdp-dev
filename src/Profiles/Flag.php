@@ -21,9 +21,7 @@ final readonly class Flag
         public string $source = '',
     ) {}
 
-    /**
-     * The argument without its value. Chrome takes the last value of a name given twice.
-     */
+    /** The argument without its value. Chrome takes the last value of a name given twice. */
     public function name(): string
     {
         $equals = strpos($this->argument, '=');

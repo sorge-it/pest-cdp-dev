@@ -38,9 +38,7 @@ final class Trace
         return self::dir().'/'.$filename.($index > 0 ? '-'.($index + 1) : '').'.zip';
     }
 
-    /**
-     * The path below the root of the suite.
-     */
+    /** The path below the root of the suite. */
     public static function relative(string $path): string
     {
         return mb_ltrim(str_replace(TestSuite::getInstance()->rootPath, '', $path), '/');

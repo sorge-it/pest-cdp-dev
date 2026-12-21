@@ -41,9 +41,7 @@ function profileOf(array $flags): Profile
 {
     return new readonly class($flags) implements Profile
     {
-        /**
-         * @param  list<Flag>  $flags
-         */
+        /** @param  list<Flag>  $flags */
         public function __construct(private array $flags) {}
 
         public function flags(): array

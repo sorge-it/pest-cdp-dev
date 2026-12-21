@@ -18,23 +18,17 @@ namespace SorgeIt\PestPluginBrowserCdp\Support;
  */
 final class Pixelmatch
 {
-    /**
-     * The largest square YIQ distance between two colours.
-     */
+    /** The largest square YIQ distance between two colours. */
     private const float MAX_DELTA = 35215.0;
 
-    /**
-     * The opacity of the first picture in the diff.
-     */
+    /** The opacity of the first picture in the diff. */
     private const float ALPHA = 0.1;
 
     private const string DIFF_COLOUR = "\xFF\x00\x00\xFF";
 
     private const string AA_COLOUR = "\xFF\xFF\x00\xFF";
 
-    /**
-     * The colours that the grey keeps at most: a photo has a colour for nearly each pixel.
-     */
+    /** The colours that the grey keeps at most: a photo has a colour for nearly each pixel. */
     private const int GREYS = 1 << 16;
 
     /**
@@ -60,9 +54,7 @@ final class Pixelmatch
         return new self($first, $second, $width, $height)->run(self::MAX_DELTA * $threshold * $threshold);
     }
 
-    /**
-     * @return array{int, string}
-     */
+    /** @return array{int, string} */
     private function run(float $maxDelta): array
     {
         $count = 0;
@@ -146,9 +138,7 @@ final class Pixelmatch
             || ($this->manySiblings($image, ...$brightest) && $this->manySiblings($other, ...$brightest));
     }
 
-    /**
-     * Whether the pixel has 3 or more neighbours of the same colour.
-     */
+    /** Whether the pixel has 3 or more neighbours of the same colour. */
     private function manySiblings(string $image, int $x1, int $y1): bool
     {
         $x0 = max($x1 - 1, 0);
@@ -200,9 +190,7 @@ final class Pixelmatch
         return $y1 > $y2 ? -$delta : $delta;
     }
 
-    /**
-     * @return array{int, int, int, int}
-     */
+    /** @return array{int, int, int, int} */
     private function rgba(string $image, int $at): array
     {
         /** @var array{1: int, 2: int, 3: int, 4: int} $pixel */

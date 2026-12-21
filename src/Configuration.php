@@ -22,9 +22,7 @@ use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
  */
 final readonly class Configuration
 {
-    /**
-     * @param  array<array-key, mixed>  $arguments
-     */
+    /** @param  array<array-key, mixed>  $arguments */
     public function __call(string $name, array $arguments): never
     {
         if (in_array($name, PestPluginBrowser::OUT_OF_SCOPE['Configuration'], true)) {
@@ -62,9 +60,7 @@ final readonly class Configuration
         return $this;
     }
 
-    /**
-     * Opens the diff view of each failed screenshot assertion.
-     */
+    /** Opens the diff view of each failed screenshot assertion. */
     public function diff(): self
     {
         Playwright::setShouldDiffOnScreenshotAssertions();
@@ -72,9 +68,7 @@ final readonly class Configuration
         return $this;
     }
 
-    /**
-     * Chrome is the only browser; chrome-headless-shell is a Chromium.
-     */
+    /** Chrome is the only browser; chrome-headless-shell is a Chromium. */
     public function inChrome(): self
     {
         Playwright::setDefaultBrowserType(BrowserType::CHROME);
@@ -93,9 +87,7 @@ final readonly class Configuration
         return $this;
     }
 
-    /**
-     * Each action waits the milliseconds after it.
-     */
+    /** Each action waits the milliseconds after it. */
     public function slowMo(int $milliseconds = Playwright::DEFAULT_SLOW_MO): self
     {
         Playwright::setSlowMo($milliseconds);

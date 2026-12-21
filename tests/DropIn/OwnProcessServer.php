@@ -82,9 +82,7 @@ final class OwnProcessServer implements HttpServer
 
     public function throwLastThrowableIfNeeded(): void {}
 
-    /**
-     * A port that the system gave out and took back, so each worker of `--parallel` has its own.
-     */
+    /** A port that the system gave out and took back, so each worker of `--parallel` has its own. */
     private function freeAddress(): string
     {
         $socket = stream_socket_server('tcp://127.0.0.1:0');

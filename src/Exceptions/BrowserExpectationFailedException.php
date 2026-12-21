@@ -77,9 +77,7 @@ final class BrowserExpectationFailedException
         return $texts;
     }
 
-    /**
-     * @param  list<array{message: string}>  $entries
-     */
+    /** @param  list<array{message: string}>  $entries */
     private static function list(string $title, array $entries): string
     {
         if ($entries === []) {
@@ -89,9 +87,7 @@ final class BrowserExpectationFailedException
         return "\n\n".$title."\n".implode("\n", array_map(static fn (array $entry): string => '- '.$entry['message'], $entries));
     }
 
-    /**
-     * @param  class-string<Throwable>  $class
-     */
+    /** @param  class-string<Throwable>  $class */
     private static function caused(Throwable $exception, string $class): bool
     {
         for ($cause = $exception->getPrevious(); $cause instanceof Throwable; $cause = $cause->getPrevious()) {

@@ -59,9 +59,7 @@ final readonly class AwaitableWebpage
         'assertVisible', 'attribute', 'content', 'text', 'url', 'value', 'waitForText',
     ];
 
-    /**
-     * @param  string  $initialUrl  the URL of `visit()`, which the messages of assertions name
-     */
+    /** @param  string  $initialUrl  the URL of `visit()`, which the messages of assertions name */
     public function __construct(
         private Page $page,
         private string $initialUrl,

@@ -10,8 +10,6 @@ namespace SorgeIt\PestPluginBrowserCdp\Profiles;
  */
 interface Profile
 {
-    /**
-     * @return list<Flag>
-     */
+    /** @return list<Flag> */
     public function flags(): array;
 }

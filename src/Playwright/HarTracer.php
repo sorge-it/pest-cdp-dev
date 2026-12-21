@@ -34,18 +34,14 @@ final class HarTracer
 {
     private const string FALLBACK_HTTP_VERSION = 'HTTP/1.1';
 
-    /**
-     * As `toResourceType()`; any other type is `other`.
-     */
+    /** As `toResourceType()`; any other type is `other`. */
     private const array RESOURCE_TYPES = [
         'Document' => 'document', 'Stylesheet' => 'stylesheet', 'Image' => 'image', 'Media' => 'media', 'Font' => 'font',
         'Script' => 'script', 'TextTrack' => 'texttrack', 'XHR' => 'xhr', 'Fetch' => 'fetch', 'EventSource' => 'eventsource',
         'WebSocket' => 'websocket', 'Manifest' => 'manifest', 'Ping' => 'ping', 'CSPViolationReport' => 'cspreport',
     ];
 
-    /**
-     * The extension of a file of each common type, as `mime.getExtension()`; any other is `dat`.
-     */
+    /** The extension of a file of each common type, as `mime.getExtension()`; any other is `dat`. */
     private const array EXTENSIONS = [
         'text/html' => 'html', 'text/css' => 'css', 'text/javascript' => 'js', 'application/javascript' => 'js',
         'application/json' => 'json', 'text/plain' => 'txt', 'text/xml' => 'xml', 'application/xml' => 'xml',
@@ -255,9 +251,7 @@ final class HarTracer
         return array_filter($cookie, static fn (string|bool|null $value): bool => $value !== null);
     }
 
-    /**
-     * As `toISOString()` of JavaScript.
-     */
+    /** As `toISOString()` of JavaScript. */
     private static function iso(float $milliseconds): string
     {
         $date = DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', floor($milliseconds) / 1_000));
@@ -265,9 +259,7 @@ final class HarTracer
         return $date === false ? '' : $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
     }
 
-    /**
-     * As `safeDateToISOString()` of a date in a cookie: null when the text is not a date.
-     */
+    /** As `safeDateToISOString()` of a date in a cookie: null when the text is not a date. */
     private static function date(string $text): ?string
     {
         $time = strtotime($text);
@@ -275,9 +267,7 @@ final class HarTracer
         return $time === false ? null : self::iso($time * 1_000.0);
     }
 
-    /**
-     * @param  array<array-key, mixed>  $values
-     */
+    /** @param  array<array-key, mixed>  $values */
     private static function number(array $values, string $key, float $default = 0.0): float
     {
         $value = $values[$key] ?? null;
@@ -1055,9 +1045,7 @@ final class HarTracer
         return $headers;
     }
 
-    /**
-     * @return list<Header>
-     */
+    /** @return list<Header> */
     private function headerList(mixed $headers): array
     {
         /** @var list<Header> $headers the headers that `headers()` gave */
@@ -1075,9 +1063,7 @@ final class HarTracer
         return array_values(array_filter($headers, static fn (array $header): bool => strtolower($header['name']) === $name));
     }
 
-    /**
-     * @param  list<Header>  $headers
-     */
+    /** @param  list<Header>  $headers */
     private function header(array $headers, string $name): ?string
     {
         return $this->named($headers, $name)[0]['value'] ?? null;
@@ -1124,17 +1110,13 @@ final class HarTracer
         return 4 + 8 + 3 + strlen($statusText) + $this->headersSize($headers) + 2;
     }
 
-    /**
-     * @param  list<Header>  $headers
-     */
+    /** @param  list<Header>  $headers */
     private function headersSize(array $headers): int
     {
         return array_sum(array_map(static fn (array $header): int => strlen($header['name']) + strlen($header['value']) + 4, $headers));
     }
 
-    /**
-     * As `internalHttpVersion()`.
-     */
+    /** As `internalHttpVersion()`. */
     private function version(mixed $protocol): string
     {
         return match ($protocol) {
@@ -1149,9 +1131,7 @@ final class HarTracer
         return self::EXTENSIONS[strtolower(trim(explode(';', $type)[0]))] ?? 'dat';
     }
 
-    /**
-     * As `millisToRoundishMillis()`.
-     */
+    /** As `millisToRoundishMillis()`. */
     private function millis(float $value): float
     {
         return (int) ($value * 1_000) / 1_000;
@@ -1166,17 +1146,13 @@ final class HarTracer
         return is_array($values[$key] ?? null) ? $values[$key] : [];
     }
 
-    /**
-     * @param  array<array-key, mixed>  $values
-     */
+    /** @param  array<array-key, mixed>  $values */
     private function text(array $values, string $key, string $default = ''): string
     {
         return is_string($values[$key] ?? null) ? $values[$key] : $default;
     }
 
-    /**
-     * @param  array<array-key, mixed>  $values
-     */
+    /** @param  array<array-key, mixed>  $values */
     private function integer(array $values, string $key): int
     {
         $value = $values[$key] ?? null;

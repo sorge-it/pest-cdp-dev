@@ -21,9 +21,7 @@ final class UserDataDirectory
 {
     public const string PREFIX = 'cdp-browser-';
 
-    /**
-     * The file in each user data directory that its PHP process holds locked while it runs.
-     */
+    /** The file in each user data directory that its PHP process holds locked while it runs. */
     public const string LOCK = 'cdp-lock';
 
     /**

@@ -957,9 +957,7 @@ function interceptSocket(Connection $connection, Closure $sent, Closure $receive
             return (bool) $this->pipe->sendData($data);
         }
 
-        /**
-         * @return list<string>
-         */
+        /** @return list<string> */
         public function receiveData(): array
         {
             /** @var list<string> $messages */

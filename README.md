@@ -29,8 +29,8 @@ CPU time, this package 6.1 s and 12.5 s ([measurements](#measurements)). The
 measures both stacks again on a GitHub runner and fails unless this package needs both less wall
 time and less CPU time.
 
-**Built for AI coding agents and CI.** A wait that times out, and a path in a test that no Laravel
-app serves, each fail with a message that names the cause ([error messages](#error-messages)).
+**Built for AI coding agents and CI.** A wait that times out, and a path in a test that no app
+serves, each fail with a message that names the cause ([error messages](#error-messages)).
 No process is left running after the run ([B1 and B5](#browser-process)), and the next browser
 start removes a user data directory that a killed run left behind ([B2](#browser-process)).
 
@@ -38,7 +38,10 @@ start removes a user data directory that a killed run left behind ([B2](#browser
   of your app's routes, and the page sees the test's `RefreshDatabase` transaction, its
   `actingAs()` user and its fakes; see [a test with Laravel](#a-test-with-laravel).
 - **Testing another app with Pest?** `visit()` takes the full URL of your running app; see
-  [a test without Laravel](#a-test-without-laravel).
+  [a test without Laravel](#a-test-without-laravel). Or give the package a custom HTTP server of
+  your own with `pest()->browser()->httpServer()`, as in pest-plugin-browser 5.3.0: `visit()` opens
+  its paths, and a server in the test process sees what the test sets up, such as an in-memory
+  database or a fake; see [app server](#app-server).
 - **Using Laravel Dusk?** This package does not run Dusk tests: it has pest-plugin-browser's API,
   not Dusk's; see [comparison](#comparison-with-pest-plugin-browser-and-laravel-dusk).
 
@@ -223,10 +226,10 @@ vendor/bin/pest tests/Browser/HomePageTest.php
 ```
 
 With Laravel, `visit('/')` opens a route of the app: a URL that starts with `/` goes to the app of
-the test. Without Laravel, `visit()` takes a full URL; see
-[a test without Laravel](#a-test-without-laravel), or a path on a server of your own; see
-[app server](#app-server). A URL without a scheme, such as
-`example.com/shop`, gets `https://`.
+the test. Without Laravel, `visit()` takes a full URL, as
+[a test without Laravel](#a-test-without-laravel) shows. With a server of your own, given to
+[`httpServer()`](#app-server), a path goes to that server, even with Laravel. A URL without a
+scheme, such as `example.com/shop`, gets `https://`.
 
 ## Examples
 
@@ -290,7 +293,7 @@ with the route in
 
 ### A test without Laravel
 
-Without Laravel, the package serves no app, unless you give it a server of your own with
+Without Laravel, the package serves no app; for paths, give it a server of your own with
 [`httpServer()`](#app-server). The page `public/products.html` shows three products,
 and three more after each click on **Load more**; copy it from
 [`tests/Fixtures/site/products.html`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/site/products.html).
@@ -392,7 +395,7 @@ Search for a part of the message:
 | `The browser installer did not start` | PHP could not start a `php` process on `PHP_BINARY` for the installer or its watchdog, or they did not lead process groups of their own within 5 s. | Check that `PHP_BINARY` runs and that no debugger such as Xdebug stops it. Check the limits on processes and open files. |
 | `The browser installer ended …` | `by signal …`: a signal ended it, such as one from the OOM killer, or Ctrl+C or a time limit stopped the run. `with exit code …` or `without a path`: it ended without a message, as after an `exit` in a file that `vendor/autoload.php` or `auto_prepend_file` loads, or after a fatal error that PHP did not show. | After `by signal 9`, check the memory of the host or the container. Otherwise run `vendor/bin/cdp-browser install` with the PHP that runs Pest and `-d display_errors=stderr`: when it prints a fatal error, fix it; when it prints nothing, search the files that `vendor/composer/autoload_files.php` lists, and `auto_prepend_file`, for an `exit`. |
 | `The browser watchdog could not be started` | PHP could not start a `php` process on `PHP_BINARY` for the browser watchdog, or the watchdog ended or did not lead a session of its own within 5 s. This 5 s limit does not change with the timeout. | Check that `PHP_BINARY` runs and that no debugger such as Xdebug stops it. Check the limits on processes and open files. On a busy host, run fewer `--parallel` workers. |
-| `… did not happen within … ms on …` | The page did not reach the state, or answer its last check, in time. The text after the URL says what the last check found, such as `no element matches` or `no element has this id, name or whole text`. For a single word such as `main` that matches only as the tag of a visible element, it names `:root main`, or `:root main >> nth=0` for several. | Check the selector and the page. Raise the timeout with `pest()->browser()->timeout()` only for a slow page. |
+| `… did not happen within … ms on …` | The page did not reach the state, or answer its last check, in time. The text after the URL says what the last check found, such as `no element matches` or `no element has this id, name or whole text`. For a single word such as `main` that matches only as the tag of a visible element, it names `:root main`, or `:root main >> nth=0` for several. A navigation to a server of [`httpServer()`](#app-server) in the test process also times out when the server does not implement `SorgeIt\PestPluginBrowserCdp\Contracts\InProcessServer`. | Check the selector and the page. Raise the timeout with `pest()->browser()->timeout()` only for a slow page. Let a server in the test process implement `SorgeIt\PestPluginBrowserCdp\Contracts\InProcessServer`. |
 | `Expected element […] to be present in the DOM` | No element matches the selector. A tag such as `main` is read as an `id`, a `name` or the text of an element. | Check the selector and the page. Write `:root main` for a tag. |
 | `Expected to see text […] within element […]` | No visible element inside the element of the selector holds the text, or no element matches the selector, as in the row above. | Check the text and the selector. |
 | `… matches … elements on …; a strict locator needs one` | A Playwright selector, such as CSS, matches more than one element, in a method other than those that [selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
@@ -406,7 +409,8 @@ Search for a part of the message:
 | `… is not supported when running tests in parallel` | A run with `--parallel` has `--headed`, `--debug`, `--diff` or `--slow-mo` other than `--slow-mo 0`, or the same setting in `tests/Pest.php`. 5.3.0 refuses the same. | Run without `--parallel`, or without the option. |
 | `Error setting storage state:` | The option `storageState` of `visit()` has a cookie that Playwright refuses, such as one without `url` and without `domain` and `path`, a credential with a `signCount` below 0, or a database or a file that the browser does not take. The line after it names the cause, as Playwright does. | Fix the value that the second line names. |
 | `Attempted to fetch page information in multiple pages` | A call on the pages of `visit()` with a list of URLs gave something other than a page, such as the value of `url()` or `script()`. | Take the list apart and call it on one page: `[$home, $about] = visit(['/', '/about'])`. |
-| `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase` and keep it below `tests/Browser/`; see step 5 of [installation](#installation). Without Laravel, give a full URL, or a server of your own with [`httpServer()`](#app-server). |
+| `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but neither a Laravel app nor a server of `httpServer()` serves the test. | With Laravel, let the test extend your `TestCase` and keep it below `tests/Browser/`; see step 5 of [installation](#installation). Without Laravel, give a full URL, or a server of your own with [`httpServer()`](#app-server). |
+| `The HTTP server factory must be configured before the browser server is created` | `httpServer()` ran after the package made the server: in a browser test, or after the first test of the worker, such as in a later `beforeEach()`. 5.3.0 throws the same. | Call `pest()->browser()->httpServer()` once, in `tests/Pest.php`. |
 
 ## When to use it and when not to
 
@@ -462,7 +466,7 @@ The table below decides each behavior it names. This question decides any other:
 | Behavior | Scope |
 |---|---|
 | A pest-plugin-browser test runs here unchanged, for each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that is not out of scope, within the limits that the [rules for tests](#rules-for-tests) and the [differences on purpose](#differences-on-purpose) name | in |
-| With Laravel, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. Without Laravel, there is no app server. | in |
+| With Laravel and without `httpServer()`, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. A server of `httpServer()` takes the place of the app server, even with Laravel; without Laravel and without `httpServer()`, there is no app server. | in |
 | `Configuration::httpServer()` with a server of your own, in a process of its own or in the test process on `sorge-it/http-server`, as [app server](#app-server) says | in |
 | Each problem of the original in the rule tables of [how it works](#how-it-works) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
@@ -470,8 +474,8 @@ The table below decides each behavior it names. This question decides any other:
 | A second profile in the package, such as one with Playwright's flags | out |
 | A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `inFirefox()` and `inSafari()`. | out |
 | A Laravel binding: a service provider, a config file or package discovery. `tests/Pest.php` sets everything. | out |
-| A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes one of your own | out |
-| A server of your own in the test process on amphp, as the original's `LaravelHttpServer`: the package runs no Revolt event loop, so such a server answers no request | out |
+| A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes a server of your own | out |
+| A server of your own in the test process on amphp, such as one built like the `LaravelHttpServer` of 5.3.0: the package runs no Revolt event loop, so such a server answers no request | out |
 | The methods of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()` or `Playwright::browser()->launch()`: the [pest-plugin-browser API](#pest-plugin-browser-api) does not name their classes, although the API locks list them. A method that is missing here fails with PHP's `Call to undefined method`. The methods that are there are `@internal` and can change in any release. | out |
 | `Playwright\Client`: this package has no Node server and no client for its protocol. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
 | `Execution`, `BrowserAlreadyClosedException`, `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that loads one fails with `Class … not found`, and a `catch` of one catches nothing. | out |
@@ -497,7 +501,7 @@ documentation and source; [measurements](#measurements) compares the time and me
 | Platforms | Playwright's, as its docs list them as of 2026-11-16: Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04 on x64 or arm64, Windows 11 or later, Windows Server 2019 or later, WSL, macOS 14 or later | those of ChromeDriver; the docs list no supported platform | macOS (tested on arm64), and Linux with glibc; Alpine Linux with the system's Chromium; no Windows | [Playwright docs](https://playwright.dev/docs/intro), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
 | Debugging | `--headed`, `--debug`, `--slow-mo` and `--trace`; a failure saves a screenshot and adds the console logs, and with `--trace` a trace that `npx playwright show-trace` opens | a screenshot and the page source of a failed test, and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | `--headed`, `--debug`, `--slow-mo` and `--trace`, with a Chrome that has a window for the first two; a failure saves a screenshot and adds the console logs, and with `--trace` a trace for the Playwright trace viewer | [Pest docs](https://pestphp.com/docs/browser-testing), [Plugin.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Plugin.php), [BrowserExpectationFailedException.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Exceptions/BrowserExpectationFailedException.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [Configuration](#configuration) |
 | Node and npm | needed: `npm install playwright@latest` and `npx playwright install` | not needed | not needed | [Pest docs](https://pestphp.com/docs/browser-testing), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
-| Serves the app of the test | from the test process, with amphp | a server in another process, such as `php artisan serve` | from the test process, with `sorge-it/http-server` | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [How it works](#how-it-works) |
+| Serves the app of the test | from the test process, with amphp; or a server of your own, given to `httpServer()`, in a process of its own or in the test process on amphp | a server in another process, such as `php artisan serve` | from the test process, with `sorge-it/http-server`; or a server of your own, given to `httpServer()`, in a process of its own or in the test process on `sorge-it/http-server` | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Configuration.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Configuration.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [How it works](#how-it-works) |
 | The page sees `RefreshDatabase` | yes | no: "your Dusk tests should never use the `RefreshDatabase` trait" | yes | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [A test with Laravel](#a-test-with-laravel) |
 | API | pest-plugin-browser's | Dusk's | pest-plugin-browser's | [pest-plugin-browser API](#pest-plugin-browser-api), [Dusk docs](https://laravel.com/docs/13.x/dusk) |
 | Browsers | Chrome, Firefox, Safari | Chrome; another one through a Selenium server | Chrome and Chromium | [Pest docs](https://pestphp.com/docs/browser-testing), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Scope](#scope) |
@@ -587,7 +591,8 @@ The browser installer runs in `php` processes on `PHP_BINARY`
 `-c`, `-n` or `-d` option of the run. So set Xdebug for a run with `XDEBUG_MODE`, which they
 inherit.
 
-Set these in `tests/Pest.php`; each except `withHost()` also has an option for one run:
+Set these in `tests/Pest.php`; each except `withHost()` and `httpServer()` also has an option for one
+run:
 
 ```php
 pest()->browser()->headed();                  // --headed: each browser starts with a window
@@ -595,6 +600,7 @@ pest()->browser()->slowMo();                  // --slow-mo [ms]: each action the
 pest()->browser()->debug();                   // --debug: a window; a failed test waits for a key
 pest()->browser()->trace();                   // --trace: a failed test keeps a Playwright trace
 pest()->browser()->withHost('app.localhost'); // each path of visit() opens on this host
+pest()->browser()->httpServer(fn () => new OwnServer); // each path goes to your server
 ```
 
 A window needs a Chrome that has one. The pinned `chrome-headless-shell` has none, so a run with
@@ -710,11 +716,11 @@ The code lives in the namespace `SorgeIt\PestPluginBrowserCdp`. When Composer lo
 both, and a project that asks for 5.4 gets a conflict from Composer, not a missing method.
 
 The public API is each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that the
-package has, `Support\Selector`, `Enums\City`, `Contracts\HttpServer` of
-[`httpServer()`](#app-server), the settings of this package: `Chromium`, `Limits`,
-`Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`, and its contract
-`Contracts\InProcessServer`. `Browsable`, `Configuration`, `Playwright` and the other enums and
-the exceptions of that API carry `@internal`, as in 5.3.0.
+package has, `Support\Selector`, `Enums\City`, the contracts `Contracts\HttpServer` and
+`Contracts\InProcessServer` of [`httpServer()`](#app-server), and the settings of this package:
+`Chromium`, `Limits`, `Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`,
+`Configuration`, `Playwright` and the other enums and the exceptions of that API carry
+`@internal`, as in 5.3.0.
 Where that API takes, returns or throws them, they are public as types; their methods are
 `@internal`. Everything else is `@internal` and can change in any release.
 
@@ -862,13 +868,15 @@ header that is neither the server's own address nor a host of the test, and the 
   on every platform unless `chromiumSandbox` is true, and 5.3.0 does not set it
   ([browser flags](#browser-flags)). Reason: to close a security hole of the original.
 - **A path without an app.** The first call after `visit('/dashboard')`, and
-  `navigate('/dashboard')`, fail at once when no Laravel app serves the test, and name the path and
-  the fix. The original hands the path to the browser, which reports only an invalid URL. Reason:
-  to name the cause of a failure.
+  `navigate('/dashboard')`, fail at once when neither a Laravel app nor a server of `httpServer()`
+  serves the test, and name the path and the fix. The original hands the path to the browser, which
+  reports only an invalid URL. Reason: to name the cause of a failure.
 - **App server per test.** The server stops after each test and listens on a new port for the next.
-  In 4.3.1 and 5.3.0 it runs for the whole worker, so a request from a page that closed gets its
-  response from the app of the next test, and under `withoutExceptionHandling()` its error fails the
-  next test. Reason: a fault in the code of 4.3.1 and 5.3.0.
+  A server of `httpServer()` in the test process also stops after each test. In 4.3.1 and 5.3.0 the
+  app server runs for the whole worker, and in 5.3.0 so does a server of `httpServer()` in the test
+  process, so a request from a page that closed gets its response from the next test, and under
+  `withoutExceptionHandling()` its error fails the next test. Reason: a fault in the code of 4.3.1
+  and 5.3.0.
 - **Garbage collection.** PHP collects garbage cycles after each test that opened a page or served
   the app, so the next test gets the memory of a large body held in a cycle at once. A test without
   a page or a server pays nothing. Reason: to save memory.
@@ -1021,11 +1029,67 @@ lacks.
 
 ### App server
 
-These rules cover the app server, layers 3 and 4 of the [peers](#peers). Each rule names a peer: the
-project whose behavior the package follows for that layer. Each row has a test that carries its ID.
-The Original column links the pull request of pest-plugin-browser or the Pest issue that describes
-the problem. Where a row differs from 5.3.0, the reason is that the package solves a known problem
-of the original; the limit of A8 is lower to save memory, as [limits](#limits) says.
+**A server of your own.** `pest()->browser()->httpServer()` in `tests/Pest.php` takes a factory of
+a custom HTTP server of your own in place of the app server, such as one for an app other than
+Laravel; with Laravel, it takes the place of the app of the test too. The server implements
+`Pest\Browser\Contracts\HttpServer`; the factory and the `LogicException` of a late call behave as
+in 5.3.0. The package makes the server at the start of the first browser test of the worker, or
+after its first test if that has no browser, so start nothing in its constructor. Each worker of
+`--parallel` makes its own server, so give each its own port. The package calls the methods of the
+contract:
+
+- `bootstrap()` before each browser test, as in 5.3.0. The package never calls `start()`, so
+  `bootstrap()` must start the server when it is not running.
+- `rewrite()` for each path of `visit()` and `navigate()`, also in a test without `bootstrap()`,
+  such as a test outside `tests/Browser/` that calls `$this->visit()`; so `rewrite()` must start
+  the server too when it is not running. While a path of `visit()` or `navigate()`
+  loads, `Playwright::host()` is the host of the page, as
+  [differences on purpose](#differences-on-purpose) says for `withHost()`. During other loads, such
+  as `refresh()` or a click, it is the host of `pest()->browser()->withHost()`, or null, as in
+  5.3.0.
+- `flush()` after each test, as in 5.3.0, and where rule A3 below drops an error.
+- `throwLastThrowableIfNeeded()` after each call on a page, and `lastThrowable()` for the message
+  of a failure and at `back()` and `forward()`.
+- `stop()` when the run ends, as in 5.3.0, also on a server that never started or that the package
+  stopped before.
+
+The package drives two kinds of server:
+
+- **In a process of its own**, such as `php -S`. The package serves nothing; it opens the URLs of
+  `rewrite()`. The server runs until the run ends, as in 5.3.0.
+- **In the test process**, on
+  [`sorge-it/http-server`](https://github.com/sorge-it/http-server#works-with-symfony-laravel-and-psr-15),
+  a dependency of this package. Its handler runs in the test process, so it sees what the test sets
+  up, such as an in-memory database or a fake. The server must also implement
+  `SorgeIt\PestPluginBrowserCdp\Contracts\InProcessServer`, whose `server()` returns the
+  `SorgeIt\HttpServer\Server` while it runs. The package serves it while a test waits for the
+  browser, as it serves the Laravel app. It also calls `stop()` after each test, as it stops the
+  app server, so a page of one test gets no answer during the next; the next `bootstrap()` starts
+  the server again. Give the `Server` an `onError` that keeps the error for `lastThrowable()`, and
+  let `stop()` drop the server also when `close()` throws: without `onError`, `close()` throws
+  `ClosedWithErrors`. A server on amphp does not run here; see
+  [when to use it and when not to](#when-to-use-it-and-when-not-to).
+
+Give your class to `httpServer()` in `tests/Pest.php`. The suite runs two such classes that you can
+copy, under a namespace that `autoload-dev` of your `composer.json` maps; then run
+`composer dump-autoload`:
+[`OwnProcessServer`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/DropIn/OwnProcessServer.php)
+and
+[`TestProcessServer`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/DropIn/TestProcessServer.php).
+
+```php
+use Pest\Browser\Contracts\HttpServer;
+use Tests\Browser\OwnServer; // your own class
+
+pest()->browser()->httpServer(fn (): HttpServer => new OwnServer);
+```
+
+**The app of the test.** These rules cover the app server, layers 3 and 4 of the [peers](#peers).
+Each rule names a peer: the project whose behavior the package follows for that layer. Each row has
+a test that carries its ID. The Original column links the pull request of pest-plugin-browser or
+the Pest issue that describes the problem. Where a row differs from 5.3.0, the reason is that the
+package solves a known problem of the original; the limit of A8 is lower to save memory, as
+[limits](#limits) says.
 
 | # | What the package does | Peer | Original |
 |---|---|---|---|
@@ -1066,29 +1130,6 @@ These are the details of A9:
   passes. 5.3.0 nests `files[cv]` and deletes a file that the response sends after the send
   (pest-plugin-browser #318). pest-plugin-browser #286 was closed without a merge. In 5.1.x, before
   pest-plugin-browser #285 in 5.2.0, each invalid UTF-8 sequence in a file becomes `?`.
-
-**A server of your own.** `pest()->browser()->httpServer()` in `tests/Pest.php` takes a factory of
-a server of your own in place of the app server, such as one for an app other than Laravel. The
-server implements `Pest\Browser\Contracts\HttpServer`; the factory and the `LogicException` of a
-late call behave as in 5.3.0. While `visit()` and `navigate()` load a page, `Playwright::host()` is
-the host of the page, as [differences on purpose](#differences-on-purpose) says for `withHost()`;
-other loads, such as `refresh()` or a click, see the host of `withHost()`, as in 5.3.0. The
-package drives two kinds of server:
-
-- **In a process of its own**, such as `php -S` that `start()` launches. The package does nothing
-  but open the URLs of `rewrite()`. The server runs until the run ends, as in 5.3.0.
-- **In the test process**, on [`sorge-it/http-server`](https://github.com/sorge-it/http-server),
-  which this package requires. The server also implements
-  `SorgeIt\PestPluginBrowserCdp\Contracts\InProcessServer`, whose `server()` returns the
-  `SorgeIt\HttpServer\Server` while it runs. The package serves it while a test waits for the
-  browser, as it serves the Laravel app, and stops it after each test, as the app server, so the
-  next test answers no request of a page before it; `bootstrap()` starts it again. A server on
-  amphp does not run here; see
-  [when to use it and when not to](#when-to-use-it-and-when-not-to).
-
-```php
-pest()->browser()->httpServer(fn (): HttpServer => new SymfonyServer);
-```
 
 ### Calls and retries
 
@@ -1237,7 +1278,9 @@ says.
   to the server and read the responses. DNS rebinding does not reach it: the server answers a
   request with a 421 and without the app when its `Host` header is neither its own address, such as
   `127.0.0.1:49152`, nor a host that the running test names with `withHost()` or the option `host`,
-  with the port of the server. The original accepts any `Host` header.
+  with the port of the server. The original accepts any `Host` header. For a server of your own,
+  given to [`httpServer()`](#app-server), the package checks no `Host` header; check it in that
+  server.
 - **No DevTools port.** The browser speaks CDP only over its pipe to the test process, so no other
   process can drive it. Its user data directory has the mode `0700`, and the package removes it when
   the browser ends. Each browser start also removes every `cdp-browser-*` directory next to
@@ -1263,7 +1306,7 @@ says.
   Debian 13 and Ubuntu 24.04 or later, `deps` installs them.
 - No Node and no npm.
 - Laravel is optional. With Laravel, the package serves the app of the test to the browser. Without
-  it, `visit()` takes a full URL, or a path on a server of your own of
+  it, `visit()` takes a full URL, or a path on a server of your own, given to
   [`httpServer()`](#app-server). The suite runs with the lowest and the newest Laravel versions
   that `require-dev` of [`composer.json`](composer.json) allows; others are not tested.
 - Start a container with an init process, such as `docker run --init` or `init: true` in

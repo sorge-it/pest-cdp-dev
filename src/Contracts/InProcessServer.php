@@ -8,8 +8,8 @@ use SorgeIt\HttpServer\Server;
 
 /**
  * A server of `httpServer()` that answers in the test process. The package serves the server that
- * this method returns while a test waits for the browser, as it serves the Laravel app. A server
- * in the test process without this contract gets no request answered.
+ * `server()` returns while a test waits for the browser, as it serves the Laravel app. A server
+ * in the test process without this contract answers no request.
  */
 interface InProcessServer
 {

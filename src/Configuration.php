@@ -124,7 +124,7 @@ final readonly class Configuration
 
     /**
      * Serves the pages of `visit()` with the server of the factory in place of the app server, as
-     * 5.3.0 does. The server runs in a process of its own, or in the Pest process on
+     * 5.3.0 does. The server runs in a process of its own, or in the test process on
      * `sorge-it/http-server` with the contract `InProcessServer`.
      *
      * @param  Closure(): HttpServer  $factory

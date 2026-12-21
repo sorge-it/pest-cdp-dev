@@ -185,7 +185,7 @@ it('refuses a path without the app of Laravel and names the fix, and starts and 
 
     expect($server)->toBeInstanceOf(NullableHttpServer::class)
         ->and(fn (): string => Url::from('/index.html'))
-        ->toThrow(BrowserException::class, "The path `/index.html` needs the Laravel app of the test, and no app serves this test. With Laravel, let the test extend your TestCase: pest()->extend(Tests\\TestCase::class)->in('Browser') in tests/Pest.php. Without Laravel, give a full URL.")
+        ->toThrow(BrowserException::class, "The path `/index.html` needs the Laravel app of the test, and no app serves this test. With Laravel, let the test extend your TestCase: pest()->extend(Tests\\TestCase::class)->in('Browser') in tests/Pest.php. Without Laravel, give a full URL, or a server of your own with pest()->browser()->httpServer() in tests/Pest.php.")
         // A host of withHost() changes nothing without the app.
         ->and(fn (): mixed => visit('/index.html')->withHost('app.localhost')->url())
         ->toThrow('The path `/index.html` needs the Laravel app of the test, and no app serves this test.');

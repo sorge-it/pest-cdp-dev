@@ -11,8 +11,9 @@
 
 ### Changed
 
-- `Pest\Browser\Contracts\HttpServer` has the methods and signatures of 5.3.0, so a server written
-  for 5.3.0 loads: `rewrite()` takes no host and `allowHost()` is gone.
+- `Pest\Browser\Contracts\HttpServer` has the methods and signatures of 5.3.0 and is public, as in
+  5.3.0, so a server written for 5.3.0 loads: `rewrite()` takes no host, and the contract has no
+  `allowHost()`.
 
 ## 0.2.1 - 2026-12-20
 

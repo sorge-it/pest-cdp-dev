@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Drivers;
 
 use Override;
-use SorgeIt\PestPluginBrowserCdp\Contracts\HostedHttpServer;
+use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use Throwable;
 
@@ -16,19 +16,16 @@ use Throwable;
  *
  * @internal
  */
-final class NullableHttpServer implements HostedHttpServer
+final class NullableHttpServer implements HttpServer
 {
     #[Override]
-    public function rewrite(string $url, ?string $host = null): never
+    public function rewrite(string $url): never
     {
         throw new BrowserException(sprintf(
-            'The path `%s` needs the Laravel app of the test, and no app serves this test. With Laravel, let the test extend your TestCase: pest()->extend(Tests\TestCase::class)->in(\'Browser\') in tests/Pest.php. Without Laravel, give a full URL.',
+            'The path `%s` needs the Laravel app of the test, and no app serves this test. With Laravel, let the test extend your TestCase: pest()->extend(Tests\TestCase::class)->in(\'Browser\') in tests/Pest.php. Without Laravel, give a full URL, or a server of your own with pest()->browser()->httpServer() in tests/Pest.php.',
             $url,
         ));
     }
-
-    #[Override]
-    public function allowHost(string $host): void {}
 
     #[Override]
     public function start(): void {}

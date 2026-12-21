@@ -55,7 +55,9 @@ licenses are in [`LICENSES/`](LICENSES).
 | `src/Support/Shell.php` | From `v5.3.0`, `open()` with `open` on macOS and `xdg-open` elsewhere | `src/Support/Shell.php` |
 | `src/Exceptions/OptionNotSupportedInParallelException.php` | From `v5.3.0`, all | `src/Exceptions/OptionNotSupportedInParallelException.php` |
 | `src/Plugin.php` | From `v5.3.0`, the options `--headed`, `--diff`, `--debug`, `--trace`, `--browser` and `--slow-mo` in their order, with their messages, their checks with `--parallel` and their messages, the options for the workers, the lines of a failed test with `--debug`, the stop of the traces after each test and their report at the end of the run | `src/Plugin.php`, `src/Execution.php` |
-| `src/Configuration.php` | From `v5.3.0`, `diff()`, `headed()`, `slowMo()` with its default, `debug()`, `withHost()` and `trace()` | `src/Configuration.php` |
+| `src/Configuration.php` | From `v5.3.0`, `diff()`, `headed()`, `slowMo()` with its default, `debug()`, `withHost()`, `trace()` and `httpServer()` | `src/Configuration.php` |
+| `src/ServerManager.php` | From `v5.3.0`, `setHttpServerFactory()` with its message, `hasHttp()`, and the server of the factory in place of the default one | `src/ServerManager.php` |
+| `src/Contracts/HttpServer.php` | From `v5.3.0`, the methods and their signatures | `src/Contracts/HttpServer.php` |
 | `src/Playwright/Playwright.php` | From `v5.3.0`, `setShouldDiffOnScreenshotAssertions()` and `shouldShowDiffOnScreenshotAssertions()`, and `browser()`, `forget()`, `headed()`, `isHeadless()`, `setSlowMo()`, `slowMo()`, `setHost()`, `host()`, `setShouldDebugAssertions()`, `shouldDebugAssertions()`, `hasContexts()`, `setDefaultBrowserType()`, `defaultBrowserType()`, `setShouldTrace()`, `shouldTrace()` and `shouldOpenTraces()` with their defaults | `src/Playwright/Playwright.php` |
 | `src/Playwright/BrowserFactory.php` | From `v5.3.0`, `close()`, `hasContexts()` and `reset()` of the browser | `src/Playwright/BrowserFactory.php` |
 | `src/Enums/BrowserType.php` | From `v5.3.0`, all | `src/Enums/BrowserType.php` |

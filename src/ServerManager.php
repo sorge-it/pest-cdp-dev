@@ -27,7 +27,8 @@ final class ServerManager
     /** @var (Closure(): HttpServer)|null */
     private ?Closure $factory = null;
 
-    private ?HttpServer $custom = null;
+    /** The server of your own, from the factory. */
+    private ?HttpServer $own = null;
 
     private ?LaravelHttpServer $laravel = null;
 
@@ -54,7 +55,7 @@ final class ServerManager
 
     public function hasHttp(): bool
     {
-        return $this->custom instanceof HttpServer || $this->laravel instanceof LaravelHttpServer || $this->nullable instanceof NullableHttpServer;
+        return $this->own instanceof HttpServer || $this->laravel instanceof LaravelHttpServer || $this->nullable instanceof NullableHttpServer;
     }
 
     /**
@@ -65,7 +66,7 @@ final class ServerManager
     public function http(): HttpServer
     {
         if ($this->factory instanceof Closure) {
-            return $this->custom ??= ($this->factory)();
+            return $this->own ??= ($this->factory)();
         }
 
         if (function_exists('app') && app()->bound('config')) {
@@ -80,7 +81,7 @@ final class ServerManager
      */
     public function served(): ?Server
     {
-        $http = $this->factory instanceof Closure ? $this->custom : $this->laravel;
+        $http = $this->factory instanceof Closure ? $this->own : $this->laravel;
 
         return $http instanceof InProcessServer ? $http->server() : null;
     }
@@ -100,7 +101,7 @@ final class ServerManager
     public function close(): void
     {
         try {
-            $this->custom?->stop();
+            $this->own?->stop();
         } finally {
             $this->laravel?->stop();
         }

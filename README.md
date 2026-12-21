@@ -224,7 +224,8 @@ vendor/bin/pest tests/Browser/HomePageTest.php
 
 With Laravel, `visit('/')` opens a route of the app: a URL that starts with `/` goes to the app of
 the test. Without Laravel, `visit()` takes a full URL; see
-[a test without Laravel](#a-test-without-laravel). A URL without a scheme, such as
+[a test without Laravel](#a-test-without-laravel), or a path on a server of your own; see
+[app server](#app-server). A URL without a scheme, such as
 `example.com/shop`, gets `https://`.
 
 ## Examples
@@ -289,7 +290,8 @@ with the route in
 
 ### A test without Laravel
 
-Without Laravel, the package serves no app. The page `public/products.html` shows three products,
+Without Laravel, the package serves no app, unless you give it a server of your own with
+[`httpServer()`](#app-server). The page `public/products.html` shows three products,
 and three more after each click on **Load more**; copy it from
 [`tests/Fixtures/site/products.html`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/site/products.html).
 Save the test as `tests/Browser/ProductsTest.php`, and do step 5 of [installation](#installation):
@@ -404,7 +406,7 @@ Search for a part of the message:
 | `… is not supported when running tests in parallel` | A run with `--parallel` has `--headed`, `--debug`, `--diff` or `--slow-mo` other than `--slow-mo 0`, or the same setting in `tests/Pest.php`. 5.3.0 refuses the same. | Run without `--parallel`, or without the option. |
 | `Error setting storage state:` | The option `storageState` of `visit()` has a cookie that Playwright refuses, such as one without `url` and without `domain` and `path`, a credential with a `signCount` below 0, or a database or a file that the browser does not take. The line after it names the cause, as Playwright does. | Fix the value that the second line names. |
 | `Attempted to fetch page information in multiple pages` | A call on the pages of `visit()` with a list of URLs gave something other than a page, such as the value of `url()` or `script()`. | Take the list apart and call it on one page: `[$home, $about] = visit(['/', '/about'])`. |
-| `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase` and keep it below `tests/Browser/`; see step 5 of [installation](#installation). Without Laravel, give a full URL. |
+| `The path … needs the Laravel app of the test, and no app serves this test` | `navigate()`, or the first call after `visit()`, got a path, but no Laravel app serves the test. | With Laravel, let the test extend your `TestCase` and keep it below `tests/Browser/`; see step 5 of [installation](#installation). Without Laravel, give a full URL, or a server of your own with [`httpServer()`](#app-server). |
 
 ## When to use it and when not to
 
@@ -1064,13 +1066,11 @@ These are the details of A9:
   (pest-plugin-browser #318). pest-plugin-browser #286 was closed without a merge. In 5.1.x, before
   pest-plugin-browser #285 in 5.2.0, each invalid UTF-8 sequence in a file becomes `?`.
 
-**A server of your own.** As in 5.3.0, `pest()->browser()->httpServer()` in `tests/Pest.php` takes
-a factory of a server of your own in place of the app server, such as one for an app other than
-Laravel. The server implements `Pest\Browser\Contracts\HttpServer` with the methods and
-signatures of 5.3.0, and the factory runs once, at the first use of a server. After that, a call
-to `httpServer()` throws a `LogicException`, as in 5.3.0. The server runs until the run ends.
-`rewrite()` reads the host of `withHost()` and of the option `host` of `visit()` from
-`Playwright::host()`. The package drives two kinds of server:
+**A server of your own.** `pest()->browser()->httpServer()` in `tests/Pest.php` takes a factory of
+a server of your own in place of the app server, such as one for an app other than Laravel. The
+server implements `Pest\Browser\Contracts\HttpServer`; the factory, the host in
+`Playwright::host()` and the `LogicException` of a late call behave as in 5.3.0. The package
+drives two kinds of server:
 
 - **In a process of its own**, such as `php -S` that `start()` launches. The package does nothing
   but open the URLs of `rewrite()`.
@@ -1258,7 +1258,8 @@ says.
   Debian 13 and Ubuntu 24.04 or later, `deps` installs them.
 - No Node and no npm.
 - Laravel is optional. With Laravel, the package serves the app of the test to the browser. Without
-  it, `visit()` takes a full URL. The suite runs with the lowest and the newest Laravel versions
+  it, `visit()` takes a full URL, or a path on a server of your own of
+  [`httpServer()`](#app-server). The suite runs with the lowest and the newest Laravel versions
   that `require-dev` of [`composer.json`](composer.json) allows; others are not tested.
 - Start a container with an init process, such as `docker run --init` or `init: true` in
   Docker Compose. Chrome ends its helper processes, but the system reparents them to process 1. A

@@ -6,7 +6,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Api;
 
 use PHPUnit\Framework\Assert;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
-use SorgeIt\PestPluginBrowserCdp\Contracts\HostedHttpServer;
+use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Enums\Device;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
@@ -174,13 +174,12 @@ final class PendingAwaitablePage
 
         $http = ServerManager::instance()->http();
 
-        if ($host !== null && $http instanceof HostedHttpServer) {
+        if ($host !== null && $http instanceof LaravelHttpServer) {
             $http->allowHost($host);
         }
 
-        // As `withTemporaryHost()` of 5.3.0: a server of `httpServer()` reads the host from
-        // `Playwright::host()`, also while it answers the requests of the page as it loads.
-        return Url::onHost($http instanceof HostedHttpServer ? null : $host, function () use ($context, $options, $host): AwaitableWebpage {
+        // The server reads the host also while it answers the requests of the page as it loads.
+        return Url::onHost($host, function () use ($context, $options, $host): AwaitableWebpage {
             $url = Url::from($this->url, $host);
 
             if ($this->cookies !== []) {

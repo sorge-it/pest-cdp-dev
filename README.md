@@ -1076,12 +1076,14 @@ other loads, such as `refresh()` or a click, see the host of `withHost()`, as in
 package drives two kinds of server:
 
 - **In a process of its own**, such as `php -S` that `start()` launches. The package does nothing
-  but open the URLs of `rewrite()`.
+  but open the URLs of `rewrite()`. The server runs until the run ends, as in 5.3.0.
 - **In the test process**, on [`sorge-it/http-server`](https://github.com/sorge-it/http-server),
   which this package requires. The server also implements
   `SorgeIt\PestPluginBrowserCdp\Contracts\InProcessServer`, whose `server()` returns the
   `SorgeIt\HttpServer\Server` while it runs. The package serves it while a test waits for the
-  browser, as it serves the Laravel app. A server on amphp does not run here; see
+  browser, as it serves the Laravel app, and stops it after each test, as the app server, so the
+  next test answers no request of a page before it; `bootstrap()` starts it again. A server on
+  amphp does not run here; see
   [when to use it and when not to](#when-to-use-it-and-when-not-to).
 
 ```php

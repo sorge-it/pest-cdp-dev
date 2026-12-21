@@ -87,12 +87,19 @@ final class ServerManager
     }
 
     /**
-     * Stops the server of the app after each test, also when the last test had no app. The server
-     * of the factory runs on until the run ends, as in 5.3.0.
+     * Stops each server in the test process after each test, also when the last test had no app,
+     * so the next test answers no request of a page before it. A server of the factory in a
+     * process of its own runs on until the run ends, as in 5.3.0.
      */
     public function stop(): void
     {
-        $this->laravel?->stop();
+        try {
+            if ($this->own instanceof InProcessServer) {
+                $this->own->stop();
+            }
+        } finally {
+            $this->laravel?->stop();
+        }
     }
 
     /**

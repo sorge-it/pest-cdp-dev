@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use SorgeIt\HttpServer\Server;
 use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
 use SorgeIt\PestPluginBrowserCdp\Drivers\NullableHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -53,6 +54,53 @@ describe('a server in the test process', function (): void {
 
         expect(Playwright::host())->toBeNull();
     });
+});
+
+it('stops a server of httpServer() in the test process after each test, as the app server', function (): void {
+    pest()->browser()->httpServer(static fn (): TestProcessServer => new TestProcessServer);
+    ServerManager::instance()->http()->bootstrap();
+    $running = ServerManager::instance()->served() instanceof Server;
+    ServerManager::instance()->stop();
+
+    expect([$running, ServerManager::instance()->served()])->toBe([true, null]);
+});
+
+it('keeps a server of httpServer() in a process of its own running until the run ends, as 5.3.0', function (): void {
+    $stops = 0;
+    $server = new class($stops) implements HttpServer
+    {
+        public function __construct(private int &$stops) {}
+
+        public function start(): void {}
+
+        public function stop(): void
+        {
+            $this->stops++;
+        }
+
+        public function rewrite(string $url): string
+        {
+            return $url;
+        }
+
+        public function flush(): void {}
+
+        public function bootstrap(): void {}
+
+        public function lastThrowable(): ?Throwable
+        {
+            return null;
+        }
+
+        public function throwLastThrowableIfNeeded(): void {}
+    };
+    pest()->browser()->httpServer(static fn (): HttpServer => $server);
+    ServerManager::instance()->http();
+    ServerManager::instance()->stop();
+    $afterTest = $stops;
+    ServerManager::instance()->close();
+
+    expect([$afterTest, $stops])->toBe([0, 1]);
 });
 
 it('makes the server of the factory once, at its first use, as 5.3.0', function (): void {

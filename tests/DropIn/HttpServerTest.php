@@ -93,7 +93,7 @@ final class SameProcessServer implements HttpServer, InProcessServer
 
     public function start(): void
     {
-        $this->server ??= new Server(static fn (Request $request): Response => new Response(200, ['Content-Type' => 'text/html'], '<p>Answered in the Pest process at '.$request->path().'</p>'));
+        $this->running();
     }
 
     public function stop(): void
@@ -104,9 +104,7 @@ final class SameProcessServer implements HttpServer, InProcessServer
 
     public function rewrite(string $url): string
     {
-        $this->start();
-
-        return $this->server?->url().$url;
+        return $this->running()->url().$url;
     }
 
     public function flush(): void {}
@@ -126,6 +124,11 @@ final class SameProcessServer implements HttpServer, InProcessServer
     public function server(): ?Server
     {
         return $this->server;
+    }
+
+    private function running(): Server
+    {
+        return $this->server ??= new Server(static fn (Request $request): Response => new Response(200, ['Content-Type' => 'text/html'], '<p>Answered in the Pest process at '.$request->path().'</p>'));
     }
 }
 

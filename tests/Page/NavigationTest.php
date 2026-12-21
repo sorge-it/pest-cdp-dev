@@ -364,12 +364,10 @@ it('drops the error of the app after back() ran out of time only when the step w
 
         public function stop(): void {}
 
-        public function rewrite(string $url, ?string $host = null): string
+        public function rewrite(string $url): string
         {
             return $url;
         }
-
-        public function allowHost(string $host): void {}
 
         public function flush(): void
         {

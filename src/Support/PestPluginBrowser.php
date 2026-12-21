@@ -52,8 +52,7 @@ final class PestPluginBrowser
      * @var array<string, list<string>>
      */
     public const array OUT_OF_SCOPE = [
-        // A server of the user is the way to an app other than Laravel; the package drives
-        // Chrome and Chromium only.
-        'Configuration' => ['httpServer', 'inFirefox', 'inSafari'],
+        // The package drives Chrome and Chromium only.
+        'Configuration' => ['inFirefox', 'inSafari'],
     ];
 }

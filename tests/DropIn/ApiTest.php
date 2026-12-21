@@ -40,12 +40,14 @@ it('names the section Scope of the README in the message of a usage out of scope
         ->and(headingAnchors((string) file_get_contents(__DIR__.'/../../README.md')))->toContain(parse_url(NotImplementedException::SCOPE, PHP_URL_FRAGMENT));
 });
 
-it('marks each class @internal but the public ones of pest-plugin-browser and the settings of this package', function (): void {
-    // As pest-plugin-browser 4.3.1, whose `Api` classes, `Enums\City` and `Support\Selector` are not internal.
+it('marks each class @internal but the public ones of pest-plugin-browser and the settings and the contract of this package', function (): void {
+    // As pest-plugin-browser 4.3.1, whose `Api` classes, `Enums\City` and `Support\Selector` are
+    // not internal, and 5.3.0, whose `Contracts\HttpServer` is not.
     $public = [
         'Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\Livewire', 'Api\On',
         'Api\PendingAwaitablePage', 'Api\TestableLivewire', 'Api\Webpage', 'Enums\City', 'Support\Selector',
-        'Chromium', 'Limits', 'Profiles\Flag', 'Profiles\Minimal', 'Profiles\Profile',
+        'Contracts\HttpServer', 'Chromium', 'Limits', 'Profiles\Flag', 'Profiles\Minimal', 'Profiles\Profile',
+        'Contracts\InProcessServer',
     ];
     $unmarked = [];
     $scripts = [];
@@ -183,7 +185,7 @@ it('refuses a path without the app of Laravel and names the fix, and starts and 
 
     expect($server)->toBeInstanceOf(NullableHttpServer::class)
         ->and(fn (): string => Url::from('/index.html'))
-        ->toThrow(BrowserException::class, "The path `/index.html` needs the Laravel app of the test, and no app serves this test. With Laravel, let the test extend your TestCase: pest()->extend(Tests\\TestCase::class)->in('Browser') in tests/Pest.php. Without Laravel, give a full URL.")
+        ->toThrow(BrowserException::class, "The path `/index.html` needs the Laravel app of the test, and no app serves this test. With Laravel, let the test extend your TestCase: pest()->extend(Tests\\TestCase::class)->in('Browser') in tests/Pest.php. Without Laravel, give a full URL, or a server of your own with pest()->browser()->httpServer() in tests/Pest.php.")
         // A host of withHost() changes nothing without the app.
         ->and(fn (): mixed => visit('/index.html')->withHost('app.localhost')->url())
         ->toThrow('The path `/index.html` needs the Laravel app of the test, and no app serves this test.');
@@ -225,8 +227,8 @@ it('has each method that the API locks hold for the classes of the API, but thos
         ->and($text)->toContain(
             '[`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)',
             '[`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)',
-            'except `Configuration::httpServer()`, `inFirefox()` and `inSafari()`, which are out of [scope](#scope)',
+            'except `Configuration::inFirefox()` and `inSafari()`, which are out of [scope](#scope)',
             ...array_map(static fn (string $class): string => '`'.$class.'`', array_keys(PestPluginBrowser::METHODS)),
         )
-        ->and(PestPluginBrowser::OUT_OF_SCOPE)->toBe(['Configuration' => ['httpServer', 'inFirefox', 'inSafari']]);
+        ->and(PestPluginBrowser::OUT_OF_SCOPE)->toBe(['Configuration' => ['inFirefox', 'inSafari']]);
 });

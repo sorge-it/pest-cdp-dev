@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `pest()->browser()->httpServer()`, as in pest-plugin-browser 5.3.0: a server of your own in
+  place of the app server, in a process of its own or in the test process on
+  `sorge-it/http-server` with the new contract `Contracts\InProcessServer`. A server in the test
+  process stops after each test, as the app server; 5.3.0 keeps it until the run ends. See
+  [app server](https://github.com/sorge-it/pest-plugin-browser-cdp#app-server).
+
+### Changed
+
+- `Pest\Browser\Contracts\HttpServer` has the methods and signatures of 5.3.0 and is public, as in
+  5.3.0, so a server written for 5.3.0 loads: `rewrite()` takes no host, and the contract has no
+  `allowHost()`.
+
 ## 0.2.1 - 2026-12-20
 
 ### Changed

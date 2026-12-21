@@ -7,9 +7,9 @@ namespace SorgeIt\PestPluginBrowserCdp\Contracts;
 use Throwable;
 
 /**
- * The server that answers the pages of `visit()`, as in pest-plugin-browser.
- *
- * @internal
+ * The server that answers the pages of `visit()`, with the methods and signatures of
+ * pest-plugin-browser 5.3.0, so a server written for it, given to `httpServer()`, runs here too.
+ * Public, as in 5.3.0.
  */
 interface HttpServer
 {
@@ -18,16 +18,10 @@ interface HttpServer
     public function stop(): void;
 
     /**
-     * The URL the browser opens for the URL of `visit()`.
-     *
-     * @param  string|null  $host  the host of `withHost()`, in place of the address of the server
+     * The URL the browser opens for the path of `visit()`. While it runs, `Playwright::host()` is
+     * the host of `withHost()` or of the option `host` of `visit()`, as in 5.3.0.
      */
-    public function rewrite(string $url, ?string $host = null): string;
-
-    /**
-     * Answers requests for the host, with the port of the server, until the server stops.
-     */
-    public function allowHost(string $host): void;
+    public function rewrite(string $url): string;
 
     public function flush(): void;
 

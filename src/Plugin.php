@@ -179,7 +179,7 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
                 Tracing::stopAll(false);
             } finally {
                 Worker::close();
-                ServerManager::instance()->stop();
+                ServerManager::instance()->close();
             }
         } finally {
             // As 5.3.0: only a run with a browser test removed the traces of the run before, so

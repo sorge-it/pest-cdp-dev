@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp;
 
 use BadMethodCallException;
+use Closure;
+use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
 use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
@@ -110,11 +112,26 @@ final readonly class Configuration
     {
         Playwright::setHost($host);
 
-        $http = ServerManager::instance()->http();
+        // As 5.3.0: makes no server, so `httpServer()` may follow in tests/Pest.php.
+        $servers = ServerManager::instance();
 
-        if ($http instanceof LaravelHttpServer) {
+        if ($servers->hasHttp() && ($http = $servers->http()) instanceof LaravelHttpServer) {
             $http->syncGeneratedUrls();
         }
+
+        return $this;
+    }
+
+    /**
+     * Serves the pages of `visit()` with the server of the factory in place of the app server, as
+     * 5.3.0 does. The server runs in a process of its own, or in the test process on
+     * `sorge-it/http-server` with the contract `InProcessServer`.
+     *
+     * @param  Closure(): HttpServer  $factory
+     */
+    public function httpServer(Closure $factory): self
+    {
+        ServerManager::instance()->setHttpServerFactory($factory);
 
         return $this;
     }

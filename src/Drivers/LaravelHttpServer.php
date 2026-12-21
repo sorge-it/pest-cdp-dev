@@ -22,6 +22,7 @@ use SorgeIt\HttpServer\Request as HttpRequest;
 use SorgeIt\HttpServer\Response;
 use SorgeIt\HttpServer\Server;
 use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
+use SorgeIt\PestPluginBrowserCdp\Contracts\InProcessServer;
 use SorgeIt\PestPluginBrowserCdp\GlobalState;
 use SorgeIt\PestPluginBrowserCdp\Limits;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -40,7 +41,7 @@ use Throwable;
  *
  * @internal
  */
-final class LaravelHttpServer implements HttpServer
+final class LaravelHttpServer implements HttpServer, InProcessServer
 {
     private const string ICON = '/favicon.ico';
 
@@ -60,7 +61,7 @@ final class LaravelHttpServer implements HttpServer
     public function __construct(public readonly string $host = '127.0.0.1') {}
 
     #[Override]
-    public function rewrite(string $url, ?string $host = null): string
+    public function rewrite(string $url): string
     {
         if (! str_starts_with($url, 'http://') && ! str_starts_with($url, 'https://')) {
             $url = '/'.ltrim($url, '/');
@@ -69,13 +70,15 @@ final class LaravelHttpServer implements HttpServer
         $parts = parse_url($url);
         $query = [];
         parse_str(is_array($parts) ? ($parts['query'] ?? '') : '', $query);
-        // As 5.3.0: the host as given, with the port of the server.
-        $base = $host === null ? $this->url() : 'http://'.$host.$this->port();
 
-        return (string) Uri::of($base)->withPath(is_array($parts) ? ($parts['path'] ?? '/') : '/')->withQuery($query);
+        // As 5.3.0: the host of `Playwright::host()`, with the port of the server.
+        return (string) Uri::of($this->origin())->withPath(is_array($parts) ? ($parts['path'] ?? '/') : '/')->withQuery($query);
     }
 
-    #[Override]
+    /**
+     * Answers requests for the host, with the port of the server, until the server stops: a page
+     * keeps the host it opened with, also once `Playwright::host()` has another.
+     */
     public function allowHost(string $host): void
     {
         $this->hosts[strtolower($host)] = true;
@@ -155,6 +158,7 @@ final class LaravelHttpServer implements HttpServer
     /**
      * The server, while it runs; the wait loops of the browser serve it.
      */
+    #[Override]
     public function server(): ?Server
     {
         return $this->server;

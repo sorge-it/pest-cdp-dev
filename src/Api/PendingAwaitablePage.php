@@ -6,6 +6,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Api;
 
 use PHPUnit\Framework\Assert;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
+use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Enums\Device;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
@@ -171,17 +172,22 @@ final class PendingAwaitablePage
             $context->trace(Screenshot::name());
         }
 
-        if ($host !== null) {
-            ServerManager::instance()->http()->allowHost($host);
+        $http = ServerManager::instance()->http();
+
+        if ($host !== null && $http instanceof LaravelHttpServer) {
+            $http->allowHost($host);
         }
 
-        $url = Url::from($this->url, $host);
+        // The server reads the host also while it answers the requests of the page as it loads.
+        return Url::onHost($host, function () use ($context, $options, $host): AwaitableWebpage {
+            $url = Url::from($this->url, $host);
 
-        if ($this->cookies !== []) {
-            $context->addCookies($this->cookieUrls($this->cookies, $url));
-        }
+            if ($this->cookies !== []) {
+                $context->addCookies($this->cookieUrls($this->cookies, $url));
+            }
 
-        return new AwaitableWebpage($context->newPage($host)->goto($url, $options), $url);
+            return new AwaitableWebpage($context->newPage($host)->goto($url, $options), $url);
+        });
     }
 
     /**

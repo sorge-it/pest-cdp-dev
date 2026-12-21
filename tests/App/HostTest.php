@@ -88,6 +88,19 @@ it('answers the host of withHost() of the test, and each other host still with 4
         ->and(askServerAs('app.localhost', '/hello'))->toStartWith('HTTP/1.1 421');
 });
 
+it('opens a full URL on the host of Configuration::withHost() as the first page of the test', function (): void {
+    hostRoute('/where');
+
+    try {
+        pest()->browser()->withHost('run.localhost');
+        $title = visit('http://run.localhost'.serverPort().'/where')->script('document.title');
+    } finally {
+        Playwright::setHost(null);
+    }
+
+    expect($title)->toBe('run.localhost');
+});
+
 it('opens each path of the run on the host of Configuration::withHost(), unless the page names its own', function (): void {
     hostRoute('/where');
 

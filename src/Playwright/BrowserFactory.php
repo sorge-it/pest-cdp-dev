@@ -8,12 +8,18 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 
 /**
  * The browser of a type, as `Playwright::browser()` gives it in pest-plugin-browser: here the
- * browser of this worker, which the first call after `visit()` starts.
+ * browser of this worker, which `launch()` or the first call after `visit()` starts.
  *
  * @internal
  */
 final class BrowserFactory
 {
+    /** The browser that runs, or a new one. */
+    public function launch(): Browser
+    {
+        return Browser::of(Worker::chrome());
+    }
+
     /** Closes the browser and its pages. */
     public function close(): void
     {

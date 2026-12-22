@@ -164,14 +164,14 @@ return [
     ],
     [
         // A method of the original's `Page`, `Locator` or `BrowserFactory` that is missing here is
-        // not built later: nothing hands an unknown call on, and the factory starts no browser.
+        // not built later: nothing hands an unknown call on, and the factory takes no guid of Node.
         'row' => 'The methods of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return',
         'finds' => static fn (): array => [
             ...new ReflectionClass(Page::class)->hasMethod('__call') ? ['Playwright\Page::__call()'] : [],
             ...new ReflectionClass(Locator::class)->hasMethod('__call') ? ['Playwright\Locator::__call()'] : [],
             ...array_map(
                 static fn (string $method): string => "Playwright\\BrowserFactory::{$method}()",
-                array_values(array_intersect(['__call', 'launch', 'prelaunch'], array_map(
+                array_values(array_intersect(['__call', 'prelaunch'], array_map(
                     static fn (ReflectionMethod $method): string => $method->getName(),
                     new ReflectionClass(BrowserFactory::class)->getMethods(ReflectionMethod::IS_PUBLIC),
                 ))),

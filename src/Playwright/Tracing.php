@@ -244,6 +244,12 @@ final class Tracing
         return $tracing;
     }
 
+    /** Whether the trace of any context records. */
+    public static function isRecording(): bool
+    {
+        return self::$recording !== [];
+    }
+
     /**
      * Stops each trace, and saves those of a failed test, as `stopAll()` of 5.3.0. A trace that
      * cannot be saved keeps none of the others from being saved; the first error comes after them.

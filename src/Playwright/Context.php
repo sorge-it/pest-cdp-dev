@@ -108,6 +108,15 @@ final class Context
 
     private ?Tracing $tracing = null;
 
+    /**
+     * The script of each binding by its name; null for that of the reports, which each page has.
+     *
+     * @var array<array-key, string|null>
+     */
+    private array $bindings = [];
+
+    private bool $closed = false;
+
     /** @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them */
     private function __construct(
         private readonly Chrome $chrome,
@@ -296,7 +305,7 @@ final class Context
         $this->emulate($page);
         $this->authenticate($page);
 
-        foreach ($this->initScripts as $script) {
+        foreach ($this->scripts() as $script) {
             $page->send('Page.addScriptToEvaluateOnNewDocument', ['source' => $script]);
         }
 
@@ -340,6 +349,35 @@ final class Context
         }
     }
 
+    /**
+     * Gives each document of this context the function `window[$name]`, also the open ones, as
+     * `exposeBinding()` of Playwright. As 5.3.0 answers only the binding of `InitScript`, a call
+     * of any other gives a promise that stays pending.
+     */
+    public function exposeBinding(string $name): self
+    {
+        if (array_key_exists($name, $this->bindings)) {
+            throw new BrowserException(sprintf('Function "%s" has been already registered', $name));
+        }
+
+        $script = $name === InitScript::BINDING_NAME ? null : sprintf('globalThis[%s] = () => new Promise(() => {});', json_encode($name, JSON_THROW_ON_ERROR));
+        $this->bindings[$name] = $script;
+
+        if ($script !== null) {
+            $call = ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script, 'runImmediately' => true]];
+
+            foreach (array_filter($this->pages, static fn (Page $page): bool => $page->isOpen()) as $page) {
+                $page->send(...$call);
+
+                foreach ($page->frames()->sessions() as $session) {
+                    $this->sendAll($session, [$call]);
+                }
+            }
+        }
+
+        return $this;
+    }
+
     /** The page that the context opened last and that is still open, if any. */
     public function lastPage(): ?Page
     {
@@ -348,9 +386,26 @@ final class Context
         return $open === [] ? null : $open[array_key_last($open)];
     }
 
-    /** Closes the context and its pages. A call after the browser ended does nothing. */
+    public function browser(): Browser
+    {
+        return Browser::of($this->chrome);
+    }
+
+    /** Whether `close()` ran, also through the end of the test or of the browser. */
+    public function isClosed(): bool
+    {
+        return $this->closed;
+    }
+
+    /** Closes the context and its pages, once. After the end of the browser, there is nothing to close. */
     public function close(): void
     {
+        if ($this->closed) {
+            return;
+        }
+
+        $this->closed = true;
+
         if (! $this->chrome->isRunning()) {
             return;
         }
@@ -391,7 +446,7 @@ final class Context
             ...$this->network->setup(),
             ...$this->emulation(),
             ['Runtime.addBinding', ['name' => InitScript::BINDING_NAME]],
-            ...array_map(static fn (string $script): array => ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script]], $this->initScripts),
+            ...array_map(static fn (string $script): array => ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script]], $this->scripts()),
         ];
     }
 
@@ -449,6 +504,16 @@ final class Context
         $loopback = array_intersect(self::LOOPBACK, array_map(trim(...), explode(',', $bypass))) === [];
 
         return ['proxyServer' => $proxy['server'], 'proxyBypassList' => $loopback ? '<-loopback>'.($bypass === '' ? '' : ','.$bypass) : $bypass];
+    }
+
+    /**
+     * The scripts of each new document, the bindings first, as `allInitScripts()` of Playwright.
+     *
+     * @return list<string>
+     */
+    private function scripts(): array
+    {
+        return [...array_values(array_filter($this->bindings, is_string(...))), ...$this->initScripts];
     }
 
     /**

@@ -777,6 +777,16 @@ it('reports the saved traces when a trace fails to stop at the end of the run, a
         ->and($summarized)->toContain("\n- `tests/Browser/Traces/saved.zip`\n");
 });
 
+it('tells with isRecording() whether the trace of a page records', function (): void {
+    Playwright::setShouldTrace(false);
+    $before = Tracing::isRecording();
+    opened(site().'/index.html');
+    $during = Tracing::isRecording();
+    Tracing::stopAll(false);
+
+    expect([$before, $during, Tracing::isRecording()])->toBe([false, true, false]);
+});
+
 it('fails the visit with a trace whose temporary directory cannot be written, and names that directory', function (): void {
     Playwright::setShouldTrace(false);
     $temporary = new ReflectionProperty(Tracing::class, 'temporary');

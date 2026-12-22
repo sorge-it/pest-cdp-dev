@@ -158,6 +158,7 @@ final class PendingAwaitablePage
             ...$this->device->context(),
             ...$options,
         ]);
+        $context->exposeBinding(InitScript::BINDING_NAME);
         $context->addInitScript(InitScript::get());
 
         if (Playwright::shouldTrace()) {

@@ -112,22 +112,30 @@ final class Tracing
     /** The source of `snapshotter.js`, read once for the process. */
     private static ?string $snapshotter = null;
 
-    /** The path of the ZIP if the test fails; null once the trace has stopped. */
-    private ?string $path;
+    /** The path of the ZIP if the test fails; null while no trace records. */
+    private ?string $path = null;
 
     /** The directory of the files of the trace until it stops, as `tracesDir` of Playwright. */
-    private readonly string $directory;
+    private string $directory = '';
 
-    /** The events, each as a line of JSON; null once the trace has stopped. */
-    private ?SplFileObject $events;
+    /** The events, each as a line of JSON; null while no trace records. */
+    private ?SplFileObject $events = null;
 
-    /** The requests, each as a line of JSON; null once the trace has stopped. */
-    private ?SplFileObject $network;
+    /** The requests, each as a line of JSON; null while no trace records. */
+    private ?SplFileObject $network = null;
 
-    private readonly HarTracer $harTracer;
+    /** The record of the requests; null while no trace records. */
+    private ?HarTracer $harTracer = null;
 
     /** The global of the streamer of the snapshots in each frame, as `_snapshotStreamer`. */
-    private readonly string $streamer;
+    private string $streamer = '';
+
+    /**
+     * The pages whose console, errors and screencast it listens to, by their guid.
+     *
+     * @var array<string, true>
+     */
+    private array $heard = [];
 
     /**
      * The frames whose `iframe` their parent has marked, by their id.
@@ -185,64 +193,10 @@ final class Tracing
 
     /**
      * @param  array<string, mixed>  $options  of the context, as `ContextOptions::context()` gives them
+     * @param  (Closure(): void)|null  $onStart  runs when the trace starts
      * @param  (Closure(): void)|null  $onStop  runs when the trace stops
      */
-    private function __construct(string $title, private readonly array $options, private readonly ?Closure $onStop)
-    {
-        $this->path = Trace::path($title, count(self::$recording));
-        $this->directory = (self::$temporary === '' ? sys_get_temp_dir() : self::$temporary).'/cdp-trace-'.bin2hex(random_bytes(8));
-
-        try {
-            Files::directoryOf($this->directory.'/trace.trace');
-            $this->events = new SplFileObject($this->directory.'/trace.trace', 'wb');
-            $this->network = new SplFileObject($this->directory.'/trace.network', 'wb');
-        } catch (RuntimeException) {
-            Files::remove($this->directory);
-
-            throw new BrowserException(sprintf('The trace of the test could not be started: its temporary directory %s could not be written.', $this->directory));
-        }
-
-        $this->streamer = '__playwright_snapshot_streamer_'.bin2hex(random_bytes(16));
-        // As `onEntryFinished()`: each request as the event `resource-snapshot` in `trace.network`.
-        $this->harTracer = new HarTracer($this->storedResource(...), function (array $entry): void {
-            Quietly::run(fn (): int|false|null => $this->network?->fwrite($this->json(['type' => 'resource-snapshot', 'snapshot' => $entry])."\n"));
-        }, $this->now(...), $this->appendResource(...));
-
-        $this->append([
-            'version' => self::VERSION,
-            'type' => 'context-options',
-            'origin' => 'library',
-            'browserName' => 'chromium',
-            // The name of the system as Node.js gives it.
-            'platform' => ['Darwin' => 'darwin', 'Windows' => 'win32'][PHP_OS_FAMILY] ?? strtolower(PHP_OS_FAMILY),
-            'wallTime' => floor(microtime(true) * 1_000),
-            'monotonicTime' => $this->now(),
-            'title' => $title,
-            'options' => array_filter([
-                'viewport' => $options['viewport'] ?? null,
-                'deviceScaleFactor' => $options['deviceScaleFactor'] ?? null,
-                'isMobile' => $options['isMobile'] ?? null,
-                'userAgent' => $options['userAgent'] ?? null,
-            ], static fn (mixed $value): bool => $value !== null),
-            'sdkLanguage' => 'javascript',
-            'testIdAttributeName' => 'data-testid',
-        ]);
-    }
-
-    /**
-     * Starts the trace of a context, named after the test, as `tracingStart` and
-     * `tracingStartChunk` of 5.3.0.
-     *
-     * @param  array<string, mixed>  $options  of the context
-     * @param  (Closure(): void)|null  $onStop  runs when the trace stops
-     */
-    public static function start(string $title, array $options, ?Closure $onStop = null): self
-    {
-        $tracing = new self($title, $options, $onStop);
-        self::$recording[] = $tracing;
-
-        return $tracing;
-    }
+    public function __construct(private readonly array $options, private readonly ?Closure $onStart = null, private readonly ?Closure $onStop = null) {}
 
     /** Whether the trace of any context records. */
     public static function isRecording(): bool
@@ -304,7 +258,61 @@ final class Tracing
         return $frames;
     }
 
-    /** The path where the trace goes if the test fails, or null once it has stopped. */
+    /**
+     * Starts the trace of the context under the title, which names its file, as `tracingStart` and
+     * `tracingStartChunk` of 5.3.0.
+     */
+    public function start(string $title): void
+    {
+        if ($this->path !== null) {
+            throw new BrowserException('Tracing has been already started');
+        }
+
+        $this->directory = (self::$temporary === '' ? sys_get_temp_dir() : self::$temporary).'/cdp-trace-'.bin2hex(random_bytes(8));
+
+        try {
+            Files::directoryOf($this->directory.'/trace.trace');
+            $this->events = new SplFileObject($this->directory.'/trace.trace', 'wb');
+            $this->network = new SplFileObject($this->directory.'/trace.network', 'wb');
+        } catch (RuntimeException) {
+            Files::remove($this->directory);
+
+            throw new BrowserException(sprintf('The trace of the test could not be started: its temporary directory %s could not be written.', $this->directory));
+        }
+
+        $this->path = Trace::path($title, count(self::$recording));
+        // A streamer of its own starts a new history of the snapshots in each frame.
+        $this->streamer = '__playwright_snapshot_streamer_'.bin2hex(random_bytes(16));
+        [$this->marked, $this->needsReset] = [[], []];
+        // As `onEntryFinished()`: each request as the event `resource-snapshot` in `trace.network`.
+        $this->harTracer = new HarTracer($this->storedResource(...), function (array $entry): void {
+            Quietly::run(fn (): int|false|null => $this->network?->fwrite($this->json(['type' => 'resource-snapshot', 'snapshot' => $entry])."\n"));
+        }, $this->now(...), $this->appendResource(...));
+
+        $this->append([
+            'version' => self::VERSION,
+            'type' => 'context-options',
+            'origin' => 'library',
+            'browserName' => 'chromium',
+            // The name of the system as Node.js gives it.
+            'platform' => ['Darwin' => 'darwin', 'Windows' => 'win32'][PHP_OS_FAMILY] ?? strtolower(PHP_OS_FAMILY),
+            'wallTime' => floor(microtime(true) * 1_000),
+            'monotonicTime' => $this->now(),
+            'title' => $title,
+            'options' => array_filter([
+                'viewport' => $this->options['viewport'] ?? null,
+                'deviceScaleFactor' => $this->options['deviceScaleFactor'] ?? null,
+                'isMobile' => $this->options['isMobile'] ?? null,
+                'userAgent' => $this->options['userAgent'] ?? null,
+            ], static fn (mixed $value): bool => $value !== null),
+            'sdkLanguage' => 'javascript',
+            'testIdAttributeName' => 'data-testid',
+        ]);
+        self::$recording[] = $this;
+        $this->onStart?->__invoke();
+    }
+
+    /** The path where the trace goes if the test fails, or null while no trace records. */
     public function path(): ?string
     {
         return $this->path;
@@ -312,7 +320,7 @@ final class Tracing
 
     /**
      * Records the call as an action, as `onBeforeCall()` and `onAfterCall()`, with a snapshot of
-     * the page before and after it.
+     * the page before and after it. While no trace records, it only runs the call.
      *
      * @template T
      *
@@ -325,7 +333,7 @@ final class Tracing
      */
     public function call(Page $page, string $class, string $method, array $params, Closure $call): mixed
     {
-        if ($this->call !== null) {
+        if ($this->path === null || $this->call !== null) {
             return $call();
         }
 
@@ -384,7 +392,7 @@ final class Tracing
     }
 
     /**
-     * Records the requests of the session, as the `HarTracer` of `tracing.ts`.
+     * Records the requests of the session while a trace records, as the `HarTracer` of `tracing.ts`.
      *
      * @param  Page|null  $page  the tab of the session; null for a service worker
      * @param  string|null  $workerFrame  for a dedicated worker, the frame that its requests belong to
@@ -392,27 +400,30 @@ final class Tracing
      */
     public function listenNetwork(Session $session, ?Page $page, ?string $workerFrame = null, ?string $serviceWorker = null): void
     {
-        $this->harTracer->listen($session, $page, $workerFrame, $serviceWorker);
+        $this->harTracer?->listen($session, $page, $workerFrame, $serviceWorker);
     }
 
     /**
      * Groups the calls of the callback under the name, with the file and the line of the test, as
-     * `group()` and `groupEnd()`.
+     * `group()` and `groupEnd()`. While no trace records, it only runs the callback.
      *
      * @template T
      *
-     * @param  array{file: string, line: int}|null  $location
-     * @param  Closure(): T  $callback
+     * @param  callable(): T  $callback
      * @return T
      */
-    public function group(string $name, ?array $location, Closure $callback): mixed
+    public function group(string $name, ?string $file, ?int $line, callable $callback): mixed
     {
+        if ($this->path === null) {
+            return $callback();
+        }
+
         $this->groups[] = $this->begin([
             'title' => $name,
             'class' => 'Tracing',
             'method' => 'tracingGroup',
             'params' => [],
-            ...($location === null ? [] : ['stack' => [['file' => $location['file'], 'line' => $location['line'], 'column' => 0]]]),
+            ...($file === null ? [] : ['stack' => [['file' => $file, 'line' => $line ?? 0, 'column' => 0]]]),
         ]);
 
         try {
@@ -431,28 +442,37 @@ final class Tracing
     }
 
     /**
-     * Records the page from its start: the event `page`, its console, its errors and its
+     * Records the page while a trace records: the event `page`, its console, its errors and its
      * screencast, as `onPageOpen()` and `_startScreencastInPage()`.
      */
     public function onPageOpen(Page $page): void
     {
+        if ($this->path === null) {
+            return;
+        }
+
         $this->event('page', ['pageId' => $page->guid()]);
-        // An event after the end of the trace counts for nothing, and a frame gets no answer.
-        $page->frames()->on('Runtime.consoleAPICalled', function (array $params) use ($page): void {
-            if ($this->path !== null) {
-                $this->console($page, $params);
-            }
-        });
-        $page->frames()->on('Runtime.exceptionThrown', function (array $params) use ($page): void {
-            if ($this->path !== null) {
-                $this->pageError($page, $params);
-            }
-        });
-        $page->listen('Page.screencastFrame', function (array $params) use ($page): void {
-            if ($this->path !== null) {
-                $this->frame($page, $params);
-            }
-        });
+
+        // The listeners stay on the page for the next trace of the context.
+        if (! isset($this->heard[$page->guid()])) {
+            $this->heard[$page->guid()] = true;
+            // An event after the end of the trace counts for nothing, and a frame gets no answer.
+            $page->frames()->on('Runtime.consoleAPICalled', function (array $params) use ($page): void {
+                if ($this->path !== null) {
+                    $this->console($page, $params);
+                }
+            });
+            $page->frames()->on('Runtime.exceptionThrown', function (array $params) use ($page): void {
+                if ($this->path !== null) {
+                    $this->pageError($page, $params);
+                }
+            });
+            $page->listen('Page.screencastFrame', function (array $params) use ($page): void {
+                if ($this->path !== null) {
+                    $this->frame($page, $params);
+                }
+            });
+        }
 
         // As `_startScreencast()`: the viewport scaled into 800 by 800 pixels, each side even.
         /** @var array{width: int, height: int} $viewport */
@@ -486,7 +506,7 @@ final class Tracing
     private function stop(bool $save): ?string
     {
         $path = $this->path;
-        $this->harTracer->stop($save && $path !== null);
+        $this->harTracer?->stop($save && $path !== null);
         $entries = [
             'trace.trace' => new SplFileInfo($this->directory.'/trace.trace'),
             'trace.network' => new SplFileInfo($this->directory.'/trace.network'),
@@ -494,7 +514,7 @@ final class Tracing
         ];
         $stacks = $this->stacks;
         // The context may live on after its test; the trace does not.
-        [$this->path, $this->events, $this->network, $this->resources, $this->stacks] = [null, null, null, [], []];
+        [$this->path, $this->events, $this->network, $this->harTracer, $this->resources, $this->stacks] = [null, null, null, null, [], []];
 
         try {
             if (! $save || $path === null) {

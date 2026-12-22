@@ -106,7 +106,7 @@ final class Context
     /** The directory of the downloads, in the profile of the browser; null while they are denied. */
     private ?string $downloads = null;
 
-    private ?Tracing $tracing = null;
+    private readonly Tracing $tracing;
 
     /**
      * The script of each binding by its name; null for that of the reports, which each page has.
@@ -132,6 +132,7 @@ final class Context
         /** @var list<array{username: string, password: string, origin: ?string, send: ?string}> $credentials */
         $credentials = $options['httpCredentials'] ?? [];
         $this->network = new NetworkManager($headers, $credentials, $username === '' ? null : ['username' => $username, 'password' => $proxy['password'] ?? ''], ($options['offline'] ?? false) === true);
+        $this->tracing = new Tracing($options, $this->trace(...), $this->untrace(...));
         $workers->add($id, $this);
     }
 
@@ -284,7 +285,7 @@ final class Context
         $page->send('Inspector.enable');
 
         $this->network->listen($session, $forStorageState);
-        $this->tracing()?->listenNetwork($session, $page);
+        $this->tracing->listenNetwork($session, $page);
 
         foreach ($this->network->setup(blank: $forStorageState) as [$method, $params]) {
             $page->send($method, $params);
@@ -313,27 +314,15 @@ final class Context
         // thread of their own, each a target, which `FrameManager` sets up and lets run.
         $page->send('Target.setAutoAttach', FrameManager::AUTO_ATTACH);
         $this->pages[] = $page;
-        $this->tracing()?->onPageOpen($page);
+        $this->tracing->onPageOpen($page);
 
         return $page;
     }
 
-    /**
-     * Starts the trace of the context, as `tracingStart` of 5.3.0 before the first page.
-     *
-     * @param  string  $title  the name of the test
-     */
-    public function trace(string $title): Tracing
+    /** The tracing of the context, which records from its `start()` to the end of the test. */
+    public function tracing(): Tracing
     {
-        $this->network->trace();
-
-        return $this->tracing = Tracing::start($title, $this->options, $this->untrace(...));
-    }
-
-    /** The trace of the context while it records, or null. */
-    public function tracing(): ?Tracing
-    {
-        return $this->tracing?->path() === null ? null : $this->tracing;
+        return $this->tracing;
     }
 
     /**
@@ -440,7 +429,7 @@ final class Context
     public function frameSetup(Session $session, Page $page): array
     {
         $this->network->listen($session);
-        $this->tracing()?->listenNetwork($session, $page);
+        $this->tracing->listenNetwork($session, $page);
 
         return [
             ...$this->network->setup(),
@@ -460,7 +449,7 @@ final class Context
     public function workerSetup(Session $session, Page $page): array
     {
         $this->network->listen($session);
-        $this->tracing()?->listenNetwork($session, $page, $page->frames()->main()->id());
+        $this->tracing->listenNetwork($session, $page, $page->frames()->main()->id());
 
         return [...(isset($this->options['userAgent']) || isset($this->options['locale']) ? [$this->userAgent()] : []), ...$this->network->setup()];
     }
@@ -474,7 +463,7 @@ final class Context
     public function serviceWorkerSetup(Session $session): array
     {
         $this->network->listen($session);
-        $this->tracing()?->listenNetwork($session, null, serviceWorker: 'worker@'.$session->getTargetId());
+        $this->tracing->listenNetwork($session, null, serviceWorker: 'worker@'.$session->getTargetId());
 
         return [$this->userAgent(), ...$this->network->setup(merged: false)];
     }
@@ -514,6 +503,45 @@ final class Context
     private function scripts(): array
     {
         return [...array_values(array_filter($this->bindings, is_string(...))), ...$this->initScripts];
+    }
+
+    /**
+     * The trace has started: it records each open page and each worker of the context, as `start()`
+     * of `tracing.ts`. It listens to each session before the first call, so a frame that attaches
+     * during the calls is not recorded twice.
+     */
+    private function trace(): void
+    {
+        $calls = $this->network->trace();
+        $workers = $this->workers->sessions($this->id);
+        $pages = array_filter($this->pages, static fn (Page $page): bool => $page->isOpen());
+
+        foreach ($workers as $session) {
+            $this->tracing->listenNetwork($session, null, serviceWorker: 'worker@'.$session->getTargetId());
+        }
+
+        foreach ($pages as $page) {
+            $frames = $page->frames();
+            $main = $frames->main()->id();
+
+            foreach ([$frames->session($main), ...$frames->sessions()] as $session) {
+                assert($session instanceof Session);
+                $this->tracing->listenNetwork($session, $page);
+            }
+
+            foreach ($frames->workers() as $session) {
+                $this->tracing->listenNetwork($session, $page, $main);
+            }
+        }
+
+        foreach ($workers as $session) {
+            $this->sendAll($session, $calls);
+        }
+
+        foreach ($pages as $page) {
+            $this->emulateNetwork($page, $calls);
+            $this->tracing->onPageOpen($page);
+        }
     }
 
     /**

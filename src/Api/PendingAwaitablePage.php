@@ -162,7 +162,7 @@ final class PendingAwaitablePage
         $context->addInitScript(InitScript::get());
 
         if (Playwright::shouldTrace()) {
-            $context->trace(Screenshot::name());
+            $context->tracing()->start(Screenshot::name());
         }
 
         $http = ServerManager::instance()->http();

@@ -101,11 +101,11 @@ final readonly class TestableLivewire
         $run = static function () use ($read): void {
             Repeat::untilTimeout($read, readOnly: true);
         };
-        $tracing = $page->context()->tracing();
+        $frame = Tracing::frames()[0] ?? null;
 
         try {
             // As each call of the page: one step in the trace, at the line of the test.
-            $tracing instanceof Tracing ? $tracing->group(Step::title($method, $arguments), Tracing::frames()[0] ?? null, $run) : $run();
+            $page->context()->tracing()->group(Step::title($method, $arguments), $frame['file'] ?? null, $frame['line'] ?? null, $run);
         } catch (ExpectationFailedException $exception) {
             // The error of the app wins, and the failure counts one assertion, as in 5.3.0.
             $server->throwLastThrowableIfNeeded();

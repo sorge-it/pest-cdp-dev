@@ -102,7 +102,6 @@ const MISSING_PAGE_METHODS = [
     // They need the guid of an object in the Node server, which this package does not have.
     'Playwright\Artifact::contents',
     'Playwright\BrowserFactory::prelaunch',
-    'Playwright\Tracing::start',
 ];
 
 /**

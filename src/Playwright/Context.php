@@ -373,7 +373,7 @@ final class Context
             $call = ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script, 'runImmediately' => true]];
 
             try {
-                foreach (array_filter($this->pages, static fn (Page $page): bool => $page->isOpen()) as $page) {
+                foreach ($this->openPages() as $page) {
                     $page->send(...$call);
 
                     foreach ($page->frames()->sessions() as $session) {
@@ -547,7 +547,7 @@ final class Context
         $this->ensureOpen();
         $calls = $this->network->trace();
         $workers = $this->workers->sessions($this->id);
-        $pages = array_filter($this->pages, static fn (Page $page): bool => $page->isOpen());
+        $pages = $this->openPages();
 
         foreach ($workers as $session) {
             $this->tracing->listenNetwork($session, null, serviceWorker: 'worker@'.$session->getTargetId());
@@ -587,11 +587,7 @@ final class Context
         $network = $this->network->untrace();
         $sessions = $this->workers->sessions($this->id);
 
-        foreach ($this->pages as $page) {
-            if (! $page->isOpen()) {
-                continue;
-            }
-
+        foreach ($this->openPages() as $page) {
             $this->notify($page->notify(...), [...$network, ['Page.stopScreencast', []]]);
             $sessions = [...$sessions, ...$page->frames()->sessions(), ...$page->frames()->workers()];
         }

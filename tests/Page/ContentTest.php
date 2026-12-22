@@ -3,8 +3,50 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\Assert;
+use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+
+it('replaces the document with setContent(), waits for its load, and reads its text and the size of its viewport', function (): void {
+    $page = opened(site().'/index.html')->page();
+
+    // Each gives the page, as in 5.3.0.
+    expect($page->setViewportSize(640, 480))->toBe($page)
+        ->and($page->waitForLoadState())->toBe($page)
+        ->and($page->addStyleTag('h1 { color: rgb(1, 2, 3) }'))->toBe($page)
+        ->and($page->evaluate("getComputedStyle(document.querySelector('h1')).color"))->toBe('rgb(1, 2, 3)');
+
+    // The image, relative to the URL of the page, holds the `load` for 300 ms.
+    $same = $page->setContent('<!DOCTYPE html><title>New</title><body><p>One</p><p hidden>Two</p><img src="/hang.php?ms=300"></body>');
+
+    expect($same)->toBe($page)
+        ->and($page->evaluate('[document.title, document.readyState, location.pathname]'))->toBe(['New', 'complete', '/index.html'])
+        ->and($page->textContent())->toBe('OneTwo')
+        ->and($page->viewportSize())->toBe(['width' => 640, 'height' => 480]);
+
+    Playwright::setTimeout(500);
+
+    expect(fn (): mixed => $page->setContent('<img src="/hang.php?ms=2000">'))
+        ->toThrow(TimeoutException::class, sprintf('The event `load` after setContent() did not happen within 500 ms on %s/index.html. %s', site(), TimeoutException::RAISE));
+
+    $page->evaluate('document.body.remove()');
+
+    expect(fn (): mixed => $page->textContent())
+        ->toThrow(TimeoutException::class, sprintf('Reading the text of `body` did not happen within 500 ms on %s/index.html: no element matches.', site()));
+});
+
+it('takes setContent(), textContent(), viewportSize() and waitForURL() in the frame of withinFrame()', function (): void {
+    $page = framesPage();
+    $seen = [];
+
+    $page->withinFrame('#cross', function (AwaitableWebpage $frame) use (&$seen): void {
+        $inner = $frame->page();
+        $seen = [$inner->viewportSize(), $inner->setContent('<p>Inside</p>')->textContent(), $inner->waitForURL('/frame.html*') === $inner];
+    });
+
+    expect($seen)->toBe([['width' => 440, 'height' => 210], 'Inside', true])
+        ->and($page->page()->title())->toBe('Frames');
+});
 
 it('asserts that an element lacks a text, holds some text or holds none', function (): void {
     $page = opened(site().'/content.html');

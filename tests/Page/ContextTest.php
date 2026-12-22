@@ -341,3 +341,62 @@ it('closes the pages of a test, and the next test gets a new one', function (str
     'refresh' => ['refresh', []],
     'resize' => ['resize', [10, 10]],
 ]);
+
+it('closes one page with close(), and its context and the other page of it go on', function (): void {
+    $page = opened(site().'/index.html');
+    $tab = $page->page();
+    $other = $tab->context()->newPage();
+    $before = [$tab->isClosed(), $other->isClosed()];
+    $tab->close();
+    // A second call does nothing, as in 5.3.0.
+    $tab->close();
+    $tab->context()->setOffline(true);
+    $tab->context()->addInitScript('window.probe = 1');
+
+    expect($before)->toBe([false, false])
+        ->and([$tab->isClosed(), $other->isClosed()])->toBe([true, false])
+        ->and($other->evaluate('navigator.onLine'))->toBeFalse()
+        ->and(Worker::lastPage())->toBe($other)
+        ->and(failure(fn (): mixed => $page->script('1')))
+        ->toBe('Runtime.evaluate failed: the page '.site().'/index.html is closed. A page closes by `close()`, at the end of its test, at a restart of the browser with other flags, or by itself.')
+        // The failure of a closed page has no picture.
+        ->and(failureScreenshot())->toBeNull();
+
+    Playwright::close();
+    $other->close();
+
+    expect($other->isClosed())->toBeTrue()
+        ->and(visit(site().'/index.html')->script('1'))->toBe(1);
+});
+
+it('tells with isClosed() alone that a page closed itself', function (): void {
+    // A page with one entry in its history may close itself.
+    $page = opened(site().'/index.html')->page()->context()->newPage();
+    $page->evaluate('setTimeout(() => window.close(), 100)');
+
+    expect(within(5, $page->isClosed(...)))->toBeTrue();
+});
+
+it('closes a crashed page with close()', function (): void {
+    $page = opened(site().'/index.html')->page();
+
+    expect(fn (): array => $page->send('Page.crash'))->toThrow(GoneException::class, 'crashed')
+        ->and($page->isClosed())->toBeFalse();
+
+    $page->close();
+
+    expect($page->isClosed())->toBeTrue();
+});
+
+it('names a page that the browser does not close in time', function (): void {
+    $page = opened(site().'/index.html')->page();
+    Playwright::setTimeout(500);
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): ?array => ($call['method'] ?? null) === 'Target.closeTarget' ? null : $message);
+
+    try {
+        expect(fn () => $page->close())
+            ->toThrow(TimeoutException::class, sprintf('The end of the page did not happen within 500 ms on %s/index.html.', site()));
+    } finally {
+        $restore();
+    }
+});

@@ -244,7 +244,7 @@ final class Context
         // First, so a frame of another site that attaches during the calls gets the new state.
         $calls = $this->network->setOffline($offline);
 
-        foreach ($this->pages as $page) {
+        foreach ($this->openPages() as $page) {
             $this->emulateNetwork($page, $calls);
         }
 
@@ -253,6 +253,12 @@ final class Context
         }
 
         return $this;
+    }
+
+    /** @return array{list<array{string, array<string, mixed>}>, list<array{string, array<string, mixed>}>} as `NetworkManager::watch()` */
+    public function watchNetwork(): array
+    {
+        return $this->network->watch();
     }
 
     /**
@@ -340,7 +346,7 @@ final class Context
         $this->ensureOpen();
         $this->initScripts[] = $script;
 
-        foreach ($this->pages as $page) {
+        foreach ($this->openPages() as $page) {
             $page->send('Page.addScriptToEvaluateOnNewDocument', ['source' => $script]);
         }
 
@@ -367,7 +373,7 @@ final class Context
             $call = ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script, 'runImmediately' => true]];
 
             try {
-                foreach (array_filter($this->pages, static fn (Page $page): bool => $page->isOpen()) as $page) {
+                foreach ($this->openPages() as $page) {
                     $page->send(...$call);
 
                     foreach ($page->frames()->sessions() as $session) {
@@ -388,7 +394,7 @@ final class Context
     /** The page that the context opened last and that is still open, if any. */
     public function lastPage(): ?Page
     {
-        $open = array_filter($this->pages, static fn (Page $page): bool => $page->isOpen());
+        $open = $this->openPages();
 
         return $open === [] ? null : $open[array_key_last($open)];
     }
@@ -541,7 +547,7 @@ final class Context
         $this->ensureOpen();
         $calls = $this->network->trace();
         $workers = $this->workers->sessions($this->id);
-        $pages = array_filter($this->pages, static fn (Page $page): bool => $page->isOpen());
+        $pages = $this->openPages();
 
         foreach ($workers as $session) {
             $this->tracing->listenNetwork($session, null, serviceWorker: 'worker@'.$session->getTargetId());
@@ -581,11 +587,7 @@ final class Context
         $network = $this->network->untrace();
         $sessions = $this->workers->sessions($this->id);
 
-        foreach ($this->pages as $page) {
-            if (! $page->isOpen()) {
-                continue;
-            }
-
+        foreach ($this->openPages() as $page) {
             $this->notify($page->notify(...), [...$network, ['Page.stopScreencast', []]]);
             $sessions = [...$sessions, ...$page->frames()->sessions(), ...$page->frames()->workers()];
         }
@@ -614,6 +616,16 @@ final class Context
         } catch (CommunicationException|TargetDestroyed) {
             // A session that has gone, or a browser that has ended, has nothing to turn off.
         }
+    }
+
+    /**
+     * The pages that a call can reach: not closed and not crashed.
+     *
+     * @return array<int, Page>
+     */
+    private function openPages(): array
+    {
+        return array_filter($this->pages, static fn (Page $page): bool => $page->isOpen());
     }
 
     /**

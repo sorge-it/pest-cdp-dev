@@ -7,7 +7,6 @@ namespace SorgeIt\PestPluginBrowserCdp\Api;
 use BadMethodCallException;
 use InvalidArgumentException;
 use Pest\Support\Shell;
-use Pest\TestSuite;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Enums\AccessibilityIssueLevel;
@@ -1227,7 +1226,7 @@ final readonly class Webpage
      */
     public function screenshotElement(string $selector, ?string $filename = null): self
     {
-        $this->page->screenshotElement($selector, $filename ?? Screenshot::name());
+        $this->page->screenshotElement($selector, $filename);
 
         return $this;
     }
@@ -1243,21 +1242,7 @@ final readonly class Webpage
         $this->page->waitForLoadState('networkidle');
         $this->page->waitForReadyState();
         $this->page->wait(0.1);
-
-        $picture = $this->page->picture($fullPage);
-
-        // Pest fails a missing snapshot under CI with `Assert::fail()`, which this lets through.
-        try {
-            expect($picture)->toMatchSnapshot();
-        } catch (ExpectationFailedException) {
-            [$path, $snapshot] = TestSuite::getInstance()->snapshots->get();
-            $this->page->expectScreenshot(
-                $fullPage,
-                (string) base64_decode($snapshot, true),
-                pathinfo($path, PATHINFO_FILENAME),
-                $openDiff ?? Playwright::shouldShowDiffOnScreenshotAssertions(),
-            );
-        }
+        $this->page->expectScreenshot($fullPage, $openDiff ?? Playwright::shouldShowDiffOnScreenshotAssertions());
 
         return $this;
     }

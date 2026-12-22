@@ -112,6 +112,17 @@ final class NetworkManager
         return $this->offline || $this->headers !== [] ? [] : [['Network.disable', []]];
     }
 
+    /**
+     * The calls that turn the domain `Network` on in a session for a wait that reads a failed
+     * request, and those that turn it off again, unless an option or a trace needs the domain.
+     *
+     * @return array{list<array{string, array<string, mixed>}>, list<array{string, array<string, mixed>}>}
+     */
+    public function watch(): array
+    {
+        return [[self::NETWORK], $this->setup() === [] ? [['Network.disable', []]] : []];
+    }
+
     public function isOffline(): bool
     {
         return $this->offline;

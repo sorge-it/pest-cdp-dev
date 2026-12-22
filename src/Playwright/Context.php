@@ -580,35 +580,39 @@ final class Context
     {
         $network = $this->network->untrace();
         $sessions = $this->workers->sessions($this->id);
-        /**
-         * @param  Closure(string, array<string, mixed>): void  $send
-         * @param  list<array{string, array<string, mixed>}>  $calls
-         */
-        $each = static function (Closure $send, array $calls): void {
-            try {
-                foreach ($calls as [$method, $params]) {
-                    $send($method, $params);
-                }
-            } catch (CommunicationException|TargetDestroyed) {
-                // A session that has gone, or a browser that has ended, has no network to turn off.
-            }
-        };
 
         foreach ($this->pages as $page) {
             if (! $page->isOpen()) {
                 continue;
             }
 
-            $each($page->notify(...), [...$network, ['Page.stopScreencast', []]]);
+            $this->notify($page->notify(...), [...$network, ['Page.stopScreencast', []]]);
             $sessions = [...$sessions, ...$page->frames()->sessions(), ...$page->frames()->workers()];
         }
 
         $connection = $this->chrome->connection();
 
         foreach ($sessions as $session) {
-            $each(static function (string $method, array $params) use ($connection, $session): void {
+            $this->notify(static function (string $method, array $params) use ($connection, $session): void {
                 $connection->sendWithoutAnswer($session, new Message($method, $params));
             }, $network);
+        }
+    }
+
+    /**
+     * Sends the calls without a wait for their answers.
+     *
+     * @param  Closure(string, array<string, mixed>): void  $send
+     * @param  list<array{string, array<string, mixed>}>  $calls
+     */
+    private function notify(Closure $send, array $calls): void
+    {
+        try {
+            foreach ($calls as [$method, $params]) {
+                $send($method, $params);
+            }
+        } catch (CommunicationException|TargetDestroyed) {
+            // A session that has gone, or a browser that has ended, has nothing to turn off.
         }
     }
 

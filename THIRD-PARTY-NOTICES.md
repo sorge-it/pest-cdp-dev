@@ -53,6 +53,7 @@ licenses are in [`LICENSES/`](LICENSES).
 | `src/Playwright/ClickOptions.php` | From `v5.3.0`, the timeout of a click as a whole number of milliseconds, and the selector and the strictness of the options in place of those of the locator | `src/Playwright/Client.php`, `src/Playwright/Locator.php` |
 | `src/Support/ImageDiffView.php` | From `v5.3.0`, the page of `generate()`: its title, the tabs `Diff` and `Slider`, and the pictures in base64 | `src/Support/ImageDiffView.php` |
 | `src/Support/Shell.php` | From `v5.3.0`, `open()` with `open` on macOS and `xdg-open` elsewhere | `src/Support/Shell.php` |
+| `src/Exceptions/BrowserAlreadyClosedException.php` | From `v5.3.0`, all | `src/Exceptions/BrowserAlreadyClosedException.php` |
 | `src/Exceptions/OptionNotSupportedInParallelException.php` | From `v5.3.0`, all | `src/Exceptions/OptionNotSupportedInParallelException.php` |
 | `src/Plugin.php` | From `v5.3.0`, the options `--headed`, `--diff`, `--debug`, `--trace`, `--browser` and `--slow-mo` in their order, with their messages, their checks with `--parallel` and their messages, the options for the workers, the lines of a failed test with `--debug`, the stop of the traces after each test and their report at the end of the run | `src/Plugin.php`, `src/Execution.php` |
 | `src/Configuration.php` | From `v5.3.0`, `diff()`, `headed()`, `slowMo()` with its default, `debug()`, `withHost()`, `trace()` and `httpServer()` | `src/Configuration.php` |

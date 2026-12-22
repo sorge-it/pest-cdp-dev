@@ -217,7 +217,7 @@ final class Context
      *
      * @param  array<array-key, mixed>  $cookies
      */
-    public function addCookies(array $cookies): void
+    public function addCookies(array $cookies): self
     {
         $cookies = Validator::array($cookies, 'cookies', ContextOptions::cookie(...));
 
@@ -225,16 +225,20 @@ final class Context
             'cookies' => array_map($this->chromeCookie(...), array_map($this->rewriteCookie(...), $cookies)),
             'browserContextId' => $this->id,
         ]);
+
+        return $this;
     }
 
     /**
      * Takes each page of the context off the network, or puts it back, as `setOffline()` of
      * Playwright; a later page follows.
      */
-    public function setOffline(bool $offline): void
+    public function setOffline(bool $offline): self
     {
+        $this->ensureOpen();
+
         if ($offline === $this->network->isOffline()) {
-            return;
+            return $this;
         }
 
         // First, so a frame of another site that attaches during the calls gets the new state.
@@ -247,6 +251,8 @@ final class Context
         foreach ($this->workers->sessions($this->id) as $session) {
             $this->sendAll($session, $calls);
         }
+
+        return $this;
     }
 
     /**
@@ -329,13 +335,16 @@ final class Context
      * Runs the script in each document of this context before its own scripts, from the next
      * document on, as in Playwright.
      */
-    public function addInitScript(string $script): void
+    public function addInitScript(string $script): self
     {
+        $this->ensureOpen();
         $this->initScripts[] = $script;
 
         foreach ($this->pages as $page) {
             $page->send('Page.addScriptToEvaluateOnNewDocument', ['source' => $script]);
         }
+
+        return $this;
     }
 
     /**
@@ -345,6 +354,8 @@ final class Context
      */
     public function exposeBinding(string $name): self
     {
+        $this->ensureOpen();
+
         if (array_key_exists($name, $this->bindings)) {
             throw new BrowserException(sprintf('Function "%s" has been already registered', $name));
         }
@@ -355,12 +366,19 @@ final class Context
         if ($script !== null) {
             $call = ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script, 'runImmediately' => true]];
 
-            foreach (array_filter($this->pages, static fn (Page $page): bool => $page->isOpen()) as $page) {
-                $page->send(...$call);
+            try {
+                foreach (array_filter($this->pages, static fn (Page $page): bool => $page->isOpen()) as $page) {
+                    $page->send(...$call);
 
-                foreach ($page->frames()->sessions() as $session) {
-                    $this->sendAll($session, [$call]);
+                    foreach ($page->frames()->sessions() as $session) {
+                        $this->sendAll($session, [$call]);
+                    }
                 }
+            } catch (Throwable $throwable) {
+                // The name is free again for another attempt.
+                unset($this->bindings[$name]);
+
+                throw $throwable;
             }
         }
 
@@ -495,6 +513,14 @@ final class Context
         return ['proxyServer' => $proxy['server'], 'proxyBypassList' => $loopback ? '<-loopback>'.($bypass === '' ? '' : ','.$bypass) : $bypass];
     }
 
+    /** Fails as the server of Playwright does on a context that has closed, with its message. */
+    private function ensureOpen(): void
+    {
+        if ($this->closed || ! $this->chrome->isRunning()) {
+            throw new GoneException('Target page, context or browser has been closed');
+        }
+    }
+
     /**
      * The scripts of each new document, the bindings first, as `allInitScripts()` of Playwright.
      *
@@ -512,6 +538,7 @@ final class Context
      */
     private function trace(): void
     {
+        $this->ensureOpen();
         $calls = $this->network->trace();
         $workers = $this->workers->sessions($this->id);
         $pages = array_filter($this->pages, static fn (Page $page): bool => $page->isOpen());
@@ -545,16 +572,19 @@ final class Context
     }
 
     /**
-     * The trace has stopped: each open page and each worker of the context stop the events of the
-     * network, which nothing reads any more. Nothing waits for the answers, so a page that does not
-     * answer does not hold up the end of the trace.
+     * The trace has stopped: each session turns off the events of the network, and each open page
+     * its screencast, as Chrome refuses a second one. Nothing waits for the answers, so a page that
+     * does not answer does not hold up the end.
      */
     private function untrace(): void
     {
-        $calls = $this->network->untrace();
+        $network = $this->network->untrace();
         $sessions = $this->workers->sessions($this->id);
-        /** @param Closure(string, array<string, mixed>): void $send */
-        $each = static function (Closure $send) use ($calls): void {
+        /**
+         * @param  Closure(string, array<string, mixed>): void  $send
+         * @param  list<array{string, array<string, mixed>}>  $calls
+         */
+        $each = static function (Closure $send, array $calls): void {
             try {
                 foreach ($calls as [$method, $params]) {
                     $send($method, $params);
@@ -569,7 +599,7 @@ final class Context
                 continue;
             }
 
-            $each($page->notify(...));
+            $each($page->notify(...), [...$network, ['Page.stopScreencast', []]]);
             $sessions = [...$sessions, ...$page->frames()->sessions(), ...$page->frames()->workers()];
         }
 
@@ -578,7 +608,7 @@ final class Context
         foreach ($sessions as $session) {
             $each(static function (string $method, array $params) use ($connection, $session): void {
                 $connection->sendWithoutAnswer($session, new Message($method, $params));
-            });
+            }, $network);
         }
     }
 

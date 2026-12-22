@@ -6,7 +6,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserAlreadyClosedException;
 use WeakMap;
 
 /**
@@ -39,7 +39,7 @@ final class Browser
     public function newContext(array $options = []): Context
     {
         if ($this->isClosed()) {
-            throw new GoneException('The browser is already closed.');
+            throw new BrowserAlreadyClosedException('The browser is already closed.');
         }
 
         return Worker::newContext($options);

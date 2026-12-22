@@ -18,7 +18,7 @@ it('gives each name of pest-plugin-browser that this package has to its class, b
     // Without autoload: a type check, such as the return type of Pest's visit(), loads nothing.
     expect(class_exists($original, false) || trait_exists($original, false) || enum_exists($original, false))->toBeTrue()
         ->and(new ReflectionClass($original)->getName())->toBe(Aliases::OURS.$short);
-})->with(['Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\On', 'Api\PendingAwaitablePage', 'Api\Webpage', 'Browsable', 'Configuration', 'Enums\City', 'Enums\ColorScheme', 'Enums\Device', 'Exceptions\BrowserExpectationFailedException', 'Playwright\Browser', 'Playwright\Context', 'Playwright\InitScript', 'Playwright\Locator', 'Playwright\Page', 'Playwright\Playwright', 'Plugin', 'Support\GuessLocator', 'Support\JavaScriptSerializer', 'Support\Screenshot', 'Support\Selector']);
+})->with(['Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\On', 'Api\PendingAwaitablePage', 'Api\Webpage', 'Browsable', 'Configuration', 'Enums\City', 'Enums\ColorScheme', 'Enums\Device', 'Exceptions\BrowserAlreadyClosedException', 'Exceptions\BrowserExpectationFailedException', 'Playwright\Browser', 'Playwright\Context', 'Playwright\InitScript', 'Playwright\Locator', 'Playwright\Page', 'Playwright\Playwright', 'Plugin', 'Support\GuessLocator', 'Support\JavaScriptSerializer', 'Support\Screenshot', 'Support\Selector']);
 
 it('registers the names and Browsable for the test cases when Composer loads the package', function (): void {
     [$output] = php(<<<'CODE'

@@ -186,11 +186,11 @@ return [
         )),
     ],
     [
-        'row' => '`Execution`, `BrowserAlreadyClosedException`',
+        'row' => '`Execution`, `PlaywrightNotInstalledException`',
         'finds' => static fn (): array => array_values(array_filter(
             array_merge(...array_map(
                 static fn (string $name): array => ['SorgeIt\\PestPluginBrowserCdp\\'.$name, 'Pest\\Browser\\'.$name],
-                ['Execution', 'Exceptions\BrowserAlreadyClosedException', 'Exceptions\PlaywrightNotInstalledException', 'Exceptions\PlaywrightOutdatedException', 'Exceptions\PortNotFoundException', 'Exceptions\ServerNotFoundException'],
+                ['Execution', 'Exceptions\PlaywrightNotInstalledException', 'Exceptions\PlaywrightOutdatedException', 'Exceptions\PortNotFoundException', 'Exceptions\ServerNotFoundException'],
             )),
             class_exists(...),
         )),

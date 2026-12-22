@@ -11,6 +11,7 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\FrameManager;
@@ -854,9 +855,34 @@ it('fails tracing()->start() while the trace records, and starts another one aft
         ->and(eventsOf($events, 'context-options')[0]['title'] ?? null)->toBe('third')
         // Each message once, though the page was in the trace before.
         ->and(array_column(eventsOf($events, 'console'), 'text'))->toBe(['once'])
+        ->and(eventsOf($events, 'screencast-frame'))->not->toBeEmpty()
         // The first snapshot holds its text itself, not a reference into the trace before.
         ->and(json_encode(snapshotsOf($events)[0]['html'] ?? null))->toContain('Hello')
         ->and(array_keys(traceEntriesByUrl(traceEvents($entries['trace.network']))))->toBe([site().'/network.php?text']);
+});
+
+it('takes back a binding and a trace that a busy page did not answer in time, so the next attempt works', function (): void {
+    $tab = opened(site().'/index.html')->page();
+    $context = $tab->context();
+    $tracing = $context->tracing();
+    // The page answers no call until its loop ends.
+    $tab->notify('Runtime.evaluate', ['expression' => 'const end = Date.now() + 3000; while (Date.now() < end);']);
+    Playwright::setTimeout(500);
+    thrownMessage(static fn (): Context => $context->exposeBinding('answer'), TimeoutException::class);
+    thrownMessage(static function () use ($tracing): void {
+        $tracing->start('busy');
+    }, TimeoutException::class);
+    $failed = [$tracing->path(), Tracing::isRecording()];
+    Playwright::setTimeout(5_000);
+    $context->exposeBinding('answer');
+    $tracing->start('answered');
+
+    $started = [$tracing->path(), Tracing::isRecording()];
+    Tracing::stopAll(false);
+
+    expect($failed)->toBe([null, false])
+        ->and($started)->toBe([Trace::path('answered'), true])
+        ->and($tab->evaluate('typeof window.answer'))->toBe('function');
 });
 
 it('groups the calls of a callback with tracing()->group() under the name, the file and the line, and only runs it without a trace', function (): void {

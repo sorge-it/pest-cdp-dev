@@ -88,11 +88,16 @@ final readonly class AwaitableWebpage
         $run = fn (): mixed => in_array($name, PestPluginBrowser::NON_AWAITABLE, true) || Playwright::timeout() <= 1_000
             ? $call()
             : Repeat::untilTimeout($call, in_array($name, self::READ_ONLY, true));
-        $frame = Tracing::frames()[0] ?? null;
+        $tracing = $this->page->context()->tracing();
 
         try {
-            // As 5.3.0: the trace groups the calls of the step under its title and the line of the test.
-            $result = $this->page->context()->tracing()->group(Step::title($name, $arguments), $frame['file'] ?? null, $frame['line'] ?? null, $run);
+            if ($tracing->path() === null) {
+                $result = $run();
+            } else {
+                // As 5.3.0: the trace groups the calls of the step under its title and the line of the test.
+                $frame = Tracing::frames()[0] ?? null;
+                $result = $tracing->group(Step::title($name, $arguments), $frame['file'] ?? null, $frame['line'] ?? null, $run);
+            }
         } catch (ExpectationFailedException $exception) {
             // As in pest-plugin-browser: under `withoutExceptionHandling()` the app's own error wins.
             $server->throwLastThrowableIfNeeded();

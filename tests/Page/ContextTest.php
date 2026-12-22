@@ -11,6 +11,7 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserAlreadyClosedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
@@ -154,6 +155,28 @@ it('runs an init script of the context in each document from then on', function 
         ->and($page->refresh()->script('window.probe'))->toBe('loading');
 });
 
+it('gives the context back from addInitScript(), addCookies() and setOffline(), as 5.3.0 does for a chain', function (): void {
+    $context = Worker::newContext([]);
+    $chained = $context->addInitScript('window.probe = 1')->addCookies([['name' => 'probe', 'value' => '1', 'url' => site()]])->setOffline(true)->setOffline(true);
+
+    expect($chained)->toBe($context);
+});
+
+it('fails a call on a closed context with the message of Playwright', function (Closure $call): void {
+    $context = Worker::newContext([]);
+    $context->close();
+
+    expect(fn (): mixed => $call($context))->toThrow(GoneException::class, 'Target page, context or browser has been closed')
+        ->and($context->tracing()->path())->toBeNull();
+})->with([
+    'addInitScript()' => [static fn (Context $context): Context => $context->addInitScript('1')],
+    'exposeBinding()' => [static fn (Context $context): Context => $context->exposeBinding('answer')],
+    'setOffline()' => [static fn (Context $context): Context => $context->setOffline(true)],
+    'tracing()->start()' => [static function (Context $context): void {
+        $context->tracing()->start('closed');
+    }],
+]);
+
 it('gives one browser with launch(), which is also that of the context of a page', function (): void {
     $browser = Playwright::browser(BrowserType::CHROME)->launch();
     $started = browsers();
@@ -207,7 +230,7 @@ it('refuses a context after close() of the browser, and launches another one', f
 
     expect($open)->toBeFalse()
         ->and($ended)->toBe([[], true, true])
-        ->and(fn (): Context => $browser->newContext())->toThrow(GoneException::class, 'The browser is already closed.')
+        ->and(fn (): Context => $browser->newContext())->toThrow(BrowserAlreadyClosedException::class, 'The browser is already closed.')
         ->and($next)->not->toBe($browser)
         ->and(Playwright::browser(BrowserType::CHROME)->launch())->toBe($next)
         ->and([$browser->hasContexts(), $next->hasContexts()])->toBe([false, true])

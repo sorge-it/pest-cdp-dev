@@ -308,8 +308,16 @@ final class Tracing
             'sdkLanguage' => 'javascript',
             'testIdAttributeName' => 'data-testid',
         ]);
+
+        try {
+            $this->onStart?->__invoke();
+        } catch (Throwable $throwable) {
+            $this->stop(false);
+
+            throw $throwable;
+        }
+
         self::$recording[] = $this;
-        $this->onStart?->__invoke();
     }
 
     /** The path where the trace goes if the test fails, or null while no trace records. */

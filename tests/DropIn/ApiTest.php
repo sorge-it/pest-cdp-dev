@@ -16,6 +16,106 @@ use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 use SorgeIt\PestPluginBrowserCdp\Support\Url;
 
 /**
+ * The methods of the objects that `page()` and `browser()` of pest-plugin-browser 5.x return and
+ * that the class of the same name here does not have.
+ */
+const MISSING_PAGE_METHODS = [
+    // Queries and chaining.
+    'Playwright\Locator::all',
+    'Playwright\Locator::and',
+    'Playwright\Locator::filter',
+    'Playwright\Locator::filterBySelector',
+    'Playwright\Locator::first',
+    'Playwright\Locator::frameLocator',
+    'Playwright\Locator::getByAltText',
+    'Playwright\Locator::getByLabel',
+    'Playwright\Locator::getByPlaceholder',
+    'Playwright\Locator::getByRole',
+    'Playwright\Locator::getByTestId',
+    'Playwright\Locator::getByTitle',
+    'Playwright\Locator::last',
+    'Playwright\Locator::locator',
+    'Playwright\Locator::nth',
+    'Playwright\Locator::or',
+    'Playwright\Page::getByAltText',
+    'Playwright\Page::getByLabel',
+    'Playwright\Page::getByPlaceholder',
+    'Playwright\Page::getByRole',
+    'Playwright\Page::getByTestId',
+    'Playwright\Page::getByTitle',
+
+    // Reads, actions and waits of a locator.
+    'Playwright\Locator::allInnerTexts',
+    'Playwright\Locator::allTextContents',
+    'Playwright\Locator::boundingBox',
+    'Playwright\Locator::dblclick',
+    'Playwright\Locator::elementHandle',
+    'Playwright\Locator::evaluateAll',
+    'Playwright\Locator::focus',
+    'Playwright\Locator::highlight',
+    'Playwright\Locator::innerText',
+    'Playwright\Locator::isEditable',
+    'Playwright\Locator::isHidden',
+    'Playwright\Locator::ownerFrame',
+    'Playwright\Locator::page',
+    'Playwright\Locator::screenshot',
+    'Playwright\Locator::scrollIntoViewIfNeeded',
+    'Playwright\Locator::selectText',
+    'Playwright\Locator::selector',
+    'Playwright\Locator::tap',
+    'Playwright\Locator::waitFor',
+    'Playwright\Locator::waitForElementState',
+    'Playwright\Locator::waitForState',
+
+    // Handles.
+    'Playwright\Element::boundingBox',
+    'Playwright\Element::contentFrame',
+    'Playwright\Element::innerText',
+    'Playwright\Element::ownerFrame',
+    'Playwright\Element::screenshot',
+    'Playwright\Element::scrollIntoViewIfNeeded',
+    'Playwright\Element::selectText',
+    'Playwright\Element::tap',
+    'Playwright\Element::textContent',
+    'Playwright\Element::waitForElementState',
+    'Playwright\JSHandle::dispose',
+    'Playwright\JSHandle::evaluate',
+    'Playwright\JSHandle::guid',
+    'Playwright\JSHandle::jsonValue',
+    'Playwright\JSHandle::toString',
+
+    // Content, keys, waits and the end of a page.
+    'Playwright\Page::close',
+    'Playwright\Page::evaluateHandle',
+    'Playwright\Page::isClosed',
+    'Playwright\Page::keyDown',
+    'Playwright\Page::keyUp',
+    'Playwright\Page::querySelector',
+    'Playwright\Page::querySelectorAll',
+    'Playwright\Page::setContent',
+    'Playwright\Page::textContent',
+    'Playwright\Page::viewportSize',
+    'Playwright\Page::waitForFunction',
+    'Playwright\Page::waitForSelector',
+    'Playwright\Page::waitForURL',
+
+    // The browser, its contexts and the trace.
+    'Playwright\Artifact::contents',
+    'Playwright\Browser::close',
+    'Playwright\Browser::hasContexts',
+    'Playwright\Browser::isClosed',
+    'Playwright\Browser::newContext',
+    'Playwright\Browser::reset',
+    'Playwright\BrowserFactory::launch',
+    'Playwright\BrowserFactory::prelaunch',
+    'Playwright\Context::browser',
+    'Playwright\Context::exposeBinding',
+    'Playwright\Context::isClosed',
+    'Playwright\Tracing::start',
+    'Playwright\Tracing::static isRecording',
+];
+
+/**
  * The public methods of the class of this name here, static ones as `static name`, as the API
  * locks of pest-plugin-browser write them.
  *
@@ -195,6 +295,30 @@ it('opens a full URL as given and a host without a scheme with https, as pest-pl
     expect(Url::from('http://example.org/a'))->toBe('http://example.org/a')
         ->and(Url::from('https://example.org/a'))->toBe('https://example.org/a')
         ->and(Url::from('example.org/a'))->toBe('https://example.org/a');
+});
+
+it('has each method that the API lock of 5.x holds for the objects of page() and browser(), but the ones listed as missing', function (): void {
+    $locked = apiLock(5)[3];
+    $missing = [];
+
+    foreach (['Artifact', 'Browser', 'BrowserFactory', 'Context', 'Element', 'InitScript', 'JSHandle', 'Locator', 'Page', 'Tracing'] as $name) {
+        $class = 'Playwright\\'.$name;
+        // Each of these classes takes the keys from one trait, but the protocol of Playwright has
+        // them only on a page: a call on another object fails in the original.
+        $methods = array_diff($locked[$class] ?? [], $name === 'Page' ? [] : ['keyDown', 'keyUp']);
+
+        expect($methods)->not->toBe([], $class);
+
+        foreach (array_diff($methods, publicMethods($class)) as $method) {
+            $missing[] = $class.'::'.$method;
+        }
+    }
+
+    $listed = MISSING_PAGE_METHODS;
+    sort($missing);
+    sort($listed);
+
+    expect($missing)->toBe($listed);
 });
 
 it('has each method that the API locks hold for the classes of the API, but those out of scope, as the README says', function (): void {

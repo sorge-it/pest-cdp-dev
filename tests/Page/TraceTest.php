@@ -834,7 +834,7 @@ it('records an open page with its frames and its workers from tracing()->start()
 
 it('fails tracing()->start() while the trace records, and starts another one after its end', function (): void {
     // With extra headers the domain `Network` is on before the start.
-    $page = opened(site().'/index.html', ['extraHTTPHeaders' => ['X-Probe' => '1']]);
+    $page = opened(site().'/index.html', ['extraHTTPHeaders' => [['name' => 'X-Probe', 'value' => '1']]]);
     $tracing = $page->page()->context()->tracing();
     $tracing->start('first');
 

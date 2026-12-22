@@ -250,6 +250,37 @@ final class Page
         return $this->locator(Selector::getByTextSelector($text, $exact));
     }
 
+    /** @param  array<string, string|bool>  $params */
+    public function getByRole(string $role, array $params = []): Locator
+    {
+        return $this->locator(Selector::getByRoleSelector($role, $params));
+    }
+
+    public function getByTestId(string $testId): Locator
+    {
+        return $this->locator(Selector::getByTestIdSelector('data-testid', $testId));
+    }
+
+    public function getByAltText(string $text, bool $exact = false): Locator
+    {
+        return $this->locator(Selector::getByAltTextSelector($text, $exact));
+    }
+
+    public function getByLabel(string $text, bool $exact = false): Locator
+    {
+        return $this->locator(Selector::getByLabelSelector($text, $exact));
+    }
+
+    public function getByPlaceholder(string $text, bool $exact = false): Locator
+    {
+        return $this->locator(Selector::getByPlaceholderSelector($text, $exact));
+    }
+
+    public function getByTitle(string $text, bool $exact = false): Locator
+    {
+        return $this->locator(Selector::getByTitleSelector($text, $exact));
+    }
+
     /**
      * The errors that reached `window` of the frame since it opened, in each of its documents, as
      * pest-plugin-browser records them: those of the main frame for the tab.

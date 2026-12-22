@@ -7,25 +7,29 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\Selector;
 
 /**
- * The id of each element of the selector, in the order of Playwright, or its text when it has
+ * The id of each element of the locator, in the order of Playwright, or its text when it has
  * no id.
+ *
+ * @return list<string>
+ */
+function foundBy(Locator $locator): array
+{
+    return array_map(static fn (Locator $element): string => $element->getAttribute('id') ?? trim((string) $element->textContent()), $locator->all());
+}
+
+/**
+ * As `foundBy()`, for a selector on the page.
  *
  * @return list<string>
  */
 function matchesOf(PendingAwaitablePage $page, string $selector): array
 {
-    $matches = [];
-
-    for ($index = 0; $index < $page->page()->locator($selector)->count(); $index++) {
-        $element = $page->page()->locator($selector.' >> nth='.$index);
-        $matches[] = $element->getAttribute('id') ?? trim((string) $element->textContent());
-    }
-
-    return $matches;
+    return foundBy($page->page()->locator($selector));
 }
 
 /**
@@ -320,6 +324,115 @@ it('finds elements by role, accessible name and state, as Playwright does', func
 
     expect(withoutPicture(failure(fn (): mixed => $page->assertCount('role=button[name="Ghost"]', 1))))
         ->toBe(sprintf("Expected to find 1 elements matching [role=button[name=\"Ghost\"]] on the page initially with the url [%s], but found 0.\nFailed asserting that 0 is identical to 1.", site().'/engines.html'));
+});
+
+it('finds elements by each getBy method on the page and inside a locator', function (): void {
+    $page = opened(site().'/engines.html')->page();
+    $texts = $page->locator('#texts');
+    $form = $page->locator('#form');
+
+    // By default a part of the text in any case, with `$exact` the whole text.
+    expect(foundBy($page->getByText('hello')))->toBe(['greeting'])
+        ->and(foundBy($page->getByAltText('logo')))->toBe(['logo'])
+        ->and(foundBy($page->getByAltText('logo', true)))->toBe([])
+        ->and(foundBy($page->getByLabel('your name')))->toBe(['name'])
+        ->and(foundBy($page->getByLabel('your name', true)))->toBe([])
+        ->and(foundBy($page->getByPlaceholder('search')))->toBe(['search'])
+        ->and(foundBy($page->getByPlaceholder('search', true)))->toBe([])
+        ->and(foundBy($page->getByTitle('start')))->toBe(['go'])
+        ->and(foundBy($page->getByTitle('start', true)))->toBe([])
+        ->and(foundBy($page->getByTestId('go-button')))->toBe(['go'])
+        ->and(foundBy($page->getByTestId('go')))->toBe([])
+        ->and(foundBy($page->getByRole('tab')))->toBe(['First', 'Second'])
+        ->and(foundBy($page->getByRole('button', ['name' => 'go'])))->toBe(['go'])
+        ->and(foundBy($page->getByRole('button', ['name' => 'go', 'exact' => true])))->toBe([]);
+
+    expect(foundBy($texts->getByText('hello')))->toBe(['greeting'])
+        ->and(foundBy($texts->getByText('hello', true)))->toBe([])
+        ->and(foundBy($texts->getByText('Hello world', true)))->toBe(['greeting'])
+        ->and(foundBy($texts->getByAltText('logo')))->toBe(['logo'])
+        ->and(foundBy($texts->getByAltText('logo', true)))->toBe([])
+        ->and(foundBy($form->getByAltText('logo')))->toBe([])
+        ->and(foundBy($form->getByLabel('your name')))->toBe(['name'])
+        ->and(foundBy($form->getByLabel('your name', true)))->toBe([])
+        ->and(foundBy($texts->getByLabel('your name')))->toBe([])
+        ->and(foundBy($texts->getByPlaceholder('search')))->toBe(['search'])
+        ->and(foundBy($texts->getByPlaceholder('search', true)))->toBe([])
+        ->and(foundBy($form->getByPlaceholder('search')))->toBe([])
+        ->and(foundBy($texts->getByTitle('start')))->toBe(['go'])
+        ->and(foundBy($texts->getByTitle('start', true)))->toBe([])
+        ->and(foundBy($form->getByTitle('start')))->toBe([])
+        ->and(foundBy($texts->getByTestId('go-button')))->toBe(['go'])
+        ->and(foundBy($form->getByTestId('go-button')))->toBe([])
+        ->and(foundBy($page->locator('.cards')->getByRole('button')))->toBe(['Buy', 'Sell'])
+        ->and(foundBy($form->getByRole('checkbox', ['checked' => true])))->toBe(['terms']);
+});
+
+it('takes the first, the last, the nth or all elements of a locator, and searches in them', function (): void {
+    $page = opened(site().'/engines.html');
+    $list = $page->page()->locator('#list');
+    $items = $list->locator('li');
+
+    expect($items->first()->textContent())->toBe('One')
+        ->and($items->last()->textContent())->toBe('Three')
+        ->and($items->nth(1)->textContent())->toBe('Two more')
+        ->and($items->nth(3)->count())->toBe(0)
+        ->and(foundBy($items->nth(1)->locator('span')))->toBe(['more'])
+        ->and(array_map(static fn (Locator $item): ?string => $item->textContent(), $items->all()))->toBe(['One', 'Two more', 'Three'])
+        ->and($list->locator('.nope')->all())->toBe([]);
+
+    $page->script("document.getElementById('list').insertAdjacentHTML('beforeend', '<li>More</li>'.repeat(117))");
+
+    expect($items->all())->toHaveCount(120);
+});
+
+it('filters a locator by a text and by another locator, and combines two locators', function (): void {
+    $page = opened(site().'/engines.html')->page();
+    $cards = $page->locator('.card');
+    $buttons = static fn (Locator $locator): array => foundBy($locator->locator('button'));
+
+    expect($buttons($cards->filter(['hasText' => 'apple'])))->toBe(['Buy'])
+        ->and($buttons($cards->filter(['hasNotText' => 'apple'])))->toBe(['Sell'])
+        ->and($buttons($cards->filter(['has' => $page->getByRole('button', ['name' => 'Buy'])])))->toBe(['Buy'])
+        ->and($buttons($cards->filter(['hasNot' => $page->getByRole('button', ['name' => 'Buy'])])))->toBe(['Sell'])
+        ->and($buttons($cards->filter(['has' => $page->locator('h4')->filter(['hasText' => 'Pear'])])))->toBe(['Sell'])
+        ->and($buttons($cards->filter(['hasText' => 'Apple', 'has' => $page->getByText('Sell')])))->toBe([])
+        ->and($buttons($cards->nth(1)->filter(['hasText' => 'pear'])))->toBe(['Sell'])
+        ->and($buttons($cards->filter()))->toBe(['Buy', 'Sell'])
+        ->and($buttons($cards->filterBySelector('h4:text("Pear")')))->toBe(['Sell'])
+        ->and($buttons($cards->filterBySelector('> h4')))->toBe(['Buy', 'Sell'])
+        // A string searches inside, as `locator()`.
+        ->and(foundBy($cards->filter('h4')))->toBe(['Apple', 'Pear']);
+
+    expect(foundBy($page->locator('button')->and($page->getByTitle('Start'))))->toBe(['go'])
+        ->and(foundBy($cards->locator('button')->and($page->getByTitle('Start'))))->toBe([])
+        ->and(foundBy($page->locator('#price')->or($page->getByText('Go on'))))->toBe(['go', 'price'])
+        ->and(foundBy($page->locator('#list')->locator('li')->or($page->locator('#go'))))->toBe(['go', 'One', 'Two more', 'Three']);
+
+    $page->evaluate("document.querySelector('.card h4').textContent = 'The \"red\" >> apple'");
+
+    expect($buttons($cards->filter(['hasText' => '"red" >> a'])))->toBe(['Buy']);
+});
+
+it('fails for a chained locator without an element, or with several, and names its selector', function (): void {
+    $page = opened(site().'/engines.html')->page();
+    $url = site().'/engines.html';
+    $cards = $page->unstrict(static fn (Page $page): Locator => $page->locator('.card'));
+    Playwright::setTimeout(500);
+
+    // Each locator from another one is strict, also from one that is not.
+    expect($cards->textContent())->toContain('Apple')
+        ->and(static fn (): ?string => $cards->filter()->textContent())
+        ->toThrow(BrowserException::class, sprintf('The selector `.card` matches 2 elements on %s; a strict locator needs one.', $url))
+        ->and(static fn () => $cards->getByRole('button')->click())
+        ->toThrow(BrowserException::class, sprintf('The selector `.card >> internal:role=button` matches 2 elements on %s; a strict locator needs one.', $url))
+        ->and(static fn () => $cards->filter(['has' => $page->locator('li')])->click())
+        ->toThrow(TimeoutException::class, sprintf('The click on `.card >> internal:has="li"` did not happen within 500 ms on %s: no element matches.', $url))
+        ->and(static fn () => $page->getByTitle('Nope')->click())
+        ->toThrow(TimeoutException::class, sprintf('The click on `internal:attr=[title="Nope"i]` did not happen within 500 ms on %s: no element matches.', $url))
+        // No hint at the `section` of the page, which is not inside the locator.
+        ->and(static fn () => $cards->getByText('section', true)->click())
+        ->toThrow(TimeoutException::class, sprintf('The click on `.card >> internal:text="section"s` did not happen within 500 ms on %s: no element matches.', $url));
 });
 
 it('fails at once for a selector that Playwright does not parse, and names it', function (string $selector, string $exception, string $message): void {

@@ -85,13 +85,143 @@ final class Locator
         private readonly array $guesses = [],
     ) {}
 
-    /**
-     * The elements with the text inside the elements of this locator, as `getByText()` of a
-     * locator of Playwright: a strict locator.
-     */
-    public function getByText(string $text): self
+    /** The elements of the selector inside the elements of this locator: a strict locator. */
+    public function locator(string $selector): self
     {
-        return new self($this->page, Selector::getByTextSelector($text, false), scope: $this);
+        return new self($this->page, $selector, scope: $this);
+    }
+
+    public function getByText(string $text, bool $exact = false): self
+    {
+        return $this->locator(Selector::getByTextSelector($text, $exact));
+    }
+
+    /** @param  array<string, string|bool>  $params */
+    public function getByRole(string $role, array $params = []): self
+    {
+        return $this->locator(Selector::getByRoleSelector($role, $params));
+    }
+
+    public function getByTestId(string $testId): self
+    {
+        return $this->locator(Selector::getByTestIdSelector('data-testid', $testId));
+    }
+
+    public function getByAltText(string $text, bool $exact = false): self
+    {
+        return $this->locator(Selector::getByAltTextSelector($text, $exact));
+    }
+
+    public function getByLabel(string $text, bool $exact = false): self
+    {
+        return $this->locator(Selector::getByLabelSelector($text, $exact));
+    }
+
+    public function getByPlaceholder(string $text, bool $exact = false): self
+    {
+        return $this->locator(Selector::getByPlaceholderSelector($text, $exact));
+    }
+
+    public function getByTitle(string $text, bool $exact = false): self
+    {
+        return $this->locator(Selector::getByTitleSelector($text, $exact));
+    }
+
+    public function first(): self
+    {
+        return $this->nth(0);
+    }
+
+    public function last(): self
+    {
+        return $this->nth(-1);
+    }
+
+    /** @param  int  $index  from 0; -1 is the last element */
+    public function nth(int $index): self
+    {
+        return $this->locator('nth='.$index);
+    }
+
+    /** @return list<self> */
+    public function all(): array
+    {
+        $locators = [];
+
+        for ($index = 0, $count = $this->count(); $index < $count; $index++) {
+            $locators[] = $this->nth($index);
+        }
+
+        return $locators;
+    }
+
+    /**
+     * The elements that meet each option: `hasText`, `hasNotText`, `has` and `hasNot`. As in 5.3.0,
+     * a string is a selector for the elements inside, as in `locator()`.
+     *
+     * @param  string|array<string, mixed>  $options
+     */
+    public function filter(string|array $options = []): self
+    {
+        if (is_string($options)) {
+            return $this->locator($options);
+        }
+
+        $locator = $this->with(null, true);
+
+        foreach (['hasText' => 'internal:has-text', 'hasNotText' => 'internal:has-not-text'] as $option => $engine) {
+            $text = $options[$option] ?? null;
+
+            if (is_string($text)) {
+                $locator = $locator->locator($engine.'='.Selector::escapeForTextSelector($text));
+            }
+        }
+
+        foreach (['has' => 'internal:has', 'hasNot' => 'internal:has-not'] as $option => $engine) {
+            $inner = $options[$option] ?? null;
+
+            if ($inner instanceof self) {
+                $locator = $locator->combined($engine, $inner->name());
+            }
+        }
+
+        return $locator;
+    }
+
+    /** The elements that hold an element of the selector. */
+    public function filterBySelector(string $selector): self
+    {
+        return $this->combined('internal:has', $selector);
+    }
+
+    /** The elements that both locators match. */
+    public function and(self $locator): self
+    {
+        return $this->combined('internal:and', $locator->name());
+    }
+
+    /** The elements that one of the locators matches, in the order of the document. */
+    public function or(self $locator): self
+    {
+        return $this->combined('internal:or', $locator->name());
+    }
+
+    /**
+     * As in 5.3.0, the `iframe` of the selector, or the visible `iframe` in its element, once it is
+     * there: searched in the whole page, and the element, not the document in it.
+     */
+    public function frameLocator(string $selector): self
+    {
+        $locator = new self($this->page, $selector, $this->strict);
+
+        if ($locator->contentFrame() instanceof Frame) {
+            return $locator;
+        }
+
+        $iframe = $locator->locator('iframe');
+        $iframe->contentFrame(visible: true);
+
+        return $iframe;
     }
 
     /**
@@ -480,6 +610,12 @@ final class Locator
         return $this->frame ?? $this->page->frame();
     }
 
+    /** This locator with an engine that takes a whole selector, as JSON like in Playwright. */
+    private function combined(string $engine, string $selector): self
+    {
+        return $this->locator($engine.'='.json_encode($selector, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    }
+
     /**
      * The parameters of a call of `Frame` that 5.3.0 sends for this locator: its selector and its
      * strictness, then those of the call.
@@ -750,11 +886,11 @@ final class Locator
 
     /**
      * The text of the selector of `getByText()` for a whole text, or null for any other selector,
-     * also one with a part after `>>`.
+     * also one inside another locator or with a part after `>>`.
      */
     private function wholeText(): ?string
     {
-        if (! str_starts_with($this->selector, 'internal:text="') || ! str_ends_with($this->selector, '"s')) {
+        if ($this->scope instanceof self || ! str_starts_with($this->selector, 'internal:text="') || ! str_ends_with($this->selector, '"s')) {
             return null;
         }
 

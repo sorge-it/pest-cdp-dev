@@ -111,6 +111,7 @@ const MISSING_PAGE_METHODS = [
     'Playwright\Context::browser',
     'Playwright\Context::exposeBinding',
     'Playwright\Context::isClosed',
+    'Playwright\Tracing::start',
     'Playwright\Tracing::static isRecording',
 ];
 

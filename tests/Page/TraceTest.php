@@ -722,6 +722,7 @@ it('names the trace in the failure, lists it on the summary of GitHub Actions, a
     // A trace that no `afterEach()` stopped leaves no temporary files.
     $tracing = new Tracing([]);
     $tracing->start('leftover');
+
     $leftover = new ReflectionProperty(Tracing::class, 'directory')->getValue($tracing);
     withEnvironment(['CI', 'GITHUB_STEP_SUMMARY'], static function () use ($summary, $plugin): void {
         putenv('CI=true');
@@ -1329,6 +1330,7 @@ it('keeps no frame of a WebSocket with PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES, b
     $of = static fn (int $index, string ...$keys): array => array_map(static fn (string $key): mixed => data_get($written[$index] ?? null, $key), $keys);
     $tracing = new Tracing([]);
     $tracing->start('unwritable');
+
     $resource = new ReflectionMethod(Tracing::class, 'appendResource')->invoke($tracing, 'missing/frames.jsonl', ['type' => 'send']);
     $body = new ReflectionMethod(Tracing::class, 'storedResource')->invoke($tracing, 'missing/body.html', '<p>');
     Tracing::stopAll(false);
@@ -1809,6 +1811,7 @@ it('fails the end of the trace with the error of its callback, after it saved th
         throw new RuntimeException('The network did not turn off.');
     });
     $tracing->start('callback');
+
     $path = traceText($tracing->path());
     $thrown = '';
 

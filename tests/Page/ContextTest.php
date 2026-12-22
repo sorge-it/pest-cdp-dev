@@ -182,6 +182,7 @@ it('closes a context once, and each context with reset(), while the browser stay
     [$first, $second] = [$browser->newContext(), $browser->newContext()];
     $first->close();
     $first->close();
+
     $closed = [$browser->hasContexts(), $first->isClosed(), $second->isClosed()];
     $browser->reset();
 
@@ -220,6 +221,7 @@ it('exposes a binding in each frame of the open pages and in later documents, wh
     // A page that has closed takes no binding, and does not fail the call.
     $closing = $context->newPage();
     $closing->evaluate('setTimeout(() => window.close(), 50)');
+
     expect(fn () => $closing->wait(5))->toThrow(GoneException::class, 'is closed');
 
     $call = "Promise.race([window.answer('?'), Promise.resolve('pending')])";
@@ -249,6 +251,7 @@ it('exposes a binding in each frame of the open pages and in later documents, wh
 it('takes the reports of a context of newContext() with the binding and the script of visit()', function (): void {
     $context = Playwright::browser(BrowserType::CHROME)->launch()->newContext()->exposeBinding(InitScript::BINDING_NAME);
     $context->addInitScript(InitScript::get());
+
     $visited = visit(site().'/index.html')->page()->context();
 
     expect($context->newPage()->goto(site().'/error.html')->javaScriptErrors())->toBe([['message' => 'Uncaught Error: broken by the page']])

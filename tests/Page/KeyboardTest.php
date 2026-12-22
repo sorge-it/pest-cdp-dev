@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Api\Webpage;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Keyboard;
 
 /**
@@ -55,6 +56,25 @@ it('presses a key with modifiers, such as Shift+Tab and ControlOrMeta+A, as Play
 
     expect(fn (): mixed => $page->keys('#second', 'Shift+Hyper'))
         ->toThrow(InvalidArgumentException::class, "`Shift+Hyper` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.");
+});
+
+it('holds a key from keyDown() to keyUp() of page()', function (): void {
+    $page = opened(site().'/keyboard.html');
+    $page->click('#second');
+    keyEvents($page);
+    $tab = $page->page();
+
+    $tab->keyDown('Shift');
+    $tab->keyDown('KeyA');
+    $tab->keyUp('KeyA');
+    $tab->keyUp('Shift');
+    $tab->keyDown('b');
+    $tab->keyUp('b');
+
+    expect($page->script("document.getElementById('second').value"))->toBe('Ab')
+        ->and(keyEvents($page))->toBe(['keydown Shift at 1 with Shift', 'keydown A with Shift', 'keyup A with Shift', 'keyup Shift at 1', 'keydown b', 'keyup b'])
+        ->and(fn () => $tab->keyDown('Hyper'))->toThrow(BrowserException::class, 'Unknown key: "Hyper"')
+        ->and(fn () => $tab->keyUp('Hyper'))->toThrow(BrowserException::class, 'Unknown key: "Hyper"');
 });
 
 it('holds a key down while the callback runs, and lets it go after a failure', function (): void {

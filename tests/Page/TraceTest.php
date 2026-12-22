@@ -1205,6 +1205,22 @@ it('keeps each WebSocket of the page with its frames in the trace, as Playwright
     });
 });
 
+it('saves the trace of a page that the test closed, with its open WebSocket and the call without a snapshot', function (): void {
+    fixtureServer('websocket.php', static function (string $address): void {
+        Playwright::setShouldTrace(false);
+        $page = visit(site().'/websocket.html?ws='.$address)->assertSeeIn('#log', 'idle open');
+        $page->page()->close();
+        $entries = zipEntries(Tracing::stopAll(true)[0]);
+        $events = traceEvents($entries['trace.trace']);
+        $closes = eventsOf($events, 'before', 'method', 'close');
+        $close = $closes[0]['callId'] ?? null;
+
+        expect(array_column($closes, 'class'))->toBe(['Page'])
+            ->and(array_filter(snapshotsOf($events), static fn (array $snapshot): bool => $snapshot['callId'] === $close))->toBe([])
+            ->and(data_get(traceEntriesByUrl(traceEvents($entries['trace.network'])), ['ws://'.$address.'/idle', 'pageref']))->toBe(data_get(eventsOf($events, 'event')[0] ?? null, 'params.pageId'));
+    });
+});
+
 it('records a WebSocket as harTracer.ts does, also the events that a page seldom gives', function (): void {
     $page = opened(site().'/frames.html')->page();
     $connection = workerChrome()->connection();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Pest\Plugins\Environment;
 use Pest\TestSuite;
 use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -169,7 +170,7 @@ it('fails a changed page with the message of Playwright, once two pictures in a 
     $restless = smallPage('plain&settle');
     $start = hrtime(true);
     $unstable = failure(static function () use ($restless, $snapshot): void {
-        $restless->page()->expectScreenshot(true, (string) base64_decode($snapshot, true), basename(snapshotFile(4), '.snap'), timeout: 2_000);
+        $restless->page()->matchScreenshot(true, (string) base64_decode($snapshot, true), basename(snapshotFile(4), '.snap'), timeout: 2_000);
     });
     $elapsed = (hrtime(true) - $start) / 1e6;
 
@@ -180,6 +181,19 @@ it('fails a changed page with the message of Playwright, once two pictures in a 
         ->and($notPng)->toBe('Could not decode expected image as PNG.')
         ->and($unstable)->toBe('Failed to take two consecutive stable screenshots. The diff has been saved to [Tests/Browser/Screenshots/ImageDiffView/'.basename(snapshotFile(4), '.snap').'.html].')
         ->and($elapsed)->toBeGreaterThan(1_900)->toBeLessThan(6_000);
+});
+
+it('compares the page with the snapshot through expectScreenshot() of page(), as 5.3.0', function (): void {
+    $blue = smallPage('plain')->page();
+    creatingSnapshots(static function () use ($blue): void {
+        $blue->expectScreenshot(true, false);
+    });
+    writeSnapshot(2, (string) file_get_contents(snapshotFile(1)));
+    $red = smallPage('plain&color=%23ff0000')->page();
+
+    expect(static function () use ($red): void {
+        $red->expectScreenshot(true, false);
+    })->toThrow(ExpectationFailedException::class, '20000 pixels (ratio 0.17 of all image pixels) are different. The diff has been saved to [Tests/Browser/Screenshots/ImageDiffView/'.basename(snapshotFile(2), '.snap').'.html].');
 });
 
 it('writes the diff view of a failed comparison and names it in the message', function (): void {
@@ -269,7 +283,7 @@ it('prepares the page as 5.3.0 before the picture, and names the wait at the tim
     $blue = smallPage('plain');
 
     expect(static function () use ($blue, $red): void {
-        $blue->page()->expectScreenshot(true, $red, 'red', timeout: 1);
+        $blue->page()->matchScreenshot(true, $red, 'red', timeout: 1);
     })->toThrow(TimeoutException::class, sprintf('A match with the snapshot did not happen within 1 ms on %s/screenshot.html?plain. %s', site(), TimeoutException::RAISE));
 });
 

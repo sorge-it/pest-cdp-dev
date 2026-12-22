@@ -8,8 +8,11 @@ use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Api\Webpage;
 use SorgeIt\PestPluginBrowserCdp\Contracts\HttpServer;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+use SorgeIt\PestPluginBrowserCdp\Playwright\UrlGlob;
 
 /**
  * What an empty value fails with in `assertPathBeginsWith()`, `assertPathEndsWith()` and
@@ -435,3 +438,198 @@ it('names the step of back() when the page closes during it, not the read of its
 
     expect($message)->toStartWith('Page.navigateToHistoryEntry failed: the page is closed.');
 });
+
+it('waits with waitForURL() until the page is at the URL and has loaded, also at a URL that it only passed', function (): void {
+    $page = opened(site().'/navigation.html')->page();
+
+    // At the URL already, it returns at once.
+    expect($page->waitForURL(site().'/navigation.html'))->toBe($page);
+
+    // The document answers after 400 ms, and its image after another 400 ms.
+    $page->evaluate("setTimeout(() => { location.href = '/slow.php?ms=400' }, 100)");
+    $page->waitForURL('/slow.php?ms=*');
+
+    expect($page->evaluate('[location.pathname, document.readyState]'))->toBe(['/slow.php', 'complete']);
+
+    $page->evaluate("setInterval(() => { history.pushState({}, '', '?step=1'); history.pushState({}, '', '?step=2') }, 100)");
+    $page->waitForURL('?step=1');
+
+    expect($page->url())->toBe(site().'/slow.php?step=2');
+});
+
+it('names the URL that waitForURL() did not reach, and starts a relative one at the option baseURL', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $based = opened(site().'/index.html', ['baseURL' => 'http://example.test/'])->page();
+    Playwright::setTimeout(500);
+    $message = sprintf('The load of a URL that matches `%%s` did not happen within 500 ms on %s/index.html. %s', site(), TimeoutException::RAISE);
+
+    expect(fn (): mixed => $page->waitForURL('/nowhere'))->toThrow(TimeoutException::class, sprintf($message, '/nowhere'))
+        ->and(fn (): mixed => $based->waitForURL('/index.html'))->toThrow(TimeoutException::class, sprintf($message, '/index.html'));
+});
+
+it('ends waitForURL() with the error of a navigation that fails, or with the end of the page', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $closed = 'http://'.closedAddress().'/';
+    $message = 'The load of a URL that matches `/second.html` on '.site().'/index.html failed: ';
+    $page->evaluate('(url) => { setTimeout(() => { location.href = url }, 100) }', $closed);
+
+    expect(fn (): mixed => $page->waitForURL('/second.html'))->toThrow(BrowserException::class, $message.'net::ERR_CONNECTION_REFUSED at '.$closed);
+
+    // A download is no document, so its navigation ends without a commit.
+    $page->goto(site().'/index.html')->evaluate("setTimeout(() => { location.href = '/download.php' }, 100)");
+
+    expect(fn (): mixed => $page->waitForURL('/second.html'))->toThrow(BrowserException::class, $message.'net::ERR_ABORTED at '.site().'/download.php');
+
+    $closing = $page->context()->newPage();
+    $closing->evaluate('setTimeout(() => window.close(), 100)');
+
+    expect(fn (): mixed => $closing->waitForURL('/second.html'))->toThrow(GoneException::class, 'is closed');
+});
+
+it('turns the domain Network on for waitForURL(), and off again unless the context needs it', function (array $headers, array $expected): void {
+    $page = opened(site().'/index.html', ['extraHTTPHeaders' => $headers])->page();
+    /** @var ArrayObject<int, string> $sent */
+    $sent = new ArrayObject;
+    $restore = interceptSocket(workerChrome()->connection(), static function (string $data) use ($sent): void {
+        $method = data_get(json_decode($data, true), 'method');
+
+        if (is_string($method) && str_starts_with($method, 'Network.')) {
+            $sent[] = $method;
+        }
+    }, static fn (array $received): array => $received);
+
+    try {
+        $page->waitForURL('/index.html');
+    } finally {
+        $restore();
+    }
+
+    expect($sent->getArrayCopy())->toBe($expected);
+})->with([
+    'without extra headers' => [[], ['Network.enable', 'Network.disable']],
+    'with extra headers' => [[['name' => 'X-Extra', 'value' => 'one']], ['Network.enable']],
+]);
+
+it('matches a URL with the glob of waitForURL(), as Playwright does', function (string $glob, string $url, bool $matches, string $base = 'http://app.test/shop/cart?page=1#top'): void {
+    expect(new UrlGlob($glob, $base)->matches($url))->toBe($matches);
+})->with([
+    'the empty string' => ['', 'http://app.test/', true],
+    'the whole URL, not a part of it' => ['http://app.test/a', 'http://app.test/a/b', false],
+    'an origin without a path' => ['http://app.test:8000', 'http://app.test:8000/', true],
+    'an origin in upper case with the default port' => ['HTTP://App.Test:80/A', 'http://app.test/A', true],
+    'the default port of https' => ['https://app.test:443/a', 'https://app.test/a', true],
+    'the default port of https with http' => ['http://app.test:443/a', 'http://app.test/a', false],
+    'a path' => ['/cart', 'http://app.test/cart', true],
+    'a path without a slash' => ['items', 'http://app.test/shop/items', true],
+    'a path without a slash at an origin' => ['items', 'http://app.test/items', true, 'http://app.test'],
+    'a query' => ['?page=2', 'http://app.test/shop/cart?page=2', true],
+    'a fragment' => ['#end', 'http://app.test/shop/cart?page=1#end', true],
+    'a path with a URL in its query' => ['login?to=http://b.test/', 'http://app.test/shop/login?to=http://b.test/', true],
+    'a path above' => ['../login', 'http://app.test/login', true],
+    '. and .. within a path' => ['/a/./b/../c', 'http://app.test/a/c', true],
+    '.. at the end of a path' => ['/a/b/..', 'http://app.test/a/', true],
+    '.. above the first segment' => ['/../a', 'http://app.test/a', true],
+    'a path on about:blank' => ['/cart', 'http://app.test/cart', false, 'about:blank'],
+    'about:blank' => ['about:blank', 'about:blank', true],
+    'a letter outside ASCII' => ['/käse brot', 'http://app.test/k%C3%A4se%20brot', true],
+    '* within a part of the path' => ['/shop/*.html', 'http://app.test/shop/a.html', true],
+    '* across a slash' => ['/shop/*.html', 'http://app.test/shop/a/b.html', false],
+    '** across slashes' => ['/**', 'http://app.test/shop/a/b.html', true],
+    '**/ for no directory' => ['http://app.test/**/a', 'http://app.test/a', true],
+    '**/ for two directories' => ['http://app.test/**/a', 'http://app.test/b/c/a', true],
+    '**/ at the start' => ['**/a', 'http://app.test/b/a', true],
+    '**/ at the start and the end of a name' => ['**/a', 'http://app.test/ba', false],
+    'one of a group' => ['/{cart,items}', 'http://app.test/items', true],
+    'none of a group' => ['/{cart,items}', 'http://app.test/cart,items', false],
+    'a comma outside a group' => ['/a,b', 'http://app.test/a,b', true],
+    '? as itself' => ['/a?b', 'http://app.test/acb', false],
+    'an escaped *' => ['/a\*', 'http://app.test/ab', false],
+    'a letter outside ASCII after a * at the start' => ['**/käse', 'http://app.test/k%C3%A4se', false],
+]);
+
+it('matches a URL with a glob as the tests of Playwright expect it', function (string $glob, string $url, bool $matches, string $base = 'about:blank'): void {
+    expect(new UrlGlob($glob, $base)->matches($url))->toBe($matches);
+})->with([
+    // The rows of `tests/page/interception.spec.ts` of Playwright 1.65.1, without the international host.
+    ['**/*.js', 'https://localhost:8080/foo.js', true],
+    ['**/*.css', 'https://localhost:8080/foo.js', false],
+    ['*.js', 'https://localhost:8080/foo.js', false],
+    ['https://**/*.js', 'https://localhost:8080/foo.js', true],
+    ['http://localhost:8080/simple/path.js', 'http://localhost:8080/simple/path.js', true],
+    ['**/{a,b}.js', 'https://localhost:8080/a.js', true],
+    ['**/{a,b}.js', 'https://localhost:8080/b.js', true],
+    ['**/{a,b}.js', 'https://localhost:8080/c.js', false],
+    ['**/*.{png,jpg,jpeg}', 'https://localhost:8080/c.jpg', true],
+    ['**/*.{png,jpg,jpeg}', 'https://localhost:8080/c.jpeg', true],
+    ['**/*.{png,jpg,jpeg}', 'https://localhost:8080/c.png', true],
+    ['**/*.{png,jpg,jpeg}', 'https://localhost:8080/c.css', false],
+    ['foo*', 'foo.js', true],
+    ['foo*', 'foo/bar.js', false],
+    ['http://localhost:3000/signin-oidc*', 'http://localhost:3000/signin-oidc/foo', false],
+    ['http://localhost:3000/signin-oidc*', 'http://localhost:3000/signin-oidcnice', true],
+    ['**/*.js', '/foo.js', true],
+    ['asd/**.js', '/foo.js', false],
+    ['**/*.js', 'bar_foo.js', false],
+    ['**/api/v[0-9]', 'http://example.com/api/v[0-9]', true],
+    ['**/api/v[0-9]', 'http://example.com/api/version', false],
+    ['**/api\?param', 'http://example.com/api?param', true],
+    ['**/api\?param', 'http://example.com/api-param', false],
+    ['**/three-columns/settings.html\?**id=settings-**', 'http://mydomain:8080/blah/blah/three-columns/settings.html?id=settings-e3c58efe-02e9-44b0-97ac-dd138100cf7c&blah', true],
+    ['\?', '?', true],
+    ['\\', '\\', true],
+    ['\\\\', '\\', true],
+    ['\[', '[', true],
+    ['[a-z]', '[a-z]', true],
+    ['$^+.\*()|\?\{\}\[\]', '$^+.*()|?{}[]', true],
+    ['http://playwright.dev', 'http://playwright.dev/', true],
+    ['http://playwright.dev?a=b', 'http://playwright.dev/?a=b', true],
+    ['h*://playwright.dev', 'http://playwright.dev/', true],
+    ['http://*.playwright.dev?x=y', 'http://api.playwright.dev/?x=y', true],
+    ['**/foo/**', 'http://playwright.dev/foo/bar', true],
+    ['?x=y', 'http://playwright.dev/?x=y', true, 'http://playwright.dev'],
+    ['./bar?x=y', 'http://playwright.dev/foo/bar?x=y', true, 'http://playwright.dev/foo/'],
+    ['http://playwright.dev/foo$$bar', 'http://playwright.dev/foo$$bar', true],
+    ['http://playwright.dev/a$&b', 'http://playwright.dev/a$&b', true],
+    ['./p$$q', 'http://playwright.dev/p$$q', true, 'http://playwright.dev'],
+    ['HtTpS://pLaYwRiGhT.dEv/fooBAR', 'https://playwright.dev/fooBAR', true],
+    ['HtTpS://pLaYwRiGhT.dEv/fooBAR', 'https://playwright.dev/fooBAR', true, 'http://ignored'],
+    ['https://playwright.dev/fooBAR', 'https://playwright.dev/foobar', false],
+    ['https://playwright.dev/foobar?A=B', 'https://playwright.dev/foobar?a=b', false],
+    ['http://example.com:80/path', 'http://example.com/path', true],
+    ['https://example.com:443/path', 'https://example.com/path', true],
+    ['http://example.com:8080/path', 'http://example.com:8080/path', true],
+    ['http://localhost:80/**', 'http://localhost/', true],
+    ['http://example.com/foo bar', 'http://example.com/foo%20bar', true],
+    ['**/?a=b', 'https://localhost:3000/?a=b', true],
+    ['**?a=b', 'https://localhost:3000/?a=b', true],
+    ['**=b', 'https://localhost:3000/?a=b', true],
+    ['my.custom.protocol://**', 'my.custom.protocol://foo', true],
+    ['my.{p,y}://**', 'my.p://foo', false],
+    ['my.{p,y}://**', 'my.p://foo/', true],
+    ['f*e://**', 'file:///foo/', true],
+    ['http://localhost:8080/?imple/path.js', 'http://localhost:8080/Simple/path.js', false],
+    ['http://playwright.?ev', 'http://playwright.dev/', false],
+    ['http://playwright.?ev', 'http://playwright./?ev', true],
+    ['http://playwright.dev/f??', 'http://playwright.dev/foo', false],
+    ['http://playwright.dev/f??', 'http://playwright.dev/f??', true],
+    ['http://playwright.dev\?x=y', 'http://playwright.dev/?x=y', true],
+    ['http://playwright.dev/\?x=y', 'http://playwright.dev/?x=y', true],
+    ['?bar', 'http://playwright.dev/foo?bar', true, 'http://playwright.dev/foo'],
+    ['\\\\?bar', 'http://playwright.dev/foo?bar', true, 'http://playwright.dev/foo'],
+    ['**/foo', 'http://second.host/foo', true, 'http://first.host/'],
+    ['*//localhost/', 'http://localhost/', true, 'http://playwright.dev/'],
+    ['https://foo/**/bar.js', 'https://foo/bar.js', true],
+    ['https://foo/**/**/bar.js', 'https://foo/bar.js', true],
+    ['chrome:blank', 'chrome:blank', true, 'http://playwright.dev/'],
+    ['http://playwright.dev/', 'chrome:blank', false, 'http://playwright.dev/'],
+    ['file:*', 'file:blank', true],
+    ['file:*', 'notfile:blank', false],
+]);
+
+it('names a glob of waitForURL() with a wrong group', function (string $glob, string $why): void {
+    expect(fn (): UrlGlob => new UrlGlob($glob, 'about:blank'))->toThrow(BrowserException::class, sprintf('Invalid glob pattern "%s": %s', $glob, $why));
+})->with([
+    ['**/{a,{b}}', "nested '{' is not supported"],
+    ['**/a}', "unmatched '}'"],
+    ['**/{a', "unmatched '{'"],
+]);

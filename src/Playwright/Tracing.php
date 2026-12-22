@@ -66,7 +66,7 @@ final class Tracing
     ];
 
     /** The methods without the flag `snapshot` in `protocolMetainfo.ts`. */
-    private const array WITHOUT_SNAPSHOT = ['Frame.title', 'Tracing.tracingGroup'];
+    private const array WITHOUT_SNAPSHOT = ['Frame.title', 'Page.close', 'Tracing.tracingGroup'];
 
     /**
      * As `_captureFrameSnapshot()`: the streamer of `snapshotter.js` in the frame, from its first

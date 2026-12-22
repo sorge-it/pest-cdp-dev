@@ -190,7 +190,7 @@ it('starts the browser again at the next visit when the flags changed, and close
     expect($second)->not->toBe($first)
         ->and($first->isRunning())->toBeFalse()
         ->and($second->arguments())->toContain('--lang=de-DE')
-        ->and(failure(fn (): mixed => $page->url()))->toContain('/elements.html is closed. A page closes at the end of its test, at a restart of the browser with other flags, or by itself.');
+        ->and(failure(fn (): mixed => $page->url()))->toContain('/elements.html is closed. A page closes by `close()`, at the end of its test, at a restart of the browser with other flags, or by itself.');
 });
 
 it('starts the browser with a window for headed(), as Playwright does, and names a browser or a system without one', function (): void {

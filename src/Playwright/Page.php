@@ -15,9 +15,12 @@ use Closure;
 use HeadlessChromium\Communication\Connection;
 use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
+use HeadlessChromium\Exception\OperationTimedOut;
+use HeadlessChromium\Exception\TargetDestroyed;
 use HeadlessChromium\Page as CdpPage;
 use JsonException;
 use Pest\Support\Container;
+use Pest\TestSuite;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
@@ -143,6 +146,9 @@ final class Page
      */
     private readonly Connection $connection;
 
+    /** Kept, as a trace still names the page after its end. */
+    private readonly string $guid;
+
     /**
      * The reports of each frame of the tab, by the id of the frame, as 5.3.0 keeps them by frame.
      *
@@ -165,6 +171,7 @@ final class Page
         private readonly ?string $host = null,
     ) {
         $this->connection = $this->page->getSession()->getConnection();
+        $this->guid = 'page@'.$this->page->getSession()->getTargetId();
         $this->frames = new FrameManager(
             $this->page,
             fn (Session $session): array => $this->context->frameSetup($session, $this),
@@ -212,6 +219,40 @@ final class Page
     public function isOpen(): bool
     {
         return $this->frame->broken() === null;
+    }
+
+    /**
+     * Closes the tab without its `beforeunload`, as `page.close()` of Playwright. The context and its
+     * other pages stay. A page that is closed already stays so.
+     */
+    public function close(): void
+    {
+        if ($this->isClosed()) {
+            return;
+        }
+
+        $this->trace('Page', 'close', [], function (): void {
+            try {
+                $this->page->close();
+            } catch (OperationTimedOut $operationTimedOut) {
+                throw TimeoutException::waiting('The end of the page', $this->tab()->frame->url(), Defaults::callTimeout(), $operationTimedOut);
+            }
+        });
+    }
+
+    /** Whether the page is closed: by `close()`, by itself, or with its context or its browser. */
+    public function isClosed(): bool
+    {
+        // Reads the events that have arrived, such as the end of a page that closed itself.
+        $this->connection->readData();
+
+        try {
+            $this->page->assertNotClosed();
+        } catch (TargetDestroyed) {
+            return true;
+        }
+
+        return ! $this->connection->isConnected();
     }
 
     /** The frames of the tab. */
@@ -339,7 +380,7 @@ final class Page
      *
      * @return string the name of the file
      */
-    public function screenshotElement(string $selector, string $filename): string
+    public function screenshotElement(string $selector, ?string $filename = null): string
     {
         $locator = $this->locator($selector);
 
@@ -352,16 +393,39 @@ final class Page
             return $this->screenshotter->element($locator->box(...), $this->tab()->viewport, $locator->frame(...));
         });
 
-        return Screenshot::save($picture, $filename);
+        return Screenshot::save($picture, $filename ?? Screenshot::name());
     }
 
     /**
      * Adds a `style` element with the CSS to the head of the frame and waits for its `load`, as
      * `addStyleTag()` of Playwright with `content`, in the isolated world.
      */
-    public function addStyleTag(string $content): void
+    public function addStyleTag(string $content): self
     {
         $this->trace('Frame', 'addStyleTag', ['content' => $content], fn (): mixed => $this->frame->call(self::ADD_STYLE, [$content]));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the picture matches the snapshot of Pest; the first picture becomes it. A picture
+     * with other bytes goes on to `matchScreenshot()`.
+     *
+     * @param  bool  $openDiff  opens the diff view of a failure
+     *
+     * @throws ExpectationFailedException with the message of Playwright
+     */
+    public function expectScreenshot(bool $fullPage, bool $openDiff): void
+    {
+        $picture = $this->picture($fullPage);
+
+        // Pest fails a missing snapshot under CI with `Assert::fail()`, which this lets through.
+        try {
+            expect($picture)->toMatchSnapshot();
+        } catch (ExpectationFailedException) {
+            [$path, $snapshot] = TestSuite::getInstance()->snapshots->get();
+            $this->matchScreenshot($fullPage, (string) base64_decode($snapshot, true), pathinfo($path, PATHINFO_FILENAME), $openDiff);
+        }
     }
 
     /**
@@ -374,7 +438,7 @@ final class Page
      *
      * @throws ExpectationFailedException with the message of Playwright
      */
-    public function expectScreenshot(bool $fullPage, string $expected, string $name, bool $openDiff = false, int $timeout = 30_000): void
+    public function matchScreenshot(bool $fullPage, string $expected, string $name, bool $openDiff = false, int $timeout = 30_000): void
     {
         $this->trace('Page', 'expectScreenshot', [...self::SCREENSHOT, 'fullPage' => $fullPage, 'timeout' => $timeout], function () use ($fullPage, $expected, $name, $openDiff, $timeout): void {
             $this->compareScreenshot($fullPage, $expected, $name, $openDiff, $timeout);
@@ -425,6 +489,17 @@ final class Page
     public function keyboard(): Keyboard
     {
         return $this->keyboard;
+    }
+
+    /** Holds the key down until `keyUp()`: a modifier counts for each key and each click after it. */
+    public function keyDown(string $key): void
+    {
+        $this->keyboard->down($key);
+    }
+
+    public function keyUp(string $key): void
+    {
+        $this->keyboard->up($key);
     }
 
     /** The mouse of the page, as `page.mouse` of Playwright: a point in CSS pixels of the viewport. */
@@ -545,9 +620,23 @@ final class Page
     }
 
     /** Returns at once when the page has reached the state, as in Playwright. */
-    public function waitForLoadState(string $state = 'load'): void
+    public function waitForLoadState(string $state = 'load'): self
     {
         $this->frame->waitForLoadState($state);
+
+        return $this;
+    }
+
+    /**
+     * Waits until the frame is at the URL, a glob of Playwright such as `/orders/*`, and has loaded.
+     * A relative URL starts at the option `baseURL` of the context, else at the current URL.
+     */
+    public function waitForURL(string $url): self
+    {
+        $base = $this->context->options()['baseURL'] ?? null;
+        $this->frame->waitForURL($url, is_string($base) ? $base : null, $this->context->watchNetwork());
+
+        return $this;
     }
 
     public function content(): string
@@ -555,6 +644,20 @@ final class Page
         $content = $this->trace('Frame', 'content', [], fn (): mixed => $this->frame->evaluateRaw(self::CONTENT, isolated: true));
 
         return is_string($content) ? $content : '';
+    }
+
+    /** Replaces the document of the frame by the HTML and waits for its `load`. */
+    public function setContent(string $html): self
+    {
+        $this->trace('Frame', 'setContent', ['html' => $html], fn () => $this->frame->setContent($html));
+
+        return $this;
+    }
+
+    /** The text of the `body`, once the document has one. */
+    public function textContent(): ?string
+    {
+        return $this->locator('body')->textContent();
     }
 
     /**
@@ -641,19 +744,34 @@ final class Page
 
     /**
      * As Playwright: the code runs through `globalThis.eval`, so `const` stays inside it; a value
-     * that is a function is called, a promise is awaited, and the value comes back as the
-     * serializer of Playwright carries it.
+     * that is a function is called with the argument, a promise is awaited, and the value comes back
+     * as the serializer of Playwright carries it.
      */
-    public function evaluate(string $pageFunction): mixed
+    public function evaluate(string $pageFunction, mixed $arg = null): mixed
     {
-        return $this->trace('Frame', 'evaluateExpression', ['expression' => $pageFunction], fn (): mixed => $this->evaluateInPage($pageFunction));
+        return $this->trace('Frame', 'evaluateExpression', ['expression' => $pageFunction], fn (): mixed => $this->evaluateInPage($pageFunction, $arg));
     }
 
-    public function setViewportSize(int $width, int $height): void
+    public function setViewportSize(int $width, int $height): self
     {
         $this->trace('Page', 'setViewportSize', ['viewportSize' => ['width' => $width, 'height' => $height]], function () use ($width, $height): void {
             $this->emulateViewport($width, $height);
         });
+
+        return $this;
+    }
+
+    /**
+     * The inner size of the window in CSS pixels, as 5.3.0 reads it in the page.
+     *
+     * @return array{width: int, height: int}
+     */
+    public function viewportSize(): array
+    {
+        /** @var array{width: int, height: int} $size */
+        $size = $this->evaluate('() => ({ width: window.innerWidth, height: window.innerHeight })');
+
+        return $size;
     }
 
     /**
@@ -748,7 +866,7 @@ final class Page
     /** The id of the tab in a trace, as the guid of a page of Playwright. */
     public function guid(): string
     {
-        return 'page@'.$this->tab()->page->getSession()->getTargetId();
+        return $this->guid;
     }
 
     /**
@@ -774,7 +892,7 @@ final class Page
         $connection->sendWithoutAnswer($session, new Message($method, $params));
     }
 
-    /** The loop of `expectScreenshot()`. */
+    /** The loop of `matchScreenshot()`. */
     private function compareScreenshot(bool $fullPage, string $expected, string $name, bool $openDiff, int $timeout): void
     {
         $comparator = new ImageComparator;
@@ -863,7 +981,7 @@ final class Page
     }
 
     /** The value of `evaluate()`. */
-    private function evaluateInPage(string $pageFunction): mixed
+    private function evaluateInPage(string $pageFunction, mixed $arg): mixed
     {
         $code = trim($pageFunction);
 
@@ -872,8 +990,9 @@ final class Page
         }
 
         $serialized = $this->frame->evaluateRaw(sprintf(
-            "(async () => {\nlet value = globalThis.eval(%s);\nif (typeof value === 'function') value = await value(null);\nreturn (%s)(await value);\n})()",
+            "(async () => {\nlet value = globalThis.eval(%s);\nif (typeof value === 'function') value = await value(%s);\nreturn (%s)(await value);\n})()",
             json_encode($code, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            JavaScriptSerializer::literal($arg),
             JavaScriptSerializer::SERIALIZE,
         ));
 

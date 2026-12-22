@@ -41,7 +41,7 @@ final class FrameManager
      * The events of a navigation that a wait of `Frame` or of an action reads, and the console and
      * errors that the trace records, from every session of the tab.
      */
-    private const array RELAYED = ['Page.lifecycleEvent', 'Page.frameRequestedNavigation', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument', 'Page.frameStoppedLoading', 'Runtime.consoleAPICalled', 'Runtime.exceptionThrown'];
+    private const array RELAYED = ['Page.lifecycleEvent', 'Page.frameRequestedNavigation', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument', 'Page.frameStoppedLoading', 'Network.loadingFailed', 'Runtime.consoleAPICalled', 'Runtime.exceptionThrown'];
 
     private readonly Frame $main;
 
@@ -74,6 +74,14 @@ final class FrameManager
 
     /** @var array<string, string> */
     private array $urls = [];
+
+    /**
+     * The loader and the URL of the document that each frame waits for until its commit, as
+     * `pendingDocument()` of Playwright, by the id of the frame.
+     *
+     * @var array<string, array{string, string}>
+     */
+    private array $pending = [];
 
     /**
      * The session and the id of the main world of each frame inside the page.
@@ -197,6 +205,14 @@ final class FrameManager
     public function url(string $id): ?string
     {
         return $this->urls[$id] ?? null;
+    }
+
+    /** The URL that the frame opens with the loader, or null if it waits for no document of it. */
+    public function pending(string $id, string $loader): ?string
+    {
+        [$pending, $url] = $this->pending[$id] ?? [null, null];
+
+        return $pending === $loader ? $url : null;
     }
 
     /** The id of the main world of a frame inside the page, or null while it has none. */
@@ -330,7 +346,12 @@ final class FrameManager
             $frame = Call::string($params, 'frameId');
 
             if (($params['reason'] ?? null) !== 'swap') {
-                unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->worlds[$frame], $this->frames[$frame]);
+                unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->pending[$frame], $this->worlds[$frame], $this->frames[$frame]);
+            }
+        });
+        $session->on('method:Page.frameStartedNavigating', function (array $params): void {
+            if (! in_array($params['navigationType'] ?? null, ['sameDocument', 'historySameDocument'], true)) {
+                $this->pending[Call::string($params, 'frameId')] = [Call::string($params, 'loaderId'), Call::string($params, 'url')];
             }
         });
         $session->on('method:Page.lifecycleEvent', function (array $params): void {
@@ -346,7 +367,13 @@ final class FrameManager
         $session->on('method:Page.frameNavigated', function (array $params): void {
             $frame = is_array($params['frame'] ?? null) ? $params['frame'] : [];
             $fragment = $frame['urlFragment'] ?? null;
-            $this->urls[Call::string($frame, 'id')] = Call::string($frame, 'url').(is_string($fragment) ? $fragment : '');
+            $id = Call::string($frame, 'id');
+            $this->urls[$id] = Call::string($frame, 'url').(is_string($fragment) ? $fragment : '');
+
+            // The error page of an earlier navigation leaves a later one that has started.
+            if ($this->pending($id, Call::string($frame, 'loaderId')) !== null) {
+                unset($this->pending[$id]);
+            }
         });
         $session->on('method:Page.navigatedWithinDocument', function (array $params): void {
             $this->urls[Call::string($params, 'frameId')] = Call::string($params, 'url');

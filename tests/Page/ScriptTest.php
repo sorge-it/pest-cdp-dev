@@ -65,6 +65,21 @@ it('calls a function with the argument null', function (): void {
     expect($this->webpage->script('(x = 5) => x'))->toBeNull();
 });
 
+it('gives the function of evaluate() its argument with the types of 5.3.0', function (): void {
+    $argument = [
+        'list' => [1, 'é"', true, null, 1.5],
+        'empty' => [],
+        'numbers' => [NAN, INF, -INF],
+        'big' => PHP_INT_MAX,
+        'date' => new DateTimeImmutable('2026-01-02T03:04:05+00:00'),
+        'object' => (object) ['name' => 'Ada'],
+    ];
+
+    expect($this->webpage->page()->evaluate('(x) => x + 1', 41))->toBe(42)
+        ->and($this->webpage->page()->evaluate('(x) => [x.list, Array.isArray(x.empty), x.numbers.map(String), typeof x.big, String(x.big), x.date.toISOString(), x.object.name]', $argument))
+        ->toBe([[1, 'é"', true, null, 1.5], false, ['NaN', 'Infinity', '-Infinity'], 'bigint', '9223372036854775807', '2026-01-02T03:04:05.000Z', 'Ada']);
+});
+
 it('keeps a const of one call out of the next', function (): void {
     expect($this->webpage->script('const a = 1; a'))->toBe(1)
         ->and($this->webpage->script('const a = 2; a'))->toBe(2);

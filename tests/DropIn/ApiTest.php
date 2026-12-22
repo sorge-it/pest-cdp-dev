@@ -61,19 +61,11 @@ const MISSING_PAGE_METHODS = [
     'Playwright\JSHandle::toString',
 
     // Content, keys, waits and the end of a page.
-    'Playwright\Page::close',
     'Playwright\Page::evaluateHandle',
-    'Playwright\Page::isClosed',
-    'Playwright\Page::keyDown',
-    'Playwright\Page::keyUp',
     'Playwright\Page::querySelector',
     'Playwright\Page::querySelectorAll',
-    'Playwright\Page::setContent',
-    'Playwright\Page::textContent',
-    'Playwright\Page::viewportSize',
     'Playwright\Page::waitForFunction',
     'Playwright\Page::waitForSelector',
-    'Playwright\Page::waitForURL',
 
     // They need the guid of an object in the Node server, which this package does not have.
     'Playwright\Artifact::contents',

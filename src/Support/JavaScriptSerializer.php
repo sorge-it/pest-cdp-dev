@@ -88,6 +88,24 @@ final class JavaScriptSerializer
     JS_WRAP;
 
     /**
+     * The argument of a script as an expression of JavaScript, with the types of `serializeValue()`
+     * of 5.3.0: an integer beyond 2^53 is a `BigInt`, an object its public properties, and an empty
+     * array an empty object.
+     */
+    public static function literal(mixed $value): string
+    {
+        return match (true) {
+            is_float($value) && ! is_finite($value) => is_nan($value) ? 'NaN' : ($value > 0 ? 'Infinity' : '-Infinity'),
+            is_int($value) && ($value < -9_007_199_254_740_992 || $value > 9_007_199_254_740_991) => $value.'n',
+            $value instanceof DateTimeImmutable => sprintf('new Date(%s)', self::literal($value->format('c'))),
+            is_array($value) && $value !== [] && array_is_list($value) => '['.implode(', ', array_map(self::literal(...), $value)).']',
+            is_array($value) => self::object($value),
+            is_object($value) => self::object(get_object_vars($value)),
+            default => json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        };
+    }
+
+    /**
      * As `parseValue()` of pest-plugin-browser 4.3.1, with its gaps: `-0` stays the string `-0`,
      * and an error, a URL, a regular expression or a reference comes back as its raw array.
      */
@@ -134,5 +152,12 @@ final class JavaScriptSerializer
         }
 
         return $value;
+    }
+
+    /** @param  array<array-key, mixed>  $properties */
+    private static function object(array $properties): string
+    {
+        // A key in brackets is a key also when it is `__proto__`.
+        return '({'.implode(', ', array_map(static fn (int|string $key, mixed $value): string => sprintf('[%s]: %s', self::literal((string) $key), self::literal($value)), array_keys($properties), $properties)).'})';
     }
 }

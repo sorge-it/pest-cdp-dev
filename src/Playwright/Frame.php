@@ -43,6 +43,15 @@ final class Frame
     /** The group of the handles that a call keeps only until its end. */
     private const string HANDLES = '__pest_browser_cdp_handles';
 
+    /** As `setContent()` of Playwright. */
+    private const string SET_CONTENT = <<<'JS'
+        (html) => {
+            document.open();
+            document.write(html);
+            document.close();
+        }
+        JS;
+
     /**
      * As `describeIFrameStyle()` and `expectHitTarget()` of Playwright, on the `iframe` of a frame:
      * the point in the parent, scrolled into view, and what gets it instead. A transform gives the
@@ -286,6 +295,17 @@ final class Frame
         });
     }
 
+    /** Writes the HTML as the document of the frame and waits for its `load`; the URL stays. */
+    public function setContent(string $html): void
+    {
+        $this->navigation('The event `load` after setContent()', 'load', Defaults::callTimeout(), function () use ($html): false {
+            $this->call(self::SET_CONTENT, [$html]);
+
+            // `document.open()` sends the lifecycle event `init`, as a new document does.
+            return false;
+        });
+    }
+
     /** Goes to the entry before the current one in the history; see `go()`. */
     public function back(): void
     {
@@ -323,6 +343,64 @@ final class Frame
         $timeout = Defaults::callTimeout();
 
         $this->waitUntil(sprintf('The event `%s`', $state), fn (): bool => array_key_exists($event, $this->lifecycle()), hrtime(true) + $timeout * 1_000_000, $timeout);
+    }
+
+    /**
+     * As `waitForURL()` of the client of Playwright: waits until the frame is at a URL that matches,
+     * or has passed one, then until the document it is at has its `load`. A navigation that fails
+     * before ends the wait.
+     *
+     * @param  string  $url  as `UrlGlob` reads it
+     * @param  string|null  $base  where a relative URL starts; the current URL if null
+     * @param  array{list<array{string, array<string, mixed>}>, list<array{string, array<string, mixed>}>}  $network  as `NetworkManager::watch()`
+     */
+    public function waitForURL(string $url, ?string $base, array $network): void
+    {
+        $what = sprintf('The load of a URL that matches `%s`', $url);
+        $timeout = Defaults::callTimeout();
+        $deadline = hrtime(true) + $timeout * 1_000_000;
+        $id = $this->id();
+        $current = fn (): string => $this->frames->url($id) ?? 'about:blank';
+        // Reads the events that have arrived, so the current URL is known.
+        $this->waitUntil($what, static fn (): bool => true, $deadline, $timeout);
+
+        $glob = new UrlGlob($url, $base ?? $current());
+        $matched = $glob->matches($current());
+        /** @var string|null $failure */
+        $failure = null;
+        $navigated = static function () use (&$matched, $glob, $current): void {
+            $matched = $matched || $glob->matches($current());
+        };
+        $failed = function (array $params) use (&$matched, &$failure, $id): void {
+            $target = $this->frames->pending($id, Call::string($params, 'requestId'));
+
+            if (! $matched && $target !== null) {
+                $failure ??= sprintf('%s at %s', Call::string($params, 'errorText'), $target);
+            }
+        };
+        $listeners = ['Page.frameNavigated' => $navigated, 'Page.navigatedWithinDocument' => $navigated, 'Network.loadingFailed' => $failed];
+        $session = $this->session($what);
+
+        foreach ($listeners as $event => $listener) {
+            $this->frames->on($event, $listener);
+        }
+
+        try {
+            $this->sendAllWithoutAnswer($session, $network[0]);
+            $this->waitUntil($what, function () use (&$matched, &$failure, $what): bool {
+                if ($failure !== null) {
+                    throw new BrowserException(sprintf('%s on %s failed: %s', $what, $this->url, $failure));
+                }
+
+                return $matched && array_key_exists('load', $this->lifecycle());
+            }, $deadline, $timeout);
+        } finally {
+            foreach ($listeners as $event => $listener) {
+                $this->frames->off($event, $listener);
+            }
+
+            $this->sendAllWithoutAnswer($session, $network[1]);
+        }
     }
 
     /**
@@ -723,6 +801,25 @@ final class Frame
     }
 
     /**
+     * Reads no answer: Chrome may hold it until the commit of a navigation.
+     *
+     * @param  list<array{string, array<string, mixed>}>  $calls  the method and the parameters of each
+     */
+    private function sendAllWithoutAnswer(Session $session, array $calls): void
+    {
+        try {
+            $connection = $session->getConnection();
+            assert($connection instanceof Connection);
+
+            foreach ($calls as [$method, $params]) {
+                $connection->sendWithoutAnswer($session, new Message($method, $params));
+            }
+        } catch (CommunicationException|TargetDestroyed) {
+            // The session or the browser has gone, which the wait names.
+        }
+    }
+
+    /**
      * Goes to the entry at the offset from the current one, as `_go()` of Playwright: without one,
      * it returns at once. One timeout covers the read of the history, the step and the wait. After
      * a failure, the messages name the URL that the events of the page last gave.
@@ -1118,6 +1215,6 @@ final class Frame
 
     private function closed(string $what): GoneException
     {
-        return new GoneException(sprintf('%s failed: the page %s is closed. A page closes at the end of its test, at a restart of the browser with other flags, or by itself.', $what, $this->url));
+        return new GoneException(sprintf('%s failed: the page %s is closed. A page closes by `close()`, at the end of its test, at a restart of the browser with other flags, or by itself.', $what, $this->url));
     }
 }

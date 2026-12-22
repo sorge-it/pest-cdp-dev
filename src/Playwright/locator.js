@@ -8,8 +8,9 @@
 // The selector engines and action checks of Playwright for `Locator`, in an isolated world, or
 // where the page runs for an engine of the context without `contentScript`. The chain lists levels,
 // the outermost first; in each, the first selector with a match counts. `world` keeps the state
-// between calls; where the page runs, it is not a global of the page.
-async (chain, operation, argument, strict, frameVisible = true, custom = [], isolated = true, world = globalThis) => {
+// between calls; where the page runs, it is not a global of the page. An `Element` calls it with
+// an empty chain and itself as `handle`.
+async (chain, operation, argument, strict, frameVisible = true, custom = [], isolated = true, world = globalThis, handle = null) => {
     // An error of a selector, with the message of Playwright. The locator reports it as a selector
     // that is not valid; any other error of the page fails the script.
     class SelectorError extends Error {}
@@ -2336,7 +2337,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
 
         // In each level, the first selector with a match under the matches of the level before. A
         // selector that enters a frame, or starts in any frame, hands the rest of the chain to PHP.
-        let roots = [document];
+        let roots = [handle ?? document];
 
         for (const [index, level] of levels.entries()) {
             const later = chain.slice(index + 1);
@@ -2383,7 +2384,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
     const mark = {
         target: 'all', point: 'all', fill: 'all', select: 'all', focus: 'all', 'file input': 'all',
         files: 'all', 'check state': 'all', checked: 'first', attribute: 'first', text: 'first',
-        'inner html': 'first', 'input value': 'first', enabled: 'first',
+        'inner html': 'first', 'inner text': 'first', 'input value': 'first', enabled: 'first',
     }[operation];
 
     if (mark !== undefined) {
@@ -2399,11 +2400,30 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
 
     const frame = () => new Promise((resolve) => world.requestAnimationFrame(resolve));
 
-    // As the hit target interceptor of Playwright: the first trusted event of a click, or the
-    // `mousemove` of a hover, decides. When it reaches another element, it and each later event are
-    // stopped; a later one that a label hands to its input passes. A trial stops each event.
+    // As the state `stable` of Playwright: the same box in two frames, one after the other. For an
+    // element in a button, such as an icon that turns, the box is that of the button.
+    const stable = async () => {
+        const box = () => {
+            const rect = retarget(element, false).getBoundingClientRect();
+
+            return [rect.top, rect.left, rect.width, rect.height].join();
+        };
+
+        await frame();
+        const before = box();
+        await frame();
+
+        return box() === before;
+    };
+
+    // As the hit target interceptor of Playwright: the first trusted event of a click or a tap, or
+    // the `mousemove` of a hover, decides. When it reaches another element, it and each later event
+    // are stopped; a later one that a label hands to its input passes. A trial stops each event.
     const intercept = (target, action, trial) => {
-        const events = action === 'hover' ? ['mousemove'] : ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu'];
+        const events = {
+            hover: ['mousemove'],
+            tap: ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'touchcancel'],
+        }[action] ?? ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu'];
         const state = { blocked: null, decided: false };
         const listener = (event) => {
             if (!event.isTrusted) {
@@ -2424,8 +2444,9 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             }
         };
 
+        // Chrome makes the touch listeners of a window passive, and a passive one stops no default.
         for (const type of events) {
-            window.addEventListener(type, listener, { capture: true });
+            window.addEventListener(type, listener, { capture: true, passive: false });
         }
 
         state.end = () => events.forEach((type) => window.removeEventListener(type, listener, { capture: true }));
@@ -2456,7 +2477,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
     };
 
     // Where a click, a hover, a drag or a drop would land, or why it cannot yet: the checks of
-    // Playwright before it. Only a click waits for an enabled element, or field of its label.
+    // Playwright before it. Only a click and a tap wait for an enabled element, or field of its label.
     // `force` skips the checks, `scroll` false the scroll, and a drop checks the target only once.
     const point = async ({ action, position = null, force = false, scroll = true, trial = false }) => {
         if (!force && !frameVisible) {
@@ -2467,7 +2488,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             return { wait: 'the element is not visible' };
         }
 
-        if (!force && action === 'click' && disabled(retarget())) {
+        if (!force && ['click', 'tap'].includes(action) && disabled(retarget())) {
             return { wait: 'the element is not enabled' };
         }
 
@@ -2496,20 +2517,8 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             });
         }
 
-        if (!force) {
-            const box = () => {
-                const rect = element.getBoundingClientRect();
-
-                return [rect.top, rect.left, rect.width, rect.height].join();
-            };
-
-            await frame();
-            const before = box();
-            await frame();
-
-            if (box() !== before) {
-                return { wait: 'the element is not stable' };
-            }
+        if (!force && !(await stable())) {
+            return { wait: 'the element is not stable' };
         }
 
         const rects = [...element.getClientRects()];
@@ -2576,15 +2585,16 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         return { wait: `${describe(hit)} receives the ${action} instead` };
     };
 
-    // As `retarget()` of Playwright with `follow-label`: the element, or the field of its label.
-    const retarget = (node = element) => {
+    // As `retarget()` of Playwright: the element, or the button around it, and with `followLabel`
+    // the field of its label.
+    const retarget = (node = element, followLabel = true) => {
         let field = node;
 
         if (!field.matches('input, textarea, select') && !field.isContentEditable) {
             field = field.closest('button, [role=button], [role=checkbox], [role=radio]') ?? field;
         }
 
-        if (!field.matches('a, input, textarea, button, select, [role=link], [role=button], [role=checkbox], [role=radio]') && !field.isContentEditable) {
+        if (followLabel && !field.matches('a, input, textarea, button, select, option, optgroup, [role=link], [role=button], [role=checkbox], [role=radio]') && !field.isContentEditable) {
             field = field.closest('label')?.control ?? field;
         }
 
@@ -2602,26 +2612,93 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             return { wait: 'the element is not visible' };
         }
 
-        const box = () => {
-            const rect = element.getBoundingClientRect();
+        const ready = await scrollable();
 
-            return [rect.top, rect.left, rect.width, rect.height].join();
-        };
+        return ready.wait === undefined && getComputedStyle(element).display === 'contents' ? { error: 'Node is either not visible or not an HTMLElement' } : ready;
+    };
 
-        await frame();
-        const before = box();
-        await frame();
-
-        if (box() !== before) {
+    // As `scrollIntoViewIfNeeded()` of Playwright before the scroll: stable, visible or not. The
+    // frame in PHP reads the element in this world for its `scrollIntoView()`.
+    const scrollable = async () => {
+        if (!(await stable())) {
             return { wait: 'the element is not stable' };
         }
 
-        if (getComputedStyle(element).display === 'contents') {
-            return { error: 'Node is either not visible or not an HTMLElement' };
+        world.__cdpFrameOwners = [element];
+
+        return {};
+    };
+
+    // As `getReadonly()` of Playwright, by the explicit or the implicit role; null for an element
+    // that cannot be read-only.
+    const readonlyRoles = ['checkbox', 'combobox', 'grid', 'gridcell', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'textbox', 'columnheader', 'rowheader', 'searchbox', 'switch', 'treegrid'];
+    const isReadonly = (field) => {
+        if (field.matches('input, textarea, select')) {
+            return field.hasAttribute('readonly');
         }
 
-        // For `scrollIntoView()` of the frame in PHP, which reads it in this world.
-        world.__cdpFrameOwners = [element];
+        if (readonlyRoles.includes(roleOf(field))) {
+            return (field.getAttribute('aria-readonly') ?? '').toLowerCase() === 'true';
+        }
+
+        return field.isContentEditable ? false : null;
+    };
+    const notEditable = { error: 'Element is not an <input>, <textarea>, <select> or [contenteditable] and does not have a role allowing [aria-readonly]' };
+
+    // As `checkElementStates()` of Playwright with one state of `waitForElementState()`.
+    const inState = async (state) => {
+        if (state === 'stable') {
+            return (await stable()) ? {} : { wait: 'the element is not stable' };
+        }
+
+        if (state === 'visible' || state === 'hidden') {
+            const isVisible = visible(element);
+
+            return isVisible === (state === 'visible') ? {} : { wait: `the element is ${isVisible ? 'visible' : 'not visible'}` };
+        }
+
+        const field = retarget();
+        const isDisabled = disabled(field);
+
+        if (state !== 'editable') {
+            return isDisabled === (state === 'disabled') ? {} : { wait: `the element is ${isDisabled ? 'not enabled' : 'enabled'}` };
+        }
+
+        const readonly = isReadonly(field);
+
+        if (readonly === null) {
+            return notEditable;
+        }
+
+        return isDisabled || readonly ? { wait: `the element is not ${isDisabled ? 'enabled' : 'editable'}` } : {};
+    };
+
+    // As `selectText()` of Playwright: the text of the field, or of the field of its label, is
+    // selected and gets the focus; of any other element, its editing host gets the focus.
+    const selectText = (force) => {
+        if (!force && !visible(element)) {
+            return { wait: 'the element is not visible' };
+        }
+
+        const field = retarget();
+
+        if (field.nodeName === 'INPUT') {
+            field.select();
+            field.focus();
+        } else if (field.nodeName === 'TEXTAREA') {
+            field.selectionStart = 0;
+            field.selectionEnd = field.value.length;
+            field.focus();
+        } else {
+            let host = field;
+
+            while (host.isContentEditable && host.parentElement?.isContentEditable) {
+                host = host.parentElement;
+            }
+
+            host.focus();
+            getSelection().selectAllChildren(field);
+        }
 
         return {};
     };
@@ -2631,18 +2708,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
     // once; any other field gets its text selected, for the inserted value to replace it.
     const fill = (value) => {
         const field = retarget();
-
-        // As `getReadonly()` of Playwright, by the explicit or the implicit role.
-        const roles = ['checkbox', 'combobox', 'grid', 'gridcell', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'textbox', 'columnheader', 'rowheader', 'searchbox', 'switch', 'treegrid'];
-        let readonly = null;
-
-        if (field.matches('input, textarea, select')) {
-            readonly = field.hasAttribute('readonly');
-        } else if (roles.includes(roleOf(field))) {
-            readonly = (field.getAttribute('aria-readonly') ?? '').toLowerCase() === 'true';
-        } else if (field.isContentEditable) {
-            readonly = false;
-        }
+        const readonly = isReadonly(field);
 
         // As `waitForFrameVisible` of Playwright for `fill()` and `selectOption()`.
         if (!frameVisible) {
@@ -2658,7 +2724,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         }
 
         if (readonly === null) {
-            return { error: 'Element is not an <input>, <textarea>, <select> or [contenteditable] and does not have a role allowing [aria-readonly]' };
+            return notEditable;
         }
 
         if (readonly) {
@@ -2865,12 +2931,39 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         return { checked: false };
     };
 
+    // As `addMaskedElements()` of Playwright: a pane over the page with a box of the colour over
+    // each element, in a shadow root that the page cannot read.
+    const mask = (color) => {
+        const pane = document.createElement('x-pw-glass');
+        pane.setAttribute('popover', 'manual');
+        Object.assign(pane.style, {
+            inset: '0', width: '100%', height: '100%', maxWidth: 'none', maxHeight: 'none', padding: '0', margin: '0', border: 'none',
+            overflow: 'visible', pointerEvents: 'none', display: 'flex', backgroundColor: 'transparent',
+        });
+        const root = pane.attachShadow({ mode: 'closed' });
+
+        for (const { x, y, width, height } of elements.map((node) => node.getBoundingClientRect())) {
+            const cover = document.createElement('x-pw-highlight');
+            Object.assign(cover.style, { position: 'absolute', backgroundColor: color, left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+            root.append(cover);
+        }
+
+        document.documentElement.append(pane);
+        pane.showPopover();
+    };
+
     const answer = { count: elements.length };
 
     // A strict locator with more than one match fails at once, as in Playwright: no action, such
     // as a scroll into view, happens before.
     if (element === undefined || (strict && elements.length > 1)) {
         return answer;
+    }
+
+    // As `assertDone()` of Playwright: an action on a handle fails once its element left the page.
+    // Such an element is hidden, and its text stays readable.
+    if (!element.isConnected && ['point', 'screenshot', 'scrollable', 'select text', 'state'].includes(operation)) {
+        return argument === 'hidden' ? answer : { ...answer, error: 'Element is not attached to the DOM' };
     }
 
     switch (operation) {
@@ -2889,6 +2982,14 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             return { ...answer, value: element.textContent };
         case 'inner html':
             return { ...answer, value: element.innerHTML };
+        case 'inner text':
+            return { ...answer, ...(element.namespaceURI === 'http://www.w3.org/1999/xhtml' ? { value: element.innerText } : { error: 'Node is not an HTMLElement' }) };
+        case 'state':
+            return { ...answer, ...(await inState(argument)) };
+        case 'scrollable':
+            return { ...answer, ...(await scrollable()) };
+        case 'select text':
+            return { ...answer, ...selectText(argument) };
         case 'enabled':
             return { ...answer, disabled: disabled(retarget()) };
         case 'focused':
@@ -2897,6 +2998,10 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             return { ...answer, ...(await point(argument)) };
         case 'screenshot':
             return { ...answer, ...(await screenshot()) };
+        case 'mask':
+            mask(argument);
+
+            return answer;
         case 'fill':
             return { ...answer, ...fill(argument) };
         case 'select':

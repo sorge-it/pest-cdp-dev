@@ -58,6 +58,7 @@ final class Tracing
      * for the element (`isAutoWaiting`) and so have a snapshot before the call too.
      */
     private const array INPUT = [
+        'ElementHandle.tap' => true,
         'Frame.check' => true, 'Frame.click' => true, 'Frame.dragAndDrop' => true, 'Frame.fill' => true,
         'Frame.hover' => true, 'Frame.press' => true, 'Frame.selectOption' => true, 'Frame.setInputFiles' => true,
         'Frame.type' => true, 'Frame.uncheck' => true, 'Page.keyboardDown' => false, 'Page.keyboardUp' => false,
@@ -66,7 +67,7 @@ final class Tracing
     ];
 
     /** The methods without the flag `snapshot` in `protocolMetainfo.ts`. */
-    private const array WITHOUT_SNAPSHOT = ['Frame.title', 'Page.close', 'Tracing.tracingGroup'];
+    private const array WITHOUT_SNAPSHOT = ['ElementHandle.contentFrame', 'ElementHandle.ownerFrame', 'Frame.title', 'JSHandle.jsonValue', 'Page.close', 'Tracing.tracingGroup'];
 
     /**
      * As `_captureFrameSnapshot()`: the streamer of `snapshotter.js` in the frame, from its first

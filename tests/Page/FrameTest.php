@@ -97,6 +97,13 @@ it('finds the iframe of the selector or the iframe in its element, and names the
         ->and(withoutPicture(failure(fn (): mixed => $page->withinFrame('#missing', static fn (): null => null))))
         ->toBe(sprintf('Finding the frame of `#missing` did not happen within 500 ms on %s: no element matches. %s', $url, TimeoutException::RAISE));
 
+    // Several iframes in the element fail, also for a guessed selector, whose locator is not strict.
+    // `<html>` is an element with iframes, not the frame of the tab.
+    foreach (['body', 'html'] as $selector) {
+        expect(withoutPicture(failure(fn (): mixed => $page->withinFrame($selector, static fn (): null => null))))
+            ->toBe(sprintf('The selector `%s >> iframe` matches 2 elements on %s; a strict locator needs one.', $selector, $url));
+    }
+
     // The iframe in an element must be visible.
     $page->script("document.getElementById('cross').style.visibility = 'hidden'");
 
@@ -126,6 +133,7 @@ it('gives the iframe element of the selector or in its element with frameLocator
     expect($plain->frameLocator('#same')->getAttribute('id'))->toBe('same')
         ->and($plain->frameLocator('#same')->contentFrame()?->url())->toBe(site().'/frame.html?name=same&inner=1')
         ->and($plain->frameLocator('#box')->getAttribute('id'))->toBe('cross')
+        ->and($tab->locator('html')->contentFrame())->toBeNull()
         // The strictness is the one of the locator.
         ->and($tab->unstrict(static fn (Page $tab): Locator => $tab->locator('h1'))->frameLocator('iframe')->getAttribute('id'))->toBe('same');
 

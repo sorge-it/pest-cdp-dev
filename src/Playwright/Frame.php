@@ -511,7 +511,8 @@ final class Frame
         }
 
         return array_map(function (array $node): ?self {
-            $id = self::at($node, 'node', 'frameId');
+            // As `_contentFrame()` in `dom.ts`: Chrome gives a `frameId` for `<html>`, `<object>` and `<embed>` too.
+            $id = in_array(self::at($node, 'node', 'nodeName'), ['IFRAME', 'FRAME'], true) ? self::at($node, 'node', 'frameId') : null;
 
             return is_string($id) ? $this->frames->frame($id) : null;
         }, $nodes);

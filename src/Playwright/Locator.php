@@ -543,7 +543,7 @@ final class Locator
      */
     private function input(string $what, int $deadline): bool
     {
-        $waited = $this->page->context()->tracing() instanceof Tracing;
+        $waited = $this->page->context()->tracing()->path() !== null;
 
         if ($waited) {
             $this->act($what, 'target', deadline: $deadline);

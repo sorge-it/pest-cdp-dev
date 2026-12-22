@@ -686,9 +686,9 @@ it('closes the browser and stops the server of the app at the end of the run, al
 
     expect(visit('/page')->script('document.title'))->toBe('page');
 
-    Tracing::start('failing', [], static function (): void {
+    new Tracing([], onStop: static function (): void {
         throw new RuntimeException('The network did not turn off.');
-    });
+    })->start('failing');
     $thrown = '';
 
     try {

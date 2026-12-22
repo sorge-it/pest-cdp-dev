@@ -34,7 +34,7 @@ final class BrowserExpectationFailedException
             static fn (): string => self::list('The following console logs were found:', $page->consoleLogs()),
             static fn (): string => self::list('The following JavaScript errors were found:', $page->javaScriptErrors()),
         ]);
-        $trace = $page->context()->tracing()?->path();
+        $trace = $page->context()->tracing()->path();
         // 5.3.0 names `npx playwright show-trace`; without Node, the viewer of Playwright on the web opens the file.
         $message .= $screenshot.($trace === null ? '' : sprintf(' A trace of the test has been saved to [%s], view it on %s', Trace::relative($trace), TraceReporter::VIEWER)).$logs.$errors;
 

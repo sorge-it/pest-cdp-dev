@@ -99,20 +99,9 @@ const MISSING_PAGE_METHODS = [
     'Playwright\Page::waitForSelector',
     'Playwright\Page::waitForURL',
 
-    // The browser, its contexts and the trace.
+    // They need the guid of an object in the Node server, which this package does not have.
     'Playwright\Artifact::contents',
-    'Playwright\Browser::close',
-    'Playwright\Browser::hasContexts',
-    'Playwright\Browser::isClosed',
-    'Playwright\Browser::newContext',
-    'Playwright\Browser::reset',
-    'Playwright\BrowserFactory::launch',
     'Playwright\BrowserFactory::prelaunch',
-    'Playwright\Context::browser',
-    'Playwright\Context::exposeBinding',
-    'Playwright\Context::isClosed',
-    'Playwright\Tracing::start',
-    'Playwright\Tracing::static isRecording',
 ];
 
 /**

@@ -158,10 +158,11 @@ final class PendingAwaitablePage
             ...$this->device->context(),
             ...$options,
         ]);
+        $context->exposeBinding(InitScript::BINDING_NAME);
         $context->addInitScript(InitScript::get());
 
         if (Playwright::shouldTrace()) {
-            $context->trace(Screenshot::name());
+            $context->tracing()->start(Screenshot::name());
         }
 
         $http = ServerManager::instance()->http();

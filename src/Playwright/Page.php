@@ -694,9 +694,7 @@ final class Page
      */
     public function trace(string $class, string $method, array $params, Closure $call): mixed
     {
-        $tracing = $this->context->tracing();
-
-        return $tracing instanceof Tracing ? $tracing->call($this, $class, $method, $params, $call) : $call();
+        return $this->context->tracing()->call($this, $class, $method, $params, $call);
     }
 
     /**
@@ -707,13 +705,13 @@ final class Page
      */
     public function input(string $class, ?string $method = null, ?array $point = null): void
     {
-        $this->context->tracing()?->input($class, $method, $point);
+        $this->context->tracing()->input($class, $method, $point);
     }
 
     /** Adds the line to the log of the action of the trace that runs. */
     public function log(string $message): void
     {
-        $this->context->tracing()?->log($message);
+        $this->context->tracing()->log($message);
     }
 
     /** The id of the tab in a trace, as the guid of a page of Playwright. */

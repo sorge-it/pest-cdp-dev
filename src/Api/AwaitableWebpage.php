@@ -91,8 +91,13 @@ final readonly class AwaitableWebpage
         $tracing = $this->page->context()->tracing();
 
         try {
-            // As 5.3.0: the trace groups the calls of the step under its title and the line of the test.
-            $result = $tracing instanceof Tracing ? $tracing->group(Step::title($name, $arguments), Tracing::frames()[0] ?? null, $run) : $run();
+            if ($tracing->path() === null) {
+                $result = $run();
+            } else {
+                // As 5.3.0: the trace groups the calls of the step under its title and the line of the test.
+                $frame = Tracing::frames()[0] ?? null;
+                $result = $tracing->group(Step::title($name, $arguments), $frame['file'] ?? null, $frame['line'] ?? null, $run);
+            }
         } catch (ExpectationFailedException $exception) {
             // As in pest-plugin-browser: under `withoutExceptionHandling()` the app's own error wins.
             $server->throwLastThrowableIfNeeded();

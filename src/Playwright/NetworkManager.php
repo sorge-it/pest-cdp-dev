@@ -86,12 +86,17 @@ final class NetworkManager
     }
 
     /**
-     * A trace records the requests of each session from now on, as `tracing.ts` of Playwright does
-     * with the events of the domain `Network`.
+     * A trace records the requests of each session, as `tracing.ts` of Playwright does with the
+     * events of the domain `Network`: the calls that turn it on in each session, unless the context
+     * is offline or sends extra headers, which already did.
+     *
+     * @return list<array{string, array<string, mixed>}>
      */
-    public function trace(): void
+    public function trace(): array
     {
         $this->traced = true;
+
+        return $this->offline || $this->headers !== [] ? [] : [self::NETWORK];
     }
 
     /**

@@ -117,7 +117,8 @@ final class Worker
         });
     }
 
-    private static function chrome(): Chrome
+    /** The browser that runs, or a new one: the first, or after an end or a change of the flags. */
+    public static function chrome(): Chrome
     {
         if (self::$chrome instanceof Chrome && (! self::$chrome->isRunning() || self::$chrome->arguments() !== Chromium::arguments())) {
             self::close();

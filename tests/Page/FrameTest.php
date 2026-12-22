@@ -5,8 +5,11 @@ declare(strict_types=1);
 use HeadlessChromium\Communication\Session;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Api\Webpage;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\FrameManager;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 
@@ -94,6 +97,13 @@ it('finds the iframe of the selector or the iframe in its element, and names the
         ->and(withoutPicture(failure(fn (): mixed => $page->withinFrame('#missing', static fn (): null => null))))
         ->toBe(sprintf('Finding the frame of `#missing` did not happen within 500 ms on %s: no element matches. %s', $url, TimeoutException::RAISE));
 
+    // Several iframes in the element fail, also for a guessed selector, whose locator is not strict.
+    // `<html>` is an element with iframes, not the frame of the tab.
+    foreach (['body', 'html'] as $selector) {
+        expect(withoutPicture(failure(fn (): mixed => $page->withinFrame($selector, static fn (): null => null))))
+            ->toBe(sprintf('The selector `%s >> iframe` matches 2 elements on %s; a strict locator needs one.', $selector, $url));
+    }
+
     // The iframe in an element must be visible.
     $page->script("document.getElementById('cross').style.visibility = 'hidden'");
 
@@ -112,6 +122,34 @@ it('finds the iframe of the selector or the iframe in its element, and names the
     } finally {
         $restore();
     }
+});
+
+it('gives the iframe element of the selector or in its element with frameLocator(), once it is there', function (): void {
+    $page = framesPage();
+    $tab = $page->page();
+    $plain = $tab->locator('#plain');
+
+    // As in 5.3.0, the search covers the whole page, not the elements of the locator.
+    expect($plain->frameLocator('#same')->getAttribute('id'))->toBe('same')
+        ->and($plain->frameLocator('#same')->contentFrame()?->url())->toBe(site().'/frame.html?name=same&inner=1')
+        ->and($plain->frameLocator('#box')->getAttribute('id'))->toBe('cross')
+        ->and($tab->locator('html')->contentFrame())->toBeNull()
+        // The strictness is the one of the locator.
+        ->and($tab->unstrict(static fn (Page $tab): Locator => $tab->locator('h1'))->frameLocator('iframe')->getAttribute('id'))->toBe('same');
+
+    $page->script("setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<iframe id=\"late\"></iframe>'), 300)");
+
+    expect($plain->frameLocator('#late')->getAttribute('id'))->toBe('late');
+
+    Playwright::setTimeout(500);
+    $url = site().'/frames.html';
+
+    expect(static fn (): Locator => $plain->frameLocator('#missing'))
+        ->toThrow(TimeoutException::class, sprintf('Finding the frame of `#missing` did not happen within 500 ms on %s: no element matches.', $url))
+        ->and(static fn (): Locator => $plain->frameLocator('#plain'))
+        ->toThrow(TimeoutException::class, sprintf('Finding the visible iframe `#plain >> iframe` did not happen within 500 ms on %s: no element matches.', $url))
+        ->and(static fn (): Locator => $plain->frameLocator('iframe'))
+        ->toThrow(BrowserException::class, sprintf('The selector `iframe` matches 3 elements on %s; a strict locator needs one.', $url));
 });
 
 it('clicks, drags and types in a frame at the point of the element on the page', function (): void {

@@ -20,30 +20,6 @@ use SorgeIt\PestPluginBrowserCdp\Support\Url;
  * that the class of the same name here does not have.
  */
 const MISSING_PAGE_METHODS = [
-    // Queries and chaining.
-    'Playwright\Locator::all',
-    'Playwright\Locator::and',
-    'Playwright\Locator::filter',
-    'Playwright\Locator::filterBySelector',
-    'Playwright\Locator::first',
-    'Playwright\Locator::frameLocator',
-    'Playwright\Locator::getByAltText',
-    'Playwright\Locator::getByLabel',
-    'Playwright\Locator::getByPlaceholder',
-    'Playwright\Locator::getByRole',
-    'Playwright\Locator::getByTestId',
-    'Playwright\Locator::getByTitle',
-    'Playwright\Locator::last',
-    'Playwright\Locator::locator',
-    'Playwright\Locator::nth',
-    'Playwright\Locator::or',
-    'Playwright\Page::getByAltText',
-    'Playwright\Page::getByLabel',
-    'Playwright\Page::getByPlaceholder',
-    'Playwright\Page::getByRole',
-    'Playwright\Page::getByTestId',
-    'Playwright\Page::getByTitle',
-
     // Reads, actions and waits of a locator.
     'Playwright\Locator::allInnerTexts',
     'Playwright\Locator::allTextContents',

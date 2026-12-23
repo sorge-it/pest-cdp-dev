@@ -753,8 +753,7 @@ are public all the same. The enums and the exceptions are public as types where 
 returns or throws them; their methods are `@internal`. 5.3.0 marks the classes of the objects behind
 `page()` and `Playwright::browser()` `@internal` too; here, their methods that the API locks list
 are public, and their constructors and their other methods serve the package. Those, and everything
-else, can change in any release. From 1.0 on, the package follows
-[Semantic Versioning](https://semver.org): only a major release breaks the public API.
+else, can change in any release.
 
 ### Page context
 

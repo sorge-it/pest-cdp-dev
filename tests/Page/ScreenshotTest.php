@@ -35,7 +35,7 @@ it('saves the viewport with one pixel for each CSS pixel, on each device', funct
 
 it('saves the whole page by default', function (): void {
     // The page grows by a paragraph after 300 ms; the picture and the height take the same page.
-    $page = visit(site().'/elements.html')->waitForText('Arrived late');
+    $page = visit(site().'/elements.html')->assertSee('Arrived late');
     // A red end of the page, far below the viewport: the picture holds what was never in view.
     $page->script("document.body.insertAdjacentHTML('beforeend', '<div style=\"height: 100px; background: #ff0000\"></div>')");
     $page->screenshot(filename: 'page');

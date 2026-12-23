@@ -234,21 +234,8 @@ it('gives an attempt that fails no deprecation when it resets the count of asser
     $page = visit(site().'/elements.html');
     $page->script("setTimeout(() => document.body.prepend(Object.assign(document.createElement('p'), { id: 'late-r3', textContent: 'Late' })), 1500)");
 
-    $deprecations = [];
-    set_error_handler(static function (int $level, string $message) use (&$deprecations): bool {
-        $deprecations[] = $message;
-
-        return true;
-    }, E_DEPRECATED | E_USER_DEPRECATED);
-
-    try {
-        // `assertVisible()` counts an assertion in each attempt that fails.
-        $page->assertVisible('#late-r3');
-    } finally {
-        restore_error_handler();
-    }
-
-    expect($deprecations)->toBe([]);
+    // `assertVisible()` counts an assertion in each attempt that fails.
+    expect(deprecations(static fn (): mixed => $page->assertVisible('#late-r3')))->toBe([]);
 });
 
 it('counts a call that fails as one assertion, so Pest does not also call the test risky (R4)', function (int $timeout, Closure $call): void {

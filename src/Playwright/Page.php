@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use Deprecated;
 use HeadlessChromium\Communication\Connection;
 use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
@@ -358,6 +359,7 @@ final class Page
     }
 
     /** The element of the selector at once, without a wait; null without a match. */
+    #[Deprecated(message: 'Use locator($selector)->elementHandle() instead for Element compatibility, or use locator($selector) for Locator-first approach')]
     public function querySelector(string $selector): ?Element
     {
         return $this->locator($selector)->elementHandle();

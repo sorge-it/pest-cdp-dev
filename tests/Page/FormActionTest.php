@@ -13,7 +13,7 @@ use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
  */
 function received(AwaitableWebpage $page): array
 {
-    $text = $page->assertPathIs('/form.php')->waitForText('fields')->script('document.body.textContent');
+    $text = $page->assertPathIs('/form.php')->assertSee('fields')->script('document.body.textContent');
     assert(is_string($text));
     $received = unserialize($text, ['allowed_classes' => false]);
     assert(is_array($received));

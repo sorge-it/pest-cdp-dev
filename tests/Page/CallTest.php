@@ -51,7 +51,7 @@ function engines(ArrayObject $sent): int
 
 it('turns the emulation of touch on again after a picture beyond the viewport, which ends it, as Playwright does', function (): void {
     $page = opened(site().'/pointer.html', ['hasTouch' => true])->page();
-    [$tall, $target] = [$page->querySelector('#tall'), $page->querySelector('#target')];
+    [$tall, $target] = [$page->locator('#tall')->elementHandle(), $page->locator('#target')->elementHandle()];
     [$sent, $stop] = recordSent($page);
 
     try {

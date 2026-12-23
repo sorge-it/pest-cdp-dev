@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Arr;
 use Pest\Browser\Support\GuessLocator;
 use PHPUnit\Framework\ExpectationFailedException;
+use SorgeIt\PestPluginBrowserCdp\Api\Webpage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
@@ -42,7 +43,15 @@ it('waits for a text that comes after the load', function (): void {
     $page = visit(site().'/elements.html');
 
     expect($page->script("document.body.innerText.includes('Arrived late')"))->toBeFalse()
-        ->and($page->waitForText('Arrived late')->script("document.body.innerText.includes('Arrived late')"))->toBeTrue();
+        ->and($page->assertSee('Arrived late')->script("document.body.innerText.includes('Arrived late')"))->toBeTrue();
+});
+
+it('waits with waitForText() as with assertSee(), with the deprecation of 5.3.0', function (): void {
+    $page = visit(site().'/elements.html');
+    $deprecations = deprecations(static fn (): mixed => $page->waitForText('Arrived late'));
+
+    expect($page->script("document.body.innerText.includes('Arrived late')"))->toBeTrue()
+        ->and(array_values(array_unique($deprecations)))->toBe(['Method '.Webpage::class.'::waitForText() is deprecated, Use `assertSee` instead.']);
 });
 
 it('clicks an element by its whole text once, and by CSS', function (): void {
@@ -458,7 +467,7 @@ it('sees a text with >> or :visible in it as text, not as a selector of Playwrig
     $page = visit(site().'/elements.html');
     $page->script("document.body.insertAdjacentHTML('beforeend', '<p>Next &gt;&gt; is a:visible link</p>')");
 
-    $page->assertSee('Next >>')->waitForText('a:visible')->assertDontSee('Back >>');
+    $page->assertSee('Next >>')->assertSee('a:visible')->assertDontSee('Back >>');
 });
 
 it('finds an element in an open shadow root by CSS, also with a combinator from its host, as Playwright does', function (): void {

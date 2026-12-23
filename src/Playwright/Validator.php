@@ -54,6 +54,17 @@ final class Validator
             : throw self::invalid(sprintf('%s: expected %s, got undefined', self::path($path, $key), $expected));
     }
 
+    /**
+     * The timeout of the options in milliseconds, as the client of 5.3.0 reads it: null for one that
+     * is no number.
+     *
+     * @param  array<array-key, mixed>  $options
+     */
+    public static function timeout(array $options): ?int
+    {
+        return is_numeric($options['timeout'] ?? null) ? (int) $options['timeout'] : null;
+    }
+
     public static function string(mixed $value, string $path): string
     {
         return is_string($value) ? $value : throw self::invalid(sprintf('%s: expected string, got %s', $path, self::type($value)));

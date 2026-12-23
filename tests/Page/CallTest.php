@@ -49,6 +49,25 @@ function engines(ArrayObject $sent): int
     return count(array_filter($sent->getArrayCopy(), static fn (string $message): bool => str_contains($message, 'byText')));
 }
 
+it('turns the emulation of touch on again after a picture beyond the viewport, which ends it, as Playwright does', function (): void {
+    $page = opened(site().'/pointer.html', ['hasTouch' => true])->page();
+    [$tall, $target] = [$page->querySelector('#tall'), $page->querySelector('#target')];
+    [$sent, $stop] = recordSent($page);
+
+    try {
+        $target?->screenshot();
+        $tall?->screenshot();
+    } finally {
+        $stop();
+    }
+
+    $methods = array_map(static fn (string $message): mixed => data_get(json_decode($message, true), 'method'), $sent->getArrayCopy());
+
+    expect(array_values(array_filter($methods, static fn (mixed $method): bool => in_array($method, ['Page.captureScreenshot', 'Emulation.setTouchEmulationEnabled'], true))))
+        ->toBe(['Page.captureScreenshot', 'Page.captureScreenshot', 'Emulation.setTouchEmulationEnabled'])
+        ->and($page->evaluate('navigator.maxTouchPoints > 0'))->toBeTrue();
+});
+
 it('sends the engine of the locator once for each document, then its name and the arguments (P3)', function (): void {
     $page = visit(site().'/elements.html');
     [$sent, $stop] = recordSent($page->page());

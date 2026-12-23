@@ -25,7 +25,6 @@ const MISSING_PAGE_METHODS = [
     'Playwright\Locator::allTextContents',
     'Playwright\Locator::boundingBox',
     'Playwright\Locator::dblclick',
-    'Playwright\Locator::elementHandle',
     'Playwright\Locator::evaluateAll',
     'Playwright\Locator::focus',
     'Playwright\Locator::highlight',
@@ -42,30 +41,6 @@ const MISSING_PAGE_METHODS = [
     'Playwright\Locator::waitFor',
     'Playwright\Locator::waitForElementState',
     'Playwright\Locator::waitForState',
-
-    // Handles.
-    'Playwright\Element::boundingBox',
-    'Playwright\Element::contentFrame',
-    'Playwright\Element::innerText',
-    'Playwright\Element::ownerFrame',
-    'Playwright\Element::screenshot',
-    'Playwright\Element::scrollIntoViewIfNeeded',
-    'Playwright\Element::selectText',
-    'Playwright\Element::tap',
-    'Playwright\Element::textContent',
-    'Playwright\Element::waitForElementState',
-    'Playwright\JSHandle::dispose',
-    'Playwright\JSHandle::evaluate',
-    'Playwright\JSHandle::guid',
-    'Playwright\JSHandle::jsonValue',
-    'Playwright\JSHandle::toString',
-
-    // Content, keys, waits and the end of a page.
-    'Playwright\Page::evaluateHandle',
-    'Playwright\Page::querySelector',
-    'Playwright\Page::querySelectorAll',
-    'Playwright\Page::waitForFunction',
-    'Playwright\Page::waitForSelector',
 
     // They need the guid of an object in the Node server, which this package does not have.
     'Playwright\Artifact::contents',

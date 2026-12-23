@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
+use Closure;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 
 /**
@@ -366,6 +367,23 @@ final class Keyboard
         }
 
         return $restore;
+    }
+
+    /**
+     * Sends the events with only these modifiers down, then restores those that were; null leaves
+     * the keys as they are.
+     *
+     * @param  list<string>|null  $modifiers  each a modifier or `ControlOrMeta`
+     * @param  Closure(): void  $events
+     */
+    public function withModifiers(?array $modifiers, Closure $events): void
+    {
+        $restore = $modifiers === null ? null : $this->ensureModifiers($modifiers);
+        $events();
+
+        if ($restore !== null) {
+            $this->ensureModifiers($restore);
+        }
     }
 
     /** The modifiers that are down, as the mask of an event of CDP. */

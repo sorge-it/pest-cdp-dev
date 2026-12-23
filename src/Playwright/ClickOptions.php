@@ -80,7 +80,7 @@ final readonly class ClickOptions
             steps: $steps,
             selector: $selector,
             strict: $strict,
-            timeout: is_numeric($options['timeout'] ?? null) ? (int) $options['timeout'] : null,
+            timeout: Validator::timeout($options),
             noWaitAfter: $noWaitAfter ?? false,
         );
     }

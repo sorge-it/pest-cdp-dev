@@ -466,7 +466,7 @@ final class Frame
         if (! $isolated) {
             $params = fn (): array => [
                 'functionDeclaration' => 'function (...args) { return this(...args); }',
-                'objectId' => $this->handles[$name] ??= $this->handle($function),
+                'objectId' => $this->handles[$name] ??= $this->handle(sprintf('(%s)', trim($function))),
                 'arguments' => array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
                 'awaitPromise' => true,
                 'returnByValue' => true,
@@ -540,6 +540,137 @@ final class Frame
         }
     }
 
+    /**
+     * Calls the function of `call()` in the isolated world with the element of the handle, after its
+     * world.
+     *
+     * @param  list<mixed>  $arguments
+     */
+    public function callWithElement(string $object, string $function, array $arguments): mixed
+    {
+        $name = '__pest_browser_cdp_'.hash('xxh3', $function);
+
+        if (! isset($this->defined[$name])) {
+            $this->define($name, $function);
+        }
+
+        return $this->callOn($object, 'function (name, args) { return globalThis[name](...args, globalThis, this); }', [$name, $arguments]);
+    }
+
+    /**
+     * Calls the function on the object of the handle, in the world of the object.
+     *
+     * @param  list<mixed>  $arguments
+     */
+    public function callOn(string $object, string $function, array $arguments = []): mixed
+    {
+        return $this->value($this->sendFor($object, 'Runtime.callFunctionOn', [
+            'functionDeclaration' => $function,
+            'arguments' => array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
+            'awaitPromise' => true,
+            'returnByValue' => true,
+            'userGesture' => true,
+        ]));
+    }
+
+    /**
+     * A handle of the object that the expression gives where the page runs. It lives as long as the
+     * world of its document, or until `release()`.
+     */
+    public function handle(string $expression): string
+    {
+        $result = $this->send('Runtime.evaluate', ['expression' => $expression, 'awaitPromise' => true, 'userGesture' => true, ...$this->world(false)]);
+        $this->value($result);
+        $id = self::at($result, 'result', 'objectId');
+
+        return is_string($id) ? $id : throw new BrowserException(sprintf('The page %s gave no object for the call.', $this->url));
+    }
+
+    /** Lets the browser drop the object of the handle. */
+    public function release(string $object): void
+    {
+        try {
+            $this->send('Runtime.releaseObject', ['objectId' => $object]);
+        } catch (BrowserException|GoneException) {
+            // As Playwright: the object is gone already, with its document.
+        }
+    }
+
+    /**
+     * A handle in the isolated world of each element that the last call of the engine in this frame
+     * kept, in their order. As `_adoptElementHandle()` of Playwright, it does not depend on the
+     * world that found the element.
+     *
+     * @param  string|null  $function  the function of `call()` where the page runs that kept them, or null for the isolated world
+     * @return list<string>
+     */
+    public function elements(int $count, ?string $function = null): array
+    {
+        if ($count === 0) {
+            return [];
+        }
+
+        $handles = $this->ownerHandles($count, $function);
+        $world = $this->isolatedWorld();
+
+        try {
+            $nodes = $this->sendAll(array_map(static fn (array $handle): array => ['DOM.describeNode', ['objectId' => self::at($handle, 'result', 'objectId')]], $handles));
+            $elements = $this->sendAll(array_map(static fn (array $node): array => ['DOM.resolveNode', ['backendNodeId' => self::at($node, 'node', 'backendNodeId'), 'executionContextId' => $world]], $nodes));
+        } finally {
+            $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
+        }
+
+        return array_map(static function (array $element): string {
+            $object = $element['object'] ?? null;
+
+            return Call::string(is_array($object) ? $object : [], 'objectId');
+        }, $elements);
+    }
+
+    /**
+     * The border box of the element in the viewport of the page, or null for an element that has none
+     * or is gone. In a frame of another site, `boundingBox()` of Playwright leaves out the border and
+     * the padding of the `iframe`; this one counts them.
+     *
+     * @return array{x: float, y: float, width: float, height: float}|null
+     */
+    public function boundingBox(string $object): ?array
+    {
+        try {
+            $border = self::at($this->send('DOM.getBoxModel', ['objectId' => $object]), 'model', 'border');
+        } catch (BrowserException) {
+            return null;
+        }
+
+        $corners = array_map(static fn (mixed $value): float => is_numeric($value) ? (float) $value : 0.0, is_array($border) ? array_values($border) : []);
+        $across = [$corners[0] ?? 0.0, $corners[2] ?? 0.0, $corners[4] ?? 0.0, $corners[6] ?? 0.0];
+        $down = [$corners[1] ?? 0.0, $corners[3] ?? 0.0, $corners[5] ?? 0.0, $corners[7] ?? 0.0];
+        // The protocol counts from the viewport of the frame that runs the session.
+        $point = $this->root()->pointOnPage(min($across), min($down), 'box', check: false, scroll: false);
+        assert(is_array($point));
+
+        return ['x' => $point[0], 'y' => $point[1], 'width' => max($across) - min($across), 'height' => max($down) - min($down)];
+    }
+
+    /** The frame in the `iframe` or `frame` of the handle; null for any other element. */
+    public function contentFrame(string $object): ?self
+    {
+        return $this->contentFrameOf($this->sendFor($object, 'DOM.describeNode'));
+    }
+
+    /** As `getOwnerFrame()` of Playwright: the frame whose document holds the element. */
+    public function ownerFrame(string $object): ?self
+    {
+        $root = self::at($this->sendFor($object, 'Runtime.callFunctionOn', ['functionDeclaration' => 'function () { return this.ownerDocument.documentElement; }', 'objectGroup' => self::HANDLES]), 'result', 'objectId');
+
+        try {
+            // A document that a script made or emptied has no root element.
+            return is_string($root) ? $this->frameOf($this->sendFor($root, 'DOM.describeNode')) : null;
+        } finally {
+            $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
+        }
+    }
+
     /** @param  bool  $isolated  in the isolated world of the current document, else where the page runs */
     public function evaluateRaw(string $expression, bool $isolated = false): mixed
     {
@@ -588,12 +719,7 @@ final class Frame
             $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
         }
 
-        return array_map(function (array $node): ?self {
-            // As `_contentFrame()` in `dom.ts`: Chrome gives a `frameId` for `<html>`, `<object>` and `<embed>` too.
-            $id = in_array(self::at($node, 'node', 'nodeName'), ['IFRAME', 'FRAME'], true) ? self::at($node, 'node', 'frameId') : null;
-
-            return is_string($id) ? $this->frames->frame($id) : null;
-        }, $nodes);
+        return array_map($this->contentFrameOf(...), $nodes);
     }
 
     /**
@@ -1092,17 +1218,58 @@ final class Frame
         $corner = static fn (int $index): float => $number(is_array($quad) ? $quad[$index] ?? null : null);
         // The corners go clockwise from the top left; the point keeps its share of each edge.
         [$across, $down] = [$x / max($number(self::at($point, 'width')), 1.0), $y / max($number(self::at($point, 'height')), 1.0)];
-        $root = $parent;
+
+        return [
+            $corner(0) + $across * ($corner(2) - $corner(0)) + $down * ($corner(6) - $corner(0)),
+            $corner(1) + $across * ($corner(3) - $corner(1)) + $down * ($corner(7) - $corner(1)),
+            $parent->root(),
+        ];
+    }
+
+    /** The frame that runs the session of this one: the main frame, or one of another site. */
+    private function root(): self
+    {
+        $root = $this;
 
         while ($root->parent instanceof self && ! $this->frames->ownsSession((string) $root->id)) {
             $root = $root->parent;
         }
 
-        return [
-            $corner(0) + $across * ($corner(2) - $corner(0)) + $down * ($corner(6) - $corner(0)),
-            $corner(1) + $across * ($corner(3) - $corner(1)) + $down * ($corner(7) - $corner(1)),
-            $root,
-        ];
+        return $root;
+    }
+
+    /**
+     * As `_contentFrame()` in `dom.ts`: Chrome gives a `frameId` for `<html>`, `<object>` and `<embed>` too.
+     *
+     * @param  array<array-key, mixed>  $node  the answer of `DOM.describeNode`
+     */
+    private function contentFrameOf(array $node): ?self
+    {
+        return in_array(self::at($node, 'node', 'nodeName'), ['IFRAME', 'FRAME'], true) ? $this->frameOf($node) : null;
+    }
+
+    /** @param  array<array-key, mixed>  $node  the answer of `DOM.describeNode` */
+    private function frameOf(array $node): ?self
+    {
+        $id = self::at($node, 'node', 'frameId');
+
+        return is_string($id) ? $this->frames->frame($id) : null;
+    }
+
+    /**
+     * Sends the call for the object of a handle. As `rewriteError()` of Playwright, the browser
+     * rejects it only when the object is gone with its document.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<array-key, mixed>
+     */
+    private function sendFor(string $object, string $method, array $params = []): array
+    {
+        try {
+            return $this->send($method, ['objectId' => $object, ...$params]);
+        } catch (BrowserException $browserException) {
+            throw new BrowserException(sprintf('Execution context was destroyed, most likely because of a navigation. The page is at %s.', $this->url), previous: $browserException);
+        }
     }
 
     /**
@@ -1127,19 +1294,6 @@ final class Frame
         }
 
         return self::at($result, 'result', 'value');
-    }
-
-    /**
-     * The function where the page runs, as a handle that lives as long as the world of its
-     * document.
-     */
-    private function handle(string $function): string
-    {
-        $result = $this->send('Runtime.evaluate', ['expression' => sprintf('(%s)', trim($function)), ...$this->world(false)]);
-        $this->value($result);
-        $id = self::at($result, 'result', 'objectId');
-
-        return is_string($id) ? $id : throw new BrowserException(sprintf('The page %s gave no function for the call.', $this->url));
     }
 
     /**

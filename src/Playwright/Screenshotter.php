@@ -17,7 +17,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use Throwable;
 
 /**
- * Takes a PNG of a page or of an element as the `Screenshotter` of Playwright: it prepares each
+ * Takes a picture of a page or of an element as the `Screenshotter` of Playwright: it prepares each
  * frame of the page, takes the picture, and cleans up after it.
  *
  * @internal
@@ -25,25 +25,49 @@ use Throwable;
 final readonly class Screenshotter
 {
     /**
-     * Prepares a frame for a picture as Playwright does: no caret, and with `disableAnimations`
-     * each finite animation at its end and each infinite one at its start. It leaves its own
-     * cleanup in the world, one call that needs nothing defined first.
+     * Prepares a frame for a picture as Playwright does: `css` goes into the document and each open
+     * shadow root, and `disableAnimations` puts each finite animation there at its end and each
+     * infinite one at its start, also one that starts later. It leaves its cleanup in the world.
      */
     private const string BEFORE = <<<'JS'
-        (disableAnimations) => {
-            const style = document.createElement('style');
-            style.id = '__cdp_screenshot';
-            style.textContent = '*:not(#__cdp_none) { caret-color: transparent !important; }';
-            document.documentElement.append(style);
-            const cleanups = [() => style.remove()];
+        (css, hideCaret, disableAnimations) => {
+            const cleanups = [];
+            const add = (root, id, content) => {
+                const style = document.createElement('style');
+                style.id = id;
+                style.textContent = content;
+                root.append(style);
+                cleanups.push(() => style.remove());
+            };
+            const rootsIn = (root) => [root, ...[...root.querySelectorAll('*')].flatMap((element) => element.shadowRoot ? rootsIn(element.shadowRoot) : [])];
+            const roots = css !== '' || disableAnimations ? rootsIn(document) : [];
+            if (css !== '') {
+                roots.forEach((root) => add(root === document ? document.documentElement : root, '', css));
+            }
+            if (hideCaret) {
+                add(document.documentElement, '__cdp_screenshot', '*:not(#__cdp_none) { caret-color: transparent !important; }');
+            }
             if (disableAnimations) {
-                const restart = [];
-                for (const animation of document.getAnimations()) {
-                    if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) {
-                        animation.finish();
-                    } else {
-                        animation.cancel();
-                        restart.push(animation);
+                const restart = new Set();
+                const settle = (root) => {
+                    for (const animation of root.getAnimations()) {
+                        if (!animation.effect || animation.playbackRate === 0 || restart.has(animation)) {
+                            continue;
+                        }
+                        if (Number.isFinite(animation.effect.getComputedTiming().endTime)) {
+                            animation.finish();
+                        } else {
+                            animation.cancel();
+                            restart.add(animation);
+                        }
+                    }
+                };
+                for (const root of roots) {
+                    const again = () => settle(root);
+                    again();
+                    for (const type of ['transitionrun', 'animationstart']) {
+                        root.addEventListener(type, again);
+                        cleanups.push(() => root.removeEventListener(type, again));
                     }
                 }
                 cleanups.push(() => restart.forEach((animation) => animation.play()));
@@ -57,10 +81,17 @@ final readonly class Screenshotter
 
     private const string AFTER = '() => window.__cdpScreenshotCleanup?.()';
 
-    /** @param  float  $deviceScaleFactor  the device pixels of one CSS pixel in the context; not 0 */
+    /** Removes the panes of the masks, as `hideHighlights()` of Playwright. */
+    private const string UNMASK = "() => document.querySelectorAll('x-pw-glass').forEach((pane) => pane.remove())";
+
+    /**
+     * @param  float  $deviceScaleFactor  the device pixels of one CSS pixel in the context; not 0
+     * @param  bool  $hasTouch  whether the context emulates touch
+     */
     public function __construct(
         private FrameManager $frames,
         private float $deviceScaleFactor,
+        private bool $hasTouch,
     ) {}
 
     /**
@@ -72,7 +103,9 @@ final readonly class Screenshotter
      */
     public function capture(bool $fullPage, array $viewport): string
     {
-        return $this->around(true, $this->frames->main(...), function () use ($fullPage, $viewport): string {
+        $options = new ScreenshotOptions(disableAnimations: true);
+
+        return $this->around($options, $this->frames->main(...), function () use ($fullPage, $viewport, $options): string {
             $metrics = $this->frames->main()->send('Page.getLayoutMetrics');
             $visual = $metrics['cssVisualViewport'] ?? null;
             $content = $metrics['cssContentSize'] ?? null;
@@ -95,22 +128,23 @@ final readonly class Screenshotter
                     'width' => ceil($viewport[0] / $zoom),
                     'height' => ceil($viewport[1] / $zoom),
                     'scale' => $zoom / $ratio,
-                ], $fullPage);
+                ], $fullPage, $options);
         });
     }
 
     /**
-     * An element with the defaults of Playwright: no caret, the animations on, in device pixels.
-     * As `screenshotElement()`, a box larger than the viewport is taken beyond it.
+     * An element with the options. As `screenshotElement()`, a box larger than the viewport is
+     * taken beyond it.
      *
      * @param  Closure(): array{float, float, float, float}  $box  waits for the element and gives its box in the viewport: x, y, width and height
      * @param  array{int, int}  $viewport  the size of the viewport in CSS pixels
      * @param  Closure(): Frame  $frame  the frame of the element, once found
-     * @return string the PNG in base64
+     * @param  list<Locator>  $masks  the elements to cover
+     * @return string the picture in base64
      */
-    public function element(Closure $box, array $viewport, Closure $frame): string
+    public function element(Closure $box, array $viewport, Closure $frame, ScreenshotOptions $options, array $masks): string
     {
-        return $this->around(false, $frame, function () use ($box, $viewport): string {
+        return $this->around($options, $frame, function () use ($box, $viewport, $options, $masks): string {
             [$x, $y, $width, $height] = $box();
             $scroll = $this->frames->main()->evaluateRaw('[scrollX, scrollY]', isolated: true);
             $x += is_array($scroll) && is_numeric($scroll[0] ?? null) ? (float) $scroll[0] : 0.0;
@@ -124,8 +158,8 @@ final readonly class Screenshotter
                 'y' => $top,
                 'width' => ceil($x + $width - 1e-3) - $left,
                 'height' => ceil($y + $height - 1e-3) - $top,
-                'scale' => 1,
-            ], $width > $viewport[0] || $height > $viewport[1]);
+                'scale' => $options->css ? 1 / $this->deviceScaleFactor : 1,
+            ], $width > $viewport[0] || $height > $viewport[1], $options, $masks);
         });
     }
 
@@ -137,13 +171,13 @@ final readonly class Screenshotter
      * @param  Closure(): Frame  $fonts  the frame whose fonts the picture waits for, as Playwright: the frame of the element, or the main frame
      * @param  Closure(): string  $take
      */
-    private function around(bool $disableAnimations, Closure $fonts, Closure $take): string
+    private function around(ScreenshotOptions $options, Closure $fonts, Closure $take): string
     {
         $failure = null;
         $picture = '';
 
         try {
-            $prepared = Frame::callEach($this->frames->all(), self::BEFORE, [$disableAnimations]);
+            $prepared = Frame::callEach($this->frames->all(), self::BEFORE, [$options->style, $options->hideCaret, $options->disableAnimations]);
 
             if ($prepared[0] instanceof Throwable) {
                 throw $prepared[0];
@@ -170,15 +204,49 @@ final readonly class Screenshotter
         return $picture;
     }
 
-    /** @param  array{x: float, y: float, width: float, height: float, scale: float|int}  $clip  in CSS pixels of the page */
-    private function take(array $clip, bool $beyondViewport): string
+    /**
+     * The picture without the background of the page and with the masks, as the options say.
+     *
+     * @param  array{x: float, y: float, width: float, height: float, scale: float|int}  $clip  in CSS pixels of the page
+     * @param  list<Locator>  $masks
+     */
+    private function take(array $clip, bool $beyondViewport, ScreenshotOptions $options, array $masks = []): string
     {
-        $result = $this->frames->main()->send('Page.captureScreenshot', [
-            'format' => 'png',
-            'clip' => $clip,
-            'captureBeyondViewport' => $beyondViewport,
-            'fromSurface' => true,
-        ]);
+        $main = $this->frames->main();
+        // As Playwright: JPEG has no transparency.
+        $transparent = $options->omitBackground && $options->type !== 'jpeg';
+        $quality = $options->quality ?? ['jpeg' => 80, 'webp' => 100][$options->type] ?? null;
+
+        try {
+            if ($transparent) {
+                $main->send('Emulation.setDefaultBackgroundColorOverride', ['color' => ['r' => 0, 'g' => 0, 'b' => 0, 'a' => 0]]);
+            }
+
+            foreach ($masks as $mask) {
+                $mask->mask($options->maskColor);
+            }
+
+            $result = $main->send('Page.captureScreenshot', [
+                'format' => $options->type,
+                ...($quality === null ? [] : ['quality' => $quality]),
+                'clip' => $clip,
+                'captureBeyondViewport' => $beyondViewport,
+                'fromSurface' => true,
+            ]);
+
+            // As Playwright: Chrome ends the emulation of touch with a picture beyond the viewport.
+            if ($beyondViewport && $this->hasTouch) {
+                $main->send('Emulation.setTouchEmulationEnabled', ['enabled' => true]);
+            }
+        } finally {
+            if ($masks !== []) {
+                Frame::callEach($this->frames->all(), self::UNMASK, []);
+            }
+
+            if ($transparent) {
+                $main->send('Emulation.setDefaultBackgroundColorOverride');
+            }
+        }
 
         return Call::string($result, 'data');
     }

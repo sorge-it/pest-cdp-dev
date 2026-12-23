@@ -14,6 +14,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Element;
 use SorgeIt\PestPluginBrowserCdp\Playwright\FrameManager;
 use SorgeIt\PestPluginBrowserCdp\Playwright\HarTracer;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
@@ -76,14 +77,18 @@ const TRACE_OBJECT_KEYS = [
  * `protocolMetainfo.ts` of Playwright 1.65.1, from which the trace viewer titles the action.
  */
 const TRACE_METHODS = [
-    'ElementHandle.screenshot', 'Frame.addStyleTag', 'Frame.check', 'Frame.click', 'Frame.content', 'Frame.dragAndDrop',
-    'Frame.evalOnSelectorAll', 'Frame.evaluateExpression', 'Frame.fill', 'Frame.getAttribute', 'Frame.goto', 'Frame.hover',
-    'Frame.innerHTML', 'Frame.inputValue', 'Frame.isChecked', 'Frame.isDisabled', 'Frame.isEnabled', 'Frame.isVisible',
-    'Frame.press', 'Frame.queryCount', 'Frame.selectOption', 'Frame.setInputFiles', 'Frame.textContent', 'Frame.title',
-    'Frame.type', 'Frame.uncheck', 'Page.expectScreenshot', 'Page.goBack', 'Page.goForward', 'Page.keyboardDown',
-    'Page.keyboardInsertText', 'Page.keyboardPress', 'Page.keyboardType', 'Page.keyboardUp', 'Page.mouseClick',
-    'Page.mouseDown', 'Page.mouseMove', 'Page.mouseUp', 'Page.reload', 'Page.screenshot', 'Page.setViewportSize',
-    'Tracing.tracingGroup',
+    'ElementHandle.boundingBox', 'ElementHandle.contentFrame', 'ElementHandle.innerText', 'ElementHandle.ownerFrame',
+    'ElementHandle.screenshot', 'ElementHandle.scrollIntoViewIfNeeded', 'ElementHandle.selectText', 'ElementHandle.tap',
+    'ElementHandle.textContent', 'ElementHandle.waitForElementState', 'Frame.addStyleTag', 'Frame.check', 'Frame.click',
+    'Frame.content', 'Frame.dragAndDrop', 'Frame.evalOnSelectorAll', 'Frame.evaluateExpression',
+    'Frame.evaluateExpressionHandle', 'Frame.fill', 'Frame.getAttribute', 'Frame.goto', 'Frame.hover', 'Frame.innerHTML',
+    'Frame.inputValue', 'Frame.isChecked', 'Frame.isDisabled', 'Frame.isEnabled', 'Frame.isVisible', 'Frame.press',
+    'Frame.queryCount', 'Frame.querySelector', 'Frame.querySelectorAll', 'Frame.selectOption', 'Frame.setInputFiles',
+    'Frame.textContent', 'Frame.title', 'Frame.type', 'Frame.uncheck', 'Frame.waitForFunction', 'Frame.waitForSelector',
+    'JSHandle.evaluateExpression', 'JSHandle.jsonValue', 'Page.expectScreenshot', 'Page.goBack', 'Page.goForward',
+    'Page.keyboardDown', 'Page.keyboardInsertText', 'Page.keyboardPress', 'Page.keyboardType', 'Page.keyboardUp',
+    'Page.mouseClick', 'Page.mouseDown', 'Page.mouseMove', 'Page.mouseUp', 'Page.reload', 'Page.screenshot',
+    'Page.setViewportSize', 'Tracing.tracingGroup',
 ];
 
 /**
@@ -1163,6 +1168,45 @@ it('marks the target of each action in the snapshot at its input, so the trace v
     ])
         // The wait for the element before the input logs once, as in Playwright.
         ->and($waits)->toBe(['fill' => 1, 'type' => 1, 'press' => 1, 'selectOption' => 1]);
+});
+
+it('names each call on a handle in the trace, with the snapshots that Playwright takes for it', function (): void {
+    Playwright::setShouldTrace(false);
+    $page = opened(site().'/pointer.html', ['hasTouch' => true])->page();
+    $target = $page->waitForSelector('#target');
+    assert($target instanceof Element);
+    $target->tap();
+    $target->ownerFrame();
+    $target->innerText();
+
+    $page->querySelectorAll('.pair');
+    $page->waitForFunction('true');
+
+    $handle = $page->evaluateHandle('1');
+    $handle->evaluate('(value) => value');
+    $handle->jsonValue();
+
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $calls = array_map(static fn (array $call): string => traceText($call['class'] ?? null).'.'.traceText($call['method'] ?? null), eventsOf($events, 'before'));
+    $phases = [];
+
+    foreach (array_column(eventsOf($events, 'before'), 'callId') as $index => $callId) {
+        $phases[] = [$calls[$index], array_values(array_unique(array_column(array_filter(snapshotsOf($events), static fn (array $snapshot): bool => $snapshot['callId'] === $callId), 'phase')))];
+    }
+
+    expect(traceFormatErrors($events))->toBe([])
+        ->and(array_slice($phases, -10))->toBe([
+            ['Frame.waitForSelector', ['before', 'after']],
+            ['Frame.querySelector', ['before', 'after']],
+            ['ElementHandle.tap', ['before', 'action', 'after']],
+            ['ElementHandle.ownerFrame', []],
+            ['ElementHandle.innerText', ['before', 'after']],
+            ['Frame.querySelectorAll', ['before', 'after']],
+            ['Frame.waitForFunction', ['before', 'after']],
+            ['Frame.evaluateExpressionHandle', ['before', 'after']],
+            ['JSHandle.evaluateExpression', ['before', 'after']],
+            ['JSHandle.jsonValue', []],
+        ]);
 });
 
 it('keeps each WebSocket of the page with its frames in the trace, as Playwright does', function (): void {

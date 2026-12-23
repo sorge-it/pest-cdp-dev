@@ -18,7 +18,6 @@ use HeadlessChromium\Communication\Session;
 use HeadlessChromium\Exception\OperationTimedOut;
 use HeadlessChromium\Exception\TargetDestroyed;
 use HeadlessChromium\Page as CdpPage;
-use JsonException;
 use Pest\Support\Container;
 use Pest\TestSuite;
 use PHPUnit\Framework\ExpectationFailedException;
@@ -26,11 +25,9 @@ use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Connection as CdpConnection;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
-use SorgeIt\PestPluginBrowserCdp\Cdp\Memory;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Support\ImageComparator;
 use SorgeIt\PestPluginBrowserCdp\Support\ImageDiffView;
@@ -82,6 +79,44 @@ final class Page
             const next = () => document.readyState === 'complete' ? resolve(true) : Date.now() >= end ? resolve(false) : requestAnimationFrame(next);
             next();
         })
+        JS;
+
+    /**
+     * As `waitForFunctionExpression()` of Playwright, with the `requestAnimationFrame` of the page at
+     * the first use in its document. As there, a promise counts as true: the wait ends with it. After
+     * the milliseconds, it gives false and stops.
+     */
+    private const string WAIT_FOR_FUNCTION = <<<'JS'
+        (() => {
+            const frame = globalThis.requestAnimationFrame.bind(globalThis);
+
+            return async (code, argument, milliseconds) => {
+                const end = Date.now() + milliseconds;
+                const arg = globalThis.eval(argument);
+                let predicate;
+
+                while (true) {
+                    let value = predicate ?? globalThis.eval(code);
+
+                    if (typeof value === 'function') {
+                        predicate = value;
+                        value = value(arg);
+                    }
+
+                    if (value) {
+                        await value;
+
+                        return true;
+                    }
+
+                    if (Date.now() >= end) {
+                        return false;
+                    }
+
+                    await new Promise((resolve) => frame(resolve));
+                }
+            };
+        })()
         JS;
 
     /** As `addStyleContent()` of Playwright: the style in the head, once it has loaded. */
@@ -193,7 +228,7 @@ final class Page
         });
 
         $scale = $this->context->options()['deviceScaleFactor'] ?? 1;
-        $this->screenshotter = new Screenshotter($this->frames, (is_int($scale) || is_float($scale) ? (float) $scale : 0.0) ?: 1.0);
+        $this->screenshotter = new Screenshotter($this->frames, (is_int($scale) || is_float($scale) ? (float) $scale : 0.0) ?: 1.0, ($this->context->options()['hasTouch'] ?? false) === true);
     }
 
     /**
@@ -322,6 +357,22 @@ final class Page
         return $this->locator(Selector::getByTitleSelector($text, $exact));
     }
 
+    /** The element of the selector at once, without a wait; null without a match. */
+    public function querySelector(string $selector): ?Element
+    {
+        return $this->locator($selector)->elementHandle();
+    }
+
+    /**
+     * Each element of the selector at once, in the order of the document.
+     *
+     * @return array<Element>
+     */
+    public function querySelectorAll(string $selector): array
+    {
+        return $this->locator($selector)->elementHandles();
+    }
+
     /**
      * The errors that reached `window` of the frame since it opened, in each of its documents, as
      * pest-plugin-browser records them: those of the main frame for the tab.
@@ -390,10 +441,30 @@ final class Page
                 throw new RuntimeException(sprintf('Element not found: no element matches the selector `%s` on %s.', $selector, $this->url()));
             }
 
-            return $this->screenshotter->element($locator->box(...), $this->tab()->viewport, $locator->frame(...));
+            return $this->elementPicture($locator);
         });
 
         return Screenshot::save($picture, $filename ?? Screenshot::name());
+    }
+
+    /**
+     * The picture of the element with the options of `screenshot()` of a handle of Playwright. Each
+     * mask names a frame of the page, whose elements of the selector are covered.
+     *
+     * @return string in base64
+     */
+    public function elementPicture(Locator $locator, ScreenshotOptions $options = new ScreenshotOptions): string
+    {
+        $masks = [];
+
+        foreach ($options->masks as $index => ['frame' => $guid, 'selector' => $selector]) {
+            $frame = str_starts_with($guid, 'frame@') ? $this->frames->frame(substr($guid, strlen('frame@'))) : null;
+            $masks[] = $frame instanceof Frame
+                ? new Locator($this->inFrame($frame), $selector, false)
+                : throw new BrowserException(sprintf('mask[%d].frame: no object with guid %s', $index, $guid));
+        }
+
+        return $this->screenshotter->element($locator->box(...), $this->tab()->viewport, $locator->frame(...), $options, $masks);
     }
 
     /**
@@ -680,18 +751,33 @@ final class Page
      */
     public function waitForReadyState(): void
     {
-        $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
+        $this->poll('The ready state `complete`', fn (int $left): mixed => $this->frame->evaluateRaw(sprintf(self::READY, $left), isolated: true));
+    }
 
-        $this->waitFor('The ready state `complete`', function () use ($deadline): bool {
-            // Each check has the time left, so the wait ends at the timeout that it names.
-            $left = max(1, (int) ceil(($deadline - hrtime(true)) / 1_000_000));
+    /**
+     * Waits until the expression, or the function with the argument, gives a value that is true in
+     * JavaScript, as `waitForFunction()` of Playwright. An error of it ends the wait at once.
+     */
+    public function waitForFunction(string $content, mixed $arg = null): self
+    {
+        $arguments = [Script::code($content), '('.JavaScriptSerializer::literal($arg).')'];
+        $this->trace('Frame', 'waitForFunction', ['expression' => $content], fn () => $this->poll('The wait for the function', fn (int $left): mixed => $this->frame->call(self::WAIT_FOR_FUNCTION, [...$arguments, $left], isolated: false)));
 
-            try {
-                return Playwright::usingTimeout($left, fn (): mixed => $this->frame->evaluateRaw(sprintf(self::READY, $left), isolated: true)) === true;
-            } catch (BrowserException $browserException) {
-                return preg_match('/Inspected target navigated or closed|Execution context was destroyed/', $browserException->getMessage()) === 1 ? false : throw $browserException;
-            }
-        }, $deadline);
+        return $this;
+    }
+
+    /**
+     * The element of the selector, once it is in the state of the option `state`, `visible` by
+     * default; null for a state that holds without an element.
+     *
+     * @param  array<string, mixed>|null  $options  `state`, `strict` and `timeout` of Playwright
+     */
+    public function waitForSelector(string $selector, ?array $options = null): ?Element
+    {
+        $locator = $this->locator($selector);
+        $locator->waitForSelector($options ?? []);
+
+        return $locator->elementHandle();
     }
 
     /**
@@ -750,6 +836,17 @@ final class Page
     public function evaluate(string $pageFunction, mixed $arg = null): mixed
     {
         return $this->trace('Frame', 'evaluateExpression', ['expression' => $pageFunction], fn (): mixed => $this->evaluateInPage($pageFunction, $arg));
+    }
+
+    /** As `evaluate()` with an argument for the function, but the value stays in the page. */
+    public function evaluateHandle(string $pageFunction, mixed $arg = null): JSHandle
+    {
+        return $this->trace('Frame', 'evaluateExpressionHandle', ['expression' => $pageFunction], function () use ($pageFunction, $arg): JSHandle {
+            $guid = $this->frame->handle(Script::evaluation($pageFunction, JavaScriptSerializer::literal($arg), '{ value }'));
+            $primitive = $this->frame->callOn($guid, sprintf('function () { return Object(this.value) === this.value ? null : %s; }', sprintf(Script::SERIALIZE, 'this.value')));
+
+            return new JSHandle($this, $guid, is_string($primitive) ? $primitive : null);
+        });
     }
 
     public function setViewportSize(int $width, int $height): self
@@ -983,33 +1080,28 @@ final class Page
     /** The value of `evaluate()`. */
     private function evaluateInPage(string $pageFunction, mixed $arg): mixed
     {
-        $code = trim($pageFunction);
+        return Script::value($this->frame->evaluateRaw(Script::evaluation($pageFunction, JavaScriptSerializer::literal($arg), sprintf(Script::SERIALIZE, 'value'))), $this->frame->url());
+    }
 
-        if (preg_match('/^(async)?\s*function(\s|\()/', $code) === 1) {
-            $code = '('.$code.')';
-        }
+    /**
+     * Repeats the check, which waits in the page, until it gives true. A navigation starts it again
+     * in the new document, as in Playwright.
+     *
+     * @param  Closure(int): mixed  $check  gets the milliseconds left, so the wait ends at the timeout that it names
+     */
+    private function poll(string $what, Closure $check): void
+    {
+        $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
 
-        $serialized = $this->frame->evaluateRaw(sprintf(
-            "(async () => {\nlet value = globalThis.eval(%s);\nif (typeof value === 'function') value = await value(%s);\nreturn (%s)(await value);\n})()",
-            json_encode($code, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-            JavaScriptSerializer::literal($arg),
-            JavaScriptSerializer::SERIALIZE,
-        ));
+        $this->waitFor($what, static function () use ($check, $deadline): bool {
+            $left = max(1, (int) ceil(($deadline - hrtime(true)) / 1_000_000));
 
-        // The value comes as JSON in a string, where its objects cost what the answer did not.
-        $why = is_string($serialized) ? Memory::unfit($serialized) : null;
-
-        if ($why !== null) {
-            throw new LimitException(sprintf('The value of the script on %s %s', $this->frame->url(), $why));
-        }
-
-        try {
-            $value = is_string($serialized) ? json_decode(Json::wellFormed($serialized), true, 100_000, JSON_THROW_ON_ERROR) : null;
-        } catch (JsonException $jsonException) {
-            throw new BrowserException(sprintf('The value of the script on %s is not valid JSON: %s', $this->frame->url(), $jsonException->getMessage()), previous: $jsonException);
-        }
-
-        return JavaScriptSerializer::parse($value);
+            try {
+                return Playwright::usingTimeout($left, static fn (): mixed => $check($left)) === true;
+            } catch (BrowserException $browserException) {
+                return preg_match('/Inspected target navigated or closed|Execution context was destroyed/', $browserException->getMessage()) === 1 ? false : throw $browserException;
+            }
+        }, $deadline);
     }
 
     /**

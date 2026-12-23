@@ -29,7 +29,7 @@ use Throwable;
  * screencast and snapshots: the calls, the groups, the log, the console, the events, the frames,
  * the DOM of each frame around each call, and the requests.
  *
- * @internal
+ * Public API are the methods that `Tracing` of pest-plugin-browser 5.3.0 has.
  */
 final class Tracing
 {

@@ -16,16 +16,6 @@ use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 use SorgeIt\PestPluginBrowserCdp\Support\Url;
 
 /**
- * The methods of the objects that `page()` and `browser()` of pest-plugin-browser 5.x return and
- * that the class of the same name here does not have.
- */
-const MISSING_PAGE_METHODS = [
-    // They need the guid of an object in the Node server, which this package does not have.
-    'Playwright\Artifact::contents',
-    'Playwright\BrowserFactory::prelaunch',
-];
-
-/**
  * The public methods of the class of this name here, static ones as `static name`, as the API
  * locks of pest-plugin-browser write them.
  *
@@ -52,12 +42,14 @@ it('names the section Scope of the README in the message of a usage out of scope
 
 it('marks each class @internal but the public ones of pest-plugin-browser and the settings and the contract of this package', function (): void {
     // As pest-plugin-browser 4.3.1, whose `Api` classes, `Enums\City` and `Support\Selector` are
-    // not internal, and 5.3.0, whose `Contracts\HttpServer` is not.
+    // not internal, and 5.3.0, whose `Contracts\HttpServer` is not; also the classes behind `page()`
+    // and `browser()`, whose methods the README names as public.
     $public = [
         'Api\ArrayablePendingAwaitablePage', 'Api\AwaitableWebpage', 'Api\From', 'Api\Livewire', 'Api\On',
         'Api\PendingAwaitablePage', 'Api\TestableLivewire', 'Api\Webpage', 'Enums\City', 'Support\Selector',
         'Contracts\HttpServer', 'Chromium', 'Limits', 'Profiles\Flag', 'Profiles\Minimal', 'Profiles\Profile',
-        'Contracts\InProcessServer',
+        'Contracts\InProcessServer', 'Playwright\Browser', 'Playwright\BrowserFactory', 'Playwright\Context',
+        'Playwright\Element', 'Playwright\JSHandle', 'Playwright\Locator', 'Playwright\Page', 'Playwright\Tracing',
     ];
     $unmarked = [];
     $scripts = [];
@@ -207,7 +199,7 @@ it('opens a full URL as given and a host without a scheme with https, as pest-pl
         ->and(Url::from('example.org/a'))->toBe('https://example.org/a');
 });
 
-it('has each method that the API lock of 5.x holds for the objects of page() and browser(), but the ones listed as missing', function (): void {
+it('has each method that the API lock of 5.x holds for the objects of page() and browser(), but the two that need the Node server', function (): void {
     $locked = apiLock(5)[3];
     $missing = [];
 
@@ -224,11 +216,7 @@ it('has each method that the API lock of 5.x holds for the objects of page() and
         }
     }
 
-    $listed = MISSING_PAGE_METHODS;
-    sort($missing);
-    sort($listed);
-
-    expect($missing)->toBe($listed);
+    expect($missing)->toBe(['Playwright\Artifact::contents', 'Playwright\BrowserFactory::prelaunch']);
 });
 
 it('has each method that the API locks hold for the classes of the API, but those out of scope, as the README says', function (): void {

@@ -31,7 +31,7 @@ use Throwable;
  * A browser context of CDP: its own cookies, storage and cache, as a context of Playwright. Each
  * page, frame of another site and worker gets the state of the options of `ContextOptions`.
  *
- * @internal
+ * Public API are the methods that `Context` of pest-plugin-browser 5.3.0 has.
  */
 final class Context
 {

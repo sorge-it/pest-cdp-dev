@@ -16,7 +16,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
  * page changes. An action fails once the element left the page, and each call but `boundingBox()`
  * once its document is gone.
  *
- * @internal
+ * Public API are the methods that `Element` of pest-plugin-browser 5.3.0 has.
  */
 final readonly class Element
 {

@@ -468,15 +468,16 @@ The table below decides each behavior it names. This question decides any other:
 | A pest-plugin-browser test runs here unchanged, for each method of the [pest-plugin-browser API](#pest-plugin-browser-api) that is not out of scope, within the limits that the [rules for tests](#rules-for-tests) and the [differences on purpose](#differences-on-purpose) name | in |
 | With Laravel and without `httpServer()`, the page sees the app of the test: `actingAs()`, fakes and `RefreshDatabase`. The test process serves it, as the original does. A server of `httpServer()` takes the place of the app server, even with Laravel; without Laravel and without `httpServer()`, there is no app server. | in |
 | `Configuration::httpServer()` with a server of your own, in a process of its own or in the test process on `sorge-it/http-server`, as [app server](#app-server) says | in |
+| Each method of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()`, as the API locks list them, except those in the row of `prelaunch()` below | in |
 | Each problem of the original in the rule tables of [how it works](#how-it-works) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
 | The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`, with its own environment variables, such as `CDP_BROWSER_PATH` and `CDP_BROWSER_LOCK_TIMEOUT`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
-| A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `inFirefox()` and `inSafari()`. | out |
+| A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `inFirefox()` and `inSafari()`. The classes of the objects behind `page()` and `browser()` have more public methods than the original: they serve the package itself. | out |
 | A Laravel binding: a service provider, a config file or package discovery. `tests/Pest.php` sets everything. | out |
 | A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes a server of your own | out |
 | A server of your own in the test process on amphp, such as one built like the `LaravelHttpServer` of 5.3.0: the package runs no Revolt event loop, so such a server answers no request | out |
-| The methods of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()` or `Playwright::browser()->launch()`: the [pest-plugin-browser API](#pest-plugin-browser-api) does not name their classes, although the API locks list them. A method that is missing here fails with PHP's `Call to undefined method`. The methods that are there are `@internal` and can change in any release. | out |
+| `BrowserFactory::prelaunch()` and `Artifact::contents()`: both need the id of an object in the Node server. Also `keyDown()` and `keyUp()` of an object other than a page, which fail in the original too. A call fails with PHP's `Call to undefined method`. | out |
 | `Playwright\Client`: this package has no Node server and no client for its protocol. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
 | `Execution`, `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that loads one fails with `Class … not found`, and a `catch` of one catches nothing. | out |
 | The option `clientCertificates` of `visit()`: Playwright sends the requests through a TLS proxy of its own in Node. A list with a certificate throws a `NotImplementedException` that names this section; an empty list sends nothing, as in Playwright. | out |
@@ -642,7 +643,9 @@ keep them.
 The API of pest-plugin-browser consists of the public methods of
 `Api\ArrayablePendingAwaitablePage`, `Api\AwaitableWebpage`, `Api\From`, `Api\Livewire`, `Api\On`,
 `Api\PendingAwaitablePage`, `Api\TestableLivewire`, `Api\Webpage`, `Browsable`, `Configuration` and
-`Playwright\Playwright`, as the API locks hold them:
+`Playwright\Playwright`, and of the objects behind `page()` and `browser()`: `Playwright\Browser`,
+`Playwright\BrowserFactory`, `Playwright\Context`, `Playwright\Element`, `Playwright\JSHandle`,
+`Playwright\Locator`, `Playwright\Page` and `Playwright\Tracing`. The API locks hold them:
 [`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)
 for Pest 4 and
 [`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)
@@ -650,8 +653,8 @@ for Pest 5, each from the release that its first line names. The package has eac
 methods, except `Configuration::inFirefox()` and `inSafari()`, which are out of
 [scope](#scope): a call throws a `NotImplementedException` that names the section Scope. A test
 compares both locks with the classes of the package. On Pest 4, the package has each method of
-the lock for Pest 5 too. [Scope](#scope) names what else is out, such as the methods of the object
-that `page()` returns. Each method behaves as in the original 5.3.0, also on Pest 4, and each
+the lock for Pest 5 too. [Scope](#scope) names what else is out, such as
+`BrowserFactory::prelaunch()`. Each method behaves as in the original 5.3.0, also on Pest 4, and each
 layer below the API as the first of its [peers](#peers) with a rule for the case. Where the package
 differs, this README says so and gives the reason.
 
@@ -659,7 +662,19 @@ differs, this README says so and gives the reason.
 `visit()` returns a `PendingAwaitablePage`, or an `ArrayablePendingAwaitablePage` for a list. An
 action or an assertion on the page returns an `AwaitableWebpage`, which hands the call to
 `Webpage`; a read, such as `url()` or `text()`, returns its value. `press()` is `click()`, as in
-the original. [Rules for tests](#rules-for-tests) say how a selector is read,
+the original.
+
+`page()` gives the `Playwright\Page` behind a page, for what `Webpage` has no method for, such as a
+double click on one of several rows:
+
+```php
+$page = visit('/orders')->page();
+
+$page->getByRole('row')->filter(['hasText' => 'Open'])->first()->dblclick();
+$page->waitForURL('/orders/*');
+```
+
+[Rules for tests](#rules-for-tests) say how a selector is read,
 [selectors, actions and screenshots](#selectors-actions-and-screenshots) which methods take several
 matches, [differences on purpose](#differences-on-purpose) where the methods differ from 5.3.0, and
 [page context](#page-context) where the settings of a page differ.
@@ -722,7 +737,9 @@ package has, `Support\Selector`, `Enums\City`, the contracts `Contracts\HttpServ
 `Configuration`, `Playwright` and the other enums and the exceptions of that API carry
 `@internal`, as in 5.3.0.
 Where that API takes, returns or throws them, they are public as types; their methods are
-`@internal`. Everything else is `@internal` and can change in any release.
+`@internal`. Of the classes of the objects behind `page()` and `browser()`, the methods that the API
+locks list are public; their constructors and their other methods serve the package. Those, and
+everything else, can change in any release.
 
 ### Page context
 
@@ -899,6 +916,34 @@ header that is neither the server's own address nor a host of the test, and the 
   `networkidle`, or fails at the timeout. In 4.3.1 and 5.3.0 it returns at once:
   `Page::waitForLoadState()` builds the generator of its call and never runs it. Reason: a fault in
   the code of 4.3.1 and 5.3.0.
+- **`waitForURL()`** of `page()` returns when the page is at the URL and has loaded, or fails at the
+  timeout. In 5.3.0 it returns at once, for the reason above, so a test passes there whose page
+  never reaches the URL. Reason: a fault in the code of 5.3.0. The URL is a glob of Playwright, such
+  as `/orders/*`. Without the option `baseURL`, a path starts at the host of the page, as the path of
+  `navigate()` does; write a host with other letters than ASCII in its `xn--` form. Reason: a simpler
+  build, without `ext-intl`.
+- **Combined locators.** `filter()`, `filterBySelector()`, `and()` and `or()` of a locator work after
+  each kind of selector and with any text, as in Playwright. 5.3.0 appends CSS to the selector, so
+  they fail after `getByRole()`, and with a `"` in the text. Reason: a fault in the code of 5.3.0.
+- **Arguments of `page()` calls.** An option with the name of an argument, such as `value` in the
+  options of `fill()`, does not replace the argument, as it does in 5.3.0. `evaluateAll()` takes an
+  array whose keys are integers but not a list, which 5.3.0 refuses. Reason: a fault in the code of
+  5.3.0.
+- **Errors of `page()` calls.** A call on `page()`, or on an object that it gives, throws a
+  `RuntimeException` of this package, such as `TimeoutException`. 5.3.0 throws the
+  `ExpectationFailedException` of PHPUnit, also for a call that asserts nothing. Reason: to name the
+  cause of a failure.
+- **`isClosed()`** of a page, a context or the browser is also true when a page closed itself, when
+  its context or its browser closed, or when the browser ended. In 5.3.0 only `close()` of the
+  object itself sets it. After `close()` of the browser, the next `visit()` starts another one; in
+  5.3.0 each later `visit()` fails. Reason: a fault in the code of 5.3.0.
+- **`JSHandle::toString()`** gives an array or an object as JSON, where 5.3.0 gives `Array` and a
+  warning. Reason: a fault in the code of 5.3.0.
+- **`highlight()`** of a locator names the selector and ends with the document. Playwright writes a
+  JavaScript locator into the label and draws the highlight again each second, also after a
+  navigation. Reason: a simpler build.
+- **`boundingBox()`** of an element in a frame of another site counts the border and the padding of
+  the `iframe`, which Playwright leaves out. Reason: a fault in the code of Playwright.
 - **`Playwright::forget()`** ends the browser of the worker at once, and the next `visit()` starts a
   new one. In 5.3.0 the browser belongs to the Node server, which keeps it running. Reason: a known
   problem, processes that stay ([browser process](#browser-process)).
@@ -928,7 +973,8 @@ header that is neither the server's own address nor a host of the test, and the 
   4.3.1 and 5.3.0 read the first 100, where their `Locator::count()` stops
   ([`count()` of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/src/Playwright/Locator.php),
   [`count()` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Locator.php)),
-  and fail with `found 100`. Reason: a fault in the code of 4.3.1 and 5.3.0.
+  and fail with `found 100`. `all()`, `allInnerTexts()` and `allTextContents()` of a locator also
+  give every match, where 5.3.0 stops there too. Reason: a fault in the code of 4.3.1 and 5.3.0.
 - **Accessibility in frames.** `assertNoAccessibilityIssues()` also finds the violations of a
   cross-origin frame: each axe-core that the package loads takes the answers of every origin, and a
   page with its own `window.axe` keeps its settings. 5.3.0 loads axe-core into such a frame too, but
@@ -1213,7 +1259,7 @@ is that the package speaks CDP over a pipe without Node, or solves a known probl
 | C1 | The package speaks CDP to the browser of the version that `.chrome-version` pins, or to the system's browser that `CDP_BROWSER_CHROME` names; there is no server in between whose protocol changes between minor versions. 5.0.1 follows Playwright 1.62 for the case of Pest #1835. | Chrome | [Playwright #16129](https://github.com/microsoft/playwright/issues/16129), [Playwright #42046](https://github.com/microsoft/playwright/issues/42046), [Pest #1835](https://github.com/pestphp/pest/issues/1835), [Pest #1448](https://github.com/pestphp/pest/issues/1448) |
 | C2 | A response goes to the call with its ID; a response that comes after the timeout of its call is dropped, as in 5.3.0 (#247). | Playwright | [pest-plugin-browser #247](https://github.com/pestphp/pest-plugin-browser/pull/247), [pest-plugin-browser #262](https://github.com/pestphp/pest-plugin-browser/pull/262), [pest-plugin-browser #284](https://github.com/pestphp/pest-plugin-browser/pull/284), [Pest #1910](https://github.com/pestphp/pest/issues/1910) |
 | C3 | A navigation waits for the load of its own document, not for the end of one the page made before, as in 5.3.0. | Playwright | [pest-plugin-browser #266](https://github.com/pestphp/pest-plugin-browser/pull/266) |
-| C4 | A wait waits for its state, such as `networkidle`, from the events of the page; `Page::waitForFunction()` and `Page::waitForURL()`, methods of the object that `page()` returns, are out of [scope](#scope). 5.3.0 makes `Page::waitForFunction()` wait (#333); its `waitForEvent()` and `waitForURL()` still return at once, as in 5.2.0. | Playwright | [pest-plugin-browser #273](https://github.com/pestphp/pest-plugin-browser/pull/273), [pest-plugin-browser #256](https://github.com/pestphp/pest-plugin-browser/pull/256), [pest-plugin-browser #333](https://github.com/pestphp/pest-plugin-browser/pull/333) |
+| C4 | A wait waits for its state, such as `networkidle`, from the events of the page, also in `waitForURL()` and `waitForFunction()` of `page()`. 5.3.0 makes `Page::waitForFunction()` wait (#333); its `waitForEvent()` and `waitForURL()` still return at once, as in 5.2.0. | Playwright | [pest-plugin-browser #273](https://github.com/pestphp/pest-plugin-browser/pull/273), [pest-plugin-browser #256](https://github.com/pestphp/pest-plugin-browser/pull/256), [pest-plugin-browser #333](https://github.com/pestphp/pest-plugin-browser/pull/333) |
 | C5 | A call or a wait fails at once, without spinning, when the browser ends or the pipe closes. 5.3.0 fails a call when the connection to the Node server closes, and connects again for the next test (#319). | Playwright | [pest-plugin-browser #277](https://github.com/pestphp/pest-plugin-browser/pull/277), [pest-plugin-browser #282](https://github.com/pestphp/pest-plugin-browser/pull/282), [pest-plugin-browser #319](https://github.com/pestphp/pest-plugin-browser/pull/319), [Playwright #43200](https://github.com/microsoft/playwright/issues/43200) |
 | C6 | A call that gets no response fails at its timeout and names the page. | Playwright | [pest-plugin-browser #301](https://github.com/pestphp/pest-plugin-browser/pull/301), [Pest #1855](https://github.com/pestphp/pest/issues/1855) |
 | C7 | One browser serves the tests of a worker, with a new context for each page; the context closes after the test. The script in each page carries no axe-core; `assertNoAccessibilityIssues()` loads it, as in 5.3.0. | Playwright | [pest-plugin-browser #290](https://github.com/pestphp/pest-plugin-browser/pull/290), [Pest #1480](https://github.com/pestphp/pest/issues/1480), [Playwright #6319](https://github.com/microsoft/playwright/issues/6319) |

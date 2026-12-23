@@ -17,7 +17,7 @@ use SorgeIt\PestPluginBrowserCdp\Support\JavaScriptSerializer;
  * A value that stays in the page, as `evaluateHandle()` gives it. Once its document is gone, only
  * `jsonValue()` and `toString()` of a primitive still answer; after `dispose()`, each call fails.
  *
- * @internal
+ * Public API are the methods that `JSHandle` of pest-plugin-browser 5.3.0 has.
  */
 final class JSHandle
 {

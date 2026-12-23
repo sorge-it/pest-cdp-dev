@@ -13,7 +13,7 @@ use WeakMap;
  * The browser of this worker, as `BrowserFactory::launch()` and `Context::browser()` give it in
  * pest-plugin-browser. After its end, `launch()` gives another one.
  *
- * @internal
+ * Public API are the methods that `Browser` of pest-plugin-browser 5.3.0 has.
  */
 final class Browser
 {

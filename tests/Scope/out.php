@@ -17,8 +17,6 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\BrowserFactory;
 use SorgeIt\PestPluginBrowserCdp\Playwright\ContextOptions;
-use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
-use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Plugin;
 use SorgeIt\PestPluginBrowserCdp\Profiles\Minimal;
@@ -163,20 +161,20 @@ return [
         ],
     ],
     [
-        // A method of the original's `Page`, `Locator` or `BrowserFactory` that is missing here is
-        // not built later: nothing hands an unknown call on, and the factory takes no guid of Node.
-        'row' => 'The methods of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return',
-        'finds' => static fn (): array => [
-            ...new ReflectionClass(Page::class)->hasMethod('__call') ? ['Playwright\Page::__call()'] : [],
-            ...new ReflectionClass(Locator::class)->hasMethod('__call') ? ['Playwright\Locator::__call()'] : [],
-            ...array_map(
-                static fn (string $method): string => "Playwright\\BrowserFactory::{$method}()",
-                array_values(array_intersect(['__call', 'prelaunch'], array_map(
-                    static fn (ReflectionMethod $method): string => $method->getName(),
-                    new ReflectionClass(BrowserFactory::class)->getMethods(ReflectionMethod::IS_PUBLIC),
-                ))),
-            ),
-        ],
+        'row' => '`BrowserFactory::prelaunch()` and `Artifact::contents()`',
+        'finds' => static function (): array {
+            $found = [];
+
+            foreach (['Artifact', 'Browser', 'BrowserFactory', 'Context', 'Element', 'InitScript', 'JSHandle', 'Locator', 'Page', 'Tracing'] as $class) {
+                foreach (['__call', 'prelaunch', 'contents', ...$class === 'Page' ? [] : ['keyDown', 'keyUp']] as $method) {
+                    if (method_exists('SorgeIt\\PestPluginBrowserCdp\\Playwright\\'.$class, $method)) {
+                        $found[] = "Playwright\\{$class}::{$method}()";
+                    }
+                }
+            }
+
+            return $found;
+        },
     ],
     [
         'row' => '`Playwright\Client`',

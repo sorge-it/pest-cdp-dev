@@ -44,7 +44,7 @@ use UnexpectedValueException;
  * frame, or to the frame of `inFrame()`; the keyboard, the mouse, the screenshot, the viewport, the
  * history and the reports belong to the tab, as to the `Page` of Playwright.
  *
- * @internal
+ * Public API are the methods that `Page` of pest-plugin-browser 5.3.0 has.
  */
 final class Page
 {

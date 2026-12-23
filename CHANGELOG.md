@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The methods of the objects that `page()` and `Playwright::browser()` return, as in
+  pest-plugin-browser 5.3.0, are public API of this package:
+  - `Page`: `getByRole()` and the other `getBy…()` methods, `querySelector()`, `querySelectorAll()`,
+    `setContent()`, `textContent()`, `viewportSize()`, `keyDown()`, `keyUp()`, `evaluateHandle()`,
+    `waitForSelector()`, `waitForFunction()`, `waitForURL()`, `close()` and `isClosed()`.
+  - `Locator`: the `getBy…()` methods, `filter()`, `and()`, `or()`, `first()`, `last()`, `nth()`,
+    `all()` and `frameLocator()`, the reads such as `allInnerTexts()`, `boundingBox()` and
+    `isEditable()`, the actions such as `dblclick()`, `tap()`, `focus()` and `highlight()`,
+    `screenshot()`, and the waits `waitFor()`, `waitForState()` and `waitForElementState()`.
+  - `Element` and `JSHandle`: all methods.
+  - `BrowserFactory::launch()` and the `Playwright\Browser` that it gives, `Context::browser()`,
+    `exposeBinding()` and `isClosed()`, and `Tracing::start()` and `isRecording()`.
+- [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
+  names where these methods differ from 5.3.0. `BrowserFactory::prelaunch()` and
+  `Artifact::contents()` are out of
+  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
+
+### Changed
+
+- The methods of `Page`, `Locator`, `Context` and `Tracing` that the package already had take the
+  parameters of 5.3.0 and give its return types, such as the `$options` of `Locator::click()` and
+  `fill()`, the `$arg` of `Page::evaluate()`, and `Locator::contentFrame()`, which gives the object
+  with the `guid`.
+
+### Fixed
+
+- `click()` of a button with an icon that turns without end no longer waits until the timeout.
+- An `option` or an `optgroup` inside a `label` is checked itself, not the field of the label, as in
+  Playwright.
+
 ## 0.2.2 - 2026-12-21
 
 ### Added

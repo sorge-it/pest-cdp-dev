@@ -1,38 +1,60 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 - 2026-12-23
+
+The package has the API of pest-plugin-browser 5.3.0 within its
+[scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). The objects behind `page()` and
+`Playwright::browser()` were internal in 0.2; now each of their methods that 5.3.0 also has is
+public API, so a test can call `visit('/orders')->page()->getByRole('row')->first()->dblclick()`. Only
+these methods of the objects are out of scope: `BrowserFactory::prelaunch()`,
+`Artifact::contents()`, and `keyDown()` and `keyUp()` of an object other than a page.
+
+To update from 0.2, run `composer require --dev sorge-it/pest-plugin-browser-cdp:^1.0`: the
+constraint `^0.2` does not allow this release.
 
 ### Added
 
-- The methods of the objects that `page()` and `Playwright::browser()` return, as in
-  pest-plugin-browser 5.3.0, are public API of this package:
+- The methods and classes behind `page()` and `Playwright::browser()`, as in pest-plugin-browser
+  5.3.0, such as:
   - `Page`: `getByRole()` and the other `getBy…()` methods, `querySelector()`, `querySelectorAll()`,
     `setContent()`, `textContent()`, `viewportSize()`, `keyDown()`, `keyUp()`, `evaluateHandle()`,
     `waitForSelector()`, `waitForFunction()`, `waitForURL()`, `close()` and `isClosed()`.
-  - `Locator`: the `getBy…()` methods, `filter()`, `and()`, `or()`, `first()`, `last()`, `nth()`,
-    `all()` and `frameLocator()`, the reads such as `allInnerTexts()`, `boundingBox()` and
+  - `Locator`: `locator()`, the `getBy…()` methods, `filter()`, `and()`, `or()`, `first()`, `last()`,
+    `nth()`, `all()` and `frameLocator()`, the reads such as `allInnerTexts()`, `boundingBox()` and
     `isEditable()`, the actions such as `dblclick()`, `tap()`, `focus()` and `highlight()`,
     `screenshot()`, and the waits `waitFor()`, `waitForState()` and `waitForElementState()`.
-  - `Element` and `JSHandle`: all methods.
-  - `BrowserFactory::launch()` and the `Playwright\Browser` that it gives, `Context::browser()`,
-    `exposeBinding()` and `isClosed()`, and `Tracing::start()` and `isRecording()`.
+  - The new classes `Element` and `JSHandle`.
+  - `BrowserFactory::launch()` and the new class `Playwright\Browser` that it returns,
+    `Context::browser()`, `exposeBinding()` and `isClosed()`, and `Tracing::isRecording()`.
+- `BrowserAlreadyClosedException`, which `Browser::newContext()` throws after the end of its browser.
 - [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-  names where these methods differ from 5.3.0. `BrowserFactory::prelaunch()` and
-  `Artifact::contents()` are out of
-  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
+  names where these methods differ from 5.3.0. For example, `waitForURL()` waits until the page is
+  at the URL and has loaded, or fails, at the latest at the timeout; in 5.3.0 it returns at once.
 
 ### Changed
 
-- The methods of `Page`, `Locator`, `Context` and `Tracing` that the package already had take the
-  parameters of 5.3.0 and give its return types, such as the `$options` of `Locator::click()` and
-  `fill()`, the `$arg` of `Page::evaluate()`, and `Locator::contentFrame()`, which gives the object
-  with the `guid`.
+- The existing methods of `Page`, `Locator`, `Context` and `Tracing` now have the parameters and
+  return types of 5.3.0, such as the `$options` of `Locator::click()` and `fill()`, the `$arg` of
+  `Page::evaluate()`, and the object with the `guid` that `Locator::contentFrame()` returns.
+- `withinFrame()` enters only an `iframe` or a `frame`, as in 5.3.0: the one of its selector, or the
+  one `iframe` in that element. It fails for an element with several, such as `body`, where 0.2
+  could take the first one, and for an `object`, an `embed` or `html`.
+- `goto()` of `page()` resolves a relative URL against the option `baseURL` of `visit()`. Without
+  that option, it adds `http://` to a URL that starts with `localhost` or `127.0.0.1`. Both are as in
+  Playwright.
+- `screenshot()` and `assertScreenshotMatches()` also stop the animations in open shadow roots and
+  those that start while the screenshot is taken, as in Playwright. A snapshot of a page with such an
+  animation can differ.
 
 ### Fixed
 
-- `click()` of a button with an icon that turns without end no longer waits until the timeout.
-- An `option` or an `optgroup` inside a `label` is checked itself, not the field of the label, as in
-  Playwright.
+- An action such as `click()` on an endlessly spinning icon inside a button no longer waits until the
+  timeout: the button must be stable, not the icon.
+- For an `option` or an `optgroup` inside a `label`, `assertEnabled()`, `assertDisabled()` and the
+  other state checks read the element itself, not the field of the label, as in Playwright.
+- `screenshot()` and `assertScreenshotMatches()` no longer fail on a page with an animation whose
+  `playbackRate` is 0.
+- A screenshot beyond the viewport no longer turns off touch emulation.
 
 ## 0.2.2 - 2026-12-21
 

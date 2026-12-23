@@ -457,6 +457,16 @@ it('waits with waitForURL() until the page is at the URL and has loaded, also at
     expect($page->url())->toBe(site().'/slow.php?step=2');
 });
 
+it('opens a row with a double click and waits for its URL, as the README shows it', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $page->setContent('<table><tr><td>Paid</td></tr><tr ondblclick="location.href = \'/second.html\'"><td>Open</td></tr><tr><td>Open</td></tr></table>');
+
+    $page->getByRole('row')->filter(['hasText' => 'Open'])->first()->dblclick();
+    $page->waitForURL('/second.*');
+
+    expect($page->url())->toBe(site().'/second.html');
+});
+
 it('names the URL that waitForURL() did not reach, and starts a relative one at the option baseURL', function (): void {
     $page = opened(site().'/index.html')->page();
     $based = opened(site().'/index.html', ['baseURL' => 'http://example.test/'])->page();
@@ -510,6 +520,39 @@ it('turns the domain Network on for waitForURL(), and off again unless the conte
     'with extra headers' => [[['name' => 'X-Extra', 'value' => 'one']], ['Network.enable']],
 ]);
 
+it('opens a relative URL with goto() at the option baseURL, as Playwright does', function (): void {
+    $page = opened(site().'/index.html', ['baseURL' => site().'/shop/'])->page();
+    $other = opened(site().'/index.html')->page();
+
+    expect($page->goto('/second.html')->url())->toBe(site().'/second.html')
+        ->and($page->goto('../index.html?page=2')->url())->toBe(site().'/index.html?page=2')
+        ->and($page->goto(site().'/second.html')->url())->toBe(site().'/second.html')
+        ->and(fn (): mixed => $other->goto('/second.html'))->toThrow(BrowserException::class, 'invalid URL')
+        ->and($other->goto(substr(site(), strlen('http://')).'/second.html')->url())->toBe(site().'/second.html');
+});
+
+it('starts a relative URL of goto() at a base URL', function (string $url, string $expected, string $base = 'http://app.test/shop/cart?page=1#top'): void {
+    expect(UrlGlob::absolute($url, $base))->toBe($expected);
+})->with([
+    'a full URL' => ['https://b.test/a', 'https://b.test/a'],
+    'about:blank' => ['about:blank', 'about:blank'],
+    'data: in upper case' => ['DATA:text/html,a', 'DATA:text/html,a'],
+    'a path' => ['/cart', 'http://app.test/cart'],
+    'a path without a slash' => ['items', 'http://app.test/shop/items'],
+    'a path without a slash at an origin' => ['items', 'http://app.test/items', 'http://app.test'],
+    'a path with a URL in its query' => ['login?to=http://b.test/', 'http://app.test/shop/login?to=http://b.test/'],
+    'a host without a scheme' => ['//b.test/a', 'http://b.test/a'],
+    'a query' => ['?page=2', 'http://app.test/shop/cart?page=2'],
+    'a fragment' => ['#end', 'http://app.test/shop/cart?page=1#end'],
+    'the empty string' => ['', 'http://app.test/shop/cart?page=1'],
+    'a base without an origin' => ['/cart', '/cart', 'about:blank'],
+    'no base' => ['/cart', '/cart', ''],
+    'localhost with a port' => ['localhost:8000/a', 'http://localhost:8000/a'],
+    'localhost without a base' => ['localhost/a', 'http://localhost/a', ''],
+    '127.0.0.1 on a base, where it is a path' => ['127.0.0.1:8000/a', 'http://app.test/shop/127.0.0.1:8000/a'],
+    '127.0.0.1 without a base' => ['127.0.0.1:8000/a', 'http://127.0.0.1:8000/a', ''],
+]);
+
 it('matches a URL with the glob of waitForURL(), as Playwright does', function (string $glob, string $url, bool $matches, string $base = 'http://app.test/shop/cart?page=1#top'): void {
     expect(new UrlGlob($glob, $base)->matches($url))->toBe($matches);
 })->with([
@@ -522,6 +565,7 @@ it('matches a URL with the glob of waitForURL(), as Playwright does', function (
     'a path' => ['/cart', 'http://app.test/cart', true],
     'a path without a slash' => ['items', 'http://app.test/shop/items', true],
     'a path without a slash at an origin' => ['items', 'http://app.test/items', true, 'http://app.test'],
+    'a host without a scheme' => ['//b.test/a', 'http://b.test/a', true],
     'a query' => ['?page=2', 'http://app.test/shop/cart?page=2', true],
     'a fragment' => ['#end', 'http://app.test/shop/cart?page=1#end', true],
     'a path with a URL in its query' => ['login?to=http://b.test/', 'http://app.test/shop/login?to=http://b.test/', true],

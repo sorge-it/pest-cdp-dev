@@ -104,14 +104,18 @@ it('writes a large message to a browser that reads all of it', function (): void
 it('closes a context at once when the browser has ended', function (): void {
     $context = Context::create($this->chrome, []);
     $context->newPage();
+
+    $open = $context->isClosed();
     posix_kill($this->chrome->pid(), 9);
     usleep(300_000);
+    $ended = $context->isClosed();
     $start = hrtime(true);
     $cpu = cpu();
 
     $context->close();
 
-    expect((hrtime(true) - $start) / 1e6)->toBeLessThan(2_000)
+    expect([$open, $ended])->toBe([false, true])
+        ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(2_000)
         ->and(cpu() - $cpu)->toBeLessThan(0.3);
 });
 

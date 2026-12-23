@@ -1,14 +1,15 @@
 {
     "$schema": "https://context7.com/schema/context7.json",
     "projectTitle": "pest-plugin-browser-cdp",
-    "description": "Pest browser tests without Node or Playwright: PHP drives Chrome over the Chrome DevTools Protocol, with the API of pest-plugin-browser.",
+    "description": "Pest browser tests without Node or Playwright: PHP drives Chrome or Chromium over the Chrome DevTools Protocol, with the API of pest-plugin-browser.",
     "folders": [],
     "excludeFolders": [".github", "demo", "docker", "resources", "tests", "vendor"],
     "excludeFiles": ["CHANGELOG.md", "THIRD-PARTY-NOTICES.md"],
     "rules": [
         "Install with composer require --dev sorge-it/pest-plugin-browser-cdp; it replaces pestphp/pest-plugin-browser, so remove that package first. No Node and no Playwright are needed.",
+        "Before the first run: on Linux, run vendor/bin/cdp-browser deps as root. Then pin and install the browser with vendor/bin/cdp-browser pin <version>, a version of Chrome for Testing, and vendor/bin/cdp-browser install. Commit the file .chrome-version.",
         "Write tests with the API of pest-plugin-browser: visit(), click(), fill(), assertSee() and the other methods of Pest\\Browser; the namespaces stay the same.",
         "With Laravel, visit() takes a path and the page sees the test's RefreshDatabase transaction, actingAs() user and fakes. Without Laravel, give visit() a full URL, or give the package a server of your own with pest()->browser()->httpServer().",
-        "Set the browser in tests/Pest.php with pest()->browser(), such as timeout() or withHost(); the README lists each setting."
+        "Configure the browser in tests/Pest.php with pest()->browser(), for example with timeout() or withHost()."
     ]
 }

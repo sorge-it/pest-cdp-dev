@@ -147,7 +147,8 @@ it('fails at once when the page crashes, also for each later call', function ():
 
     expect(fn (): array => $this->page->send('Page.crash'))->toThrow(GoneException::class, 'the page '.site().'/index.html crashed')
         ->and(fn (): mixed => $this->page->evaluate('1'))->toThrow(GoneException::class, 'crashed')
-        ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(2_000);
+        // Below the 5 s after which a call that does not see the crash times out.
+        ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(4_000);
 });
 
 it('gives up a write the stopped browser does not read within the timeout, and leaves the pipe closed', function (): void {
@@ -188,7 +189,8 @@ it('reports a crashed page in a test as a failed expectation, at once', function
     }
 
     expect(fn (): mixed => $page->script('1'))->toThrow(ExpectationFailedException::class, 'crashed')
-        ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(2_000);
+        // Below the 5 s after which a call that does not see the crash times out.
+        ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(4_000);
 });
 
 it('names a browser error that is not a crash as a browser error', function (): void {

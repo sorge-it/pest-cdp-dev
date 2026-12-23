@@ -120,6 +120,29 @@ function opened(string $url, array $options = []): PendingAwaitablePage
 }
 
 /**
+ * The messages of the deprecations that the call reports.
+ *
+ * @return list<string>
+ */
+function deprecations(Closure $call): array
+{
+    $messages = [];
+    set_error_handler(static function (int $level, string $message) use (&$messages): bool {
+        $messages[] = $message;
+
+        return true;
+    }, E_DEPRECATED | E_USER_DEPRECATED);
+
+    try {
+        $call();
+    } finally {
+        restore_error_handler();
+    }
+
+    return $messages;
+}
+
+/**
  * `frames.html`, open, with the frame of another site in its own process, as under site isolation.
  * The scale factor is 1: Chrome lays out such a frame at half its size under a factor of 2.
  */

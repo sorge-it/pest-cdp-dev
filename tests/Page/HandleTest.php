@@ -15,7 +15,7 @@ use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
  */
 function elementOf(Page $page, string $selector): Element
 {
-    $element = $page->querySelector($selector);
+    $element = $page->locator($selector)->elementHandle();
     assert($element instanceof Element);
 
     return $element;
@@ -52,11 +52,22 @@ it('gives the element of a selector at once, null without a match, and stays on 
 
     expect($plain->textContent())->toBe('Changed')
         ->and($page->locator('#plain')->elementHandle()?->textContent())->toBe('Another')
-        ->and($page->querySelector('#missing'))->toBeNull()
         ->and($page->locator('#missing')->elementHandle())->toBeNull()
-        ->and(fn (): ?Element => $page->querySelector('.field'))
+        ->and(fn (): ?Element => $page->locator('.field')->elementHandle())
         ->toThrow(BrowserException::class, 'The selector `.field` matches 2 elements on '.site().'/states.html; a strict locator needs one.')
-        ->and($page->unstrict(static fn (Page $page): ?Element => $page->querySelector('.field')))->toBeInstanceOf(Element::class);
+        ->and($page->unstrict(static fn (Page $page): ?Element => $page->locator('.field')->elementHandle()))->toBeInstanceOf(Element::class);
+});
+
+it('gives the element of querySelector() with the deprecation of 5.3.0', function (): void {
+    $page = opened(site().'/states.html')->page();
+    $texts = [];
+    $deprecations = deprecations(function () use ($page, &$texts): void {
+        $texts = [$page->querySelector('#plain')?->textContent(), $page->querySelector('#missing')];
+    });
+    $message = 'Method '.Page::class.'::querySelector() is deprecated, Use locator($selector)->elementHandle() instead for Element compatibility, or use locator($selector) for Locator-first approach';
+
+    expect($texts)->toBe([$page->locator('#plain')->textContent(), null])
+        ->and($deprecations)->toBe([$message, $message]);
 });
 
 it('gives each element of a selector in the order of the document, and an empty array without a match', function (): void {
@@ -211,7 +222,7 @@ it('waits for a state of an element', function (): void {
     $page->evaluate("setTimeout(() => document.getElementById('wait').remove(), 200)");
     $wait->waitForElementState('hidden');
 
-    expect($page->querySelector('#wait'))->toBeNull();
+    expect($page->locator('#wait')->elementHandle())->toBeNull();
 });
 
 it('takes an icon that turns in a still button as stable, for each action on it', function (): void {

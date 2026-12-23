@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Api;
 
 use BadMethodCallException;
+use Deprecated;
 use InvalidArgumentException;
 use Pest\Support\Shell;
 use PHPUnit\Framework\ExpectationFailedException;
@@ -548,6 +549,7 @@ final readonly class Webpage
     }
 
     /** As in pest-plugin-browser, the same as `assertSee()`: the repetition of each call waits. */
+    #[Deprecated(message: 'Use `assertSee` instead.')]
     public function waitForText(string|int|float $text): self
     {
         return $this->assertSee($text);

@@ -349,7 +349,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Leave out the settings of `pest()->browser()`, the options of `visit()` and the selector engines that [scope](#scope) marks `out` | The call throws a `NotImplementedException` that names the section Scope. |
 | Let Pest run `tests/Browser`, as step 5 of [installation](#installation) says | `vendor/bin/pest` passes and runs no browser test. |
 | With Laravel, let each browser test extend your `TestCase`, as step 5 says | The test fails before `visit('/dashboard')` or at the first call after it: the path needs the Laravel app of the test. |
-| Give each method of `visit()` with a selector, such as `click()`, the whole text of an element, `@name` for `data-testid` or `data-test`, an `id`, a `name`, or a Playwright selector that matches one element, such as CSS or `role=button[name="Save"]`. To take one of several matches, add `>> nth=N` to a Playwright selector, such as `role=button[name="Delete"] >> nth=1`. [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()` | A Playwright selector that matches two elements fails, and a substring of an element's text matches nothing. |
+| Give each method with a selector of the page that `visit()` returns, such as `click()`, the whole text of an element, `@name` for `data-testid` or `data-test`, an `id`, a `name`, or a Playwright selector that matches one element, such as CSS or `role=button[name="Save"]`. To take one of several matches, add `>> nth=N` to a Playwright selector, such as `role=button[name="Delete"] >> nth=1`. [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()` | A Playwright selector that matches two elements fails, and a substring of an element's text matches nothing. |
 | Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector that starts with `#`, `.` or `[` is a Playwright selector, such as CSS. So is one that holds one of `[ ] # > + ~ : * \| ^ , = ( )`, or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does. Write `text="Delete (3)"` for a text with one of these characters; it finds an element that holds that text itself, not in a child element | `button` or `nav a` is read as an `id`, a `name` or the text of an element. Then `click()` waits until the timeout; for a single word such as `button`, it names `:root button` when the tag matches a visible element. `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as a Playwright selector, and so is a text with one of these characters, such as `Delete (3)`. |
 | Give `withHost()` a name below `.localhost`, such as `app.localhost`, or a name that DNS or `/etc/hosts` resolves to `127.0.0.1` | The page does not open: the browser names `net::ERR_NAME_NOT_RESOLVED`. |
 | Build your assets before the run, for example with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
@@ -399,7 +399,7 @@ Search for a part of the message:
 | `Expected element […] to be present in the DOM` | No element matches the selector. A tag such as `main` is read as an `id`, a `name` or the text of an element. | Check the selector and the page. Write `:root main` for a tag. |
 | `Expected to see text […] within element […]` | No visible element inside the element of the selector holds the text, or no element matches the selector, as in the row above. | Check the text and the selector. |
 | `… matches … elements on …; a strict locator needs one` | A Playwright selector, such as CSS, matches more than one element, in a method other than those that [selectors, actions and screenshots](#selectors-actions-and-screenshots) names. | Narrow the selector, or add `>> nth=0`. |
-| ``The selector `…` on … is not valid`` | Playwright does not parse the selector, or its engine refuses it, such as `Unknown engine "foo"` for `foo=bar` or `"level" attribute is only supported for roles` for `role=button[level=2]`. A method that runs once, such as `click()`, fails at once; any other method of the page repeats the call until the timeout, as the original does. | Fix the selector as the text after `is not valid:` says. |
+| ``The selector `…` on … is not valid`` | Playwright does not parse the selector, or its engine refuses it, such as `Unknown engine "foo"` for `foo=bar` or `"level" attribute is only supported for roles` for `role=button[level=2]`. A method that runs once, such as `click()`, fails at once; any other method of `Webpage` repeats the call until the timeout, as the original does. | Fix the selector as the text after `is not valid:` says. |
 | `… on … failed: …` | `fill()`, `type()`, `clear()` or `append()` got an element that takes no text, such as a select, a checkbox, a radio or a `div` without `contenteditable`, or a value that the field does not take, such as a word for a number or `yesterday` for a date. `select()` got no select. `check()` or `uncheck()` got no checkbox or radio, a box whose click did not change its state, or, for `uncheck()`, a checked radio. `attach()` got no file input. A call that the original retries is retried until the timeout. For a frame: `Selector "…" resolved to …, <iframe> was expected`: the part before `internal:control=enter-frame` matched an element that is not an `iframe` or a `frame`. `frameLocator() matched elements in multiple frames`: a selector with `internal:control=any-frame` matched in more than one frame. | Give the selector of a field that takes the call, or a value in the format of the field, such as `2026-11-28` for a date. For a select, use `select()`; for a checkbox, `check()` or `uncheck()`; for a radio, `radio()`; for a file input, `attach()`. For a frame: before `enter-frame`, give a selector of the `iframe` itself, such as `#editor` or `#box >> iframe`. Narrow an `any-frame` selector to one frame, or enter that frame with `enter-frame`. |
 | `…: expected …` | An option of `visit()` or `navigate()` has a value that Playwright's validator refuses, such as `null` or a string for a number. The message names the path of the value, such as `viewport.width`, and what it expects, such as `colorScheme: expected one of (dark\|light\|no-preference\|no-override)`. | Give a value of the type that the message names, or leave the option out. |
 | `… ended with exit code … before it responded on its DevTools pipe` | The browser did not start. A browser with a window adds the end of its error output after `Browser logs:`, as Playwright does. | On Linux, do step 2 of [installation](#installation). Without a window, start the browser by hand with `--headless --no-sandbox --dump-dom about:blank` to read its output; if you removed `--no-sandbox`, start it without that flag. |
@@ -454,10 +454,10 @@ The table below decides each behavior it names. This question decides any other:
 
 > Is it something that a test, with Chrome or Chromium, can call or see through the API of
 > pest-plugin-browser: the methods of the classes that [its API](#pest-plugin-browser-api) names,
-> `Support\Selector`, the command-line options of the original, and the environment variables
-> `PEST_BROWSER_STATE_FILE` and `GITHUB_STEP_SUMMARY` of pest-plugin-browser, those by which Pest
-> detects CI, and `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` of Playwright? Yes: in scope, and it
-> behaves as the first peer of its layer that has a rule for the case ([peers](#peers)); the
+> `Support\Selector`, `Enums\City`, the command-line options of the original, and the environment
+> variables `PEST_BROWSER_STATE_FILE` and `GITHUB_STEP_SUMMARY` of pest-plugin-browser, those by
+> which Pest detects CI, and `PLAYWRIGHT_TRACING_NO_WEBSOCKET_FRAMES` of Playwright? Yes: in scope,
+> and it behaves as the first peer of its layer that has a rule for the case ([peers](#peers)); the
 > original is the last peer of each layer. No: out of scope, not replicated. In scope, the package
 > differs from that peer only to save memory or CPU, to gain speed, to simplify the build, to run
 > without Node, to solve a known problem of the original or a fault in its code or in that of
@@ -478,7 +478,7 @@ The table below decides each behavior it names. This question decides any other:
 | A Laravel binding: a service provider, a config file or package discovery. `tests/Pest.php` sets everything. | out |
 | A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes a server of your own | out |
 | A server of your own in the test process on amphp, such as one built like the `LaravelHttpServer` of 5.3.0: the package runs no Revolt event loop, so such a server answers no request | out |
-| `BrowserFactory::prelaunch()` and `Artifact::contents()`: both need the id of an object in the Node server. Also `keyDown()` and `keyUp()` of an object other than a page, which fail in the original too. A call fails with PHP's `Call to undefined method`; the class `Artifact` does not exist here. | out |
+| `BrowserFactory::prelaunch()` and `Artifact::contents()`: both need the id of an object in the Node server. Also `keyDown()` and `keyUp()` of an object other than a page, which fail in the original too. A call fails with PHP's `Call to undefined method`, or for `Artifact` with `Class … not found`, because that class does not exist here. | out |
 | `Playwright\Client`: this package has no Node server and no client for its protocol. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
 | `Execution`, `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that loads one fails with `Class … not found`, and a `catch` of one catches nothing. | out |
 | The option `clientCertificates` of `visit()`: Playwright sends the requests through a TLS proxy of its own in Node. A list with a certificate throws a `NotImplementedException` that names this section; an empty list sends nothing, as in Playwright. | out |
@@ -680,8 +680,8 @@ A selector of a `page()` call is always a Playwright selector: `locator('main')`
 An action such as `click()` waits for its element; `isVisible()` does not. As in 5.3.0, `tap()`,
 `selectText()`, `scrollIntoViewIfNeeded()`, `screenshot()`, `waitForState()` and
 `waitForElementState()` of a locator fail at once when no element matches; call `waitFor()` first.
-`goto()` takes a full URL, or a path with the option `baseURL` of `visit()`; `navigate()` opens a
-path of the app.
+`goto()` takes a full URL, or a path with the option `baseURL` of `visit()`. To open a path of the
+app, call `navigate()` on what `visit()` returns, not on `page()`.
 
 [Rules for tests](#rules-for-tests) say how `Webpage` reads a selector, [selectors, actions and
 screenshots](#selectors-actions-and-screenshots) which methods take several matches, [differences on
@@ -925,12 +925,18 @@ header that is neither the server's own address nor a host of the test, and the 
   `load`, `domcontentloaded` or `networkidle`, or fail at the timeout. In 4.3.1 and 5.3.0 they
   return at once: `Page::waitForLoadState()` builds the generator of its call and never runs it.
   Reason: a fault in the code of 4.3.1 and 5.3.0.
+- **`timeout` of a navigation.** The option `timeout` of `visit()`, `navigate()` and `goto()` must
+  be a number; 5.3.0 also takes a numeric string, such as `'10000'`. Reason: to name the cause of a
+  failure.
+- **`net::ERR_NO_BUFFER_SPACE`.** A navigation that fails with this error fails at once; 5.3.0 sends
+  it up to two more times. Reason: a simpler build.
 - **`waitForURL()`** of `page()` waits until the page is at the URL or has passed it, and has
-  loaded; otherwise it fails at the timeout. In 5.3.0 it returns at once, for the reason above, so a
-  test whose page never reaches the URL passes there. Reason: a fault in the code of 5.3.0. The URL
-  is a glob of Playwright, such as `/orders/*`. Without the option `baseURL`, a relative URL starts
-  at the current URL of the page. Write a host with non-ASCII letters in its `xn--` form. Reason: a
-  simpler build, without `ext-intl`.
+  loaded; otherwise it fails, at once when a navigation fails or the page closes, else at the
+  timeout. In 5.3.0 it returns at once, for the reason above, so a test whose page never reaches the
+  URL passes there. Reason: a fault in the code of 5.3.0. The URL is a Playwright glob, such as
+  `/orders/*`. Without the option `baseURL`, a relative URL is resolved against the current URL of
+  the page. Write a host with non-ASCII letters in its `xn--` form. Reason: a simpler build, without
+  `ext-intl`.
 - **Combined locators.** `filter()`, `filterBySelector()`, `and()` and `or()` of a locator work
   after each kind of selector and with any text, as in Playwright. 5.3.0 appends CSS to the
   selector, so they fail after `getByRole()`, and with a `"` in the text. After a list such as
@@ -953,8 +959,8 @@ header that is neither the server's own address nor a host of the test, and the 
 - **`highlight()`** of a locator names the selector and ends with the document. Playwright writes a
   JavaScript locator into the label and draws the highlight again each second, also after a
   navigation. Reason: a simpler build.
-- **`boundingBox()`** of an element in a frame of another site counts the border and the padding of
-  the `iframe`, which Playwright leaves out. Reason: a fault in the code of Playwright.
+- **`boundingBox()`** of an element in a cross-site frame counts the border and the padding of the
+  `iframe`, which Playwright leaves out. Reason: a fault in the code of Playwright.
 - **`Playwright::forget()`** ends the browser of the worker at once, and the next `visit()` starts a
   new one. In 5.3.0 the browser belongs to the Node server, which keeps it running. Reason: a known
   problem, processes that stay ([browser process](#browser-process)).
@@ -984,8 +990,9 @@ header that is neither the server's own address nor a host of the test, and the 
   4.3.1 and 5.3.0 read the first 100, where their `Locator::count()` stops
   ([`count()` of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/src/Playwright/Locator.php),
   [`count()` of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Playwright/Locator.php)),
-  and fail with `found 100`. `all()`, `allInnerTexts()` and `allTextContents()` of a locator also
-  give every match, where 5.3.0 stops there too. Reason: a fault in the code of 4.3.1 and 5.3.0.
+  and fail with `found 100`. `count()`, `all()`, `allInnerTexts()` and `allTextContents()` of a
+  locator also cover every match, where 5.3.0 stops there too. Reason: a fault in the code of 4.3.1
+  and 5.3.0.
 - **Accessibility in frames.** `assertNoAccessibilityIssues()` also finds the violations of a
   cross-origin frame: each axe-core that the package loads takes the answers of every origin, and a
   page with its own `window.axe` keeps its settings. 5.3.0 loads axe-core into such a frame too, but
@@ -1190,12 +1197,12 @@ These are the details of A9:
 
 ### Calls and retries
 
-These rules cover the calls on a page, layer 1 of the [peers](#peers). As in pest-plugin-browser,
-a call that fails is retried until the timeout has passed; under a timeout of 1000 ms or less, it
-runs once, but `assertSet()`, `assertNotSet()`, `assertSetStrict()` and `assertNotSetStrict()` of
-`TestableLivewire` are retried there too, as in 5.3.0.
-Each row has a test that carries its ID. Where a row differs from 5.3.0, the reason is that the
-package solves a known problem of the original.
+These rules cover the calls on the page that `visit()` returns, layer 1 of the [peers](#peers); a
+call on `page()` runs once. As in pest-plugin-browser, a call that fails is retried until the
+timeout has passed; under a timeout of 1000 ms or less, it runs once, but `assertSet()`,
+`assertNotSet()`, `assertSetStrict()` and `assertNotSetStrict()` of `TestableLivewire` are retried
+there too, as in 5.3.0. Each row has a test that carries its ID. Where a row differs from 5.3.0, the
+reason is that the package solves a known problem of the original.
 
 | # | What the package does | Peer | Original |
 |---|---|---|---|
@@ -1270,7 +1277,7 @@ is that the package speaks CDP over a pipe without Node, or solves a known probl
 | C1 | The package speaks CDP to the browser of the version that `.chrome-version` pins, or to the system's browser that `CDP_BROWSER_CHROME` names; there is no server in between whose protocol changes between minor versions. 5.0.1 follows Playwright 1.62 for the case of Pest #1835. | Chrome | [Playwright #16129](https://github.com/microsoft/playwright/issues/16129), [Playwright #42046](https://github.com/microsoft/playwright/issues/42046), [Pest #1835](https://github.com/pestphp/pest/issues/1835), [Pest #1448](https://github.com/pestphp/pest/issues/1448) |
 | C2 | A response goes to the call with its ID; a response that comes after the timeout of its call is dropped, as in 5.3.0 (#247). | Playwright | [pest-plugin-browser #247](https://github.com/pestphp/pest-plugin-browser/pull/247), [pest-plugin-browser #262](https://github.com/pestphp/pest-plugin-browser/pull/262), [pest-plugin-browser #284](https://github.com/pestphp/pest-plugin-browser/pull/284), [Pest #1910](https://github.com/pestphp/pest/issues/1910) |
 | C3 | A navigation waits for the load of its own document, not for the end of one the page made before, as in 5.3.0. | Playwright | [pest-plugin-browser #266](https://github.com/pestphp/pest-plugin-browser/pull/266) |
-| C4 | A wait waits for its state, such as `networkidle`, from the events of the page, also in `waitForURL()` of `page()`; `waitForFunction()` calls its function at each frame of the page. 5.3.0 makes `Page::waitForFunction()` wait (#333); its `waitForEvent()` and `waitForURL()` still return at once, as in 5.2.0. | Playwright | [pest-plugin-browser #273](https://github.com/pestphp/pest-plugin-browser/pull/273), [pest-plugin-browser #256](https://github.com/pestphp/pest-plugin-browser/pull/256), [pest-plugin-browser #333](https://github.com/pestphp/pest-plugin-browser/pull/333) |
+| C4 | A wait waits for its state, such as `networkidle`, from the events of the page, also in `waitForURL()` of `page()`; `waitForFunction()` calls its function at each animation frame of the page. 5.3.0 makes `Page::waitForFunction()` wait (#333); its `waitForEvent()` and `waitForURL()` still return at once, as in 5.2.0. | Playwright | [pest-plugin-browser #273](https://github.com/pestphp/pest-plugin-browser/pull/273), [pest-plugin-browser #256](https://github.com/pestphp/pest-plugin-browser/pull/256), [pest-plugin-browser #333](https://github.com/pestphp/pest-plugin-browser/pull/333) |
 | C5 | A call or a wait fails at once, without spinning, when the browser ends or the pipe closes. 5.3.0 fails a call when the connection to the Node server closes, and connects again for the next test (#319). | Playwright | [pest-plugin-browser #277](https://github.com/pestphp/pest-plugin-browser/pull/277), [pest-plugin-browser #282](https://github.com/pestphp/pest-plugin-browser/pull/282), [pest-plugin-browser #319](https://github.com/pestphp/pest-plugin-browser/pull/319), [Playwright #43200](https://github.com/microsoft/playwright/issues/43200) |
 | C6 | A call that gets no response fails at its timeout and names the page. | Playwright | [pest-plugin-browser #301](https://github.com/pestphp/pest-plugin-browser/pull/301), [Pest #1855](https://github.com/pestphp/pest/issues/1855) |
 | C7 | One browser serves the tests of a worker, with a new context for each page; the context closes after the test. The script in each page carries no axe-core; `assertNoAccessibilityIssues()` loads it, as in 5.3.0. | Playwright | [pest-plugin-browser #290](https://github.com/pestphp/pest-plugin-browser/pull/290), [Pest #1480](https://github.com/pestphp/pest/issues/1480), [Playwright #6319](https://github.com/microsoft/playwright/issues/6319) |

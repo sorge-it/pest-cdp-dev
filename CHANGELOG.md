@@ -4,18 +4,18 @@
 
 The package has the API of pest-plugin-browser 5.3.0 within its
 [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). The objects behind `page()` and
-`Playwright::browser()` were internal in 0.2; now each of their methods that 5.3.0 also has is public
-API, so a test can call `visit('/orders')->page()->getByRole('row')->first()->dblclick()`. Out of
-scope are `BrowserFactory::prelaunch()`, `Artifact::contents()`, and `keyDown()` and `keyUp()` of an
-object other than a page.
+`Playwright::browser()` were internal in 0.2; now each of their methods that 5.3.0 also has is
+public API, so a test can call `visit('/orders')->page()->getByRole('row')->first()->dblclick()`. Only
+these methods of the objects are out of scope: `BrowserFactory::prelaunch()`,
+`Artifact::contents()`, and `keyDown()` and `keyUp()` of an object other than a page.
 
 To update from 0.2, run `composer require --dev sorge-it/pest-plugin-browser-cdp:^1.0`: the
 constraint `^0.2` does not allow this release.
 
 ### Added
 
-- The methods of the objects that `page()` and `Playwright::browser()` return, as in
-  pest-plugin-browser 5.3.0, such as:
+- The methods and classes behind `page()` and `Playwright::browser()`, as in pest-plugin-browser
+  5.3.0, such as:
   - `Page`: `getByRole()` and the other `getBy…()` methods, `querySelector()`, `querySelectorAll()`,
     `setContent()`, `textContent()`, `viewportSize()`, `keyDown()`, `keyUp()`, `evaluateHandle()`,
     `waitForSelector()`, `waitForFunction()`, `waitForURL()`, `close()` and `isClosed()`.
@@ -29,14 +29,16 @@ constraint `^0.2` does not allow this release.
 - `BrowserAlreadyClosedException`, which `Browser::newContext()` throws after the end of its browser.
 - [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where these methods differ from 5.3.0. For example, `waitForURL()` waits until the page is
-  at the URL and has loaded, or fails at the timeout; in 5.3.0 it returns at once.
+  at the URL and has loaded, or fails, at the latest at the timeout; in 5.3.0 it returns at once.
 
 ### Changed
 
-- The methods of `Page`, `Locator`, `Context` and `Tracing` that the package already had now have the
-  parameters and return types of 5.3.0, such as the `$options` of `Locator::click()` and `fill()`,
-  the `$arg` of `Page::evaluate()`, and the object with the `guid` that `Locator::contentFrame()`
-  returns.
+- The existing methods of `Page`, `Locator`, `Context` and `Tracing` now have the parameters and
+  return types of 5.3.0, such as the `$options` of `Locator::click()` and `fill()`, the `$arg` of
+  `Page::evaluate()`, and the object with the `guid` that `Locator::contentFrame()` returns.
+- `withinFrame()` enters only an `iframe` or a `frame`, as in 5.3.0: the one of its selector, or the
+  one `iframe` in that element. It fails for an element with several, such as `body`, where 0.2
+  could take the first one, and for an `object`, an `embed` or `html`.
 - `goto()` of `page()` resolves a relative URL against the option `baseURL` of `visit()`, and adds
   `http://` to a URL that starts with `localhost` or `127.0.0.1`, as in Playwright.
 - `screenshot()` and `assertScreenshotMatches()` also stop the animations in open shadow roots and
@@ -46,7 +48,7 @@ constraint `^0.2` does not allow this release.
 ### Fixed
 
 - An action such as `click()` on an endlessly spinning icon inside a button no longer waits until the
-  timeout: the button must be still, not the icon.
+  timeout: the button must be stable, not the icon.
 - For an `option` or an `optgroup` inside a `label`, `assertEnabled()`, `assertDisabled()` and the
   other state checks read the element itself, not the field of the label, as in Playwright.
 - `screenshot()` and `assertScreenshotMatches()` no longer fail on a page with an animation whose

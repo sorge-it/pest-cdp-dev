@@ -39,8 +39,9 @@ constraint `^0.2` does not allow this release.
 - `withinFrame()` enters only an `iframe` or a `frame`, as in 5.3.0: the one of its selector, or the
   one `iframe` in that element. It fails for an element with several, such as `body`, where 0.2
   could take the first one, and for an `object`, an `embed` or `html`.
-- `goto()` of `page()` resolves a relative URL against the option `baseURL` of `visit()`, and adds
-  `http://` to a URL that starts with `localhost` or `127.0.0.1`, as in Playwright.
+- `goto()` of `page()` resolves a relative URL against the option `baseURL` of `visit()`. Without
+  that option, it adds `http://` to a URL that starts with `localhost` or `127.0.0.1`. Both are as in
+  Playwright.
 - `screenshot()` and `assertScreenshotMatches()` also stop the animations in open shadow roots and
   those that start while the screenshot is taken, as in Playwright. A snapshot of a page with such an
   animation can differ.

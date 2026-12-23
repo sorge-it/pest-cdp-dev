@@ -522,12 +522,13 @@ it('turns the domain Network on for waitForURL(), and off again unless the conte
 
 it('opens a relative URL with goto() at the option baseURL, as Playwright does', function (): void {
     $page = opened(site().'/index.html', ['baseURL' => site().'/shop/'])->page();
+    $other = opened(site().'/index.html')->page();
 
     expect($page->goto('/second.html')->url())->toBe(site().'/second.html')
         ->and($page->goto('../index.html?page=2')->url())->toBe(site().'/index.html?page=2')
         ->and($page->goto(site().'/second.html')->url())->toBe(site().'/second.html')
-        ->and($page->goto(substr(site(), strlen('http://')).'/index.html')->url())->toBe(site().'/index.html')
-        ->and(fn (): mixed => opened(site().'/index.html')->page()->goto('/second.html'))->toThrow(BrowserException::class, 'invalid URL');
+        ->and(fn (): mixed => $other->goto('/second.html'))->toThrow(BrowserException::class, 'invalid URL')
+        ->and($other->goto(substr(site(), strlen('http://')).'/second.html')->url())->toBe(site().'/second.html');
 });
 
 it('starts a relative URL of goto() at a base URL', function (string $url, string $expected, string $base = 'http://app.test/shop/cart?page=1#top'): void {
@@ -548,6 +549,7 @@ it('starts a relative URL of goto() at a base URL', function (string $url, strin
     'no base' => ['/cart', '/cart', ''],
     'localhost with a port' => ['localhost:8000/a', 'http://localhost:8000/a'],
     'localhost without a base' => ['localhost/a', 'http://localhost/a', ''],
+    '127.0.0.1 on a base, where it is a path' => ['127.0.0.1:8000/a', 'http://app.test/shop/127.0.0.1:8000/a'],
     '127.0.0.1 without a base' => ['127.0.0.1:8000/a', 'http://127.0.0.1:8000/a', ''],
 ]);
 

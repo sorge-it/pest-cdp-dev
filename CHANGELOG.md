@@ -4,10 +4,11 @@
 
 The package has the API of pest-plugin-browser 5.3.0 within its
 [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). The objects behind `page()` and
-`Playwright::browser()` were internal in 0.2; now each of their methods that 5.3.0 also has is
-public API, so a test can call `visit('/orders')->page()->getByRole('row')->first()->dblclick()`. Only
-these methods of the objects are out of scope: `BrowserFactory::prelaunch()`,
-`Artifact::contents()`, and `keyDown()` and `keyUp()` of an object other than a page.
+`Playwright::browser()` were internal in 0.2, as their classes are in 5.3.0; now each of their
+methods that 5.3.0 also has is public API, so a test can call
+`visit('/orders')->page()->getByRole('row')->first()->dblclick()`. Only these methods of the objects
+are out of scope: `BrowserFactory::prelaunch()`, `Artifact::contents()`, and `keyDown()` and
+`keyUp()` of an object other than a page.
 
 To update from 0.2, run `composer require --dev sorge-it/pest-plugin-browser-cdp:^1.0`: the
 constraint `^0.2` does not allow this release.
@@ -47,6 +48,7 @@ constraint `^0.2` does not allow this release.
 - `screenshot()` and `assertScreenshotMatches()` also stop the animations in open shadow roots and
   those that start while the screenshot is taken, as in Playwright. A snapshot of a page with such an
   animation can differ.
+- The message of `keys()` for a name that is not a key also names `press()` of a locator.
 
 ### Fixed
 

@@ -797,7 +797,7 @@ final class Locator
     {
         // A name that is not a key fails before the wait.
         if (! Keyboard::knows($key)) {
-            throw new InvalidArgumentException(sprintf("`%s` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.", $key));
+            throw new InvalidArgumentException(sprintf('`%s` is not a key: keys() and Locator::press() take a key, such as `Enter` or `Shift+Tab`; keys() also takes an array of keys; fill() and type() take a text.', $key));
         }
 
         $press = $this->only($options, 'selector', 'strict', 'delay', 'noWaitAfter');

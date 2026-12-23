@@ -55,7 +55,7 @@ it('presses a key with modifiers, such as Shift+Tab and ControlOrMeta+A, as Play
     }
 
     expect(fn (): mixed => $page->keys('#second', 'Shift+Hyper'))
-        ->toThrow(InvalidArgumentException::class, "`Shift+Hyper` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.");
+        ->toThrow(InvalidArgumentException::class, '`Shift+Hyper` is not a key: keys() and Locator::press() take a key, such as `Enter` or `Shift+Tab`; keys() also takes an array of keys; fill() and type() take a text.');
 });
 
 it('holds a key from keyDown() to keyUp() of page()', function (): void {

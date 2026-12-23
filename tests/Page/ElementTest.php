@@ -187,8 +187,9 @@ it('stops a click whose events reach an element that came between the check and 
 
 it('counts a click whose check after it finds the document gone, as Playwright does', function (): void {
     // The page opens at its first call, and with it the browser whose connection the test forges.
+    // The paragraph that comes late moves the button, and the forged check does not see a miss.
     $page = visit(site().'/elements.html');
-    $page->url();
+    $page->assertSee('Arrived late');
 
     $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call): array {
         // The answer to the check of the hit target after the click, as when the click left the document.
@@ -460,7 +461,7 @@ it('names the wait of a click whose check got no answer before the timeout, as P
 
 it('refuses a word or a character without a key of the US layout as no key, and names fill()', function (string $key): void {
     expect(fn (): mixed => visit(site().'/elements.html')->keys('#first', $key))
-        ->toThrow(InvalidArgumentException::class, "`{$key}` is not a key: keys() presses one key for each item of the array, such as keys('#name', ['Enter']); fill() and type() take a text.");
+        ->toThrow(InvalidArgumentException::class, "`{$key}` is not a key: keys() and Locator::press() take a key, such as `Enter` or `Shift+Tab`; keys() also takes an array of keys; fill() and type() take a text.");
 })->with(['a word' => 'Ada', 'a character' => 'é']);
 
 it('sees a text with >> or :visible in it as text, not as a selector of Playwright', function (): void {

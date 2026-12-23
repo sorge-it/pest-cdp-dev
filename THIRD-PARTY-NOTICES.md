@@ -51,6 +51,7 @@ licenses are in [`LICENSES/`](LICENSES).
 | `src/Browsable.php` | From `v5.3.0`, `visit()` with a list of URLs | `src/Browsable.php` |
 | `src/Playwright/Page.php` | `unstrict()` and the expression of `brokenImages()`; from `v5.3.0`, the prompt of `waitForKey()` and its read of STDIN, `injectAxe()`, the run of axe with the timeout, but at least 5000 ms, `screenshotElement()` with its message for no match, and `expectScreenshot()` after `toMatchSnapshot()` with the options of the comparison and its timeout of 30000 ms, and `createImageDiffView()`: the diff view named after the snapshot, and its opening; the text of the deprecation of `querySelector()` | `src/Playwright/Page.php`, `src/Execution.php`, `src/Api/Concerns/MakesConsoleAssertions.php` |
 | `src/Playwright/ClickOptions.php` | From `v5.3.0`, the timeout of a click as a whole number of milliseconds, and the selector and the strictness of the options in place of those of the locator | `src/Playwright/Client.php`, `src/Playwright/Locator.php` |
+| `src/Playwright/Browser.php` | From `v5.3.0`, the methods and the message of a closed browser | `src/Playwright/Browser.php` |
 | `src/Playwright/Element.php` | From `v5.3.0`, the methods and their results | `src/Playwright/Element.php` |
 | `src/Playwright/JSHandle.php` | From `v5.3.0`, the methods and their results | `src/Playwright/JSHandle.php` |
 | `src/Support/ImageDiffView.php` | From `v5.3.0`, the page of `generate()`: its title, the tabs `Diff` and `Slider`, and the pictures in base64 | `src/Support/ImageDiffView.php` |

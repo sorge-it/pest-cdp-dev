@@ -22,9 +22,10 @@ example with Vite, may still need Node; run it in a separate stage or job.
 
 ![The same 100 Pest browser tests in 4 processes with pest-plugin-browser 5.3.0 and Playwright, then with pest-plugin-browser-cdp: 6.1 s of wall time instead of 9.9 s, 12.5 s of CPU time instead of 23.7 s, 569 MB of memory instead of 762 MB, and nothing left after the run with either stack; the GIF plays at twice the speed](https://raw.githubusercontent.com/sorge-it/pest-plugin-browser-cdp/main/demo/output/demo.gif)
 
-The demo runs the same 100 tests against a small shop in 4 processes with each stack. In the medians
-of 5 runs in Docker with 4 CPUs, pest-plugin-browser 5.3.0 needs 9.9 s of wall time and 23.7 s of
-CPU time, this package 6.1 s and 12.5 s ([measurements](#measurements)). The
+The demo runs the same 100 tests against a small shop in 4 processes with each stack; the GIF plays
+at twice the speed. In the medians of 5 runs in Docker with 4 CPUs, pest-plugin-browser 5.3.0 needs
+9.9 s of wall time and 23.7 s of CPU time, this package 6.1 s and 12.5 s
+([measurements](#measurements)). The
 [`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
 measures both stacks again on a GitHub runner and fails unless this package needs both less wall
 time and less CPU time.
@@ -87,8 +88,9 @@ that case, but a `SIGTERM` still leaves one ([B5](#browser-process)).
 "The original" means pest-plugin-browser. It starts its Playwright server through a shell. That
 server runs on Node, and this README calls it the Node server. PHP sends each call over a WebSocket
 to Node, and Node sends it to Chrome over CDP. Each step costs memory and CPU, and each step can
-fail. This package removes the middle step: PHP speaks CDP to Chrome. The
-[measurements](#measurements) show what the middle step costs.
+fail. This package removes the middle step: PHP speaks CDP to Chrome. In the
+[measurements](#measurements) with 4 processes, the Node server accounts for about a third of the
+CPU time that this package saves, and Chrome for most of the rest.
 
 pest-plugin-browser 5.3.0 has known problems, such as a wait that returns at once
 ([C4](#browser-connection)), a call without a response that waits forever
@@ -461,8 +463,8 @@ The table below decides each behavior it names. This question decides any other:
 > original is the last peer of each layer. No: out of scope, not replicated. In scope, the package
 > differs from that peer only to save memory or CPU, to gain speed, to simplify the build, to run
 > without Node, to solve a known problem of the original or a fault in its code or in that of
-> Playwright, to name the cause of a failure, to close a security hole or, in layer 4, to let the
-> page see the app of the test, with its reason in the README.
+> Playwright, to name the cause of a failure, to improve security or, in layer 4, to let the page
+> see the app of the test, with its reason in the README.
 
 | Behavior | Scope |
 |---|---|
@@ -501,7 +503,7 @@ documentation and source; [measurements](#measurements) compares the time and me
 | PHP | 8.4 or later; 8.3 or later with 4.3.1 | 8.2 or later | 8.4 or later | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
 | Test runner | 5.3.0 needs Pest 5.2.1 or later; 4.3.1 needs Pest 4.4.5 or later | PHPUnit or Pest, through `php artisan dusk` | Pest 4 (4.4 or later) or Pest 5 | [composer.json of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/composer.json), [of 4.3.1](https://github.com/pestphp/pest-plugin-browser/blob/v4.3.1/composer.json), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
 | Platforms | Playwright's, as its docs list them as of 2026-11-16: Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04 on x64 or arm64, Windows 11 or later, Windows Server 2019 or later, WSL, macOS 14 or later | those of ChromeDriver; the docs list no supported platform | macOS (tested on arm64), and Linux with glibc; Alpine Linux with the system's Chromium; no Windows | [Playwright docs](https://playwright.dev/docs/intro), [Dusk docs](https://laravel.com/docs/13.x/dusk), [Requirements](#requirements) |
-| Debugging | `--headed`, `--debug`, `--slow-mo` and `--trace`; a failure saves a screenshot and adds the console logs, and with `--trace` a trace that `npx playwright show-trace` opens | a screenshot and the page source of a failed test, and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | `--headed`, `--debug`, `--slow-mo` and `--trace`, with a Chrome that has a window for the first two; a failure saves a screenshot and adds the console logs, and with `--trace` a trace for the Playwright trace viewer | [Pest docs](https://pestphp.com/docs/browser-testing), [Plugin.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Plugin.php), [BrowserExpectationFailedException.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Exceptions/BrowserExpectationFailedException.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [Configuration](#configuration) |
+| Debugging | `--headed`, `--debug`, `--slow-mo` and `--trace`; a failure saves a screenshot and adds the console logs, and with `--trace` a trace that `npx playwright show-trace` opens | a screenshot of a failed test, its page source if the test asserted on the source, and the console log of each test; `screenshot()`, `storeConsoleLog()` and `storeSource()` | `--headed`, `--debug`, `--slow-mo` and `--trace`, with a Chrome that has a window for the first two; a failure saves a screenshot and adds the console logs, and with `--trace` a trace for the Playwright trace viewer | [Pest docs](https://pestphp.com/docs/browser-testing), [Plugin.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Plugin.php), [BrowserExpectationFailedException.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Exceptions/BrowserExpectationFailedException.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [ProvidesBrowser.php of 8.9.0](https://github.com/laravel/dusk/blob/v8.9.0/src/Concerns/ProvidesBrowser.php), [Configuration](#configuration) |
 | Node and npm | needed: `npm install playwright@latest` and `npx playwright install` | not needed | not needed | [Pest docs](https://pestphp.com/docs/browser-testing), [laravel/dusk on Packagist](https://packagist.org/packages/laravel/dusk), [Requirements](#requirements) |
 | Serves the app of the test | from the test process, with amphp; or a server of your own, given to `httpServer()`, in a process of its own or in the test process on amphp | a server in another process, such as `php artisan serve` | from the test process, with `sorge-it/http-server`; or a server of your own, given to `httpServer()`, in a process of its own or in the test process on `sorge-it/http-server` | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Configuration.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Configuration.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [How it works](#how-it-works) |
 | The page sees `RefreshDatabase` | yes | no: "your Dusk tests should never use the `RefreshDatabase` trait" | yes | [LaravelHttpServer.php of 5.3.0](https://github.com/pestphp/pest-plugin-browser/blob/v5.3.0/src/Drivers/LaravelHttpServer.php), [Dusk docs](https://laravel.com/docs/13.x/dusk), [A test with Laravel](#a-test-with-laravel) |
@@ -529,15 +531,16 @@ starts and ends between two samples, so their CPU time is lower than that of the
 same samples, `run.php` splits the CPU time and the memory between Chrome, Node and PHP;
 `measure.txt` holds their medians.
 
-[VHS](https://github.com/charmbracelet/vhs), a tool that records a terminal session as a GIF,
-shares these 4 CPUs with the tests while it records, so the numbers of the two runs in the GIF
-differ from the table, and their CPU time is that of the samples. The GIF's last screen shows the
-medians of the table in 4 processes. The table shows the median and the range of 5 runs of each
-stack in 1 Pest process and in 4 (`--parallel --processes=4`), made without the recording, from
+[VHS](https://github.com/charmbracelet/vhs), a tool that records a terminal session as a GIF, shares
+these 4 CPUs with the tests while it records, so the numbers of the two runs in the GIF differ from
+the table, and their CPU time is that of the samples. The GIF's last screen shows the medians of the
+table in 4 processes. The table shows the median and the range of 5 runs of each stack in 1 Pest
+process and in 4 (`--parallel --processes=4`), made without the recording, from
 [`demo/output/measure.txt`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/demo/output/measure.txt)
 (2026-12-19). That file also names the system, where `/bin/sh` is dash, and the versions of PHP,
-Pest, Playwright, Node and Chrome. The [`speed`
-workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
+Pest, Playwright, Node and Chrome. The commit in it is one of the development repository, with the
+code of 0.2.0. The
+[`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
 runs the same measurement on x64 each week and for each change to the package or the demo, keeps its
 `measure.txt` as an artifact, and fails when the median wall time or CPU time of this package is not
 below that of the original, in 1 or in 4 processes.
@@ -546,7 +549,7 @@ below that of the original, in 1 or in 4 processes.
 |---|---|---|---|---|---|
 | pest-plugin-browser 5.3.0, Playwright 1.65.2, Chrome for Testing 159.0.8154.6 | 1 | 24.7 s (24.2 to 27.0 s) | 22.6 s (21.8 to 25.3 s) | 452 MB (442 to 460 MB) | nothing |
 | pest-plugin-browser 5.3.0, as above | 4 | 9.9 s (9.9 to 11.1 s) | 23.7 s (22.8 to 26.3 s) | 762 MB (757 to 769 MB) | nothing |
-| pest-plugin-browser-cdp of 2026-12-19, Chrome for Testing 159.0.8154.6 | 1 | 16.7 s (16.1 to 17.0 s) | 11.4 s (11.1 to 11.8 s) | 244 MB (243 to 251 MB) | nothing |
+| pest-plugin-browser-cdp 0.2.0, Chrome for Testing 159.0.8154.6 | 1 | 16.7 s (16.1 to 17.0 s) | 11.4 s (11.1 to 11.8 s) | 244 MB (243 to 251 MB) | nothing |
 | pest-plugin-browser-cdp, as above | 4 | 6.1 s (6.0 to 6.5 s) | 12.5 s (12.0 to 13.3 s) | 569 MB (563 to 578 MB) | nothing |
 
 Both stacks run the same Chrome: the Chrome for Testing that Playwright installs, which
@@ -644,9 +647,10 @@ keep them.
 The API of pest-plugin-browser consists of the public methods of
 `Api\ArrayablePendingAwaitablePage`, `Api\AwaitableWebpage`, `Api\From`, `Api\Livewire`, `Api\On`,
 `Api\PendingAwaitablePage`, `Api\TestableLivewire`, `Api\Webpage`, `Browsable`, `Configuration` and
-`Playwright\Playwright`, and of the objects behind `page()` and `Playwright::browser()`:
-`Playwright\Browser`, `Playwright\BrowserFactory`, `Playwright\Context`, `Playwright\Element`,
-`Playwright\JSHandle`, `Playwright\Locator`, `Playwright\Page` and `Playwright\Tracing`. The API
+`Playwright\Playwright`, and of the objects behind `page()` and `Playwright::browser()`, whose
+classes 5.3.0 marks `@internal`: `Playwright\Browser`, `Playwright\BrowserFactory`,
+`Playwright\Context`, `Playwright\Element`, `Playwright\JSHandle`, `Playwright\Locator`,
+`Playwright\Page` and `Playwright\Tracing`. The API
 locks hold them:
 [`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)
 for Pest 4 and
@@ -715,7 +719,7 @@ before the peer it builds on: Playwright drives Chrome, FrankenPHP is built on C
 Go. In each row, the first peer with a rule for the case decides; pest-plugin-browser comes last.
 The package differs from that rule only to save memory or CPU, to gain speed, to simplify the build,
 to run without Node, to solve a known problem of the original or a fault in its code or in that of
-Playwright, to name the cause of a failure, to close a security hole or, in layer 4, to let the page
+Playwright, to name the cause of a failure, to improve security or, in layer 4, to let the page
 see the app of the test, and the row of the difference says so.
 
 | # | Layer | Who calls whom | Peers, from the outside in |
@@ -746,9 +750,10 @@ package has, `Support\Selector`, `Enums\City`, the contracts `Contracts\HttpServ
 `Configuration`, `Playwright` and the other enums and the exceptions of that API carry `@internal`,
 as in 5.3.0. The methods of `Browsable`, `Configuration` and `Playwright` that the API locks list
 are public all the same. The enums and the exceptions are public as types where that API takes,
-returns or throws them; their methods are `@internal`. Of the classes of the objects behind `page()`
-and `Playwright::browser()`, the methods that the API locks list are public; their constructors and
-their other methods serve the package. Those, and everything else, can change in any release.
+returns or throws them; their methods are `@internal`. 5.3.0 marks the classes of the objects behind
+`page()` and `Playwright::browser()` `@internal` too; here, their methods that the API locks list
+are public, and their constructors and their other methods serve the package. Those, and everything
+else, can change in any release.
 
 ### Page context
 
@@ -822,7 +827,7 @@ this package. This repository cannot repeat them:
 | `--password-store=basic` | Keeps passwords in the user data directory, not in the system keyring. | No dialog or prompt of the browser stops a test. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromiumSwitches.ts |
 | `--use-mock-keychain` | Does not use the macOS Keychain, so no dialog asks for access. | No dialog or prompt of the browser stops a test. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromiumSwitches.ts |
 | `--enable-features=CDPScreenshotNewSurface` | Takes a screenshot from a new surface, so it does not wait for more frames. | A screenshot takes less time, as with pest-plugin-browser. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromiumSwitches.ts |
-| `--no-sandbox` | Starts the renderers without Chrome's sandbox. Most containers give Chrome no user namespace for it. | On Linux only, where most containers give Chrome no user namespace for its sandbox. Playwright sets it on every platform unless `chromiumSandbox` is true; on macOS, the package leaves it out to close a security hole, so `chrome-headless-shell` starts with its sandbox and renders. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromium.ts |
+| `--no-sandbox` | Starts the renderers without Chrome's sandbox. Most containers give Chrome no user namespace for it. | On Linux only, where most containers give Chrome no user namespace for its sandbox. Playwright sets it on every platform unless `chromiumSandbox` is true; on macOS, the package leaves it out for security, so `chrome-headless-shell` starts with its sandbox and renders. | Playwright 1.60, packages/playwright-core/src/server/chromium/chromium.ts |
 
 With `headed()`, `--headed`, `--debug` or a test with `debug()`, the browser starts without
 `--headless`, `--hide-scrollbars`, `--mute-audio` and `--blink-settings`, because Playwright sets
@@ -892,7 +897,7 @@ header that is neither the server's own address nor a host of the test, and the 
   5.3.0 also binds its Node server to the host. Reason: no Node.
 - **Sandbox.** On macOS, the browser starts with Chrome's sandbox. Playwright passes `--no-sandbox`
   on every platform unless `chromiumSandbox` is true, and 5.3.0 does not set it
-  ([browser flags](#browser-flags)). Reason: to close a security hole of the original.
+  ([browser flags](#browser-flags)). Reason: security.
 - **A path without an app.** The first call after `visit('/dashboard')`, and
   `navigate('/dashboard')`, fail at once when neither a Laravel app nor a server of `httpServer()`
   serves the test, and name the path and the fix. The original hands the path to the browser, which
@@ -939,9 +944,10 @@ header that is neither the server's own address nor a host of the test, and the 
   `ext-intl`.
 - **Combined locators.** `filter()`, `filterBySelector()`, `and()` and `or()` of a locator work
   after each kind of selector and with any text, as in Playwright. 5.3.0 appends CSS to the
-  selector, so they fail after `getByRole()`, and with a `"` in the text. After a list such as
-  `td, th`, all but `or()` narrow only its last selector, and `or()` looks for its second selector
-  only inside the parent of the first. Reason: a fault in the code of 5.3.0.
+  selector, except in `filter()` with a string, so they fail after `getByRole()`, and with a `"` in
+  the text. After a list such as `td, th`, that CSS narrows only its last selector, except in
+  `or()`. After a chained locator, such as `locator('#a')->locator('td')`, `or()` looks for its
+  second selector only inside `#a`. Reason: a fault in the code of 5.3.0.
 - **Arguments of `page()` calls.** In 5.3.0, an option with the name of an argument, such as `value`
   in the options of `fill()`, replaces the argument; here it does not. A function in the page, such
   as that of `evaluate()` or `evaluateAll()`, takes an array with integer keys that is not a list,
@@ -959,8 +965,9 @@ header that is neither the server's own address nor a host of the test, and the 
 - **`highlight()`** of a locator names the selector and ends with the document. Playwright writes a
   JavaScript locator into the label and draws the highlight again each second, also after a
   navigation. Reason: a simpler build.
-- **`boundingBox()`** of an element in a cross-site frame counts the border and the padding of the
-  `iframe`, which Playwright leaves out. Reason: a fault in the code of Playwright.
+- **`boundingBox()`** of an element in a cross-site frame with a process of its own, as under site
+  isolation, counts the border and the padding of the `iframe`, which Playwright leaves out. Reason:
+  a fault in the code of Playwright.
 - **`Playwright::forget()`** ends the browser of the worker at once, and the next `visit()` starts a
   new one. In 5.3.0 the browser belongs to the Node server, which keeps it running. Reason: a known
   problem, processes that stay ([browser process](#browser-process)).
@@ -1045,7 +1052,7 @@ header that is neither the server's own address nor a host of the test, and the 
 - **Opening the diff view.** The package runs `open` or `xdg-open` with the path as its one
   argument, without a shell, and drops the output. 5.3.0 calls `exec()` with the path in double
   quotes: a `"` in the path breaks the call, and a shell runs a `$(…)` or a backtick in it. Reason:
-  to close a security hole of the original.
+  a fault in the code of 5.3.0.
 - **The diff view's slider** is a range input with CSS, where 5.3.0 loads Alpine.js and
   `image-compare` of Cloud Four. Reason: a simpler build, with no third-party script to license and
   pin.

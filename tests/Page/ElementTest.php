@@ -187,8 +187,9 @@ it('stops a click whose events reach an element that came between the check and 
 
 it('counts a click whose check after it finds the document gone, as Playwright does', function (): void {
     // The page opens at its first call, and with it the browser whose connection the test forges.
+    // The paragraph that comes late moves the button, and the forged check does not see a miss.
     $page = visit(site().'/elements.html');
-    $page->url();
+    $page->assertSee('Arrived late');
 
     $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call): array {
         // The answer to the check of the hit target after the click, as when the click left the document.

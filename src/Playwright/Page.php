@@ -775,7 +775,7 @@ final class Page
     public function waitForSelector(string $selector, ?array $options = null): ?Element
     {
         $locator = $this->locator($selector);
-        $locator->waitForSelector($options ?? []);
+        $locator->waitFor($options);
 
         return $locator->elementHandle();
     }

@@ -137,6 +137,22 @@ final class Validator
         return $value;
     }
 
+    /**
+     * As the type `Point` of Playwright: an object with the floats `x` and `y`. A list is an array
+     * of JavaScript, which has no `x`.
+     *
+     * @return array{x: float, y: float}
+     */
+    public static function point(mixed $value, string $path): array
+    {
+        $point = self::object($value, $path);
+
+        return [
+            'x' => self::required($point, 'x', $path, 'float', self::float(...)),
+            'y' => self::required($point, 'y', $path, 'float', self::float(...)),
+        ];
+    }
+
     private static function path(string $path, string $key): string
     {
         return $path === '' ? $key : $path.'.'.$key;

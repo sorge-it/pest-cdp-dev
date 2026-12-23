@@ -1128,11 +1128,13 @@ it('marks the target of each action in the snapshot at its input, so the trace v
     Playwright::setShouldTrace(false);
     $page = visit(site().'/form.html');
     $page->click('#plain')->type('#name', 'Ada')->typeSlowly('#notes', 'Hi', 0)->keys('#name', 'Tab')->check('#tick')->select('#pick', 'One')->hover('#target');
+    $page->page()->locator('#status')->dblclick();
+    $page->page()->locator('#header')->tap();
     Playwright::setTimeout(1_500);
     failure(fn (): mixed => $page->click('#missing'));
     $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
     $calls = array_map(traceText(...), array_column(eventsOf($events, 'before'), 'method', 'callId'));
-    $actions = ['click', 'fill', 'type', 'press', 'check', 'selectOption', 'hover'];
+    $actions = ['click', 'fill', 'type', 'press', 'check', 'selectOption', 'hover', 'dblclick', 'tap'];
     $targets = [];
     // The lines of the wait for the element in the log of each call of a field or a key.
     $waits = [];
@@ -1164,6 +1166,8 @@ it('marks the target of each action in the snapshot at its input, so the trace v
         ['check', 'before' => [], 'action' => ['tick']],
         ['selectOption', 'before' => [], 'action' => ['pick']],
         ['hover', 'before' => [], 'action' => ['target']],
+        ['dblclick', 'before' => [], 'action' => ['status']],
+        ['tap', 'before' => [], 'action' => ['header']],
         ['click', 'before' => []],
     ])
         // The wait for the element before the input logs once, as in Playwright.

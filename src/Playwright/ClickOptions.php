@@ -11,9 +11,9 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 /**
- * The options of `click()` and `press()` of 5.3.0, checked as the validator of `Frame.click` in
- * Playwright 1.65.1 checks them: each key in its order, any other key dropped. `timeout` is read as
- * the client of 5.3.0 reads it.
+ * The options of `click()` of 5.3.0, and of the other actions, which take some of them, checked as
+ * the validator of `Frame.click` in Playwright 1.65.1 checks them: each key in its order, any other
+ * key dropped. `timeout` is read as the client of 5.3.0 reads it.
  *
  * @internal
  */
@@ -61,7 +61,7 @@ final readonly class ClickOptions
         $scroll = Validator::optional($options, 'scroll', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['auto', 'none']));
         $noWaitAfter = Validator::optional($options, 'noWaitAfter', '', Validator::boolean(...));
         $modifiers = Validator::optional($options, 'modifiers', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, static fn (mixed $modifier, string $at): string => Validator::enum($modifier, $at, self::MODIFIERS)));
-        $position = Validator::optional($options, 'position', '', self::position(...));
+        $position = Validator::optional($options, 'position', '', Validator::point(...));
         $delay = Validator::optional($options, 'delay', '', Validator::float(...));
         $button = Validator::optional($options, 'button', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['left', 'right', 'middle']));
         $clickCount = Validator::optional($options, 'clickCount', '', Validator::integer(...));
@@ -112,21 +112,5 @@ final readonly class ClickOptions
             'noWaitAfter' => $this->noWaitAfter ?: null,
             'trial' => $this->trial ?: null,
         ], static fn (mixed $value): bool => $value !== null);
-    }
-
-    /**
-     * As the type `Point` of Playwright: an object with the floats `x` and `y`. A list is an array
-     * of JavaScript, which has no `x`.
-     *
-     * @return array{x: float, y: float}
-     */
-    private static function position(mixed $value, string $path): array
-    {
-        $point = Validator::object($value, $path);
-
-        return [
-            'x' => Validator::required($point, 'x', $path, 'float', Validator::float(...)),
-            'y' => Validator::required($point, 'y', $path, 'float', Validator::float(...)),
-        ];
     }
 }

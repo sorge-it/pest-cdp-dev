@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 
 /**
@@ -154,6 +156,127 @@ it('clicks with the right button, and names an element that is not found', funct
 
     expect(withoutPicture(failure(fn (): mixed => $page->rightClick('#nothing'))))
         ->toBe(sprintf('The click on `#nothing` did not happen within 500 ms on %s/pointer.html: no element matches. %s', site(), TimeoutException::RAISE));
+});
+
+it('clicks an element twice with the options of Playwright, and names what stopped it', function (): void {
+    $page = opened(site().'/pointer.html');
+    $mouse = ['mousedown', 'mouseup', 'click', 'dblclick'];
+    $twice = static fn (string $id): array => ["mousedown {$id} 0 1", "mouseup {$id} 0 1", "click {$id} 0 1", "mousedown {$id} 0 2", "mouseup {$id} 0 2", "click {$id} 0 2", "dblclick {$id} 0 2"];
+    $target = $page->page()->locator('#target');
+
+    $target->dblclick();
+
+    $plain = pointerEvents($page, $mouse);
+    // As in Playwright, `clickCount` and `noWaitAfter` are no options of a double click.
+    $target->dblclick(['modifiers' => ['Shift'], 'position' => ['x' => 5, 'y' => 7], 'clickCount' => 5, 'noWaitAfter' => 'yes']);
+    $placed = $page->script("window.events.filter((event) => event.type === 'dblclick').map((event) => [event.shift, event.offsetX, event.offsetY])");
+    $placedEvents = pointerEvents($page, $mouse);
+    $target->dblclick(['selector' => '#menu']);
+    $other = pointerEvents($page, $mouse);
+    $page->page()->locator('.pair')->dblclick(['strict' => false]);
+
+    expect($plain)->toBe($twice('target'))
+        ->and([$placed, $placedEvents])->toBe([[[true, 5, 7]], $twice('target')])
+        ->and($other)->toBe($twice('menu'))
+        ->and($page->script('window.pair'))->toBe('first')
+        ->and(fn () => $page->page()->locator('.pair')->dblclick())->toThrow(BrowserException::class, 'The selector `.pair` matches 2 elements')
+        ->and(fn () => $target->dblclick(['button' => 'side']))->toThrow(BrowserException::class, 'button: expected one of (left|right|middle)')
+        ->and(fn () => $page->page()->locator('#inert')->dblclick(['timeout' => 300]))
+        ->toThrow(TimeoutException::class, sprintf('The double click on `#inert` did not happen within 300 ms on %s/pointer.html: the element is not enabled.', site()));
+});
+
+it('taps the element of a locator, also on a page without touch', function (): void {
+    $page = opened(site().'/pointer.html');
+    $page->script(<<<'JS'
+        window.taps = [];
+        for (const type of ['touchstart', 'touchend', 'click']) {
+            document.addEventListener(type, (event) => {
+                const { clientX, clientY } = event.changedTouches?.[0] ?? event;
+                window.taps.push([type, event.target.id, event.shiftKey, Math.round(clientX), Math.round(clientY)]);
+            }, true);
+        }
+        JS);
+    $page->page()->locator('#target')->tap(['modifiers' => ['Shift'], 'position' => ['x' => 5, 'y' => 7]]);
+
+    // The click of a tap comes after the answer to its events.
+    expect(within(5, fn (): bool => $page->script('window.taps.length') === 3))->toBeTrue()
+        ->and($page->script('window.taps'))->toBe([['touchstart', 'target', true, 25, 27], ['touchend', 'target', true, 25, 27], ['click', 'target', true, 25, 27]])
+        ->and(fn () => $page->page()->locator('.pair')->tap())->toThrow(BrowserException::class, 'The selector `.pair` matches 2 elements');
+});
+
+it('hovers over an element with the options of Playwright', function (): void {
+    $page = opened(site().'/pointer.html');
+    $locator = static fn (string $selector): Locator => $page->page()->locator($selector);
+
+    $locator('#target')->hover(['modifiers' => ['Shift'], 'position' => ['x' => 5, 'y' => 7]]);
+    $placed = $page->script("window.events.filter((event) => event.type === 'mousemove').map((event) => [event.target, event.shift, event.offsetX, event.offsetY]).at(-1)");
+    pointerEvents($page, []);
+    // A trial does the checks, and no event reaches the page.
+    $locator('#menu')->hover(['trial' => true]);
+    $tried = pointerEvents($page, ['mousemove']);
+    $locator('#covered')->hover(['force' => true]);
+    $forced = pointerEvents($page, ['mousemove']);
+    $locator('.pair')->hover(['strict' => false]);
+    $locator('#target')->hover(['selector' => '#menu']);
+
+    expect($placed)->toBe(['target', true, 5, 7])
+        ->and($tried)->toBe([])
+        ->and($forced)->toContain('mousemove cover 0 0')
+        ->and(pointerEvents($page, ['mousemove']))->toContain('mousemove menu 0 0')
+        ->and(fn () => $locator('#covered')->hover(['timeout' => 300]))
+        ->toThrow(TimeoutException::class, sprintf('The hover over `#covered` did not happen within 300 ms on %s/pointer.html: <span id="cover"> receives the hover instead.', site()));
+});
+
+it('drags with the options of Playwright', function (): void {
+    $page = opened(site().'/pointer.html');
+    $locator = static fn (string $selector): Locator => $page->page()->locator($selector);
+
+    $locator('#handle')->dragTo($locator('#pad'), ['sourcePosition' => ['x' => 3, 'y' => 4], 'targetPosition' => ['x' => 50, 'y' => 60], 'steps' => 5]);
+    $moves = $page->script("window.events.filter((event) => event.type === 'mousemove').length");
+    $ends = $page->script("window.events.filter((event) => ['mousedown', 'mouseup'].includes(event.type)).map((event) => [event.type, event.target, Math.round(event.offsetX), Math.round(event.offsetY)])");
+    pointerEvents($page, []);
+    // The drag selected the text, and Chrome would drag a selection.
+    $page->script('getSelection().removeAllRanges()');
+    $locator('#handle')->dragTo($locator('#covered'), ['force' => true]);
+    $forced = pointerEvents($page, ['mousedown', 'mouseup']);
+    // The strictness is the one of both locators.
+    $locator('.pair')->dragTo($locator('.pair'), ['strict' => false]);
+
+    expect($ends)->toBe([['mousedown', 'handle', 3, 4], ['mouseup', 'pad', 50, 60]])
+        // Chrome may join moves within one frame.
+        ->and($moves)->toBeGreaterThan(2)
+        ->and($forced)->toBe(['mousedown handle 0 1', 'mouseup cover 0 1'])
+        ->and(fn () => $locator('.pair')->dragTo($locator('#pad')))->toThrow(BrowserException::class, 'The selector `.pair` matches 2 elements')
+        ->and(fn () => $locator('#handle')->dragTo($locator('#pad'), ['sourcePosition' => [1, 2]]))->toThrow(BrowserException::class, 'sourcePosition.x: expected float, got undefined')
+        ->and(fn () => $locator('#handle')->dragTo($locator('#pad'), ['targetPosition' => ['x' => 1]]))->toThrow(BrowserException::class, 'targetPosition.y: expected float, got undefined')
+        ->and(fn () => $locator('#handle')->dragTo($locator('#covered'), ['timeout' => 300]))
+        ->toThrow(TimeoutException::class, sprintf('The drop onto `#covered` did not happen within 300 ms on %s/pointer.html: <span id="cover"> receives the drop instead.', site()));
+});
+
+it('holds a key for the delay of a press, and waits for its navigation unless noWaitAfter is true', function (): void {
+    $page = opened(site().'/pointer.html');
+    $page->page()->locator('#target')->press('a', ['delay' => 150]);
+    $times = $page->script("window.events.filter((event) => event.key === 'a').map((event) => event.time)");
+    assert(is_array($times) && is_numeric($times[0]) && is_numeric($times[1]));
+
+    expect($times[1] - $times[0])->toBeGreaterThanOrEqual(140);
+
+    $late = static function (): Locator {
+        $page = opened(site().'/navigation.html');
+        $page->script("document.body.innerHTML = '<a id=\"late\" href=\"/hang.php?ms=3000\">Late</a>'");
+
+        return $page->page()->locator('#late');
+    };
+    $free = $late();
+    $start = hrtime(true);
+    $free->press('Enter', ['timeout' => 1_000, 'noWaitAfter' => true]);
+
+    expect((hrtime(true) - $start) / 1e6)->toBeLessThan(1_000);
+
+    $waiting = $late();
+
+    expect(fn () => $waiting->press('Enter', ['timeout' => 1_000]))
+        ->toThrow(TimeoutException::class, sprintf('The commit of the navigation that the press of Enter on `#late` started did not happen within 1000 ms on %s/navigation.html', site()));
 });
 
 it('drags an element onto another, with the drag events of HTML and with the mouse events', function (): void {

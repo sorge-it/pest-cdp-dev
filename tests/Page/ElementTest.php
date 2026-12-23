@@ -661,3 +661,193 @@ it('sends the move, the press and the release of a click in that order, all to t
 
     expect($page->click('#go')->script('window.order'))->toBe(['mousemove', 'mousedown', 'mouseup', 'click']);
 });
+
+it('reads the text of one element once it is there, and the texts of all elements at once', function (): void {
+    $page = opened(site().'/form.html');
+    $locator = static fn (string $selector): Locator => $page->page()->locator($selector);
+    // More than 100 elements: 5.3.0 asks for one after the other and stops there.
+    $page->script(<<<'JS'
+        document.body.innerHTML = `<div id="list"><p>Ann <b style="text-transform: uppercase">b</b><span hidden>c</span></p><p>Dan</p></div>
+            <svg id="drawing"><text>e</text></svg>${'<i>i</i>'.repeat(101)}`;
+        setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<u>Late</u>'), 300);
+        JS);
+
+    expect($locator('u')->innerText())->toBe('Late')
+        ->and($locator('#list p >> nth=0')->innerText())->toBe('Ann B')
+        ->and($locator('#list p')->allInnerTexts())->toBe(['Ann B', 'Dan'])
+        ->and($locator('#list p')->allTextContents())->toBe(['Ann bc', 'Dan'])
+        ->and($locator('#drawing text')->allTextContents())->toBe(['e'])
+        ->and([$locator('i')->allInnerTexts(), $locator('i')->allTextContents()])->toBe([array_fill(0, 101, 'i'), array_fill(0, 101, 'i')])
+        ->and([$locator('#missing')->allInnerTexts(), $locator('#missing')->allTextContents()])->toBe([[], []]);
+
+    Playwright::setTimeout(500);
+
+    expect(fn (): string => $locator('#missing')->innerText())
+        ->toThrow(TimeoutException::class, sprintf('Reading the text of `#missing` did not happen within 500 ms on %s/form.html: no element matches.', site()))
+        ->and(fn (): string => $locator('#list p')->innerText())->toThrow(BrowserException::class, 'The selector `#list p` matches 2 elements')
+        ->and(fn (): string => $locator('#drawing')->innerText())->toThrow(BrowserException::class, sprintf('Reading the text of `#drawing` on %s/form.html failed: Node is not an HTMLElement.', site()))
+        ->and(fn (): array => $locator('#drawing')->allInnerTexts())->toThrow(BrowserException::class, 'failed: Node is not an HTMLElement.');
+});
+
+it('tells whether an element is hidden, at once, and whether it is editable, once it is there', function (): void {
+    $page = opened(site().'/form.html');
+    $locator = static fn (string $selector): Locator => $page->page()->locator($selector);
+    $hidden = static fn (string $selector): bool => $locator($selector)->isHidden();
+    $editable = static fn (string $selector): bool => $locator($selector)->isEditable();
+    $page->script("setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<input id=\"fresh\">'), 300)");
+
+    // A label stands for its field; `#plain` takes no text.
+    expect(array_map($hidden, ['#hidden', '#missing', '#plain']))->toBe([true, true, false])
+        ->and(array_map($editable, ['#fresh', '#name', '#editor', '#locked', '#off', '#fixed-label', '#box', '#plain']))->toBe([true, true, true, false, false, false, false, false]);
+
+    Playwright::setTimeout(500);
+
+    expect(static fn (): bool => $hidden('input[name=twin]'))->toThrow(BrowserException::class, 'The selector `input[name=twin]` matches 2 elements')
+        ->and(static fn (): bool => $editable('input[name=twin]'))->toThrow(BrowserException::class, 'The selector `input[name=twin]` matches 2 elements')
+        ->and(static fn (): bool => $editable('#missing'))->toThrow(TimeoutException::class, 'Reading the editable state of `#missing` did not happen within 500 ms');
+});
+
+it('gives the box of an element at once, null without an element or a box, and scrolls to an element', function (): void {
+    $page = opened(site().'/form.html');
+    $locator = static fn (string $selector): Locator => $page->page()->locator($selector);
+    $page->script("document.body.insertAdjacentHTML('beforeend', '<div id=\"placed\" style=\"position: absolute; left: 10px; top: 20px; width: 30px; height: 40px\"></div><div id=\"far\" style=\"margin-top: 3000px\">Far</div>')");
+
+    expect($locator('#placed')->boundingBox())->toBe(['x' => 10.0, 'y' => 20.0, 'width' => 30.0, 'height' => 40.0])
+        ->and([$locator('#hidden')->boundingBox(), $locator('#missing')->boundingBox()])->toBe([null, null])
+        ->and($page->script('scrollY'))->toBe(0)
+        ->and(fn (): ?array => $locator('input[name=twin]')->boundingBox())->toThrow(BrowserException::class, 'The selector `input[name=twin]` matches 2 elements');
+
+    $locator('#far')->scrollIntoViewIfNeeded();
+
+    expect($page->script('scrollY'))->toBeGreaterThan(1_000)
+        ->and(fn () => $locator('#hidden')->scrollIntoViewIfNeeded(['timeout' => 300]))
+        ->toThrow(TimeoutException::class, 'The scroll to `#hidden` did not happen within 300 ms');
+});
+
+it('stays on the element that it found when another one takes its selector during the wait', function (Closure $act): void {
+    $page = opened(site().'/form.html');
+    // The other element is ready long before the first one.
+    $page->script(<<<'JS'
+        (() => {
+            document.body.innerHTML = '<input id="field" style="display: none">';
+            const first = document.getElementById('field');
+            window.ready = false;
+            setTimeout(() => {
+                first.id = '';
+                document.body.insertAdjacentHTML('beforeend', '<input id="field">');
+            }, 500);
+            setTimeout(() => {
+                first.style.display = '';
+                window.ready = true;
+            }, 1500);
+        })()
+        JS);
+
+    $act($page->page()->locator('#field'));
+
+    expect($page->script('window.ready'))->toBeTrue();
+})->with([
+    'tap()' => [static fn (Locator $locator) => $locator->tap()],
+    'selectText()' => [static fn (Locator $locator) => $locator->selectText()],
+    'scrollIntoViewIfNeeded()' => [static fn (Locator $locator) => $locator->scrollIntoViewIfNeeded()],
+    'screenshot()' => [static fn (Locator $locator): string => $locator->screenshot()],
+    'waitForElementState()' => [static fn (Locator $locator) => $locator->waitForElementState('visible')],
+]);
+
+it('fails at once without an element, where 5.3.0 needs a handle', function (Closure $act): void {
+    $page = opened(site().'/form.html');
+
+    expect(fn (): mixed => $act($page->page()->locator('#missing')))->toThrow(RuntimeException::class, 'Element not found');
+})->with([
+    'tap()' => [static fn (Locator $locator) => $locator->tap()],
+    'selectText()' => [static fn (Locator $locator) => $locator->selectText()],
+    'scrollIntoViewIfNeeded()' => [static fn (Locator $locator) => $locator->scrollIntoViewIfNeeded()],
+    'screenshot()' => [static fn (Locator $locator): string => $locator->screenshot()],
+    'waitForElementState()' => [static fn (Locator $locator) => $locator->waitForElementState('visible')],
+    'waitForState()' => [static fn (Locator $locator) => $locator->waitForState('hidden')],
+    'contentFrame()' => [static fn (Locator $locator): ?object => $locator->contentFrame()],
+    'ownerFrame()' => [static fn (Locator $locator): ?object => $locator->ownerFrame()],
+]);
+
+it('focuses an element with its selection as it was, and selects the text of a field', function (): void {
+    $page = opened(site().'/form.html');
+    $locator = static fn (string $selector): Locator => $page->page()->locator($selector);
+    $selected = static fn (): mixed => $page->script('[document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd]');
+    $page->script("document.getElementById('name').setSelectionRange(2, 4); setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<button id=\"fresh\">Fresh</button>'), 300)");
+
+    $locator('#name')->focus();
+    $focused = $selected();
+    $locator('#fresh')->focus();
+    $fresh = $page->script('document.activeElement.id');
+    $locator('#name')->selectText();
+
+    expect($focused)->toBe(['name', 2, 4])
+        ->and($fresh)->toBe('fresh')
+        ->and($selected())->toBe(['name', 0, 8]);
+
+    Playwright::setTimeout(500);
+
+    expect(fn () => $locator('#missing')->focus())->toThrow(TimeoutException::class, 'The focus of `#missing` did not happen within 500 ms')
+        ->and(fn () => $locator('input[name=twin]')->focus())->toThrow(BrowserException::class, 'The selector `input[name=twin]` matches 2 elements');
+});
+
+it('fills, types and reads a value with the options of Playwright', function (): void {
+    $page = opened(site().'/form.html');
+    $locator = static fn (string $selector): Locator => $page->page()->locator($selector);
+
+    // `force` fills a field that is not editable.
+    $locator('#box')->fill('Forced', ['force' => true]);
+    $locator('#name')->fill('Other', ['selector' => '#notes']);
+    $locator('input[name=twin]')->fill('First', ['strict' => false]);
+    $locator('#query')->type('ab', ['delay' => 0.5, 'selector' => '#mail']);
+
+    $start = hrtime(true);
+    $locator('#query')->type('ab', ['delay' => 100]);
+
+    expect((hrtime(true) - $start) / 1e6)->toBeGreaterThanOrEqual(200)
+        ->and($page->script("document.getElementById('box').textContent"))->toBe('Forced')
+        ->and([$locator('#query')->inputValue(), $locator('#mail')->inputValue()])->toBe(['ab', 'ab'])
+        ->and($locator('#name')->inputValue(['selector' => '#notes']))->toBe('Other')
+        ->and($locator('input[name=twin]')->inputValue(['strict' => false]))->toBe('First')
+        ->and(fn () => $locator('#plain')->fill('a', ['force' => true]))
+        ->toThrow(BrowserException::class, sprintf('The fill of `#plain` on %s/form.html failed: Element is not an <input>, <textarea> or [contenteditable] element.', site()))
+        ->and(fn () => $locator('#box')->fill('a', ['timeout' => 300]))
+        ->toThrow(TimeoutException::class, sprintf('The fill of `#box` did not happen within 300 ms on %s/form.html: the element is not editable.', site()))
+        ->and(fn () => $locator('#name')->type('abc', ['delay' => 300, 'timeout' => 400]))
+        ->toThrow(TimeoutException::class, 'The typing into `#name` did not happen within 400 ms')
+        ->and(fn (): string => $locator('#missing')->inputValue(['timeout' => 300]))
+        ->toThrow(TimeoutException::class, 'Reading the value of `#missing` did not happen within 300 ms');
+});
+
+it('waits for a state of a selector and of an element', function (string $selector, string $change, Closure $wait): void {
+    $page = opened(site().'/form.html');
+    $page->script(sprintf('window.changed = false; setTimeout(() => { %s; window.changed = true; }, 300); undefined', $change));
+
+    $wait($page->page()->locator($selector));
+
+    expect($page->script('window.changed'))->toBeTrue();
+})->with([
+    'visible' => ['#hidden', "document.getElementById('hidden').style.display = ''", static fn (Locator $locator) => $locator->waitFor()],
+    'attached' => ['#fresh', "document.body.insertAdjacentHTML('beforeend', '<i id=\"fresh\" hidden></i>')", static fn (Locator $locator) => $locator->waitFor(['state' => 'attached'])],
+    'detached' => ['#hidden', "document.getElementById('hidden').remove()", static fn (Locator $locator) => $locator->waitFor(['state' => 'detached'])],
+    'hidden' => ['#plain', "document.getElementById('plain').hidden = true", static fn (Locator $locator) => $locator->waitFor(['state' => 'hidden'])],
+    'the selector and the strictness of the options' => ['#plain', "document.body.insertAdjacentHTML('beforeend', '<i>1</i><i>2</i>')", static fn (Locator $locator) => $locator->getByText('Plain')->waitFor(['selector' => 'i', 'strict' => false])],
+    'an element that shows' => ['#hidden', "document.getElementById('hidden').style.display = ''", static fn (Locator $locator) => $locator->waitForState()],
+    'an element that goes' => ['#plain', "document.getElementById('plain').remove()", static fn (Locator $locator) => $locator->waitForState('hidden')],
+    'an enabled element' => ['#off', "document.getElementById('off').disabled = false", static fn (Locator $locator) => $locator->waitForElementState('enabled')],
+]);
+
+it('names the state that a wait did not reach', function (string $selector, Closure $wait, string $message): void {
+    $page = opened(site().'/form.html');
+
+    expect(fn (): mixed => $wait($page->page()->locator($selector)))->toThrow(RuntimeException::class, str_replace('%s', site().'/form.html', $message));
+})->with([
+    'visible' => ['#hidden', static fn (Locator $locator) => $locator->waitFor(['timeout' => 300]), 'The state `visible` of `#hidden` did not happen within 300 ms on %s: the element is not visible.'],
+    'hidden' => ['#plain', static fn (Locator $locator) => $locator->waitFor(['state' => 'hidden', 'timeout' => 300]), 'The state `hidden` of `#plain` did not happen within 300 ms on %s: the element is visible.'],
+    'attached' => ['#missing', static fn (Locator $locator) => $locator->waitFor(['state' => 'attached', 'timeout' => 300]), 'The state `attached` of `#missing` did not happen within 300 ms on %s: no element matches.'],
+    'detached' => ['#hidden', static fn (Locator $locator) => $locator->waitFor(['state' => 'detached', 'timeout' => 300]), 'The state `detached` of `#hidden` did not happen within 300 ms on %s: the element is attached.'],
+    'a timeout below 0' => ['#plain', static fn (Locator $locator) => $locator->waitFor(['timeout' => -1]), 'The state `visible` of `#plain` did not happen within -1 ms on %s'],
+    'several elements' => ['input[name=twin]', static fn (Locator $locator) => $locator->waitFor(), 'The selector `input[name=twin]` matches 2 elements on %s; a strict locator needs one.'],
+    'an unknown state' => ['#plain', static fn (Locator $locator) => $locator->waitFor(['state' => 'gone']), 'state: expected one of (attached|detached|visible|hidden)'],
+    'a state of the element' => ['#off', static fn (Locator $locator) => $locator->waitForElementState('enabled', ['timeout' => 300]), 'The state `enabled` of `#off` did not happen within 300 ms on %s: the element is not enabled.'],
+]);

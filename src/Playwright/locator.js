@@ -9,8 +9,8 @@
 // where the page runs for an engine of the context without `contentScript`. The chain lists levels,
 // the outermost first; in each, the first selector with a match counts. `world` keeps the state
 // between calls; where the page runs, it is not a global of the page. An `Element` calls it with
-// an empty chain and itself as `handle`.
-async (chain, operation, argument, strict, frameVisible = true, custom = [], isolated = true, world = globalThis, handle = null) => {
+// an empty chain and itself as `handle`, and a highlight calls it again by its name.
+(async function engine(chain, operation, argument, strict, frameVisible = true, custom = [], isolated = true, world = globalThis, handle = null) {
     // An error of a selector, with the message of Playwright. The locator reports it as a selector
     // that is not valid; any other error of the page fails the script.
     class SelectorError extends Error {}
@@ -2384,7 +2384,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
     const mark = {
         target: 'all', point: 'all', fill: 'all', select: 'all', focus: 'all', 'file input': 'all',
         files: 'all', 'check state': 'all', checked: 'first', attribute: 'first', text: 'first',
-        'inner html': 'first', 'inner text': 'first', 'input value': 'first', enabled: 'first',
+        'inner html': 'first', 'inner text': 'first', 'input value': 'first', enabled: 'first', editable: 'first',
     }[operation];
 
     if (mark !== undefined) {
@@ -2705,29 +2705,30 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
 
     // As `fill()` of Playwright: the field, or the field of its label, is filled once the element is
     // visible and the field enabled and not read-only. An input of a type in `set` gets the value at
-    // once; any other field gets its text selected, for the inserted value to replace it.
-    const fill = (value) => {
+    // once; any other field gets its text selected, for the inserted value to replace it. `force`
+    // skips the checks.
+    const fill = ({ value, force }) => {
         const field = retarget();
         const readonly = isReadonly(field);
 
         // As `waitForFrameVisible` of Playwright for `fill()` and `selectOption()`.
-        if (!frameVisible) {
+        if (!force && !frameVisible) {
             return { wait: 'the element is inside a hidden frame' };
         }
 
-        if (!visible(element)) {
+        if (!force && !visible(element)) {
             return { wait: 'the element is not visible' };
         }
 
-        if (disabled(field)) {
+        if (!force && disabled(field)) {
             return { wait: 'the element is not enabled' };
         }
 
-        if (readonly === null) {
+        if (!force && readonly === null) {
             return notEditable;
         }
 
-        if (readonly) {
+        if (!force && readonly) {
             return { wait: 'the element is not editable' };
         }
 
@@ -2852,10 +2853,10 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         return { error: 'Not a checkbox or radio button' };
     };
 
-    // As `focusNode()` of Playwright before a press or the keys of a text: an input that did not
-    // have the focus gets the caret at its start. The focus of its document or shadow root
-    // decides, as the page emulates the focus of the window.
-    const focus = () => {
+    // As `focusNode()` of Playwright. Before a press or the keys of a text, an input that did not
+    // have the focus gets the caret at its start; `keepSelection` leaves it. The focus of its
+    // document or shadow root decides, as the page emulates the focus of the window.
+    const focus = (keepSelection) => {
         const root = element.getRootNode();
         const focused = root.activeElement === element;
 
@@ -2865,7 +2866,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
 
         element.focus();
 
-        if (!focused && element.nodeName === 'INPUT') {
+        if (!keepSelection && !focused && element.nodeName === 'INPUT') {
             try {
                 element.setSelectionRange(0, 0);
             } catch {
@@ -2931,9 +2932,14 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         return { checked: false };
     };
 
-    // As `addMaskedElements()` of Playwright: a pane over the page with a box of the colour over
-    // each element, in a shadow root that the page cannot read.
-    const mask = (color) => {
+    // As `innerText()` of Playwright, which only an element of HTML has.
+    const innerTexts = (nodes) => (nodes.some((node) => node.namespaceURI !== 'http://www.w3.org/1999/xhtml')
+        ? { error: 'Node is not an HTMLElement' }
+        : { value: nodes.map((node) => node.innerText) });
+
+    // As `Highlight` of Playwright: a pane over the page, whose shadow root the page cannot read.
+    // `draw()` puts a box of the colour over each element, with the label under it.
+    const overlay = () => {
         const pane = document.createElement('x-pw-glass');
         pane.setAttribute('popover', 'manual');
         Object.assign(pane.style, {
@@ -2941,18 +2947,101 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             overflow: 'visible', pointerEvents: 'none', display: 'flex', backgroundColor: 'transparent',
         });
         const root = pane.attachShadow({ mode: 'closed' });
-
-        for (const { x, y, width, height } of elements.map((node) => node.getBoundingClientRect())) {
-            const cover = document.createElement('x-pw-highlight');
-            Object.assign(cover.style, { position: 'absolute', backgroundColor: color, left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
-            root.append(cover);
-        }
-
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`
+            :host { font-size: 13px; font-family: system-ui, "Ubuntu", "Droid Sans", sans-serif; color: #333; color-scheme: light; }
+            x-pw-highlight { position: absolute; }
+            x-pw-tooltip { position: absolute; top: 0; left: 0; display: flex; flex-direction: column; max-width: 600px; overflow: hidden; font-size: 12.8px; line-height: 1.5; background-color: white; border-radius: 6px; box-shadow: 0 0.5rem 1.2rem rgba(0, 0, 0, .3); }
+            x-pw-tooltip-line { display: flex; max-width: 600px; padding: 6px; }
+        `);
+        root.adoptedStyleSheets.push(sheet);
         document.documentElement.append(pane);
         pane.showPopover();
+        let drawn = null;
+
+        const draw = (nodes, color, label = null) => {
+            const boxes = nodes.map((node) => node.getBoundingClientRect());
+            const state = JSON.stringify([color, boxes]);
+
+            if (state === drawn) {
+                return;
+            }
+
+            drawn = state;
+            root.replaceChildren();
+
+            for (const [index, box] of boxes.entries()) {
+                const cover = document.createElement('x-pw-highlight');
+                Object.assign(cover.style, { backgroundColor: color, left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
+                root.append(cover);
+
+                if (label === null) {
+                    continue;
+                }
+
+                const tooltip = document.createElement('x-pw-tooltip');
+                const line = document.createElement('x-pw-tooltip-line');
+                line.textContent = boxes.length > 1 ? `${label} [${index + 1} of ${boxes.length}]` : label;
+                tooltip.append(line);
+                root.append(tooltip);
+
+                // As `tooltipPosition()`: under the box, else above it, else at the end of the page.
+                const { offsetWidth: width, offsetHeight: height } = tooltip;
+                const left = Math.min(Math.max(5, box.left), pane.offsetWidth - width - 5);
+                let top = Math.max(0, box.bottom) + 5;
+
+                if (top + height > pane.offsetHeight - 5) {
+                    top = Math.max(0, box.top) > height + 5 ? Math.max(0, box.top) - height - 5 : pane.offsetHeight - 5 - height;
+                }
+
+                Object.assign(tooltip.style, { left: `${left}px`, top: `${top}px` });
+            }
+        };
+
+        return { pane, draw };
+    };
+
+    // As `setElementHighlights()` of Playwright: the matches are found again at each frame, until
+    // the pane or the document is gone. A second highlight of the same chain changes nothing.
+    const highlight = async (label) => {
+        const key = JSON.stringify(chain);
+        world.__cdpHighlights ??= new Map();
+
+        if (world.__cdpHighlights.get(key)?.isConnected) {
+            return;
+        }
+
+        const { pane, draw } = overlay();
+        world.__cdpHighlights.set(key, pane);
+
+        const tick = async () => {
+            if (!pane.isConnected) {
+                return;
+            }
+
+            const { nodes = [] } = await engine(chain, 'nodes', null, false, frameVisible, custom, isolated, world);
+            const targets = nodes.filter((node) => node.nodeName !== 'X-PW-GLASS');
+            draw(targets, targets.length > 1 ? '#f6b26b7f' : '#6fa8dc7f', label);
+            world.requestAnimationFrame(tick);
+        };
+
+        await tick();
     };
 
     const answer = { count: elements.length };
+
+    // These take each match, or none.
+    switch (operation) {
+        case 'nodes':
+            return { ...answer, nodes: elements };
+        case 'highlight':
+            await highlight(argument);
+
+            return answer;
+        case 'evaluate':
+            // An empty chain stands for no element.
+            return { ...answer, value: await globalThis.eval(`(${argument})`)(chain.length === 0 ? [] : elements) };
+    }
 
     // A strict locator with more than one match fails at once, as in Playwright: no action, such
     // as a scroll into view, happens before.
@@ -2982,8 +3071,15 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             return { ...answer, value: element.textContent };
         case 'inner html':
             return { ...answer, value: element.innerHTML };
-        case 'inner text':
-            return { ...answer, ...(element.namespaceURI === 'http://www.w3.org/1999/xhtml' ? { value: element.innerText } : { error: 'Node is not an HTMLElement' }) };
+        case 'inner text': {
+            const { error, value: [value] = [] } = innerTexts([element]);
+
+            return { ...answer, value, error };
+        }
+        case 'all texts':
+            return { ...answer, value: elements.map((node) => node.textContent) };
+        case 'all inner texts':
+            return { ...answer, ...innerTexts(elements) };
         case 'state':
             return { ...answer, ...(await inState(argument)) };
         case 'scrollable':
@@ -2992,6 +3088,9 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
             return { ...answer, ...selectText(argument) };
         case 'enabled':
             return { ...answer, disabled: disabled(retarget()) };
+        case 'editable':
+            // As pest-plugin-browser: an element that no text goes into is not editable.
+            return { ...answer, editable: isReadonly(retarget()) === false && !disabled(retarget()) };
         case 'focused':
             return { ...answer, focused: elements.some((node) => node.getRootNode().activeElement === node) };
         case 'point':
@@ -2999,7 +3098,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         case 'screenshot':
             return { ...answer, ...(await screenshot()) };
         case 'mask':
-            mask(argument);
+            overlay().draw(elements, argument);
 
             return answer;
         case 'fill':
@@ -3013,7 +3112,7 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         case 'any checked':
             return { ...answer, ...anyChecked() };
         case 'focus':
-            return { ...answer, ...focus() };
+            return { ...answer, ...focus(argument === true) };
         case 'file input':
             return { ...answer, ...files(null) };
         case 'files':
@@ -3023,4 +3122,4 @@ async (chain, operation, argument, strict, frameVisible = true, custom = [], iso
         default:
             return answer;
     }
-}
+})

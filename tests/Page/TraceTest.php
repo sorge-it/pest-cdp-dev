@@ -1246,7 +1246,8 @@ it('keeps each WebSocket of the page with its frames in the trace, as Playwright
             // Each frame with its direction, its opcode and its data; a binary frame in Base64.
             ->and($data('send'))->toBe([[1, 'Hello'], [2, base64_encode("\x01\x02\x03\x04")]])
             ->and($data('receive'))->toBe([[1, 'echo Hello'], [2, base64_encode("\x01\x02\x03\x04")]])
-            ->and(data_get($echo, 'time'))->toBe(max($times) - min($times))
+            // `eventsOf()` turns a whole number of milliseconds into an int.
+            ->and(data_get($echo, 'time'))->toEqual(max($times) - min($times))
             ->and(data_get($echo, 'response._transferSize'))->toBe((is_int($headersSize) ? $headersSize : 0) + $received)
             // The WebSocket that stays open goes at the end of the trace, without frames.
             ->and($of($idle, 'response.status', 'time', 'response.content._file'))->toBe([101, -1, null]);

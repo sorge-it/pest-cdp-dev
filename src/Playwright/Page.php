@@ -631,14 +631,15 @@ final class Page
 
     /**
      * Opens the URL and waits for `load` of the document the page ends on, also after a redirect
-     * by script. One timeout covers the navigation and the wait.
+     * by script. One timeout covers the navigation and the wait. A relative URL starts at the option
+     * `baseURL` of the context.
      *
      * @param  array<string, mixed>  $options  `waitUntil`, `timeout` and `referer` of Playwright
      */
     public function goto(string $url, array $options = []): self
     {
         $params = ['url' => $url, 'waitUntil' => 'load', ...array_intersect_key($options, ['waitUntil' => true, 'referer' => true])];
-        $this->action('Frame', 'goto', $params, fn () => $this->frame->goto($url, $options));
+        $this->action('Frame', 'goto', $params, fn () => $this->frame->goto(UrlGlob::absolute($url, $this->baseUrl() ?? ''), $options));
 
         return $this;
     }
@@ -704,8 +705,7 @@ final class Page
      */
     public function waitForURL(string $url): self
     {
-        $base = $this->context->options()['baseURL'] ?? null;
-        $this->frame->waitForURL($url, is_string($base) ? $base : null, $this->context->watchNetwork());
+        $this->frame->waitForURL($url, $this->baseUrl(), $this->context->watchNetwork());
 
         return $this;
     }
@@ -1129,6 +1129,14 @@ final class Page
             $frame->evaluateRaw(self::$axe ??= (string) file_get_contents(dirname(__DIR__, 2).'/resources/js/axe.min.js'));
             $frame->evaluateRaw(self::ALL_ORIGINS);
         }
+    }
+
+    /** The option `baseURL` of the context. */
+    private function baseUrl(): ?string
+    {
+        $base = $this->context->options()['baseURL'] ?? null;
+
+        return is_string($base) ? $base : null;
     }
 
     /** The tab that the calls of the page of Playwright go to. */

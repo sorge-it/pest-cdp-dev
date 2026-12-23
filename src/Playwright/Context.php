@@ -404,10 +404,10 @@ final class Context
         return Browser::of($this->chrome);
     }
 
-    /** Whether `close()` ran, also through the end of the test or of the browser. */
+    /** Whether `close()` ran, also through the end of the test, or the browser ended. */
     public function isClosed(): bool
     {
-        return $this->closed;
+        return $this->closed || ! $this->chrome->isRunning();
     }
 
     /** Closes the context and its pages, once. After the end of the browser, there is nothing to close. */

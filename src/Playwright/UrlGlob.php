@@ -12,8 +12,9 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 
 /**
- * The URL that a wait of Playwright takes, as `urlMatches()` reads a string: a glob for the whole
- * URL, where `*` stays between two slashes, `**` crosses them, and `{a,b}` is one of its parts.
+ * The URL that a call of Playwright takes, with `absolute()` for a navigation. For a wait, as
+ * `urlMatches()` reads a string: a glob for the whole URL, where `*` stays between two slashes, `**`
+ * crosses them, and `{a,b}` is one of its parts.
  *
  * @internal
  */
@@ -27,9 +28,33 @@ final readonly class UrlGlob
         $this->regex = $glob === '' ? '~~' : '~^'.$this->pattern($this->resolve($glob, $base)).'$~Ds';
     }
 
+    /** As `constructURLBasedOnBaseURL()`: a URL without a scheme as an absolute one. */
+    public static function absolute(string $url, string $base): string
+    {
+        return preg_match('~^[a-z][a-z0-9+.-]*:~i', $url) === 1 ? $url : self::join($url, $base);
+    }
+
     public function matches(string $url): bool
     {
         return preg_match($this->regex, $url) === 1;
+    }
+
+    /** The relative URL on the base, or as it is if the base has no origin, such as `about:blank`. */
+    private static function join(string $url, string $base): string
+    {
+        if (preg_match('~^(([^/?#]+:)//[^/?#]*)([^?#]*)([^#]*)~', $base, $parts) !== 1) {
+            return $url;
+        }
+
+        [, $origin, $scheme, $path, $query] = $parts;
+
+        return match (true) {
+            str_starts_with($url, '//') => $scheme.$url,
+            str_starts_with($url, '/') => $origin.$url,
+            str_starts_with($url, '?') => $origin.$path.$url,
+            $url === '', str_starts_with($url, '#') => $origin.$path.$query.$url,
+            default => $origin.substr($path, 0, (int) strrpos($path, '/')).'/'.$url,
+        };
     }
 
     private static function invalid(string $glob, string $why): BrowserException
@@ -57,14 +82,8 @@ final readonly class UrlGlob
 
         $glob = (string) preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $match): string => rawurlencode($match[0]), $glob);
 
-        if (preg_match('~^[^/?#]+://~', $glob) !== 1 && preg_match('~^([^/?#]+://[^/?#]*)([^?#]*)([^#]*)~', $base, $parts) === 1) {
-            [, $origin, $path, $query] = $parts;
-            $glob = $origin.match ($glob[0]) {
-                '/' => $glob,
-                '?' => $path.$glob,
-                '#' => $path.$query.$glob,
-                default => substr($path, 0, (int) strrpos($path, '/')).'/'.$glob,
-            };
+        if (preg_match('~^[^/?#]+://~', $glob) !== 1) {
+            $glob = self::join($glob, $base);
         }
 
         // Only a web scheme, or a glob in its place, gives the URL an origin and a path.

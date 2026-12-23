@@ -420,10 +420,11 @@ where Chrome is enough and the CI or Docker image should not need Node.
 Do not use it for:
 
 - Laravel Dusk tests: the package has pest-plugin-browser's API, not Dusk's. Use Laravel Dusk.
-- calling Playwright's API from PHP: the package has pest-plugin-browser's API. Use
+- calling all of Playwright's API from PHP: the package has only the part that pest-plugin-browser
+  has, such as `page()->getByRole()`. Use
   [`playwright-php/playwright`](https://github.com/playwright-php/playwright), which needs Node for
-  its Playwright server
-  ([README of 1.6.0](https://github.com/playwright-php/playwright/blob/v1.6.0/README.md)).
+  its Playwright server ([README of
+  1.6.0](https://github.com/playwright-php/playwright/blob/v1.6.0/README.md)).
 - Firefox or Safari: the package drives Chrome and Chromium only. Use pest-plugin-browser, which
   drives Firefox and Safari through Playwright.
 - the Windows build of PHP: the package needs `ext-posix`, which that build does not have. Use
@@ -459,9 +460,9 @@ The table below decides each behavior it names. This question decides any other:
 > behaves as the first peer of its layer that has a rule for the case ([peers](#peers)); the
 > original is the last peer of each layer. No: out of scope, not replicated. In scope, the package
 > differs from that peer only to save memory or CPU, to gain speed, to simplify the build, to run
-> without Node, to solve a known problem of the original or a fault in its code, to name the cause
-> of a failure, to close a security hole or, in layer 4, to let the page see the app of the test,
-> with its reason in the README.
+> without Node, to solve a known problem of the original or a fault in its code or in that of
+> Playwright, to name the cause of a failure, to close a security hole or, in layer 4, to let the
+> page see the app of the test, with its reason in the README.
 
 | Behavior | Scope |
 |---|---|
@@ -477,7 +478,7 @@ The table below decides each behavior it names. This question decides any other:
 | A Laravel binding: a service provider, a config file or package discovery. `tests/Pest.php` sets everything. | out |
 | A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes a server of your own | out |
 | A server of your own in the test process on amphp, such as one built like the `LaravelHttpServer` of 5.3.0: the package runs no Revolt event loop, so such a server answers no request | out |
-| `BrowserFactory::prelaunch()` and `Artifact::contents()`: both need the id of an object in the Node server. Also `keyDown()` and `keyUp()` of an object other than a page, which fail in the original too. A call fails with PHP's `Call to undefined method`. | out |
+| `BrowserFactory::prelaunch()` and `Artifact::contents()`: both need the id of an object in the Node server. Also `keyDown()` and `keyUp()` of an object other than a page, which fail in the original too. A call fails with PHP's `Call to undefined method`; the class `Artifact` does not exist here. | out |
 | `Playwright\Client`: this package has no Node server and no client for its protocol. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
 | `Execution`, `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that loads one fails with `Class … not found`, and a `catch` of one catches nothing. | out |
 | The option `clientCertificates` of `visit()`: Playwright sends the requests through a TLS proxy of its own in Node. A list with a certificate throws a `NotImplementedException` that names this section; an empty list sends nothing, as in Playwright. | out |
@@ -643,20 +644,20 @@ keep them.
 The API of pest-plugin-browser consists of the public methods of
 `Api\ArrayablePendingAwaitablePage`, `Api\AwaitableWebpage`, `Api\From`, `Api\Livewire`, `Api\On`,
 `Api\PendingAwaitablePage`, `Api\TestableLivewire`, `Api\Webpage`, `Browsable`, `Configuration` and
-`Playwright\Playwright`, and of the objects behind `page()` and `browser()`: `Playwright\Browser`,
-`Playwright\BrowserFactory`, `Playwright\Context`, `Playwright\Element`, `Playwright\JSHandle`,
-`Playwright\Locator`, `Playwright\Page` and `Playwright\Tracing`. The API locks hold them:
+`Playwright\Playwright`, and of the objects behind `page()` and `Playwright::browser()`:
+`Playwright\Browser`, `Playwright\BrowserFactory`, `Playwright\Context`, `Playwright\Element`,
+`Playwright\JSHandle`, `Playwright\Locator`, `Playwright\Page` and `Playwright\Tracing`. The API
+locks hold them:
 [`pest-plugin-browser-4.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-4.lock)
 for Pest 4 and
 [`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)
-for Pest 5, each from the release that its first line names. The package has each of these
-methods, except `Configuration::inFirefox()` and `inSafari()`, which are out of
-[scope](#scope): a call throws a `NotImplementedException` that names the section Scope. A test
-compares both locks with the classes of the package. On Pest 4, the package has each method of
-the lock for Pest 5 too. [Scope](#scope) names what else is out, such as
-`BrowserFactory::prelaunch()`. Each method behaves as in the original 5.3.0, also on Pest 4, and each
-layer below the API as the first of its [peers](#peers) with a rule for the case. Where the package
-differs, this README says so and gives the reason.
+for Pest 5, each from the release that its first line names. The package has each of these methods,
+except those out of [scope](#scope): `Configuration::inFirefox()` and `inSafari()`, which throw a
+`NotImplementedException` that names the section Scope, `BrowserFactory::prelaunch()`, and
+`keyDown()` and `keyUp()` of an object other than a page. A test compares both locks with the
+classes of the package. On Pest 4, the package has the same methods. Each method behaves as in the
+original 5.3.0, also on Pest 4, and each layer below the API as the first of its [peers](#peers)
+with a rule for the case. Where the package differs, this README says so and gives the reason.
 
 `Configuration` is what `pest()->browser()` returns, and `Browsable::visit()` is `visit()`.
 `visit()` returns a `PendingAwaitablePage`, or an `ArrayablePendingAwaitablePage` for a list. An
@@ -664,8 +665,8 @@ action or an assertion on the page returns an `AwaitableWebpage`, which hands th
 `Webpage`; a read, such as `url()` or `text()`, returns its value. `press()` is `click()`, as in
 the original.
 
-`page()` gives the `Playwright\Page` behind a page, for what `Webpage` has no method for, such as a
-double click on one of several rows:
+`page()` gives the `Playwright\Page` behind a page. Use it for what `Webpage` does not have, such as
+a double click on one of several rows:
 
 ```php
 $page = visit('/orders')->page();
@@ -674,10 +675,14 @@ $page->getByRole('row')->filter(['hasText' => 'Open'])->first()->dblclick();
 $page->waitForURL('/orders/*');
 ```
 
-[Rules for tests](#rules-for-tests) say how a selector is read,
-[selectors, actions and screenshots](#selectors-actions-and-screenshots) which methods take several
-matches, [differences on purpose](#differences-on-purpose) where the methods differ from 5.3.0, and
-[page context](#page-context) where the settings of a page differ.
+A selector of a `page()` call is always a Playwright selector: `locator('main')` finds the tag, and
+`getByText()` finds a part of a text unless `exact` is true. These calls run once: an action waits
+for its element, `isVisible()` does not.
+
+[Rules for tests](#rules-for-tests) say how `Webpage` reads a selector, [selectors, actions and
+screenshots](#selectors-actions-and-screenshots) which methods take several matches, [differences on
+purpose](#differences-on-purpose) where the methods differ from 5.3.0, and [page
+context](#page-context) where the settings of a page differ.
 
 ### Livewire
 
@@ -705,9 +710,9 @@ layers, from the outside in, and the response goes the same way back. In each ro
 before the peer it builds on: Playwright drives Chrome, FrankenPHP is built on Caddy, and Caddy on
 Go. In each row, the first peer with a rule for the case decides; pest-plugin-browser comes last.
 The package differs from that rule only to save memory or CPU, to gain speed, to simplify the build,
-to run without Node, to solve a known problem of the original or a fault in its code, to name the
-cause of a failure, to close a security hole or, in layer 4, to let the page see the app of the
-test, and the row of the difference says so.
+to run without Node, to solve a known problem of the original or a fault in its code or in that of
+Playwright, to name the cause of a failure, to close a security hole or, in layer 4, to let the page
+see the app of the test, and the row of the difference says so.
 
 | # | Layer | Who calls whom | Peers, from the outside in |
 |---|---|---|---|
@@ -734,12 +739,11 @@ The public API is each method of the [pest-plugin-browser API](#pest-plugin-brow
 package has, `Support\Selector`, `Enums\City`, the contracts `Contracts\HttpServer` and
 `Contracts\InProcessServer` of [`httpServer()`](#app-server), and the settings of this package:
 `Chromium`, `Limits`, `Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`,
-`Configuration`, `Playwright` and the other enums and the exceptions of that API carry
-`@internal`, as in 5.3.0.
-Where that API takes, returns or throws them, they are public as types; their methods are
-`@internal`. Of the classes of the objects behind `page()` and `browser()`, the methods that the API
-locks list are public; their constructors and their other methods serve the package. Those, and
-everything else, can change in any release.
+`Configuration`, `Playwright` and the other enums and the exceptions of that API carry `@internal`,
+as in 5.3.0. Where that API takes, returns or throws them, they are public as types; their methods
+are `@internal`. Of the classes of the objects behind `page()` and `Playwright::browser()`, the
+methods that the API locks list are public; their constructors and their other methods serve the
+package. Those, and everything else, can change in any release.
 
 ### Page context
 
@@ -777,7 +781,7 @@ this package. This repository cannot repeat them:
 
 | Difference | Why | Cost with Playwright |
 |---|---|---|
-| `Network.disable` on each page (P1) | Nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: only with the network on does Chrome fail a `fetch()` of an offline page and send the extra headers. A trace has it on while it records, because it keeps each request. With the network on, the package sets `maxPostDataSize` of `Network.enable` to 1, so an event carries no request body. While the page is offline, its requests end before they reach the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
+| `Network.disable` on each page (P1) | Outside a trace and `waitForURL()`, nothing listens to the network events, and each event of a request carries its whole body. A page that is offline, or has the option `extraHTTPHeaders`, has the network on, as in Playwright: only with the network on does Chrome fail a `fetch()` of an offline page and send the extra headers. A trace has it on while it records, because it keeps each request; `waitForURL()` has it on while it waits, to see a navigation that fails. With the network on, the package sets `maxPostDataSize` of `Network.enable` to 1, so an event carries no request body. While the page is offline, its requests end before they reach the network. | 34 s of browser CPU time and 40 s of PHP CPU time |
 | The locator runs in an isolated world, with its own smaller code (P2) | Playwright puts a 300 KB script in each page; the locator of this package is less than half that size. | 9 s of browser CPU time in the runs of 2026-10-28, within the spread of the runs |
 | The package sends each function to a document once (P3) | A call then sends the function's name and the arguments. | not measured; a call of this package with a CSS selector sends less than 1 KB |
 | `Minimal` leaves out 13 flags of Playwright 1.60: `--disable-field-trial-config`, `--disable-client-side-phishing-detection`, `--disable-component-extensions-with-background-pages`, `--disable-edgeupdater`, `--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion`, `--allow-pre-commit-input`, `--no-service-autorun`, `--export-tagged-pdf`, `--disable-search-engine-choice-screen`, `--unsafely-disable-devtools-self-xss-warnings`, `--edge-skip-compat-layer-relaunch`, `--disable-infobars`, `--enable-unsafe-swiftshader` (P4) | A simpler build: `Minimal` has only the flags with a reason in its table. A page that needs one of these, such as WebGL without a GPU, gets it with `Chromium::addArguments()`. | 3 s of browser CPU time, within the spread of the runs of about ±15 s |
@@ -916,27 +920,28 @@ header that is neither the server's own address nor a host of the test, and the 
   `networkidle`, or fails at the timeout. In 4.3.1 and 5.3.0 it returns at once:
   `Page::waitForLoadState()` builds the generator of its call and never runs it. Reason: a fault in
   the code of 4.3.1 and 5.3.0.
-- **`waitForURL()`** of `page()` returns when the page is at the URL and has loaded, or fails at the
-  timeout. In 5.3.0 it returns at once, for the reason above, so a test passes there whose page
-  never reaches the URL. Reason: a fault in the code of 5.3.0. The URL is a glob of Playwright, such
-  as `/orders/*`. Without the option `baseURL`, a path starts at the host of the page, as the path of
-  `navigate()` does; write a host with other letters than ASCII in its `xn--` form. Reason: a simpler
-  build, without `ext-intl`.
-- **Combined locators.** `filter()`, `filterBySelector()`, `and()` and `or()` of a locator work after
-  each kind of selector and with any text, as in Playwright. 5.3.0 appends CSS to the selector, so
-  they fail after `getByRole()`, and with a `"` in the text. Reason: a fault in the code of 5.3.0.
-- **Arguments of `page()` calls.** An option with the name of an argument, such as `value` in the
-  options of `fill()`, does not replace the argument, as it does in 5.3.0. `evaluateAll()` takes an
-  array whose keys are integers but not a list, which 5.3.0 refuses. Reason: a fault in the code of
-  5.3.0.
-- **Errors of `page()` calls.** A call on `page()`, or on an object that it gives, throws a
-  `RuntimeException` of this package, such as `TimeoutException`. 5.3.0 throws the
-  `ExpectationFailedException` of PHPUnit, also for a call that asserts nothing. Reason: to name the
-  cause of a failure.
+- **`waitForURL()`** of `page()` returns when the page is at the URL, or has passed it, and has
+  loaded, or fails at the timeout. In 5.3.0 it returns at once, for the reason above, so a test
+  passes there whose page never reaches the URL. Reason: a fault in the code of 5.3.0. The URL is a
+  glob of Playwright, such as `/orders/*`. Without the option `baseURL`, a path starts at the host
+  of the page, as the path of `navigate()` does; write a host with non-ASCII letters in its `xn--`
+  form. Reason: a simpler build, without `ext-intl`.
+- **Combined locators.** `filter()`, `filterBySelector()`, `and()` and `or()` of a locator work
+  after each kind of selector and with any text, as in Playwright. 5.3.0 appends CSS to the
+  selector, so they fail after `getByRole()`, and with a `"` in the text, and `or()` searches its
+  second selector only inside the parent of the first. Reason: a fault in the code of 5.3.0.
+- **Arguments of `page()` calls.** In 5.3.0, an option with the name of an argument, such as `value`
+  in the options of `fill()`, replaces the argument; here it does not. A function in the page, such
+  as that of `evaluate()` or `evaluateAll()`, takes an array with integer keys that is not a list,
+  such as `[1 => 'a']`; 5.3.0 refuses it. Reason: a fault in the code of 5.3.0.
+- **Errors of `page()` calls.** A failed call on `page()`, or on an object that it gives, throws an
+  exception that names the cause, such as `TimeoutException`; only `expectScreenshot()` throws the
+  `ExpectationFailedException` of PHPUnit. 5.3.0 throws that one also for a call that asserts
+  nothing. Reason: to name the cause of a failure.
 - **`isClosed()`** of a page, a context or the browser is also true when a page closed itself, when
   its context or its browser closed, or when the browser ended. In 5.3.0 only `close()` of the
   object itself sets it. After `close()` of the browser, the next `visit()` starts another one; in
-  5.3.0 each later `visit()` fails. Reason: a fault in the code of 5.3.0.
+  5.3.0 a later `visit()` in the same test fails. Reason: a fault in the code of 5.3.0.
 - **`JSHandle::toString()`** gives an array or an object as JSON, where 5.3.0 gives `Array` and a
   warning. Reason: a fault in the code of 5.3.0.
 - **`highlight()`** of a locator names the selector and ends with the document. Playwright writes a

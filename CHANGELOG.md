@@ -2,44 +2,54 @@
 
 ## 1.0.0 - 2026-12-23
 
-The package has the API of pest-plugin-browser 5.3.0, now also the objects behind `page()` and
-`Playwright::browser()`; [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope) names
-what is out. To update from 0.2, run
-`composer require --dev sorge-it/pest-plugin-browser-cdp:^1.0`: the constraint `^0.2` does not allow
-this release.
+The package has the API of pest-plugin-browser 5.3.0 within its
+[scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). The objects behind `page()` and
+`Playwright::browser()` were internal in 0.2; now their methods are public API, so a test can call
+`visit('/orders')->page()->getByRole('row')->first()->dblclick()`.
+
+To update from 0.2, run `composer require --dev sorge-it/pest-plugin-browser-cdp:^1.0`: the
+constraint `^0.2` does not allow this release.
 
 ### Added
 
 - The methods of the objects that `page()` and `Playwright::browser()` return, as in
-  pest-plugin-browser 5.3.0, are public API of this package:
+  pest-plugin-browser 5.3.0, such as:
   - `Page`: `getByRole()` and the other `getBy…()` methods, `querySelector()`, `querySelectorAll()`,
     `setContent()`, `textContent()`, `viewportSize()`, `keyDown()`, `keyUp()`, `evaluateHandle()`,
     `waitForSelector()`, `waitForFunction()`, `waitForURL()`, `close()` and `isClosed()`.
-  - `Locator`: the `getBy…()` methods, `filter()`, `and()`, `or()`, `first()`, `last()`, `nth()`,
-    `all()` and `frameLocator()`, the reads such as `allInnerTexts()`, `boundingBox()` and
+  - `Locator`: `locator()`, the `getBy…()` methods, `filter()`, `and()`, `or()`, `first()`, `last()`,
+    `nth()`, `all()` and `frameLocator()`, the reads such as `allInnerTexts()`, `boundingBox()` and
     `isEditable()`, the actions such as `dblclick()`, `tap()`, `focus()` and `highlight()`,
     `screenshot()`, and the waits `waitFor()`, `waitForState()` and `waitForElementState()`.
-  - `Element` and `JSHandle`: all methods.
+  - `Element` and `JSHandle`, which are new.
   - `BrowserFactory::launch()` and the `Playwright\Browser` that it gives, `Context::browser()`,
-    `exposeBinding()` and `isClosed()`, and `Tracing::start()` and `isRecording()`.
+    `exposeBinding()` and `isClosed()`, and `Tracing::isRecording()`.
+- `BrowserAlreadyClosedException`, which `Browser::newContext()` throws after the end of its browser.
 - [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where these methods differ from 5.3.0. For example, `waitForURL()` waits until the page is
   at the URL and has loaded, or fails at the timeout; in 5.3.0 it returns at once.
-  `BrowserFactory::prelaunch()` and `Artifact::contents()` are out of
+- `BrowserFactory::prelaunch()`, `Artifact::contents()`, and `keyDown()` and `keyUp()` of an object
+  other than a page are out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 
 ### Changed
 
-- The methods of `Page`, `Locator`, `Context` and `Tracing` that the package already had take the
-  parameters of 5.3.0 and give its return types, such as the `$options` of `Locator::click()` and
-  `fill()`, the `$arg` of `Page::evaluate()`, and `Locator::contentFrame()`, which gives the object
-  with the `guid`.
+- The methods of `Page`, `Locator`, `Context` and `Tracing` that the package already had now have the
+  parameters and return types of 5.3.0, such as the `$options` of `Locator::click()` and `fill()`,
+  the `$arg` of `Page::evaluate()`, and `Locator::contentFrame()`, which gives the object with the
+  `guid`.
+- `goto()` of `page()` starts a relative URL at the option `baseURL` of `visit()`, as in Playwright.
+- `screenshot()` and `assertScreenshotMatches()` also stop the animations in open shadow roots and
+  those that start during the picture, as in Playwright. A snapshot of a page with such an animation
+  can differ.
 
 ### Fixed
 
-- `click()` of a button with an icon that turns without end no longer waits until the timeout.
-- An `option` or an `optgroup` inside a `label` is checked itself, not the field of the label, as in
-  Playwright.
+- An action such as `click()` on an icon that turns without end inside a button no longer waits until
+  the timeout: the button must be still, not the icon.
+- `assertEnabled()`, `assertDisabled()` and the other checks of a state read an `option` or an
+  `optgroup` inside a `label` itself, not the field of the label, as in Playwright.
+- A screenshot beyond the viewport no longer ends the emulation of touch.
 
 ## 0.2.2 - 2026-12-21
 

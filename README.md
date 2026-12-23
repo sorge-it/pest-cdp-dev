@@ -349,7 +349,7 @@ The wording is pest-plugin-browser's, with its capital `T` and without `.png`: t
 | Leave out the settings of `pest()->browser()`, the options of `visit()` and the selector engines that [scope](#scope) marks `out` | The call throws a `NotImplementedException` that names the section Scope. |
 | Let Pest run `tests/Browser`, as step 5 of [installation](#installation) says | `vendor/bin/pest` passes and runs no browser test. |
 | With Laravel, let each browser test extend your `TestCase`, as step 5 says | The test fails before `visit('/dashboard')` or at the first call after it: the path needs the Laravel app of the test. |
-| Give each method with a selector, such as `click()`, the whole text of an element, `@name` for `data-testid` or `data-test`, an `id`, a `name`, or a Playwright selector that matches one element, such as CSS or `role=button[name="Save"]`. To take one of several matches, add `>> nth=N` to a Playwright selector, such as `role=button[name="Delete"] >> nth=1`. [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()` | A Playwright selector that matches two elements fails, and a substring of an element's text matches nothing. |
+| Give each method of `visit()` with a selector, such as `click()`, the whole text of an element, `@name` for `data-testid` or `data-test`, an `id`, a `name`, or a Playwright selector that matches one element, such as CSS or `role=button[name="Save"]`. To take one of several matches, add `>> nth=N` to a Playwright selector, such as `role=button[name="Delete"] >> nth=1`. [Selectors, actions and screenshots](#selectors-actions-and-screenshots) names the methods that count or look inside every match, such as `assertPresent()`, `assertCount()` and `assertSeeIn()` | A Playwright selector that matches two elements fails, and a substring of an element's text matches nothing. |
 | Write `:root main` for a tag, and `[name="user[email]"]` for a name with `[`. A selector that starts with `#`, `.` or `[` is a Playwright selector, such as CSS. So is one that holds one of `[ ] # > + ~ : * \| ^ , = ( )`, or a `.` before a letter, `_` or `-`, unless it ends with `[]`, as `items[]` does. Write `text="Delete (3)"` for a text with one of these characters; it finds an element that holds that text itself, not in a child element | `button` or `nav a` is read as an `id`, a `name` or the text of an element. Then `click()` waits until the timeout; for a single word such as `button`, it names `:root button` when the tag matches a visible element. `assertMissing()` passes, and `assertSeeIn('main', …)` and `assertPresent('main')` fail although the element is there. A name with `[`, such as `user[email]`, is read as a Playwright selector, and so is a text with one of these characters, such as `Delete (3)`. |
 | Give `withHost()` a name below `.localhost`, such as `app.localhost`, or a name that DNS or `/etc/hosts` resolves to `127.0.0.1` | The page does not open: the browser names `net::ERR_NAME_NOT_RESOLVED`. |
 | Build your assets before the run, for example with `npm run build` | `@vite` throws [`ViteManifestNotFoundException`](https://github.com/laravel/framework/blob/v13.43.0/src/Illuminate/Foundation/Vite.php) ("Vite manifest not found at: …"), and the page shows the app's error page. |
@@ -474,7 +474,7 @@ The table below decides each behavior it names. This question decides any other:
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
 | The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`, with its own environment variables, such as `CDP_BROWSER_PATH` and `CDP_BROWSER_LOCK_TIMEOUT`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
-| A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `inFirefox()` and `inSafari()`. The classes of the objects behind `page()` and `browser()` have more public methods than the original: they serve the package itself. | out |
+| A public method that pest-plugin-browser does not have, on a class of its API that the [pest-plugin-browser API](#pest-plugin-browser-api) lists. `__call()` of `Configuration` and `Api\Webpage` and `__callStatic()` of `Playwright` only throw a `BadMethodCallException` with `Call to undefined method`, to name the cause of a failure; `Configuration` throws a `NotImplementedException` for `inFirefox()` and `inSafari()`. The classes of the objects behind `page()` and `Playwright::browser()` have more public methods than the original: they serve the package itself. | out |
 | A Laravel binding: a service provider, a config file or package discovery. `tests/Pest.php` sets everything. | out |
 | A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes a server of your own | out |
 | A server of your own in the test process on amphp, such as one built like the `LaravelHttpServer` of 5.3.0: the package runs no Revolt event loop, so such a server answers no request | out |
@@ -653,7 +653,7 @@ for Pest 4 and
 [`pest-plugin-browser-5.lock`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/tests/Fixtures/pest-plugin-browser-5.lock)
 for Pest 5, each from the release that its first line names. The package has each of these methods,
 except those out of [scope](#scope): `Configuration::inFirefox()` and `inSafari()`, which throw a
-`NotImplementedException` that names the section Scope, `BrowserFactory::prelaunch()`, and
+`NotImplementedException` that names the section Scope; `BrowserFactory::prelaunch()`; and
 `keyDown()` and `keyUp()` of an object other than a page. A test compares both locks with the
 classes of the package. On Pest 4, the package has the same methods. Each method behaves as in the
 original 5.3.0, also on Pest 4, and each layer below the API as the first of its [peers](#peers)
@@ -676,8 +676,12 @@ $page->waitForURL('/orders/*');
 ```
 
 A selector of a `page()` call is always a Playwright selector: `locator('main')` finds the tag, and
-`getByText()` finds a part of a text unless `exact` is true. These calls run once: an action waits
-for its element, `isVisible()` does not.
+`getByText()` finds an element by a part of its text unless `exact` is true. These calls run once.
+An action such as `click()` waits for its element; `isVisible()` does not. As in 5.3.0, `tap()`,
+`selectText()`, `scrollIntoViewIfNeeded()`, `screenshot()`, `waitForState()` and
+`waitForElementState()` of a locator fail at once when no element matches; call `waitFor()` first.
+`goto()` takes a full URL, or a path with the option `baseURL` of `visit()`; `navigate()` opens a
+path of the app.
 
 [Rules for tests](#rules-for-tests) say how `Webpage` reads a selector, [selectors, actions and
 screenshots](#selectors-actions-and-screenshots) which methods take several matches, [differences on
@@ -740,10 +744,11 @@ package has, `Support\Selector`, `Enums\City`, the contracts `Contracts\HttpServ
 `Contracts\InProcessServer` of [`httpServer()`](#app-server), and the settings of this package:
 `Chromium`, `Limits`, `Profiles\Flag`, `Profiles\Minimal` and `Profiles\Profile`. `Browsable`,
 `Configuration`, `Playwright` and the other enums and the exceptions of that API carry `@internal`,
-as in 5.3.0. Where that API takes, returns or throws them, they are public as types; their methods
-are `@internal`. Of the classes of the objects behind `page()` and `Playwright::browser()`, the
-methods that the API locks list are public; their constructors and their other methods serve the
-package. Those, and everything else, can change in any release.
+as in 5.3.0. The methods of `Browsable`, `Configuration` and `Playwright` that the API locks list
+are public all the same. The enums and the exceptions are public as types where that API takes,
+returns or throws them; their methods are `@internal`. Of the classes of the objects behind `page()`
+and `Playwright::browser()`, the methods that the API locks list are public; their constructors and
+their other methods serve the package. Those, and everything else, can change in any release.
 
 ### Page context
 
@@ -916,20 +921,21 @@ header that is neither the server's own address nor a host of the test, and the 
 - **`timeout(0)`.** `pest()->browser()->timeout(0)` gives each call and each wait a timeout of one
   day; in Playwright, 0 means no timeout. Reason: a known problem, a call without a response that
   waits forever ([C6](#browser-connection)).
-- **`waitForEvent()`** returns when the page has the state, `load`, `domcontentloaded` or
-  `networkidle`, or fails at the timeout. In 4.3.1 and 5.3.0 it returns at once:
-  `Page::waitForLoadState()` builds the generator of its call and never runs it. Reason: a fault in
-  the code of 4.3.1 and 5.3.0.
-- **`waitForURL()`** of `page()` returns when the page is at the URL, or has passed it, and has
-  loaded, or fails at the timeout. In 5.3.0 it returns at once, for the reason above, so a test
-  passes there whose page never reaches the URL. Reason: a fault in the code of 5.3.0. The URL is a
-  glob of Playwright, such as `/orders/*`. Without the option `baseURL`, a path starts at the host
-  of the page, as the path of `navigate()` does; write a host with non-ASCII letters in its `xn--`
-  form. Reason: a simpler build, without `ext-intl`.
+- **`waitForEvent()`**, and `waitForLoadState()` of `page()`, return when the page has the state,
+  `load`, `domcontentloaded` or `networkidle`, or fail at the timeout. In 4.3.1 and 5.3.0 they
+  return at once: `Page::waitForLoadState()` builds the generator of its call and never runs it.
+  Reason: a fault in the code of 4.3.1 and 5.3.0.
+- **`waitForURL()`** of `page()` waits until the page is at the URL or has passed it, and has
+  loaded; otherwise it fails at the timeout. In 5.3.0 it returns at once, for the reason above, so a
+  test whose page never reaches the URL passes there. Reason: a fault in the code of 5.3.0. The URL
+  is a glob of Playwright, such as `/orders/*`. Without the option `baseURL`, a relative URL starts
+  at the current URL of the page. Write a host with non-ASCII letters in its `xn--` form. Reason: a
+  simpler build, without `ext-intl`.
 - **Combined locators.** `filter()`, `filterBySelector()`, `and()` and `or()` of a locator work
   after each kind of selector and with any text, as in Playwright. 5.3.0 appends CSS to the
-  selector, so they fail after `getByRole()`, and with a `"` in the text, and `or()` searches its
-  second selector only inside the parent of the first. Reason: a fault in the code of 5.3.0.
+  selector, so they fail after `getByRole()`, and with a `"` in the text. After a list such as
+  `td, th`, all but `or()` narrow only its last selector, and `or()` looks for its second selector
+  only inside the parent of the first. Reason: a fault in the code of 5.3.0.
 - **Arguments of `page()` calls.** In 5.3.0, an option with the name of an argument, such as `value`
   in the options of `fill()`, replaces the argument; here it does not. A function in the page, such
   as that of `evaluate()` or `evaluateAll()`, takes an array with integer keys that is not a list,
@@ -1264,7 +1270,7 @@ is that the package speaks CDP over a pipe without Node, or solves a known probl
 | C1 | The package speaks CDP to the browser of the version that `.chrome-version` pins, or to the system's browser that `CDP_BROWSER_CHROME` names; there is no server in between whose protocol changes between minor versions. 5.0.1 follows Playwright 1.62 for the case of Pest #1835. | Chrome | [Playwright #16129](https://github.com/microsoft/playwright/issues/16129), [Playwright #42046](https://github.com/microsoft/playwright/issues/42046), [Pest #1835](https://github.com/pestphp/pest/issues/1835), [Pest #1448](https://github.com/pestphp/pest/issues/1448) |
 | C2 | A response goes to the call with its ID; a response that comes after the timeout of its call is dropped, as in 5.3.0 (#247). | Playwright | [pest-plugin-browser #247](https://github.com/pestphp/pest-plugin-browser/pull/247), [pest-plugin-browser #262](https://github.com/pestphp/pest-plugin-browser/pull/262), [pest-plugin-browser #284](https://github.com/pestphp/pest-plugin-browser/pull/284), [Pest #1910](https://github.com/pestphp/pest/issues/1910) |
 | C3 | A navigation waits for the load of its own document, not for the end of one the page made before, as in 5.3.0. | Playwright | [pest-plugin-browser #266](https://github.com/pestphp/pest-plugin-browser/pull/266) |
-| C4 | A wait waits for its state, such as `networkidle`, from the events of the page, also in `waitForURL()` and `waitForFunction()` of `page()`. 5.3.0 makes `Page::waitForFunction()` wait (#333); its `waitForEvent()` and `waitForURL()` still return at once, as in 5.2.0. | Playwright | [pest-plugin-browser #273](https://github.com/pestphp/pest-plugin-browser/pull/273), [pest-plugin-browser #256](https://github.com/pestphp/pest-plugin-browser/pull/256), [pest-plugin-browser #333](https://github.com/pestphp/pest-plugin-browser/pull/333) |
+| C4 | A wait waits for its state, such as `networkidle`, from the events of the page, also in `waitForURL()` of `page()`; `waitForFunction()` calls its function at each frame of the page. 5.3.0 makes `Page::waitForFunction()` wait (#333); its `waitForEvent()` and `waitForURL()` still return at once, as in 5.2.0. | Playwright | [pest-plugin-browser #273](https://github.com/pestphp/pest-plugin-browser/pull/273), [pest-plugin-browser #256](https://github.com/pestphp/pest-plugin-browser/pull/256), [pest-plugin-browser #333](https://github.com/pestphp/pest-plugin-browser/pull/333) |
 | C5 | A call or a wait fails at once, without spinning, when the browser ends or the pipe closes. 5.3.0 fails a call when the connection to the Node server closes, and connects again for the next test (#319). | Playwright | [pest-plugin-browser #277](https://github.com/pestphp/pest-plugin-browser/pull/277), [pest-plugin-browser #282](https://github.com/pestphp/pest-plugin-browser/pull/282), [pest-plugin-browser #319](https://github.com/pestphp/pest-plugin-browser/pull/319), [Playwright #43200](https://github.com/microsoft/playwright/issues/43200) |
 | C6 | A call that gets no response fails at its timeout and names the page. | Playwright | [pest-plugin-browser #301](https://github.com/pestphp/pest-plugin-browser/pull/301), [Pest #1855](https://github.com/pestphp/pest/issues/1855) |
 | C7 | One browser serves the tests of a worker, with a new context for each page; the context closes after the test. The script in each page carries no axe-core; `assertNoAccessibilityIssues()` loads it, as in 5.3.0. | Playwright | [pest-plugin-browser #290](https://github.com/pestphp/pest-plugin-browser/pull/290), [Pest #1480](https://github.com/pestphp/pest/issues/1480), [Playwright #6319](https://github.com/microsoft/playwright/issues/6319) |
@@ -1272,8 +1278,8 @@ is that the package speaks CDP over a pipe without Node, or solves a known probl
 
 ### Selectors, actions and screenshots
 
-The [rules for tests](#rules-for-tests) say how the package reads a selector. Only a Playwright
-selector is strict: two matches fail it. These methods take several matches:
+The [rules for tests](#rules-for-tests) say how `Webpage` reads a selector. Only a Playwright
+selector is strict: two matches fail it. These methods of `Webpage` take several matches:
 
 - `assertPresent()`, `assertNotPresent()`, `assertCount()` and `assertDontSeeLink()` count every
   match.

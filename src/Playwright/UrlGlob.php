@@ -28,10 +28,15 @@ final readonly class UrlGlob
         $this->regex = $glob === '' ? '~~' : '~^'.$this->pattern($this->resolve($glob, $base)).'$~Ds';
     }
 
-    /** As `constructURLBasedOnBaseURL()`: a URL without a scheme as an absolute one. */
+    /**
+     * As `constructURLBasedOnBaseURL()`, then `completeUserURL()`: a relative URL on the base, and a
+     * local host without a scheme with `http://`.
+     */
     public static function absolute(string $url, string $base): string
     {
-        return preg_match('~^[a-z][a-z0-9+.-]*:~i', $url) === 1 ? $url : self::join($url, $base);
+        $url = preg_match('~^[a-z][a-z0-9+.-]*:~i', $url) === 1 ? $url : self::join($url, $base);
+
+        return str_starts_with($url, 'localhost') || str_starts_with($url, '127.0.0.1') ? 'http://'.$url : $url;
     }
 
     public function matches(string $url): bool

@@ -4,8 +4,10 @@
 
 The package has the API of pest-plugin-browser 5.3.0 within its
 [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope). The objects behind `page()` and
-`Playwright::browser()` were internal in 0.2; now their methods are public API, so a test can call
-`visit('/orders')->page()->getByRole('row')->first()->dblclick()`.
+`Playwright::browser()` were internal in 0.2; now each of their methods that 5.3.0 also has is public
+API, so a test can call `visit('/orders')->page()->getByRole('row')->first()->dblclick()`. Out of
+scope are `BrowserFactory::prelaunch()`, `Artifact::contents()`, and `keyDown()` and `keyUp()` of an
+object other than a page.
 
 To update from 0.2, run `composer require --dev sorge-it/pest-plugin-browser-cdp:^1.0`: the
 constraint `^0.2` does not allow this release.
@@ -21,35 +23,35 @@ constraint `^0.2` does not allow this release.
     `nth()`, `all()` and `frameLocator()`, the reads such as `allInnerTexts()`, `boundingBox()` and
     `isEditable()`, the actions such as `dblclick()`, `tap()`, `focus()` and `highlight()`,
     `screenshot()`, and the waits `waitFor()`, `waitForState()` and `waitForElementState()`.
-  - `Element` and `JSHandle`, which are new.
-  - `BrowserFactory::launch()` and the `Playwright\Browser` that it gives, `Context::browser()`,
-    `exposeBinding()` and `isClosed()`, and `Tracing::isRecording()`.
+  - The new classes `Element` and `JSHandle`.
+  - `BrowserFactory::launch()` and the new class `Playwright\Browser` that it returns,
+    `Context::browser()`, `exposeBinding()` and `isClosed()`, and `Tracing::isRecording()`.
 - `BrowserAlreadyClosedException`, which `Browser::newContext()` throws after the end of its browser.
 - [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
   names where these methods differ from 5.3.0. For example, `waitForURL()` waits until the page is
   at the URL and has loaded, or fails at the timeout; in 5.3.0 it returns at once.
-- `BrowserFactory::prelaunch()`, `Artifact::contents()`, and `keyDown()` and `keyUp()` of an object
-  other than a page are out of
-  [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 
 ### Changed
 
 - The methods of `Page`, `Locator`, `Context` and `Tracing` that the package already had now have the
   parameters and return types of 5.3.0, such as the `$options` of `Locator::click()` and `fill()`,
-  the `$arg` of `Page::evaluate()`, and `Locator::contentFrame()`, which gives the object with the
-  `guid`.
-- `goto()` of `page()` starts a relative URL at the option `baseURL` of `visit()`, as in Playwright.
+  the `$arg` of `Page::evaluate()`, and the object with the `guid` that `Locator::contentFrame()`
+  returns.
+- `goto()` of `page()` resolves a relative URL against the option `baseURL` of `visit()`, and adds
+  `http://` to a URL that starts with `localhost` or `127.0.0.1`, as in Playwright.
 - `screenshot()` and `assertScreenshotMatches()` also stop the animations in open shadow roots and
-  those that start during the picture, as in Playwright. A snapshot of a page with such an animation
-  can differ.
+  those that start while the screenshot is taken, as in Playwright. A snapshot of a page with such an
+  animation can differ.
 
 ### Fixed
 
-- An action such as `click()` on an icon that turns without end inside a button no longer waits until
-  the timeout: the button must be still, not the icon.
-- `assertEnabled()`, `assertDisabled()` and the other checks of a state read an `option` or an
-  `optgroup` inside a `label` itself, not the field of the label, as in Playwright.
-- A screenshot beyond the viewport no longer ends the emulation of touch.
+- An action such as `click()` on an endlessly spinning icon inside a button no longer waits until the
+  timeout: the button must be still, not the icon.
+- For an `option` or an `optgroup` inside a `label`, `assertEnabled()`, `assertDisabled()` and the
+  other state checks read the element itself, not the field of the label, as in Playwright.
+- `screenshot()` and `assertScreenshotMatches()` no longer fail on a page with an animation whose
+  `playbackRate` is 0.
+- A screenshot beyond the viewport no longer turns off touch emulation.
 
 ## 0.2.2 - 2026-12-21
 

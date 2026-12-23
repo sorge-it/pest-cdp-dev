@@ -526,6 +526,7 @@ it('opens a relative URL with goto() at the option baseURL, as Playwright does',
     expect($page->goto('/second.html')->url())->toBe(site().'/second.html')
         ->and($page->goto('../index.html?page=2')->url())->toBe(site().'/index.html?page=2')
         ->and($page->goto(site().'/second.html')->url())->toBe(site().'/second.html')
+        ->and($page->goto(substr(site(), strlen('http://')).'/index.html')->url())->toBe(site().'/index.html')
         ->and(fn (): mixed => opened(site().'/index.html')->page()->goto('/second.html'))->toThrow(BrowserException::class, 'invalid URL');
 });
 
@@ -545,6 +546,9 @@ it('starts a relative URL of goto() at a base URL', function (string $url, strin
     'the empty string' => ['', 'http://app.test/shop/cart?page=1'],
     'a base without an origin' => ['/cart', '/cart', 'about:blank'],
     'no base' => ['/cart', '/cart', ''],
+    'localhost with a port' => ['localhost:8000/a', 'http://localhost:8000/a'],
+    'localhost without a base' => ['localhost/a', 'http://localhost/a', ''],
+    '127.0.0.1 without a base' => ['127.0.0.1:8000/a', 'http://127.0.0.1:8000/a', ''],
 ]);
 
 it('matches a URL with the glob of waitForURL(), as Playwright does', function (string $glob, string $url, bool $matches, string $base = 'http://app.test/shop/cart?page=1#top'): void {

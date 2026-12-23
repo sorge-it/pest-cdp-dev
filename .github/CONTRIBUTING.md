@@ -56,7 +56,7 @@ Debian 13 (x64), and on Alpine Linux for musl (x64, arm64, with the system's Chr
   Xdebug.
 - `composer test:mutation` runs mutation testing on `src/`, one mutant after the other, and needs
   pcov. It fails below a score of 99%. It takes far longer than `composer test`; the `mutation`
-  workflow runs it each week. In a mutant run on a file of `src/`, `Support\Aliases` sets the
+  workflow runs it on request. In a mutant run on a file of `src/`, `Support\Aliases` sets the
   aliases when the package's Pest plugin boots, after Pest Mutate has put the mutated file in
   place, so the class of that file loads from the mutant.
   `Plugin` loads earlier, when Pest creates its plugins, so its mutants run as the original.

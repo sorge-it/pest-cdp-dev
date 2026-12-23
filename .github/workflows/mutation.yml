@@ -1,10 +1,7 @@
 name: mutation
 
-# A run of all of src/ took about 40 minutes on one core (Docker on arm64, 2026-11-24), so it runs
-# each week and on request, not on each push.
+# A run of all of src/ takes more than two hours on one GitHub runner, so it runs only on request.
 on:
-  schedule:
-    - cron: '17 4 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -23,7 +20,7 @@ jobs:
   mutation:
     name: Mutation · PHP 8.5
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 350
 
     steps:
       - name: Checkout

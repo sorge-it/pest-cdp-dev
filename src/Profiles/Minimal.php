@@ -23,7 +23,7 @@ final readonly class Minimal implements Profile
 
     private const string CONTAINER = 'The browser starts in a container.';
 
-    private const string SANDBOX = 'On Linux only, where most containers give Chrome no user namespace for its sandbox. Playwright sets it on every platform unless `chromiumSandbox` is true; on macOS, the package leaves it out to close a security hole, so `chrome-headless-shell` starts with its sandbox and renders.';
+    private const string SANDBOX = 'On Linux only, where most containers give Chrome no user namespace for its sandbox. Playwright sets it on every platform unless `chromiumSandbox` is true; on macOS, the package leaves it out for security, so `chrome-headless-shell` starts with its sandbox and renders.';
 
     #[Override]
     public function flags(): array

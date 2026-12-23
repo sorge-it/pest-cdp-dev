@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The latest release of 0.x. Fixes come only as a new release; an older release gets no fix.
+The latest release of 1.x. Fixes come only as a new release; an older release gets no fix.
 
 ## Reporting a vulnerability
 

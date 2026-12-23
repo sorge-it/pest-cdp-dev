@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 - 2026-12-23
+
+The package has the API of pest-plugin-browser 5.3.0, now also the objects behind `page()` and
+`Playwright::browser()`; [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope) names
+what is out. To update from 0.2, run
+`composer require --dev sorge-it/pest-plugin-browser-cdp:^1.0`: the constraint `^0.2` does not allow
+this release.
 
 ### Added
 
@@ -17,8 +23,9 @@
   - `BrowserFactory::launch()` and the `Playwright\Browser` that it gives, `Context::browser()`,
     `exposeBinding()` and `isClosed()`, and `Tracing::start()` and `isRecording()`.
 - [Differences on purpose](https://github.com/sorge-it/pest-plugin-browser-cdp#differences-on-purpose)
-  names where these methods differ from 5.3.0. `BrowserFactory::prelaunch()` and
-  `Artifact::contents()` are out of
+  names where these methods differ from 5.3.0. For example, `waitForURL()` waits until the page is
+  at the URL and has loaded, or fails at the timeout; in 5.3.0 it returns at once.
+  `BrowserFactory::prelaunch()` and `Artifact::contents()` are out of
   [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope).
 
 ### Changed

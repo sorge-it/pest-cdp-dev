@@ -20,28 +20,6 @@ use SorgeIt\PestPluginBrowserCdp\Support\Url;
  * that the class of the same name here does not have.
  */
 const MISSING_PAGE_METHODS = [
-    // Reads, actions and waits of a locator.
-    'Playwright\Locator::allInnerTexts',
-    'Playwright\Locator::allTextContents',
-    'Playwright\Locator::boundingBox',
-    'Playwright\Locator::dblclick',
-    'Playwright\Locator::evaluateAll',
-    'Playwright\Locator::focus',
-    'Playwright\Locator::highlight',
-    'Playwright\Locator::innerText',
-    'Playwright\Locator::isEditable',
-    'Playwright\Locator::isHidden',
-    'Playwright\Locator::ownerFrame',
-    'Playwright\Locator::page',
-    'Playwright\Locator::screenshot',
-    'Playwright\Locator::scrollIntoViewIfNeeded',
-    'Playwright\Locator::selectText',
-    'Playwright\Locator::selector',
-    'Playwright\Locator::tap',
-    'Playwright\Locator::waitFor',
-    'Playwright\Locator::waitForElementState',
-    'Playwright\Locator::waitForState',
-
     // They need the guid of an object in the Node server, which this package does not have.
     'Playwright\Artifact::contents',
     'Playwright\BrowserFactory::prelaunch',

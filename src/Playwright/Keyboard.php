@@ -306,7 +306,7 @@ final class Keyboard
      * @param  int  $deadline  of `hrtime(true)`, checked before each character
      * @return bool whether each character came before the deadline
      */
-    public function type(string $text, int $delay, int $deadline): bool
+    public function type(string $text, float $delay, int $deadline): bool
     {
         return $this->page->action('Page', 'keyboardType', ['text' => $text, ...($delay > 0 ? ['delay' => $delay] : [])], function () use ($text, $delay, $deadline): bool {
             $this->page->input('Page', 'keyboardType');

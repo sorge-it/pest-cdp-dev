@@ -342,7 +342,7 @@ it('covers each element of the masks of a picture, in the frame that the mask na
     $plain = elementOf($page, '#plain');
     $same = elementOf($page, '#same');
     $cross = elementOf($page, '#cross');
-    $frame = $page->locator('#same')->contentFrame();
+    $frame = $page->locator('#same')->innerFrame();
 
     // Inside the border of 7, the padding of 5 and the 4 pixels of the body of the frame.
     expect(pixel(imageOf($same->screenshot(['mask' => [['frame' => $frame, 'selector' => 'p']]])), 100, 20))->toBe('#ff00ff')
@@ -357,7 +357,7 @@ it('covers each element of the masks of a picture, in the frame that the mask na
 it('taps, takes a picture and keeps a value inside an iframe', function (string $iframe, string $name): void {
     Chromium::addArguments('--site-per-process');
     $page = opened(site().'/frames.html', ['deviceScaleFactor' => 1, 'hasTouch' => true])->page();
-    $frame = $page->locator($iframe)->contentFrame();
+    $frame = $page->locator($iframe)->innerFrame();
     assert($frame instanceof Frame);
     $inside = $page->inFrame($frame);
     $button = elementOf($inside, '#button');

@@ -7,6 +7,7 @@ use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Api\Webpage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\FrameManager;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
@@ -131,9 +132,9 @@ it('gives the iframe element of the selector or in its element with frameLocator
 
     // As in 5.3.0, the search covers the whole page, not the elements of the locator.
     expect($plain->frameLocator('#same')->getAttribute('id'))->toBe('same')
-        ->and($plain->frameLocator('#same')->contentFrame()?->url())->toBe(site().'/frame.html?name=same&inner=1')
+        ->and($plain->frameLocator('#same')->innerFrame()?->url())->toBe(site().'/frame.html?name=same&inner=1')
         ->and($plain->frameLocator('#box')->getAttribute('id'))->toBe('cross')
-        ->and($tab->locator('html')->contentFrame())->toBeNull()
+        ->and($tab->locator('html')->innerFrame())->toBeNull()
         // The strictness is the one of the locator.
         ->and($tab->unstrict(static fn (Page $tab): Locator => $tab->locator('h1'))->frameLocator('iframe')->getAttribute('id'))->toBe('same');
 
@@ -179,6 +180,28 @@ it('clicks, drags and types in a frame at the point of the element on the page',
 
     expect(withoutPicture(failure(fn (): mixed => $page->withinFrame('#same', static fn (AwaitableWebpage $frame): mixed => $frame->click('#button')))))
         ->toBe(sprintf('The click on `#button` did not happen within 500 ms on %s: <div id="cover"> receives the click instead. %s', site().'/frame.html?name=same&inner=1', TimeoutException::RAISE));
+});
+
+it('names the selector of a locator, its frame, the frame in its element and the one that holds it', function (): void {
+    $page = framesPage();
+    $button = $page->page()->locator('#plain');
+    $guids = [];
+
+    foreach (['#same', '#cross'] as $selector) {
+        $frame = $page->page()->locator($selector)->innerFrame();
+        assert($frame instanceof Frame);
+        $guids[$selector] = $page->page()->inFrame($frame)->locator('#name')->page();
+
+        expect($page->page()->locator($selector)->contentFrame())->toEqual((object) ['guid' => $guids[$selector]]);
+    }
+
+    expect($button->getByText('frame')->selector())->toBe('#plain >> internal:text="frame"i')
+        ->and($button->page())->toBe('frame@'.$page->page()->frame()->id())
+        ->and(array_unique([$button->page(), ...array_values($guids)]))->toHaveCount(3)
+        ->and($button->contentFrame())->toBeNull()
+        ->and($button->ownerFrame())->toEqual((object) ['guid' => $button->page()])
+        ->and($page->page()->locator('#same >> internal:control=enter-frame >> #name')->ownerFrame())->toEqual((object) ['guid' => $guids['#same']])
+        ->and($page->page()->locator('#cross >> internal:control=enter-frame >> #name')->ownerFrame())->toEqual((object) ['guid' => $guids['#cross']]);
 });
 
 it('runs the calls of the tab, such as screenshot() and withKeyDown(), on the tab inside a frame', function (): void {

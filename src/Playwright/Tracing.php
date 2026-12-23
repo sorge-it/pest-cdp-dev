@@ -58,7 +58,7 @@ final class Tracing
      * for the element (`isAutoWaiting`) and so have a snapshot before the call too.
      */
     private const array INPUT = [
-        'ElementHandle.tap' => true,
+        'ElementHandle.tap' => true, 'Frame.dblclick' => true,
         'Frame.check' => true, 'Frame.click' => true, 'Frame.dragAndDrop' => true, 'Frame.fill' => true,
         'Frame.hover' => true, 'Frame.press' => true, 'Frame.selectOption' => true, 'Frame.setInputFiles' => true,
         'Frame.type' => true, 'Frame.uncheck' => true, 'Page.keyboardDown' => false, 'Page.keyboardUp' => false,

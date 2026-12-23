@@ -461,7 +461,7 @@ it('names the wait of a click whose check got no answer before the timeout, as P
 
 it('refuses a word or a character without a key of the US layout as no key, and names fill()', function (string $key): void {
     expect(fn (): mixed => visit(site().'/elements.html')->keys('#first', $key))
-        ->toThrow(InvalidArgumentException::class, "`{$key}` is not a key: press() takes one key, such as `Enter` or `Shift+Tab`, and keys() one for each item of its array; fill() and type() take a text.");
+        ->toThrow(InvalidArgumentException::class, "`{$key}` is not a key: keys() and Locator::press() take a key, such as `Enter` or `Shift+Tab`; keys() also takes an array of keys; fill() and type() take a text.");
 })->with(['a word' => 'Ada', 'a character' => 'é']);
 
 it('sees a text with >> or :visible in it as text, not as a selector of Playwright', function (): void {

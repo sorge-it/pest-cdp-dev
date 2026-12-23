@@ -945,9 +945,9 @@ header that is neither the server's own address nor a host of the test, and the 
 - **Combined locators.** `filter()`, `filterBySelector()`, `and()` and `or()` of a locator work
   after each kind of selector and with any text, as in Playwright. 5.3.0 appends CSS to the
   selector, except in `filter()` with a string, so they fail after `getByRole()`, and with a `"` in
-  the text. After a list such as `td, th`, that CSS narrows only its last selector. After a chained
-  locator, such as `locator('#a')->locator('td')`, `or()` looks for its second selector only inside
-  `#a`. Reason: a fault in the code of 5.3.0.
+  the text. After a list such as `td, th`, that CSS narrows only its last selector, except in
+  `or()`. After a chained locator, such as `locator('#a')->locator('td')`, `or()` looks for its
+  second selector only inside `#a`. Reason: a fault in the code of 5.3.0.
 - **Arguments of `page()` calls.** In 5.3.0, an option with the name of an argument, such as `value`
   in the options of `fill()`, replaces the argument; here it does not. A function in the page, such
   as that of `evaluate()` or `evaluateAll()`, takes an array with integer keys that is not a list,

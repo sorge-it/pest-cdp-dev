@@ -48,7 +48,7 @@ constraint `^0.2` does not allow this release.
 - `screenshot()` and `assertScreenshotMatches()` also stop the animations in open shadow roots and
   those that start while the screenshot is taken, as in Playwright. A snapshot of a page with such an
   animation can differ.
-- The message for a name that is not a key names `press()` and `keys()`.
+- The message of `keys()` for a name that is not a key also names `press()` of a locator.
 
 ### Fixed
 

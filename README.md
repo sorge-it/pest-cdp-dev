@@ -6,7 +6,7 @@
 [![PHP Version](https://img.shields.io/packagist/dependency-v/sorge-it/pest-plugin-browser-cdp/php)](composer.json)
 [![License](https://img.shields.io/packagist/l/sorge-it/pest-plugin-browser-cdp)](LICENSE)
 
-**Pest browser tests without Node or Playwright: 38% less wall time and 47% less CPU time than
+**Pest browser tests without Node or Playwright: 35% less wall time and 48% less CPU time than
 pest-plugin-browser with Playwright, for the same 100 demo tests in 4 processes.**
 `sorge-it/pest-plugin-browser-cdp` replaces
 [pest-plugin-browser](https://github.com/pestphp/pest-plugin-browser) 4.x and 5.x up to 5.3.x, on
@@ -20,11 +20,11 @@ does not run on Windows and does not drive Firefox or Safari; see
 needs no Node, no npm package `playwright` and no `npx playwright install`. Your asset build, for
 example with Vite, may still need Node; run it in a separate stage or job.
 
-![The same 100 Pest browser tests in 4 processes with pest-plugin-browser 5.3.0 and Playwright, then with pest-plugin-browser-cdp: 6.1 s of wall time instead of 9.9 s, 12.5 s of CPU time instead of 23.7 s, 569 MB of memory instead of 762 MB, and nothing left after the run with either stack; the GIF plays at twice the speed](https://raw.githubusercontent.com/sorge-it/pest-plugin-browser-cdp/main/demo/output/demo.gif)
+![The same 100 Pest browser tests in 4 processes with pest-plugin-browser 5.3.0 and Playwright, then with pest-plugin-browser-cdp: 5.6 s of wall time instead of 8.6 s, 11.2 s of CPU time instead of 21.6 s, 600 MB of memory instead of 782 MB, and nothing left after the run with either stack; the GIF plays at twice the speed](https://raw.githubusercontent.com/sorge-it/pest-plugin-browser-cdp/main/demo/output/demo.gif)
 
 The demo runs the same 100 tests against a small shop in 4 processes with each stack; the GIF plays
 at twice the speed. In the medians of 5 runs in Docker with 4 CPUs, pest-plugin-browser 5.3.0 needs
-9.9 s of wall time and 23.7 s of CPU time, this package 6.1 s and 12.5 s
+8.6 s of wall time and 21.6 s of CPU time, this package 5.6 s and 11.2 s
 ([measurements](#measurements)). The
 [`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
 measures both stacks again on a GitHub runner and fails unless this package needs both less wall
@@ -537,9 +537,8 @@ the table, and their CPU time is that of the samples. The GIF's last screen show
 table in 4 processes. The table shows the median and the range of 5 runs of each stack in 1 Pest
 process and in 4 (`--parallel --processes=4`), made without the recording, from
 [`demo/output/measure.txt`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/demo/output/measure.txt)
-(2026-12-19). That file also names the system, where `/bin/sh` is dash, and the versions of PHP,
-Pest, Playwright, Node and Chrome. The commit in it is one of the development repository, with the
-code of 0.2.0. The
+(2026-12-24). That file also names the system, where `/bin/sh` is dash, and the versions of PHP,
+Pest, Playwright, Node and Chrome. The
 [`speed` workflow](https://github.com/sorge-it/pest-plugin-browser-cdp/actions/workflows/speed.yml?query=branch%3Amain)
 runs the same measurement on x64 each week and for each change to the package or the demo, keeps its
 `measure.txt` as an artifact, and fails when the median wall time or CPU time of this package is not
@@ -547,10 +546,10 @@ below that of the original, in 1 or in 4 processes.
 
 | Stack | Pest processes | Wall time | CPU time | Memory | Left after the run |
 |---|---|---|---|---|---|
-| pest-plugin-browser 5.3.0, Playwright 1.65.2, Chrome for Testing 159.0.8154.6 | 1 | 24.7 s (24.2 to 27.0 s) | 22.6 s (21.8 to 25.3 s) | 452 MB (442 to 460 MB) | nothing |
-| pest-plugin-browser 5.3.0, as above | 4 | 9.9 s (9.9 to 11.1 s) | 23.7 s (22.8 to 26.3 s) | 762 MB (757 to 769 MB) | nothing |
-| pest-plugin-browser-cdp 0.2.0, Chrome for Testing 159.0.8154.6 | 1 | 16.7 s (16.1 to 17.0 s) | 11.4 s (11.1 to 11.8 s) | 244 MB (243 to 251 MB) | nothing |
-| pest-plugin-browser-cdp, as above | 4 | 6.1 s (6.0 to 6.5 s) | 12.5 s (12.0 to 13.3 s) | 569 MB (563 to 578 MB) | nothing |
+| pest-plugin-browser 5.3.0, Playwright 1.65.2, Chrome for Testing 159.0.8154.6 | 1 | 23.7 s (22.9 to 24.7 s) | 20.8 s (19.4 to 22.6 s) | 456 MB (452 to 462 MB) | nothing |
+| pest-plugin-browser 5.3.0, as above | 4 | 8.6 s (8.1 to 10.1 s) | 21.6 s (21.0 to 23.6 s) | 782 MB (778 to 785 MB) | nothing |
+| pest-plugin-browser-cdp 1.0.0, Chrome for Testing 159.0.8154.6 | 1 | 15.8 s (15.3 to 16.3 s) | 10.2 s (9.6 to 10.8 s) | 251 MB (249 to 254 MB) | nothing |
+| pest-plugin-browser-cdp, as above | 4 | 5.6 s (5.5 to 5.8 s) | 11.2 s (11.1 to 11.6 s) | 600 MB (597 to 615 MB) | nothing |
 
 Both stacks run the same Chrome: the Chrome for Testing that Playwright installs, which
 [`demo/app/cdp/.chrome-version`](https://github.com/sorge-it/pest-plugin-browser-cdp/blob/main/demo/app/cdp/.chrome-version)

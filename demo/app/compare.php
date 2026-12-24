@@ -53,7 +53,7 @@ echo row($original['passed'] && $cdp['passed'] ? '✅ Tests' : '❌ Tests', $ori
 echo row('⚡ Wall time', sprintf('%.1f s', $original['time']), sprintf('%.1f s', $cdp['time']), change($original['time'], $cdp['time']));
 echo row('🔥 CPU time', sprintf('%.1f s', $original['cpu']), sprintf('%.1f s', $cdp['cpu']), change($original['cpu'], $cdp['cpu']));
 echo row('🧠 Memory', $original['memory'].' MB', $cdp['memory'].' MB', change($original['memory'], $cdp['memory']));
-echo row('🧹 Left after the run', $original['left'], $cdp['left']);
+echo row('🧹 Left after the run', $original['left'], $cdp['left'], colors: $original['left'] !== $cdp['left']);
 
 echo '  ', str_repeat('─', 76), "\n";
 // This package replaces the original in Composer, so a project that has the original removes it first.

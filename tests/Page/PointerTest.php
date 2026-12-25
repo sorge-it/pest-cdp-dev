@@ -145,6 +145,81 @@ it('clicks with the options of Playwright, and names an option with a wrong valu
     expect(pointerEvents($page, $mouse))->toBe([]);
 });
 
+it('scrolls an element from under a fixed bar, as Playwright', function (string $bars, int $from, string $tops): void {
+    $page = opened(site().'/pointer.html');
+    $page->resize(1280, 720);
+
+    $covers = implode('', array_map(static fn (string $inset): string => sprintf('<div style="position: fixed; inset: %s; background: gray"></div>', $inset), explode(', ', $bars)));
+    $page->script(sprintf(
+        <<<'JS'
+            document.body.innerHTML = %s;
+            window.tops = [];
+            document.addEventListener('scroll', () => window.tops.push(Math.round(document.getElementById('under').getBoundingClientRect().top)));
+            window.scrollTo(0, 2000 - %d);
+            JS,
+        json_encode('<div style="height: 5000px"></div><button id="under" style="position: absolute; top: 2000px; left: 10px; width: 100px; height: 40px">Under</button>'.$covers, JSON_THROW_ON_ERROR),
+        $from,
+    ));
+    pointerEvents($page, []);
+    $page->click('#under');
+
+    expect(pointerEvents($page, ['click']))->toBe(['click under 0 1'])
+        ->and($page->script("window.tops.join(', ')"))->toBe($tops);
+})->with([
+    'in view and free, so without a scroll' => ['0 0 620px 0', 300, '300'],
+    'free at the bottom' => ['0 0 100px 0', 300, '300, 680'],
+    'free in the centre' => ['0 0 520px 0, 520px 0 0 0', 20, '20, 680, 340'],
+    'free at the top' => ['100px 0 0 0', 300, '300, 680, 340, 0'],
+]);
+
+it('scrolls the box around an element that is in the viewport', function (): void {
+    $page = opened(site().'/pointer.html');
+    $page->script(<<<'JS'
+        document.body.innerHTML = `<div id="box" style="height: 200px; overflow: auto">
+            <div style="height: 400px"></div>
+            <button id="item" style="display: block; width: 100px; height: 40px; border: 0">Item</button>
+            <button id="fixed" style="position: fixed; top: 300px; left: 0; width: 100px; height: 40px; border: 0">Fixed</button>
+            <div style="height: 400px"></div>
+        </div>`
+        JS);
+    $scrolled = static fn (): mixed => $page->script("document.getElementById('box').scrollTop");
+    $page->click('#item');
+    $centred = $scrolled();
+    $page->script("document.getElementById('box').scrollTop = 0");
+    $page->click('#item', ['position' => ['x' => 5, 'y' => 7]]);
+
+    $offset = $page->script("window.events.filter((event) => event.type === 'click').map((event) => [event.target, event.offsetX, event.offsetY]).at(-1)");
+    $page->script("document.getElementById('box').scrollTop = 0");
+    $page->click('#fixed', ['position' => ['x' => 5, 'y' => 7]]);
+
+    expect($centred)->toBeGreaterThan(240)
+        ->and($offset)->toBe(['item', 5, 7])
+        ->and(pointerEvents($page, ['click']))->toBe(['click item 0 1', 'click item 0 1', 'click fixed 0 1'])
+        ->and($scrolled())->toBe(0);
+});
+
+it('scrolls at once to an element on a page that scrolls smoothly', function (): void {
+    $page = opened(site().'/pointer.html');
+    $page->script("document.documentElement.style.scrollBehavior = 'smooth'");
+    $page->click('#far', ['force' => true]);
+
+    expect($page->script('window.far'))->toBeTrue()
+        ->and($page->script('getComputedStyle(document.documentElement).scrollBehavior'))->toBe('smooth');
+});
+
+it('clicks an element whose button or link gets the click', function (string $around): void {
+    $page = opened(site().'/pointer.html');
+    $page->script(sprintf('document.body.innerHTML = %s', json_encode(sprintf($around, '<span id="text">Text</span><span id="icon" style="position: absolute; inset: 0"></span>'), JSON_THROW_ON_ERROR)));
+    $page->click('#text');
+
+    expect(pointerEvents($page, ['click']))->toBe(['click icon 0 1']);
+})->with([
+    'button' => '<button style="position: relative">%s</button>',
+    'role button' => '<div role="button" style="position: relative">%s</div>',
+    'link' => '<a href="#there" style="position: relative">%s</a>',
+    'role link' => '<div role="link" style="position: relative">%s</div>',
+]);
+
 it('clicks with the right button, and names an element that is not found', function (): void {
     $page = opened(site().'/pointer.html');
     $page->rightClick('Menu');

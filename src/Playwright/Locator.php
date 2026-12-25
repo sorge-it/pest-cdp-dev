@@ -912,6 +912,7 @@ final class Locator
      * and gives the answer. An error of the operation ends the wait with a `BrowserException`,
      * which `AwaitableWebpage` repeats as pest-plugin-browser repeats each error of Playwright.
      *
+     * @param  mixed  $argument  of the operation, or a closure that takes the number of attempts on the element so far
      * @param  (Closure(Answer): bool)|null  $then  the step after an answer that can act, false to wait on
      * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
      * @param  bool  $log  false after a wait for the element of the same action, which logged it
@@ -920,13 +921,16 @@ final class Locator
     public function act(string $what, string $operation, mixed $argument = null, ?Closure $then = null, ?int $deadline = null, bool $log = true): array
     {
         $answer = ['count' => 0];
+        $attempt = 0;
 
-        $this->until($what, function () use ($what, $operation, $argument, $then, &$answer): bool {
-            $answer = $this->query($operation, $argument);
+        $this->until($what, function () use ($what, $operation, $argument, $then, &$answer, &$attempt): bool {
+            $answer = $this->query($operation, $argument instanceof Closure ? $argument($attempt) : $argument);
 
             if (! $this->matched($answer['count'])) {
                 return false;
             }
+
+            $attempt++;
 
             if (is_string($answer['wait'] ?? null)) {
                 $this->reason = $answer['wait'];
@@ -959,7 +963,7 @@ final class Locator
         $timeout = Defaults::callTimeout();
         $deadline ??= hrtime(true) + $timeout * 1_000_000;
 
-        $this->act($what, 'point', $point, function (array $answer) use ($what, $point, $send, $deadline, $timeout, $waitAfter, &$unanswered): bool {
+        $this->act($what, 'point', static fn (int $attempt): array => [...$point, 'attempt' => $attempt], function (array $answer) use ($what, $point, $send, $deadline, $timeout, $waitAfter, &$unanswered): bool {
             $x = $answer['x'] ?? null;
             $y = $answer['y'] ?? null;
 

@@ -2460,7 +2460,14 @@
     const reveal = (point) => {
         const centre = (offset, start, size) => (offset < start || offset > start + size ? offset - (start + size / 2) : 0);
 
-        for (let box = element.parentElement; box !== null && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+        // No scroll box moves an element with `position: fixed`.
+        for (let inner = element, box; getComputedStyle(inner).position !== 'fixed'; inner = box) {
+            box = inner.parentElement;
+
+            if (box === null || box === document.body || box === document.documentElement) {
+                break;
+            }
+
             const style = getComputedStyle(box);
 
             if (!/auto|scroll|overlay/.test(style.overflowX + style.overflowY)) {
@@ -2476,10 +2483,33 @@
         window.scrollBy({ left: centre(x, 0, innerWidth), top: centre(y, 0, innerHeight), behavior: 'instant' });
     };
 
+    // As `DOM.scrollIntoViewIfNeeded`, which Playwright sends: at once, where the method of the
+    // element follows `scroll-behavior: smooth`. A sheet changes no node, so no `MutationObserver`
+    // of the page sees it.
+    const scrollIfNeeded = () => {
+        let box = element;
+
+        while (box !== null && getComputedStyle(box).scrollBehavior !== 'smooth') {
+            box = box.parentElement ?? box.getRootNode().host ?? null;
+        }
+
+        if (box === null) {
+            element.scrollIntoViewIfNeeded(true);
+
+            return;
+        }
+
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync('* { scroll-behavior: auto !important; }');
+        document.adoptedStyleSheets.push(sheet);
+        element.scrollIntoViewIfNeeded(true);
+        document.adoptedStyleSheets.pop();
+    };
+
     // Where a click, a hover, a drag or a drop would land, or why it cannot yet: the checks of
     // Playwright before it. Only a click and a tap wait for an enabled element, or field of its label.
     // `force` skips the checks, `scroll` false the scroll, and a drop checks the target only once.
-    const point = async ({ action, position = null, force = false, scroll = true, trial = false }) => {
+    const point = async ({ action, position = null, force = false, scroll = true, trial = false, attempt = 0 }) => {
         if (!force && !frameVisible) {
             return { wait: 'the element is inside a hidden frame' };
         }
@@ -2497,19 +2527,18 @@
             const rect = element.getBoundingClientRect();
             const style = getComputedStyle(element);
 
-            return { left: rect.left + parseInt(style.borderLeftWidth, 10) + position.x, top: rect.top + parseInt(style.borderTopWidth, 10) + position.y, width: 0, height: 0 };
+            return { left: rect.left + parseInt(style.borderLeftWidth, 10) + position.x, top: rect.top + parseInt(style.borderTopWidth, 10) + position.y };
         };
-        const target = () => {
-            const rect = position === null ? element.getBoundingClientRect() : at();
 
-            return { top: rect.top, left: rect.left, bottom: rect.top + rect.height, right: rect.left + rect.width };
-        };
-        const inside = (box) => box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+        // As `_retryPointerAction()` of Playwright: each new attempt scrolls the element to another
+        // edge, which moves it from under a fixed bar.
+        const edge = [null, 'end', 'center', 'start'][attempt % 4];
 
-        // As Playwright: the element, or the point of a position in its border box.
-        if (scroll && !inside(target()) && position === null) {
-            element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-        } else if (scroll && !inside(target())) {
+        if (scroll && edge !== null) {
+            element.scrollIntoView({ block: edge, inline: edge, behavior: 'instant' });
+        } else if (scroll && position === null) {
+            scrollIfNeeded();
+        } else if (scroll) {
             reveal(() => {
                 const rect = element.getBoundingClientRect();
 
@@ -2570,12 +2599,17 @@
             hit = inner;
         }
 
+        // As `retarget()` of Playwright with `button-link`.
+        const receiver = element.matches('input, textarea, select') || element.isContentEditable
+            ? element
+            : element.closest('button, [role=button], a, [role=link]') ?? element;
+
         for (let node = hit; node !== null; node = node.parentNode ?? node.host ?? null) {
-            if (node === element) {
+            if (node === receiver) {
                 // As Playwright: at a drop, the dragged element may stay under the mouse, so the
                 // events are not checked.
                 if (action !== 'drop') {
-                    intercept(element, action, trial);
+                    intercept(receiver, action, trial);
                 }
 
                 return { x, y };

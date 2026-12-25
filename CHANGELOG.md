@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.1 - 2026-12-25
+
+### Fixed
+
+- An action with the mouse or a tap finds its element where pest-plugin-browser finds it:
+  - When a fixed bar covers the element, each new attempt scrolls the element to another place: the
+    bottom, the centre and the top of the viewport. An element that was already in the viewport did
+    not scroll, and the action failed with `… receives the click instead`.
+  - An element that is in the viewport, but outside the visible part of a box that scrolls, such as
+    a long list, scrolls into view in its box.
+  - A click on an element in a button or a link also counts when another child of that button or
+    link, such as an icon, gets it.
+
 ## 1.0.0 - 2026-12-23
 
 The package has the API of pest-plugin-browser 5.3.0 within its

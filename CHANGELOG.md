@@ -12,6 +12,13 @@
   - `Execution::instance()->waitForExpectation()`, which repeats an expectation of the test, such as
     one on `Http::fake()`, while the app answers the page.
 
+### Fixed
+
+- When an iframe opens another document, the iframes of its document before are gone, as in
+  Playwright. A call that runs in each frame waited for them until its timeout.
+- With site isolation, a script of `addInitScript()` also runs in the next document of an iframe of
+  another site that is already open.
+
 ## 1.0.1 - 2026-12-26
 
 ### Fixed

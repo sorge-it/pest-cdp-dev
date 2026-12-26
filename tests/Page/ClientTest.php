@@ -140,7 +140,10 @@ it('keeps the clock of a frame of another site in its next document', function (
         $seen[] = $frame->script($year);
     });
 
-    expect($page->page()->frames()->sessions())->not->toBeEmpty()
+    // The page, the frame of its site with one inside, and the frame of the other site, whose next
+    // document has none.
+    expect($page->page()->frames()->sessions())->toHaveCount(1)
+        ->and($page->page()->frames()->all())->toHaveCount(4)
         ->and($seen)->toBe([2030, ['next', 2030], 2031]);
 });
 
@@ -213,10 +216,16 @@ it('names a wrong parameter of Client::execute() as the validator of Playwright 
     'no x' => ['mouseMove', ['y' => 1], 'x: expected float, got undefined'],
     'a string as y' => ['mouseMove', ['x' => 1, 'y' => '1'], 'y: expected float, got string'],
     'a fraction of a step' => ['mouseMove', ['x' => 1, 'y' => 1, 'steps' => 1.5], 'steps: expected integer, got float 1.5'],
-    'a time after the last date of JavaScript' => ['clockInstall', ['timeNumber' => 9_000_000_000_000_000], 'Invalid date: 9000000000000000'],
     'an unknown button' => ['mouseDown', ['button' => 'back'], 'button: expected one of (left|right|middle)'],
     'the id of a page for a call of a context' => ['clockInstall', [], 'Target page, context or browser has been closed'],
 ]);
+
+it('refuses a time after the last date of JavaScript, as Playwright does', function (string $method): void {
+    $context = opened(site().'/index.html')->page()->context();
+
+    expect(static fn () => execute($context, $method, ['timeNumber' => 9_000_000_000_000_000]))
+        ->toThrow(ExpectationFailedException::class, 'Invalid date: 9000000000000000');
+})->with(['clockInstall', 'clockSetSystemTime']);
 
 it('names the method and the section Scope for any other method of Client::execute()', function (string $method): void {
     $page = opened(site().'/index.html')->page();

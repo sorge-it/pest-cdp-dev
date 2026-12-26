@@ -30,7 +30,6 @@ use SorgeIt\HttpServer\Server;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Drivers\FormBody;
 use SorgeIt\PestPluginBrowserCdp\Drivers\LaravelHttpServer;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Limits;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
@@ -190,17 +189,22 @@ it('repeats an expectation of Execution::waitForExpectation() in which a call of
     expect($attempts)->toBeGreaterThan(1);
 });
 
-it('keeps the failure of the expectation of Execution::waitForExpectation() when the page crashes', function (): void {
+it('keeps the failure of the expectation of Execution::waitForExpectation() when the page crashes during the wait', function (): void {
     Route::get('/page', static fn (): string => '<!DOCTYPE html><title>page</title>');
     $page = opened('/page')->page();
+    Playwright::setTimeout(2_000);
+    $attempts = 0;
 
-    expect(static fn (): array => $page->send('Page.crash'))->toThrow(GoneException::class, 'crashed');
+    $message = failure(static fn (): mixed => Execution::instance()->waitForExpectation(static function () use ($page, &$attempts): void {
+        if ($attempts++ === 0) {
+            $page->notify('Page.crash', []);
+        }
 
-    Playwright::setTimeout(100);
-
-    expect(failure(static fn (): mixed => Execution::instance()->waitForExpectation(static function (): void {
         Assert::assertSame('sent', 'waiting');
-    })))->toContain('Failed asserting that two strings are identical.');
+    }));
+
+    expect($message)->toContain('Failed asserting that two strings are identical.')
+        ->and($page->isOpen())->toBeFalse();
 });
 
 it('throws an error of the app into the test under withoutExceptionHandling()', function (): void {

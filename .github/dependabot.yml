@@ -24,6 +24,7 @@ updates:
       - /docker/debian
       - /docker/eslint
       - /docker/zizmor
+      - /works-with
     schedule:
       interval: monthly
     cooldown:

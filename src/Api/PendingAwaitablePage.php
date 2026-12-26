@@ -28,7 +28,8 @@ use SorgeIt\PestPluginBrowserCdp\Support\Url;
  */
 final class PendingAwaitablePage
 {
-    private ?AwaitableWebpage $page = null;
+    /** Named as in 5.3.0: a test that calls `Playwright\Client` reads it. */
+    private ?AwaitableWebpage $waitablePage = null;
 
     /**
      * @param  array<string, mixed>  $options
@@ -48,14 +49,14 @@ final class PendingAwaitablePage
         $count = Assert::getCount();
 
         try {
-            $this->page ??= $this->open();
+            $this->waitablePage ??= $this->open();
         } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
             Failure::count($count);
 
             throw Failure::from($exception);
         }
 
-        return $this->page->{$name}(...$arguments);
+        return $this->waitablePage->{$name}(...$arguments);
     }
 
     public function on(): On

@@ -1,6 +1,18 @@
 # Changelog
 
-## 1.0.1 - 2026-12-25
+## 1.1.0 - 2026-12-27
+
+### Added
+
+- Tests that call the internal classes of pest-plugin-browser for what its API does not have run here
+  too, within the [scope](https://github.com/sorge-it/pest-plugin-browser-cdp#scope):
+  - `Playwright\Client::instance()->execute()` with `mouseMove`, `mouseDown` and `mouseUp` on a page,
+    and with `clockInstall` and `clockSetSystemTime` on a context, which set the time of its pages.
+    Any other method throws a `NotImplementedException` that names it.
+  - `Execution::instance()->waitForExpectation()`, which repeats an expectation of the test, such as
+    one on `Http::fake()`, while the app answers the page.
+
+## 1.0.1 - 2026-12-26
 
 ### Fixed
 

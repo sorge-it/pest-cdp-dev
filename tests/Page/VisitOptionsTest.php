@@ -243,7 +243,7 @@ it('opens the page with the cookies, the storage and the credentials of storageS
     $database = ['name' => 'shop', 'version' => 2, 'stores' => [[
         'name' => 'items', 'autoIncrement' => false, 'keyPath' => 'id',
         'records' => [
-            ['value' => ['id' => 1, 'name' => 'Tea']],
+            ['value' => ['id' => 1, 'name' => 'Tea', 'tags' => (object) []]],
             // A value that JSON cannot carry comes in the format of `serializeAsCallArgument()`.
             ['valueEncoded' => ['o' => [['k' => 'id', 'v' => 2], ['k' => 'name', 'v' => ['d' => '2026-01-02T03:04:05.000Z']]], 'id' => 1]],
         ],
@@ -268,7 +268,7 @@ it('opens the page with the cookies, the storage and the credentials of storageS
                 open.onsuccess = () => {
                     const store = open.result.transaction('items').objectStore('items');
                     const all = store.getAll();
-                    all.onsuccess = () => resolve([open.result.version, [...store.indexNames], all.result.map((item) => item.name instanceof Date ? item.name.toISOString() : item.name)]);
+                    all.onsuccess = () => resolve([open.result.version, [...store.indexNames], all.result.map((item) => item.name instanceof Date ? item.name.toISOString() : item.name), all.result[0].tags.constructor.name]);
                 };
             }),
             navigator.storage.getDirectory().then((root) => root.getDirectoryHandle('notes')).then((notes) => notes.getFileHandle('ada.txt')).then((file) => file.getFile()).then((file) => file.text()),
@@ -297,7 +297,7 @@ it('opens the page with the cookies, the storage and the credentials of storageS
     $get = static fn (string $credential): string => sprintf("navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16), rpId: 'localhost', timeout: 1000, allowCredentials: [{ type: 'public-key', id: Uint8Array.from(atob('%s'), (c) => c.charCodeAt(0)) }] } }).then((credential) => credential.id, (error) => error.name)", base64_encode(base64_decode(strtr($credential, '-_', '+/'))));
 
     expect($page->script('window.headers.cookie'))->toBe('session=ada')
-        ->and($page->script($read))->toBe(['dark', [2, ['byName'], ['Tea', '2026-01-02T03:04:05.000Z']], 'Ada Lovelace', $id])
+        ->and($page->script($read))->toBe(['dark', [2, ['byName'], ['Tea', '2026-01-02T03:04:05.000Z'], 'Object'], 'Ada Lovelace', $id])
         ->and($page->script($get($created)))->toBe($created);
 
     // The close of the page fails after the cause, not in its place.

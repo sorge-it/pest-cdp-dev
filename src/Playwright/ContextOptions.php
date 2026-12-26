@@ -10,7 +10,6 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
-use BackedEnum;
 use Closure;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
@@ -159,6 +158,20 @@ final class ContextOptions
     }
 
     /**
+     * An object at any depth as 5.3.0 sends it in JSON, such as a backed enum as its value. One
+     * with properties stays an object, so an empty one does not become a list. One that JSON cannot
+     * carry stays as it is, for the check of the option to name it.
+     */
+    public static function json(mixed $value): mixed
+    {
+        return match (true) {
+            is_object($value) => json_decode((string) json_encode($value)) ?? $value,
+            is_array($value) => array_map(self::json(...), $value),
+            default => $value,
+        };
+    }
+
+    /**
      * The scheme of `BrowserNewContextParams`, in its order.
      *
      * @return array<string, Closure(mixed, string): mixed>
@@ -203,16 +216,6 @@ final class ContextOptions
             'proxy' => self::proxy(...),
             'storageState' => self::storageState(...),
         ];
-    }
-
-    /** As `json_encode()` of 5.3.0: a backed enum is its value, at any depth. */
-    private static function json(mixed $value): mixed
-    {
-        return match (true) {
-            $value instanceof BackedEnum => $value->value,
-            is_array($value) => array_map(self::json(...), $value),
-            default => $value,
-        };
     }
 
     /** @return array{width: int, height: int} */

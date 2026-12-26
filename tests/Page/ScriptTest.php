@@ -175,3 +175,25 @@ it('repeats a call until it succeeds within the timeout, as pest-plugin-browser 
 
     expect($page->script('window.ready.ok'))->toBeTrue();
 });
+
+it('gives the value of a script on a page whose globals have the names of classes, as Playwright does', function (): void {
+    $page = opened(site().'/index.html');
+    $page->script("const script = document.createElement('script'); script.textContent = 'var URL = \"/api\"; var Node = {}; var Date = 1;'; document.head.append(script)");
+
+    expect($page->script("({ a: [1, 'b'] })"))->toBe(['a' => [1, 'b']]);
+});
+
+it('gives a date, a regular expression, bytes and an error of an iframe as those of the page', function (): void {
+    $values = opened(site().'/index.html')->script(<<<'JS'
+        (() => {
+            const { contentWindow } = document.body.appendChild(document.createElement('iframe'));
+
+            return contentWindow.eval("[new Date(0), /a/g, new Uint8Array([1]), new URL('https://example.org/'), new Error('broken')]");
+        })()
+        JS);
+    assert(is_array($values));
+
+    expect($values[0])->toEqual(new DateTimeImmutable('1970-01-01T00:00:00.000Z'))
+        ->and(array_slice($values, 1, 3))->toBe([['r' => ['p' => 'a', 'f' => 'g']], ['ta' => ['b' => 'AQ==', 'k' => 'ui8']], ['u' => 'https://example.org/']])
+        ->and(data_get($values, '4.e.m'))->toBe('broken');
+});

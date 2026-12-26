@@ -38,11 +38,26 @@ final class JavaScriptSerializer
             for (const byte of bytes) binary += String.fromCharCode(byte);
             return btoa(binary);
         };
+        // The page can have a global of the same name, and a value of an `iframe` has classes of its own.
+        const isA = (value, name) => {
+            try {
+                return value instanceof globalThis[name] || Object.prototype.toString.call(value) === `[object ${name}]`;
+            } catch {
+                return false;
+            }
+        };
+        const isError = (value) => {
+            try {
+                return value instanceof Error || Object.getPrototypeOf(value)?.name === 'Error';
+            } catch {
+                return false;
+            }
+        };
         const serialize = (value, visited) => {
             if (value && typeof value === 'object') {
-                if (value instanceof Window) return 'ref: <Window>';
-                if (value instanceof Document) return 'ref: <Document>';
-                if (value instanceof Node) return 'ref: <Node>';
+                for (const name of ['Window', 'Document', 'Node']) {
+                    if (typeof globalThis[name] === 'function' && value instanceof globalThis[name]) return `ref: <${name}>`;
+                }
             }
             return inner(value, visited);
         };
@@ -60,12 +75,12 @@ final class JavaScriptSerializer
             if (typeof value === 'string') return { s: value };
             if (typeof value === 'bigint') return { bi: value.toString() };
             if (typeof value === 'function' || typeof value === 'symbol') return { v: 'undefined' };
-            if (value instanceof Error) return { e: { n: value.name, m: value.message, s: value.stack } };
-            if (value instanceof Date) return { d: value.toJSON() };
-            if (value instanceof URL) return { u: value.toJSON() };
-            if (value instanceof RegExp) return { r: { p: value.source, f: value.flags } };
+            if (isError(value)) return { e: { n: value.name, m: value.message, s: value.stack } };
+            if (isA(value, 'Date')) return { d: value.toJSON() };
+            if (isA(value, 'URL')) return { u: value.toJSON() };
+            if (isA(value, 'RegExp')) return { r: { p: value.source, f: value.flags } };
             for (const [k, type] of Object.entries(typedArrays)) {
-                if (value instanceof type) return { ta: { b: base64(value), k } };
+                if (isA(value, type.name)) return { ta: { b: base64(value), k } };
             }
             if (visited.has(value)) return { ref: visited.get(value) };
             const id = visited.size + 1;

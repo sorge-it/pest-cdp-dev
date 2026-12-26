@@ -187,7 +187,7 @@ final class Playwright
         return self::$shouldOpenTraces;
     }
 
-    /** Whether the running test opened a page that is still open. */
+    /** Whether the running test opened a context, also one that it closed. */
     public static function hasContexts(): bool
     {
         return self::browser(BrowserType::CHROME)->hasContexts();

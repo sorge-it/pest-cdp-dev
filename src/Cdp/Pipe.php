@@ -59,7 +59,7 @@ final class Pipe implements SocketInterface, WaitForDataInterface
     /**
      * Writes as long as the browser reads: the call timeout counts from the last byte it took, so
      * a large message to a busy browser goes through. A message written in part leaves the pipe
-     * out of step, so a browser that stops reading for that long closes the pipe.
+     * out of step, so a browser that stops reading for that long, at least a second, closes it.
      */
     #[Override]
     public function sendData(mixed $data): bool
@@ -67,7 +67,7 @@ final class Pipe implements SocketInterface, WaitForDataInterface
         $message = is_string($data) ? $data : '';
         $length = strlen($message) + 1;
         $offset = 0;
-        $timeout = max(Defaults::callTimeout(), 1) * 1_000_000;
+        $timeout = max(Defaults::callTimeout(), 1_000) * 1_000_000;
         $deadline = hrtime(true) + $timeout;
 
         while ($this->open && is_resource($this->input)) {

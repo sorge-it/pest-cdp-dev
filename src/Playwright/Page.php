@@ -156,11 +156,12 @@ final class Page
     private bool $strictLocators = true;
 
     /**
-     * The size of the viewport in CSS pixels, as `emulateViewport()` set it last.
+     * The size of the viewport in CSS pixels, as `emulateViewport()` set it last; null for the size
+     * of the window, as with `noDefaultViewport`.
      *
-     * @var array{int, int}
+     * @var array{int, int}|null
      */
-    private array $viewport = [1280, 720];
+    private ?array $viewport = null;
 
     /** The frame that the calls of a frame of Playwright go to. */
     private Frame $frame;
@@ -423,7 +424,7 @@ final class Page
      */
     public function picture(bool $fullPage): string
     {
-        return $this->trace('Page', 'screenshot', [...self::SCREENSHOT, 'fullPage' => $fullPage], fn (): string => $this->screenshotter->capture($fullPage, $this->tab()->viewport));
+        return $this->trace('Page', 'screenshot', [...self::SCREENSHOT, 'fullPage' => $fullPage], fn (): string => $this->screenshotter->capture($fullPage, $this->viewport()));
     }
 
     /**
@@ -466,7 +467,7 @@ final class Page
                 : throw new BrowserException(sprintf('mask[%d].frame: no object with guid %s', $index, $guid));
         }
 
-        return $this->screenshotter->element($locator->box(...), $this->tab()->viewport, $locator->frame(...), $options, $masks);
+        return $this->screenshotter->element($locator->box(...), $this->viewport(), $locator->frame(...), $options, $masks);
     }
 
     /**
@@ -883,15 +884,21 @@ final class Page
     {
         $options = $this->context->options();
         $scale = $options['deviceScaleFactor'] ?? 1;
+        $mobile = ($options['isMobile'] ?? false) === true;
         $tab = $this->tab();
 
         $tab->send('Emulation.setDeviceMetricsOverride', [
             'width' => $width,
             'height' => $height,
             'deviceScaleFactor' => is_int($scale) || is_float($scale) ? $scale : 1,
-            'mobile' => ($options['isMobile'] ?? false) === true,
+            'mobile' => $mobile,
             'screenWidth' => $screen['width'] ?? $width,
             'screenHeight' => $screen['height'] ?? $height,
+            'screenOrientation' => match (true) {
+                ! $mobile => ['angle' => 0, 'type' => 'landscapePrimary'],
+                ($screen['width'] ?? $width) > ($screen['height'] ?? $height) => ['angle' => 90, 'type' => 'landscapePrimary'],
+                default => ['angle' => 0, 'type' => 'portraitPrimary'],
+            },
         ]);
         $tab->viewport = [$width, $height];
     }
@@ -1131,6 +1138,25 @@ final class Page
             $frame->evaluateRaw(self::$axe ??= (string) file_get_contents(dirname(__DIR__, 2).'/resources/js/axe.min.js'));
             $frame->evaluateRaw(self::ALL_ORIGINS);
         }
+    }
+
+    /**
+     * As `_originalViewportSize()` of Playwright.
+     *
+     * @return array{int, int}
+     */
+    private function viewport(): array
+    {
+        $tab = $this->tab();
+
+        if ($tab->viewport !== null) {
+            return $tab->viewport;
+        }
+
+        /** @var array{int, int} $size */
+        $size = $tab->frame->evaluateRaw('[innerWidth, innerHeight]', isolated: true);
+
+        return $size;
     }
 
     /** The option `baseURL` of the context. */

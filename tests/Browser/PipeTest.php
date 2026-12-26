@@ -250,6 +250,17 @@ it('writes for as long as the reader takes the message, not within one timeout',
     proc_close($process);
 });
 
+it('writes a message whole for a call with a short timeout, so the call does not end the browser', function (): void {
+    [$process, $pipe, $count] = slowReader(30);
+
+    expect(Playwright::usingTimeout(1, static fn (): bool => $pipe->sendData(str_repeat('x', 128 << 10))))->toBeTrue()
+        ->and($pipe->isConnected())->toBeTrue();
+
+    $pipe->disconnect();
+    fclose($count);
+    proc_close($process);
+});
+
 it('gives up a write the reader does not take within the timeout, and closes the pipe', function (): void {
     [$process, $pipe, $count] = slowReader(3_000);
     $start = hrtime(true);

@@ -68,6 +68,16 @@ final class Context
     /** The hosts of the loopback that `shouldProxyLoopback()` of Playwright reads in `bypass`. */
     private const array LOOPBACK = ['localhost', '127.0.0.1', '::1', '[::]', '[::1]', '<loopback>', '<-loopback>'];
 
+    /** The platform that the client hints name, by the user agent; the group is its version. */
+    private const array PLATFORMS = [
+        '/Android (\d+(\.\d+)?(\.\d+)?)/' => 'Android',
+        '/iPhone OS (\d+(_\d+)?)/' => 'iOS',
+        '/iPad; CPU OS (\d+(_\d+)?)/' => 'iOS',
+        '/Mac OS X (\d+(_\d+)?(_\d+)?)/' => 'macOS',
+        '/Windows\D+(\d+(\.\d+)?(\.\d+)?)/' => 'Windows',
+        '/linux/i' => 'Linux',
+    ];
+
     /**
      * A pair of keys of P-256 for each credential without one, in base64url, as Playwright makes
      * them: the private key in PKCS #8, the public key in SPKI.
@@ -226,7 +236,8 @@ final class Context
      */
     public function addCookies(array $cookies): self
     {
-        $cookies = Validator::array($cookies, 'cookies', ContextOptions::cookie(...));
+        $this->ensureOpen();
+        $cookies = Validator::array(ContextOptions::json($cookies), 'cookies', ContextOptions::cookie(...));
 
         $this->chrome->send('Storage.setCookies', [
             'cookies' => array_map($this->chromeCookie(...), array_map($this->rewriteCookie(...), $cookies)),
@@ -274,6 +285,7 @@ final class Context
      */
     public function newPage(?string $host = null, bool $forStorageState = false): Page
     {
+        $this->ensureOpen();
         $result = $this->chrome->send('Target.createTarget', ['url' => 'about:blank', 'browserContextId' => $this->id]);
         $targetId = Call::string($result, 'targetId');
         try {
@@ -325,8 +337,8 @@ final class Context
         $this->emulate($page);
         $this->authenticate($page);
 
-        foreach ($this->scripts() as $script) {
-            $page->send('Page.addScriptToEvaluateOnNewDocument', ['source' => $script]);
+        foreach ($this->scripts() as [$method, $params]) {
+            $page->send($method, $params);
         }
 
         // As `crPage.ts`: a frame of another site and a dedicated worker run in a process or a
@@ -514,7 +526,7 @@ final class Context
             ...$this->network->setup(),
             ...$this->emulation(),
             ['Runtime.addBinding', ['name' => InitScript::BINDING_NAME]],
-            ...array_map(static fn (string $script): array => ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script]], $this->scripts()),
+            ...$this->scripts(),
         ];
     }
 
@@ -583,13 +595,17 @@ final class Context
     }
 
     /**
-     * The scripts of each new document, the bindings first, as `allInitScripts()` of Playwright.
+     * The scripts of each document, also of the empty one that a page opens with: the bindings
+     * first, as `allInitScripts()` of Playwright.
      *
-     * @return list<string>
+     * @return list<array{string, array<string, mixed>}>
      */
     private function scripts(): array
     {
-        return [...array_values(array_filter($this->bindings, is_string(...))), ...$this->initScripts];
+        return array_map(
+            static fn (string $script): array => ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script, 'runImmediately' => true]],
+            [...array_values(array_filter($this->bindings, is_string(...))), ...$this->initScripts],
+        );
     }
 
     /**
@@ -831,6 +847,29 @@ final class Context
     }
 
     /**
+     * As `calculateUserAgentMetadata()` of Playwright: the client hints that fit the user agent,
+     * which Chrome drops without them.
+     *
+     * @return array{mobile: bool, model: string, architecture: string, platform: string, platformVersion: string}
+     */
+    private function clientHints(string $userAgent, bool $mobile): array
+    {
+        [$platform, $version] = ['Windows', ''];
+
+        foreach (self::PLATFORMS as $pattern => $name) {
+            if (preg_match($pattern, $userAgent, $match) === 1) {
+                [$platform, $version] = [$name, $match[1] ?? ''];
+
+                break;
+            }
+        }
+
+        $arm = in_array($platform, ['Android', 'iOS'], true) || ($platform === 'macOS' && ! str_contains($userAgent, 'Intel')) || str_contains($userAgent, 'ARM');
+
+        return ['mobile' => $mobile, 'model' => '', 'architecture' => $arm ? 'arm' : 'x86', 'platform' => $platform, 'platformVersion' => $version];
+    }
+
+    /**
      * As `_updateUserAgent()`: an empty user agent keeps the one of the browser.
      *
      * @return array{string, array<string, mixed>}
@@ -840,7 +879,11 @@ final class Context
         $userAgent = $this->options['userAgent'] ?? null;
         $locale = $this->options['locale'] ?? null;
 
-        return ['Emulation.setUserAgentOverride', ['userAgent' => is_string($userAgent) ? $userAgent : '', ...(is_string($locale) ? ['acceptLanguage' => $locale] : [])]];
+        return ['Emulation.setUserAgentOverride', [
+            'userAgent' => is_string($userAgent) ? $userAgent : '',
+            ...(is_string($locale) ? ['acceptLanguage' => $locale] : []),
+            ...(is_string($userAgent) && $userAgent !== '' ? ['userAgentMetadata' => $this->clientHints($userAgent, ($this->options['isMobile'] ?? false) === true)] : []),
+        ]];
     }
 
     /**

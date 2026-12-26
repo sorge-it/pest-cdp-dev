@@ -159,12 +159,13 @@ final class ContextOptions
 
     /**
      * An object at any depth as 5.3.0 sends it in JSON, such as a backed enum as its value. One
-     * with properties stays an object, so an empty one does not become a list.
+     * with properties stays an object, so an empty one does not become a list. One that JSON cannot
+     * carry stays as it is, for the check of the option to name it.
      */
     public static function json(mixed $value): mixed
     {
         return match (true) {
-            is_object($value) => json_decode(json_encode($value, JSON_THROW_ON_ERROR)),
+            is_object($value) => json_decode((string) json_encode($value)) ?? $value,
             is_array($value) => array_map(self::json(...), $value),
             default => $value,
         };

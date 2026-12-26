@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Inertia\ResponseFactory;
 use Livewire\LivewireManager;
+use Pest\Browser\Execution;
 use Pest\TestSuite;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\ExpectationFailedException;
@@ -137,6 +138,37 @@ it('answers requests of the app with the fakes of the test', function (): void {
     Route::get('/out', static fn (): string => clientBody(Http::get('https://example.test/a')));
 
     expect(visit('/out')->script('document.body.innerText'))->toBe('faked by the test');
+});
+
+it('repeats an expectation of the test with Execution::waitForExpectation() until it passes, while the app answers the page', function (): void {
+    Http::fake();
+    Route::get('/later', static fn (): string => '<script>setTimeout(() => fetch("/sent"), 200)</script>');
+    Route::get('/sent', static fn (): string => clientBody(Http::get('https://example.test/a')));
+    visit('/later')->url();
+    $attempts = 0;
+    $count = Assert::getCount();
+
+    $value = Execution::instance()->waitForExpectation(static function () use (&$attempts): string {
+        $attempts++;
+        Http::assertSentCount(1);
+
+        return 'sent';
+    });
+
+    // Only the assertion of the attempt that passed counts.
+    expect(Assert::getCount() - $count)->toBe(1)
+        ->and($value)->toBe('sent')
+        ->and($attempts)->toBeGreaterThan(1);
+});
+
+it('fails with the last failure of the expectation when the timeout of Execution::waitForExpectation() has passed, also without a page', function (): void {
+    Playwright::setTimeout(100);
+    $started = hrtime(true);
+
+    expect(static fn (): mixed => Execution::instance()->waitForExpectation(static function (): void {
+        Assert::assertSame('sent', 'waiting');
+    }))->toThrow(ExpectationFailedException::class, 'Failed asserting that two strings are identical.')
+        ->and((hrtime(true) - $started) / 1e6)->toBeGreaterThanOrEqual(100);
 });
 
 it('throws an error of the app into the test under withoutExceptionHandling()', function (): void {

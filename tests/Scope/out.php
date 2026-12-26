@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\ServiceProvider;
+use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\CdpBrowserInstaller\CommandLine;
 use SorgeIt\CdpBrowserInstaller\Installer;
 use SorgeIt\CdpBrowserInstaller\InstallerException;
@@ -15,7 +16,9 @@ use SorgeIt\PestPluginBrowserCdp\Drivers\NullableHttpServer;
 use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserNotSupportedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Execution;
 use SorgeIt\PestPluginBrowserCdp\Playwright\BrowserFactory;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\ContextOptions;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Plugin;
@@ -177,21 +180,33 @@ return [
         },
     ],
     [
-        'row' => '`Playwright\Client`',
-        'finds' => static fn (): array => array_values(array_filter(
-            ['SorgeIt\PestPluginBrowserCdp\Playwright\Client', 'Pest\Browser\Playwright\Client'],
-            class_exists(...),
-        )),
+        'row' => 'Any other call of `Playwright\Client`',
+        'finds' => static function (): array {
+            $found = array_values(array_diff(get_class_methods(Client::class), ['instance', 'execute']));
+
+            foreach (['click', 'clockPauseAt'] as $method) {
+                try {
+                    iterator_to_array(Client::instance()->execute('page@none', $method));
+                    $found[] = $method.' runs';
+                } catch (NotImplementedException) {
+                    continue;
+                } catch (ExpectationFailedException $expectationFailedException) {
+                    $found[] = $method.' fails with: '.$expectationFailedException->getMessage();
+                }
+            }
+
+            return $found;
+        },
     ],
     [
-        'row' => '`Execution`, `PlaywrightNotInstalledException`',
-        'finds' => static fn (): array => array_values(array_filter(
+        'row' => 'The other methods of `Execution`, and `PlaywrightNotInstalledException`',
+        'finds' => static fn (): array => [...array_values(array_diff(get_class_methods(Execution::class), ['instance', 'waitForExpectation'])), ...array_values(array_filter(
             array_merge(...array_map(
                 static fn (string $name): array => ['SorgeIt\\PestPluginBrowserCdp\\'.$name, 'Pest\\Browser\\'.$name],
-                ['Execution', 'Exceptions\PlaywrightNotInstalledException', 'Exceptions\PlaywrightOutdatedException', 'Exceptions\PortNotFoundException', 'Exceptions\ServerNotFoundException'],
+                ['Exceptions\PlaywrightNotInstalledException', 'Exceptions\PlaywrightOutdatedException', 'Exceptions\PortNotFoundException', 'Exceptions\ServerNotFoundException'],
             )),
             class_exists(...),
-        )),
+        ))],
     ],
     [
         'row' => 'The option `clientCertificates` of `visit()`',
@@ -212,7 +227,7 @@ return [
             // call takes a pin.
             $src = implode("\n", array_map(file_get_contents(...), phpFilesBelow(dirname(__DIR__, 2).'/src')));
             preg_match_all('/->binaries\((.*?),/', $src, $calls);
-            preg_match_all('/\bPin::(?!FILE\b)\w+|->(?:paths|install|isInstalled)\(/', $src, $others);
+            preg_match_all('/\bPin::(?!FILE\b)\w+|(?<!clock\(\))->(?:paths|install|isInstalled)\(/', $src, $others);
 
             $found = [...($calls[1] === [] ? ['no call of binaries()'] : array_values(array_diff($calls[1], ['Pin::FILE']))), ...$others[0]];
             // In a directory without the pin file, the browser fails and names the file. The

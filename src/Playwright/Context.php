@@ -117,6 +117,11 @@ final class Context
 
     private bool $closed = false;
 
+    /** Named as in 5.3.0: a test that calls `Playwright\Client` reads it. */
+    private readonly string $guid;
+
+    private readonly Clock $clock;
+
     /** @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them */
     private function __construct(
         private readonly Chrome $chrome,
@@ -124,6 +129,8 @@ final class Context
         private readonly array $options,
         private readonly ServiceWorkers $workers,
     ) {
+        $this->guid = 'browser-context@'.$id;
+        $this->clock = new Clock($this);
         /** @var array{username: ?string, password: ?string}|null $proxy */
         $proxy = $options['proxy'] ?? null;
         $username = $proxy['username'] ?? '';
@@ -335,6 +342,41 @@ final class Context
     public function tracing(): Tracing
     {
         return $this->tracing;
+    }
+
+    /** The id of the context for `Client::execute()`. */
+    public function guid(): string
+    {
+        return $this->guid;
+    }
+
+    /** The clock of each page of the context, as `context.clock` of Playwright. */
+    public function clock(): Clock
+    {
+        return $this->clock;
+    }
+
+    /** The open page of the id. */
+    public function page(string $guid): ?Page
+    {
+        return array_find($this->openPages(), static fn (Page $page): bool => $page->guid() === $guid);
+    }
+
+    /**
+     * Runs the script where the page runs in each frame of the open pages, as
+     * `safeNonStallingEvaluateInAllFrames()` of Playwright: a frame that goes meanwhile is left out.
+     */
+    public function evaluateInFrames(string $script): void
+    {
+        foreach ($this->openPages() as $page) {
+            foreach ($page->frames()->all() as $frame) {
+                try {
+                    $frame->evaluateRaw($script);
+                } catch (GoneException) {
+                    continue;
+                }
+            }
+        }
     }
 
     /**

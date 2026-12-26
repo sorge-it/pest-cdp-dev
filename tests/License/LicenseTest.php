@@ -77,7 +77,7 @@ function spdxFiles(): array
 it('reads each row of its tables', function (): void {
     preg_match_all('/^\| `/m', (string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md'), $rows);
 
-    $sections = ['pest-plugin-browser', 'Playwright', 'pixelmatch', 'pngjs', 'axe-core'];
+    $sections = ['pest-plugin-browser', 'Playwright', 'pixelmatch', 'Fake timers', 'pngjs', 'axe-core'];
 
     expect(array_sum(array_map(static fn (string $heading): int => count(noticeRows($heading)), $sections)))->toBe(count($rows[0]));
 });
@@ -87,7 +87,7 @@ it('names only files that exist', function (string $heading): void {
 
     expect($files)->not->toBeEmpty()
         ->and(array_values(array_filter($files, static fn (string $file): bool => ! is_file(PACKAGE.'/'.$file))))->toBe([]);
-})->with(['pest-plugin-browser', 'Playwright', 'pixelmatch', 'pngjs', 'axe-core']);
+})->with(['pest-plugin-browser', 'Playwright', 'pixelmatch', 'Fake timers', 'pngjs', 'axe-core']);
 
 it('gives the copyright notice of pest-plugin-browser', function (): void {
     expect((string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md'))
@@ -109,8 +109,8 @@ it('starts each file with code of Playwright with its holders, its license and w
     $pest = noticeRows('pest-plugin-browser');
     $files = array_filter($rows, static fn (string $path): bool => str_starts_with($path, 'src/'), ARRAY_FILTER_USE_KEY);
 
-    // pixelmatch and pngjs have their own tags.
-    expect(spdxFiles())->toEqualCanonicalizing([...array_keys($files), ...array_keys(noticeRows('pixelmatch')), ...array_keys(noticeRows('pngjs'))]);
+    // pixelmatch, the fake timers and pngjs have their own tags.
+    expect(spdxFiles())->toEqualCanonicalizing([...array_keys($files), ...array_keys(noticeRows('pixelmatch')), ...array_keys(noticeRows('Fake timers')), ...array_keys(noticeRows('pngjs'))]);
 
     foreach ($files as $file => $sources) {
         preg_match_all('/Copyright (\d{4}) Google Inc\./', implode(' ', array_map(static fn (string $source): string => $rows[$source] ?? '', pathsIn($sources))), $years);
@@ -130,12 +130,16 @@ it('starts each file with code of Playwright with its holders, its license and w
     }
 });
 
-it('names pixelmatch and pngjs with their source, their copyright and their license', function (): void {
+it('names pixelmatch, the fake timers and pngjs with their source, their copyright and their license', function (): void {
     $notices = (string) file_get_contents(PACKAGE.'/THIRD-PARTY-NOTICES.md');
     $holders = static fn (string $file): array => array_slice(headComments($file), 0, -1);
     $changed = static fn (string $file): string => array_slice(headComments($file), -1)[0] ?? '';
 
     expect(noticeRows('pixelmatch'))->toBe(['src/Support/Pixelmatch.php' => '`packages/utils/third_party/pixelmatch.js`'])
+        ->and(array_keys(noticeRows('Fake timers')))->toBe(['src/Playwright/clock.js'])
+        ->and($notices)->toContain("\n- License: BSD-3-Clause, see [`LICENSES/BSD-3-Clause.txt`](LICENSES/BSD-3-Clause.txt).\n- Copyright notice, word for word: Copyright (c) 2010-2014, Christian Johansen,\n  christian@cjohansen.no. All rights reserved. Modifications copyright (c) Microsoft Corporation.\n")
+        ->and($holders('src/Playwright/clock.js'))->toBe(['// SPDX-FileCopyrightText: 2010-2014 Christian Johansen', '// SPDX-FileCopyrightText: Microsoft Corporation', '// SPDX-FileCopyrightText: 2026 Stefan Sorge', '// SPDX-License-Identifier: BSD-3-Clause'])
+        ->and($changed('src/Playwright/clock.js'))->toBe('// Changed: ported to JavaScript, for Chromium only; see THIRD-PARTY-NOTICES.md.')
         ->and(noticeRows('pngjs'))->toHaveKey('src/Support/Png.php')
         ->and($notices)->toContain("\n- Origin: `packages/utils/third_party/pixelmatch.js` of\n  [microsoft/playwright](https://github.com/microsoft/playwright) at tag `v1.65.1` (commit\n")
         ->toContain("\n- License: ISC, see [`LICENSES/ISC.txt`](LICENSES/ISC.txt).\n- Copyright notice, word for word: Copyright (c) 2019, Mapbox\n")
@@ -154,7 +158,7 @@ it('has the text of each license it names, and of no other', function (): void {
     preg_match_all('/[A-Za-z0-9.-]+/', str_replace(' AND ', ' ', $composer['license']), $named);
     $texts = array_map(static fn (string $path): string => basename($path, '.txt'), glob(PACKAGE.'/LICENSES/*.txt') ?: []);
 
-    expect($named[0])->toEqualCanonicalizing(['MIT', 'Apache-2.0', 'MPL-2.0', 'ISC'])
+    expect($named[0])->toEqualCanonicalizing(['MIT', 'Apache-2.0', 'MPL-2.0', 'ISC', 'BSD-3-Clause'])
         ->and($texts)->toEqualCanonicalizing($named[0]);
 });
 
@@ -178,5 +182,5 @@ it('pins axe-core to the file of its release, and names its version, its source 
         ->and(array_count_values($packages[1]))->toBe(['MIT' => 12, 'ISC' => 9])
         ->and(PACKAGE.'/LICENSES/MPL-2.0.txt')->toBeFile()
         ->and(PACKAGE.'/LICENSES/ISC.txt')->toBeFile()
-        ->and(composerJson()['license'])->toBe('(MIT AND Apache-2.0 AND MPL-2.0 AND ISC)');
+        ->and(composerJson()['license'])->toBe('(MIT AND Apache-2.0 AND MPL-2.0 AND ISC AND BSD-3-Clause)');
 });

@@ -473,6 +473,7 @@ The table below decides each behavior it names. This question decides any other:
 | `Configuration::httpServer()` with a server of your own, in a process of its own or in the test process on `sorge-it/http-server`, as [app server](#app-server) says | in |
 | Each method of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()`, as the API locks list them, except those in the row of `prelaunch()` below | in |
 | Each problem of the original in the rule tables of [how it works](#how-it-works) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
+| `Playwright\Client::instance()->execute()`, which a test calls for what the API of the original does not have: `mouseMove`, `mouseDown` and `mouseUp` with the private `$guid` of a `Page`, and `clockInstall` and `clockSetSystemTime` with that of a `Context` and `timeNumber`; also `Execution::instance()->waitForExpectation()` | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
 | The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`, with its own environment variables, such as `CDP_BROWSER_PATH` and `CDP_BROWSER_LOCK_TIMEOUT`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
@@ -481,8 +482,8 @@ The table below decides each behavior it names. This question decides any other:
 | A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes a server of your own | out |
 | A server of your own in the test process on amphp, such as one built like the `LaravelHttpServer` of 5.3.0: the package runs no Revolt event loop, so such a server answers no request | out |
 | `BrowserFactory::prelaunch()` and `Artifact::contents()`: both need the id of an object in the Node server. Also `keyDown()` and `keyUp()` of an object other than a page, which fail in the original too. A call fails with PHP's `Call to undefined method`, or for `Artifact` with `Class … not found`, because that class does not exist here. | out |
-| `Playwright\Client`: this package has no Node server and no client for its protocol. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
-| `Execution`, `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that loads one fails with `Class … not found`, and a `catch` of one catches nothing. | out |
+| Any other call of `Playwright\Client`: this package has no Node server and no client for its protocol. `execute()` with another method, or with `timeString`, throws a `NotImplementedException` that names this section. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
+| The other methods of `Execution`, and `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that calls one of the methods fails with `Call to undefined method`, a test that loads one of the exceptions with `Class … not found`, and a `catch` of one catches nothing. | out |
 | The option `clientCertificates` of `visit()`: Playwright sends the requests through a TLS proxy of its own in Node. A list with a certificate throws a `NotImplementedException` that names this section; an empty list sends nothing, as in Playwright. | out |
 | The option `recordVideo` of `visit()`: Playwright records each page with ffmpeg. The option throws a `NotImplementedException` that names this section. | out |
 | The engine `aria-template=`, which Playwright uses for `toMatchAriaSnapshot()`, a method that pest-plugin-browser does not have. A selector with it throws a `NotImplementedException` that names it. | out |
@@ -1397,15 +1398,17 @@ says.
 ## License
 
 MIT, see [`LICENSE`](LICENSE), except for the parts that come from pest-plugin-browser (MIT), from
-Playwright (Apache-2.0), from its copy of pixelmatch (ISC), from pngjs 7.0.0 (MIT) and from
-axe-core 4.10.3 (MPL-2.0, with parts under MIT and ISC).
+Playwright (Apache-2.0), from its copies of pixelmatch (ISC) and of the fake timers of Christian
+Johansen (BSD-3-Clause), from pngjs 7.0.0 (MIT) and from axe-core 4.10.3 (MPL-2.0, with parts under
+MIT and ISC).
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists each of these files with its origin and
 copyright; [`LICENSES/`](LICENSES) holds the texts of the licenses, and [`NOTICE`](NOTICE)
-Playwright's notice. Each file with code from Playwright, pixelmatch or pngjs starts with SPDX
-tags.
+Playwright's notice. Each file with code from Playwright, pixelmatch, the fake timers or pngjs
+starts with SPDX tags.
 `resources/js/axe.min.js` is the file of axe-core, unchanged, with its notice; its source code is
 [dequelabs/axe-core](https://github.com/dequelabs/axe-core/tree/v4.10.3) at tag `v4.10.3`. For the
-package as a whole, `composer.json` declares `(MIT AND Apache-2.0 AND MPL-2.0 AND ISC)`.
+package as a whole, `composer.json` declares
+`(MIT AND Apache-2.0 AND MPL-2.0 AND ISC AND BSD-3-Clause)`.
 
 ### Trademarks
 

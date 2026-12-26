@@ -1,9 +1,9 @@
 # Third-party notices
 
-This package is MIT ([`LICENSE`](LICENSE)). Parts of it come from five other projects. A file with
+This package is MIT ([`LICENSE`](LICENSE)). Parts of it come from six other projects. A file with
 code from Playwright starts with SPDX tags: its copyright holders, `MIT AND Apache-2.0`, and what
-changed. A file with code from pixelmatch or pngjs starts with the same tags and the license of its
-source. The file of axe-core is unchanged, with its own notice at the top. The texts of the
+changed. A file with code from pixelmatch, the fake timers or pngjs starts with the same tags and the
+license of its source. The file of axe-core is unchanged, with its own notice at the top. The texts of the
 licenses are in [`LICENSES/`](LICENSES).
 
 ## pest-plugin-browser
@@ -96,6 +96,7 @@ licenses are in [`LICENSES/`](LICENSES).
 | `src/Support/ImageComparator.php` | From `v1.65.1`, `compareImages()` for PNG with pixelmatch, its limits and its messages, and `padImageToSize()`, translated from TypeScript | `packages/utils/comparators.ts`, `packages/isomorphic/imageUtils.ts` |
 | `src/Support/Selector.php` | The strings of the selectors, through pest-plugin-browser | `packages/isomorphic/locatorUtils.ts`, `packages/isomorphic/stringUtils.ts` |
 | `src/Playwright/Keyboard.php` | The US layout, the names of its keys and the modifiers among them, and the events of `press()`, of `type()` with its delay and of `insertText()`; from `v1.65.1`, `down()` and `up()` with the modifiers that are down, the keys before a `+`, `ensureModifiers()`, `ControlOrMeta` and the editing commands of macOS, and the one wait of slowMo for each call, translated from TypeScript | `packages/playwright-core/src/server/usKeyboardLayout.ts`, `packages/playwright-core/src/server/input.ts`, `packages/playwright-core/src/server/chromium/crInput.ts`, `packages/isomorphic/protocolMetainfo.ts` |
+| `src/Playwright/Clock.php` | From `v1.65.1`, `install()` and `setSystemTime()` with their init scripts, translated from TypeScript | `packages/playwright-core/src/server/clock.ts` |
 | `src/Playwright/MacEditingCommands.php` | From `v1.65.1`, the editing commands of macOS for each shortcut, as a PHP table | `packages/playwright-core/src/server/macEditingCommands.ts` |
 | `src/Playwright/Mouse.php` | From `v1.65.1`, the moves, the buttons and the clicks of the mouse with the modifiers of the keyboard, and the drag of HTML that Chrome takes over, and the one wait of slowMo for each call, translated from TypeScript | `packages/playwright-core/src/server/input.ts`, `packages/playwright-core/src/server/chromium/crInput.ts`, `packages/playwright-core/src/server/chromium/crDragDrop.ts`, `packages/isomorphic/protocolMetainfo.ts` |
 | `src/Playwright/ClickOptions.php` | From `v1.65.1`, the schema of the options of a click and of the other actions, translated from TypeScript | `packages/protocol/src/validator.ts` |
@@ -115,6 +116,7 @@ The copyright notices of the sources, word for word:
 
 | Source | Copyright notice |
 |---|---|
+| `packages/playwright-core/src/server/clock.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/injected/src/selectorUtils.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/injected/src/injectedScript.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/injected/src/highlight.ts` | Copyright (c) Microsoft Corporation. |
@@ -185,6 +187,20 @@ The copyright notices of the sources, word for word:
 | File | Part | Source |
 |---|---|---|
 | `src/Support/Pixelmatch.php` | `pixelmatch()` with `antialiased()`, `hasManySiblings()`, `colorDelta()` and the grey output, translated from JavaScript | `packages/utils/third_party/pixelmatch.js` |
+
+## Fake timers
+
+- Origin: `packages/injected/src/clock.ts` of
+  [microsoft/playwright](https://github.com/microsoft/playwright) at tag `v1.65.1` (commit
+  `bbd948344ea9a60bf1e6f125c02ca99b2b51593b`), which Playwright made from the fake timers of
+  Christian Johansen.
+- License: BSD-3-Clause, see [`LICENSES/BSD-3-Clause.txt`](LICENSES/BSD-3-Clause.txt).
+- Copyright notice, word for word: Copyright (c) 2010-2014, Christian Johansen,
+  christian@cjohansen.no. All rights reserved. Modifications copyright (c) Microsoft Corporation.
+
+| File | Part | Source |
+|---|---|---|
+| `src/Playwright/clock.js` | `inject()` with all that it calls, translated from TypeScript to JavaScript, without `uninstall()` and the parts for browsers other than Chromium | `packages/injected/src/clock.ts` |
 
 ## pngjs
 

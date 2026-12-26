@@ -60,6 +60,12 @@ final class Worker
         return self::$contexts !== [];
     }
 
+    /** @return list<Context> the contexts of the running test */
+    public static function contexts(): array
+    {
+        return self::$contexts;
+    }
+
     /** The page that the running test opened last and that is still open, if any. */
     public static function lastPage(): ?Page
     {

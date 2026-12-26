@@ -177,16 +177,28 @@ it('fails with the last failure of the expectation when the timeout of Execution
 });
 
 it('repeats an expectation of Execution::waitForExpectation() in which a call of page() runs out of time', function (): void {
-    Route::get('/late', static fn (): string => '<script>setTimeout(() => document.body.append(Object.assign(document.createElement("p"), { id: "late", textContent: "Late" })), 500)</script><body>');
-    $page = visit('/late')->page();
+    Route::get('/page', static fn (): string => '<!DOCTYPE html><title>page</title><p id="late" hidden>Late</p>');
+    $page = opened('/page')->page();
     $attempts = 0;
 
     Execution::instance()->waitForExpectation(static function () use ($page, &$attempts): void {
-        $attempts++;
-        $page->locator('#late')->waitFor(['timeout' => 50]);
+        if ($attempts++ === 1) {
+            $page->evaluate('document.getElementById("late").hidden = false');
+        }
+
+        $page->locator('#late')->waitFor(['timeout' => 200]);
     });
 
     expect($attempts)->toBeGreaterThan(1);
+});
+
+it('gives no attempt of Execution::waitForExpectation() more than the timeout, as 5.3.0', function (): void {
+    Route::get('/page', static fn (): string => '<!DOCTYPE html><title>page</title>');
+    $page = opened('/page')->page();
+    Playwright::setTimeout(300);
+
+    expect(failure(static fn (): mixed => Execution::instance()->waitForExpectation(static fn () => $page->locator('#never')->waitFor())))
+        ->toContain('did not happen within 300 ms');
 });
 
 it('keeps the failure of the expectation of Execution::waitForExpectation() when the page crashes during the wait', function (): void {

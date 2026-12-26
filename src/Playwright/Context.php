@@ -391,16 +391,18 @@ final class Context
     public function addInitScript(string $script): self
     {
         $this->ensureOpen();
+        $pages = $this->openPages();
+        // A frame of another site that attaches from here on gets the script with its setup.
+        $sessions = array_merge(...array_map(static fn (Page $page): array => $page->frames()->sessions(), array_values($pages)));
         $this->initScripts[] = $script;
-
         $call = ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script]];
 
-        foreach ($this->openPages() as $page) {
+        foreach ($pages as $page) {
             $page->send(...$call);
+        }
 
-            foreach ($page->frames()->sessions() as $session) {
-                $this->sendAll($session, [$call]);
-            }
+        foreach ($sessions as $session) {
+            $this->notifySession($session, [$call]);
         }
 
         return $this;
@@ -645,13 +647,24 @@ final class Context
             $sessions = [...$sessions, ...$page->frames()->sessions(), ...$page->frames()->workers()];
         }
 
+        foreach ($sessions as $session) {
+            $this->notifySession($session, $network);
+        }
+    }
+
+    /**
+     * As `notify()`, to the session of a frame of another site or of a worker, which can leave at
+     * any time and then gives no answer.
+     *
+     * @param  list<array{string, array<string, mixed>}>  $calls
+     */
+    private function notifySession(Session $session, array $calls): void
+    {
         $connection = $this->chrome->connection();
 
-        foreach ($sessions as $session) {
-            $this->notify(static function (string $method, array $params) use ($connection, $session): void {
-                $connection->sendWithoutAnswer($session, new Message($method, $params));
-            }, $network);
-        }
+        $this->notify(static function (string $method, array $params) use ($connection, $session): void {
+            $connection->sendWithoutAnswer($session, new Message($method, $params));
+        }, $calls);
     }
 
     /**
@@ -667,7 +680,7 @@ final class Context
                 $send($method, $params);
             }
         } catch (CommunicationException|TargetDestroyed) {
-            // A session that has gone, or a browser that has ended, has nothing to turn off.
+            // A session that has gone, or a browser that has ended, has nothing to set up or to turn off.
         }
     }
 

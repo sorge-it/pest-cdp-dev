@@ -14,10 +14,10 @@
 
 ### Fixed
 
-- When an iframe opens another document, the iframes of its document before are gone, as in
-  Playwright. A call that runs in each frame waited for them until its timeout.
-- With site isolation, a script of `addInitScript()` also runs in the next document of an iframe of
-  another site that is already open.
+- With site isolation, for an iframe of another site that is already open:
+  - When it opens another document, the iframes of its document before are gone, as in Playwright. A
+    call that runs in each frame waited for them until its timeout.
+  - A script of `addInitScript()` also runs in its next document.
 
 ## 1.0.1 - 2026-12-26
 

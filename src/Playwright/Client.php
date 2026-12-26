@@ -36,7 +36,7 @@ final class Client
      * is read.
      *
      * @param  string  $guid  the private `$guid` of a `Page` or a `Context`
-     * @param  array<string, mixed>  $params  as the validator of Playwright takes them; `timeout` holds for the call
+     * @param  array<string, mixed>  $params  as the validator of Playwright takes them; `timeout` holds for each message to the browser
      * @param  array<string, mixed>  $meta  `timeout`, which goes before that of `$params`; any other key has no effect
      * @return Generator<int, array<string, mixed>>
      */

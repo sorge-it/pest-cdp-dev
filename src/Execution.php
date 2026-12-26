@@ -11,6 +11,8 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Defaults;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Support\Failure;
 use SorgeIt\PestPluginBrowserCdp\Support\Repeat;
 
@@ -47,7 +49,8 @@ final class Execution
                 $failed = true;
 
                 try {
-                    return $callback();
+                    // As in 5.3.0, no attempt has more than the timeout of `Playwright`.
+                    return Playwright::usingTimeout(min(Defaults::callTimeout(), Playwright::timeout()), $callback);
                 } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
                     throw Failure::from($exception);
                 }

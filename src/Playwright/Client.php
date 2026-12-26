@@ -21,6 +21,9 @@ use SorgeIt\PestPluginBrowserCdp\Support\Failure;
  */
 final class Client
 {
+    /** The milliseconds from the epoch to the first and to the last `Date` of JavaScript. */
+    private const float MAX_TIME = 8.64e15;
+
     private static ?self $instance = null;
 
     public static function instance(): self
@@ -33,29 +36,39 @@ final class Client
      * is read.
      *
      * @param  string  $guid  the private `$guid` of a `Page` or a `Context`
-     * @param  array<string, mixed>  $params  as the validator of Playwright takes them
+     * @param  array<string, mixed>  $params  as the validator of Playwright takes them; `timeout` holds for the call
+     * @param  array<string, mixed>  $meta  `timeout`, which goes before that of `$params`; any other key has no effect
      * @return Generator<int, array<string, mixed>>
      */
-    public function execute(string $guid, string $method, array $params = []): Generator
+    public function execute(string $guid, string $method, array $params = [], array $meta = []): Generator
     {
         try {
-            match ($method) {
-                'mouseMove' => $this->page($guid)->mouse()->move(
-                    Validator::required($params, 'x', '', 'float', Validator::float(...)),
-                    Validator::required($params, 'y', '', 'float', Validator::float(...)),
-                    Validator::optional($params, 'steps', '', Validator::integer(...)) ?? 1,
-                ),
-                'mouseDown' => $this->page($guid)->mouse()->down(...$this->button($params)),
-                'mouseUp' => $this->page($guid)->mouse()->up(...$this->button($params)),
-                'clockInstall' => $this->context($guid)->clock()->install($this->time($method, $params)),
-                'clockSetSystemTime' => $this->context($guid)->clock()->setSystemTime($this->time($method, $params) ?? 0.0),
-                default => throw NotImplementedException::outOfScope(sprintf('`%s` of `Playwright\Client::execute()`', $method)),
-            };
+            $timeout = Validator::timeout($meta) ?? Validator::timeout($params) ?? Defaults::callTimeout();
+            Playwright::usingTimeout($timeout, function () use ($guid, $method, $params): void {
+                $this->run($guid, $method, $params);
+            });
         } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
             throw Failure::from($exception);
         }
 
         yield ['id' => uniqid(), 'result' => []];
+    }
+
+    /** @param  array<string, mixed>  $params */
+    private function run(string $guid, string $method, array $params): void
+    {
+        match ($method) {
+            'mouseMove' => $this->page($guid)->mouse()->move(
+                Validator::required($params, 'x', '', 'float', Validator::float(...)),
+                Validator::required($params, 'y', '', 'float', Validator::float(...)),
+                Validator::optional($params, 'steps', '', Validator::integer(...)) ?? 1,
+            ),
+            'mouseDown' => $this->page($guid)->mouse()->down(...$this->button($params)),
+            'mouseUp' => $this->page($guid)->mouse()->up(...$this->button($params)),
+            'clockInstall' => $this->context($guid)->clock()->install($this->time($method, $params)),
+            'clockSetSystemTime' => $this->context($guid)->clock()->setSystemTime($this->time($method, $params) ?? 0.0),
+            default => throw NotImplementedException::outOfScope(sprintf('`%s` of `Playwright\Client::execute()`', $method)),
+        };
     }
 
     /**
@@ -77,7 +90,13 @@ final class Client
             throw NotImplementedException::outOfScope(sprintf('`timeString` of `%s` of `Playwright\Client::execute()`', $method));
         }
 
-        return Validator::optional($params, 'timeNumber', '', Validator::float(...));
+        $time = Validator::optional($params, 'timeNumber', '', Validator::float(...));
+
+        if ($time !== null && abs($time) > self::MAX_TIME) {
+            throw new BrowserException(sprintf('Invalid date: %.0F', $time));
+        }
+
+        return $time;
     }
 
     private function page(string $guid): Page

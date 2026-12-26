@@ -1101,7 +1101,7 @@ final class Page
             try {
                 return Playwright::usingTimeout($left, static fn (): mixed => $check($left)) === true;
             } catch (BrowserException $browserException) {
-                return preg_match('/Inspected target navigated or closed|Execution context was destroyed/', $browserException->getMessage()) === 1 ? false : throw $browserException;
+                return preg_match(Frame::DOCUMENT_LEFT, $browserException->getMessage()) === 1 ? false : throw $browserException;
             }
         }, $deadline);
     }

@@ -164,11 +164,47 @@ it('repeats an expectation of the test with Execution::waitForExpectation() unti
 it('fails with the last failure of the expectation when the timeout of Execution::waitForExpectation() has passed, also without a page', function (): void {
     Playwright::setTimeout(100);
     $started = hrtime(true);
+    $count = Assert::getCount();
 
-    expect(static fn (): mixed => Execution::instance()->waitForExpectation(static function (): void {
+    $message = failure(static fn (): mixed => Execution::instance()->waitForExpectation(static function (): void {
         Assert::assertSame('sent', 'waiting');
-    }))->toThrow(ExpectationFailedException::class, 'Failed asserting that two strings are identical.')
+    }));
+
+    // The assertion of the last attempt counts, so Pest does not call the test risky.
+    expect(Assert::getCount() - $count)->toBe(1)
+        ->and($message)->toContain('Failed asserting that two strings are identical.')
         ->and((hrtime(true) - $started) / 1e6)->toBeGreaterThanOrEqual(100);
+});
+
+it('repeats an expectation of Execution::waitForExpectation() in which a call of page() runs out of time', function (): void {
+    Route::get('/late', static fn (): string => '<script>setTimeout(() => document.body.append(Object.assign(document.createElement("p"), { id: "late", textContent: "Late" })), 500)</script><body>');
+    $page = visit('/late')->page();
+    $attempts = 0;
+
+    Execution::instance()->waitForExpectation(static function () use ($page, &$attempts): void {
+        $attempts++;
+        $page->locator('#late')->waitFor(['timeout' => 50]);
+    });
+
+    expect($attempts)->toBeGreaterThan(1);
+});
+
+it('keeps the failure of the expectation of Execution::waitForExpectation() when the page crashes during the wait', function (): void {
+    Route::get('/page', static fn (): string => '<!DOCTYPE html><title>page</title>');
+    $page = opened('/page')->page();
+    Playwright::setTimeout(2_000);
+    $attempts = 0;
+
+    $message = failure(static fn (): mixed => Execution::instance()->waitForExpectation(static function () use ($page, &$attempts): void {
+        if ($attempts++ === 0) {
+            $page->notify('Page.crash', []);
+        }
+
+        Assert::assertSame('sent', 'waiting');
+    }));
+
+    expect($message)->toContain('Failed asserting that two strings are identical.')
+        ->and($page->isOpen())->toBeFalse();
 });
 
 it('throws an error of the app into the test under withoutExceptionHandling()', function (): void {

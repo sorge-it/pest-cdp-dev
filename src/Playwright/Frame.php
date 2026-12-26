@@ -33,6 +33,9 @@ use Throwable;
  */
 final class Frame
 {
+    /** The errors of the browser for a call whose document a navigation replaced. */
+    public const string DOCUMENT_LEFT = '/Inspected target navigated or closed|Execution context was destroyed/';
+
     /** The load states of Playwright and the lifecycle events of Chrome that mark them. */
     private const array LOAD_STATES = [
         'load' => 'load',

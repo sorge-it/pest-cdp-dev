@@ -346,7 +346,7 @@ final class FrameManager
             $frame = Call::string($params, 'frameId');
 
             if (($params['reason'] ?? null) !== 'swap') {
-                unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->pending[$frame], $this->worlds[$frame], $this->frames[$frame]);
+                $this->remove($frame);
             }
         });
         $session->on('method:Page.frameStartedNavigating', function (array $params): void {
@@ -368,6 +368,8 @@ final class FrameManager
             $frame = is_array($params['frame'] ?? null) ? $params['frame'] : [];
             $fragment = $frame['urlFragment'] ?? null;
             $id = Call::string($frame, 'id');
+            // As Playwright: Chrome does not tell the end of each frame of the document before.
+            $this->removeChildren($id);
             $this->urls[$id] = Call::string($frame, 'url').(is_string($fragment) ? $fragment : '');
 
             // The error page of an earlier navigation leaves a later one that has started.
@@ -416,6 +418,20 @@ final class FrameManager
                     $listener($params);
                 }
             });
+        }
+    }
+
+    /** The frame is gone, and each frame inside it, as `_removeFramesRecursively()` of Playwright. */
+    private function remove(string $frame): void
+    {
+        $this->removeChildren($frame);
+        unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->pending[$frame], $this->worlds[$frame], $this->frames[$frame]);
+    }
+
+    private function removeChildren(string $frame): void
+    {
+        foreach (array_keys($this->parents, $frame, true) as $child) {
+            $this->remove($child);
         }
     }
 

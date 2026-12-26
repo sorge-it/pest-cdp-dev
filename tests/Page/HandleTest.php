@@ -512,8 +512,10 @@ it('keeps the value of a primitive after a navigation, and fails each other call
         ->and(fn (): mixed => $number->evaluate('(value) => value'))->toThrow(BrowserException::class, $gone)
         ->and(fn (): mixed => $object->jsonValue())->toThrow(BrowserException::class, $gone);
 
-    // As in Playwright, the first `dispose()` passes: the page holds nothing any more.
+    // As in Playwright, the first `dispose()` passes: the page holds nothing any more, or is closed.
     $object->dispose();
+    $page->close();
+    $number->dispose();
 });
 
 it('waits until an expression or a function is true, also across a navigation', function (): void {

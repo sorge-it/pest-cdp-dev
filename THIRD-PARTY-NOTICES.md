@@ -200,7 +200,7 @@ The copyright notices of the sources, word for word:
 
 | File | Part | Source |
 |---|---|---|
-| `src/Playwright/clock.js` | `inject()` with all that it calls, translated from TypeScript to JavaScript, without `uninstall()` and the parts for browsers other than Chromium | `packages/injected/src/clock.ts` |
+| `src/Playwright/clock.js` | `inject()` with all that it calls, translated from TypeScript to JavaScript, without `uninstall()`, `toFake`, the returned `builtins` and the parts for browsers other than Chromium | `packages/injected/src/clock.ts` |
 
 ## pngjs
 

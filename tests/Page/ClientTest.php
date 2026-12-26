@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use HeadlessChromium\Communication\Session;
 use Pest\Browser\Playwright\Client;
 use PHPUnit\Framework\ExpectationFailedException;
+use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 
@@ -120,6 +123,77 @@ it('sets the clock of a page that removes its frames meanwhile', function (): vo
     expect($visit->script('[document.querySelectorAll("iframe").length, new Date().getUTCFullYear()]'))->toBe([0, 2030]);
 });
 
+it('keeps the clock of a frame of another site in its next document', function (): void {
+    $page = framesPage();
+    $year = 'new Date().getUTCFullYear()';
+    $seen = [];
+
+    execute($page->page()->context(), 'clockInstall', ['timeNumber' => 1_893_456_000_000]);
+    $page->withinFrame('#cross', function (AwaitableWebpage $frame) use ($year, &$seen): void {
+        $seen[] = $frame->script($year);
+        $frame->script("setTimeout(() => location.replace('/frame.html?name=next'), 0)");
+        within(5, static fn (): bool => $frame->script("new URLSearchParams(location.search).get('name')") === 'next');
+        $seen[] = $frame->script("[new URLSearchParams(location.search).get('name'), {$year}]");
+    });
+    execute($page->page()->context(), 'clockSetSystemTime', ['timeNumber' => 1_924_992_000_000]);
+    $page->withinFrame('#cross', function (AwaitableWebpage $frame) use ($year, &$seen): void {
+        $seen[] = $frame->script($year);
+    });
+
+    expect($page->page()->frames()->sessions())->not->toBeEmpty()
+        ->and($seen)->toBe([2030, ['next', 2030], 2031]);
+});
+
+it('sets the clock while a frame goes to another document, as Playwright does', function (): void {
+    $page = framesPage();
+    $sessions = array_map(static fn (Session $session): string => $session->getSessionId(), $page->page()->frames()->sessions());
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): array => ($call['method'] ?? null) === 'Runtime.evaluate' && in_array($call['sessionId'] ?? null, $sessions, true)
+        ? ['id' => $message['id'], 'sessionId' => $message['sessionId'], 'error' => ['code' => -32000, 'message' => 'Inspected target navigated or closed']]
+        : $message);
+
+    try {
+        execute($page->page()->context(), 'clockInstall', ['timeNumber' => 1_893_456_000_000]);
+    } finally {
+        $restore();
+    }
+
+    expect($sessions)->not->toBeEmpty()
+        ->and($page->script('new Date().getUTCFullYear()'))->toBe(2030);
+});
+
+it('fails on a page that has fake timers of its own, as Playwright does', function (): void {
+    $visit = opened(site().'/index.html');
+    $visit->script('(() => { Date.isFake = true; })()');
+
+    expect(static fn () => execute($visit->page()->context(), 'clockInstall'))
+        ->toThrow(ExpectationFailedException::class, "Can't install fake timers twice on the same global object.");
+});
+
+it('ends a call of Client at the timeout of its parameters or its metadata', function (array $params, array $meta): void {
+    $visit = opened(site().'/pointer.html');
+    $visit->script(<<<'JS'
+        document.addEventListener('mousedown', () => {
+            const end = performance.now() + 3000;
+            while (performance.now() < end);
+        })
+        JS);
+    $thrown = null;
+
+    try {
+        /** @var array<string, mixed> $params */
+        /** @var array<string, mixed> $meta */
+        iterator_to_array(Client::instance()->execute($visit->page()->guid(), 'mouseDown', $params, meta: $meta));
+    } catch (ExpectationFailedException $expectationFailedException) {
+        $thrown = $expectationFailedException;
+    }
+
+    expect($thrown?->getPrevious())->toBeInstanceOf(TimeoutException::class)
+        ->and($thrown?->getMessage())->toContain('200 ms');
+})->with([
+    'its parameters' => [['timeout' => 200], []],
+    'its metadata, which go first' => [['timeout' => 20_000], ['timeout' => 200]],
+]);
+
 it('runs a call of Client once the generator is read, and gives its answer', function (): void {
     $visit = opened(site().'/pointer.html');
     $answer = Client::instance()->execute($visit->page()->guid(), 'mouseDown');
@@ -139,6 +213,7 @@ it('names a wrong parameter of Client::execute() as the validator of Playwright 
     'no x' => ['mouseMove', ['y' => 1], 'x: expected float, got undefined'],
     'a string as y' => ['mouseMove', ['x' => 1, 'y' => '1'], 'y: expected float, got string'],
     'a fraction of a step' => ['mouseMove', ['x' => 1, 'y' => 1, 'steps' => 1.5], 'steps: expected integer, got float 1.5'],
+    'a time after the last date of JavaScript' => ['clockInstall', ['timeNumber' => 9_000_000_000_000_000], 'Invalid date: 9000000000000000'],
     'an unknown button' => ['mouseDown', ['button' => 'back'], 'button: expected one of (left|right|middle)'],
     'the id of a page for a call of a context' => ['clockInstall', [], 'Target page, context or browser has been closed'],
 ]);

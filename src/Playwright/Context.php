@@ -364,7 +364,8 @@ final class Context
 
     /**
      * Runs the script where the page runs in each frame of the open pages, as
-     * `safeNonStallingEvaluateInAllFrames()` of Playwright: a frame that goes meanwhile is left out.
+     * `safeNonStallingEvaluateInAllFrames()` of Playwright: a frame that goes meanwhile, or that
+     * goes to another document, is left out.
      */
     public function evaluateInFrames(string $script): void
     {
@@ -374,6 +375,10 @@ final class Context
                     $frame->evaluateRaw($script);
                 } catch (GoneException) {
                     continue;
+                } catch (BrowserException $browserException) {
+                    if (preg_match(Frame::DOCUMENT_LEFT, $browserException->getMessage()) !== 1) {
+                        throw $browserException;
+                    }
                 }
             }
         }
@@ -388,8 +393,14 @@ final class Context
         $this->ensureOpen();
         $this->initScripts[] = $script;
 
+        $call = ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script]];
+
         foreach ($this->openPages() as $page) {
-            $page->send('Page.addScriptToEvaluateOnNewDocument', ['source' => $script]);
+            $page->send(...$call);
+
+            foreach ($page->frames()->sessions() as $session) {
+                $this->sendAll($session, [$call]);
+            }
         }
 
         return $this;

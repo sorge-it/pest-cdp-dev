@@ -85,6 +85,25 @@ it('sets the clock of each page of the context with Client::execute(), also of t
         ->and($past(0))->toBeLessThan(60_000);
 });
 
+it('sets the clock of a page that removes its frames meanwhile', function (): void {
+    $visit = opened(site().'/frames.html');
+    $visit->script(<<<'JS'
+        (() => {
+            Object.defineProperty(window, '__pwClock', {
+                configurable: true,
+                set(value) {
+                    document.querySelectorAll('iframe').forEach((frame) => frame.remove());
+                    Object.defineProperty(window, '__pwClock', { value });
+                },
+            });
+        })()
+        JS);
+
+    execute($visit->page()->context(), 'clockInstall', ['timeNumber' => 1_893_456_000_000]);
+
+    expect($visit->script('[document.querySelectorAll("iframe").length, new Date().getUTCFullYear()]'))->toBe([0, 2030]);
+});
+
 it('runs a call of Client once the generator is read, and gives its answer', function (): void {
     $visit = opened(site().'/pointer.html');
     $answer = Client::instance()->execute($visit->page()->guid(), 'mouseDown');

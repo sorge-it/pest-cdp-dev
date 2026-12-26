@@ -41,6 +41,7 @@ final class Frame
         'load' => 'load',
         'domcontentloaded' => 'DOMContentLoaded',
         'networkidle' => 'networkIdle',
+        'networkidle0' => 'networkIdle',
     ];
 
     /** The group of the handles that a call keeps only until its end. */
@@ -342,7 +343,12 @@ final class Frame
     /** Returns at once when the frame has reached the state, as in Playwright. */
     public function waitForLoadState(string $state): void
     {
-        $event = self::LOAD_STATES[$state] ?? throw new BrowserException(sprintf('state: expected one of (load|domcontentloaded|networkidle), got %s.', $state));
+        // The document of the frame has always committed.
+        if ($state === 'commit') {
+            return;
+        }
+
+        $event = self::LOAD_STATES[$state] ?? throw new BrowserException(sprintf('state: expected one of (load|domcontentloaded|networkidle|commit), got %s.', $state));
         $timeout = Defaults::callTimeout();
 
         $this->waitUntil(sprintf('The event `%s`', $state), fn (): bool => array_key_exists($event, $this->lifecycle()), hrtime(true) + $timeout * 1_000_000, $timeout);
@@ -589,13 +595,13 @@ final class Frame
         return is_string($id) ? $id : throw new BrowserException(sprintf('The page %s gave no object for the call.', $this->url));
     }
 
-    /** Lets the browser drop the object of the handle. */
+    /** Lets the browser drop the object of the handle, as Playwright without a wait for the answer. */
     public function release(string $object): void
     {
         try {
-            $this->send('Runtime.releaseObject', ['objectId' => $object]);
-        } catch (BrowserException|GoneException) {
-            // As Playwright: the object is gone already, with its document.
+            $this->sendAllWithoutAnswer($this->session('Runtime.releaseObject'), [['Runtime.releaseObject', ['objectId' => $object]]]);
+        } catch (GoneException) {
+            // The object is gone already, with its document.
         }
     }
 
@@ -731,7 +737,7 @@ final class Frame
      * element that the page removed or hid since gives why, for the wait to try again.
      *
      * @param  string|null  $function  the function of `call()` where the page runs that kept it, or null for the isolated world
-     * @return array{float, float, float, float}|string its box in the viewport of this frame afterwards: x, y, width and height; or why it has none
+     * @return array{float, float, float, float}|string its box in the viewport of the page afterwards: x, y, width and height; or why it has none
      */
     public function scrollIntoView(?string $function = null): array|string
     {
@@ -744,11 +750,7 @@ final class Frame
             }
 
             $this->send('DOM.scrollIntoViewIfNeeded', ['objectId' => $object]);
-            $box = $this->send('Runtime.callFunctionOn', [
-                'functionDeclaration' => 'function () { const box = this.getBoundingClientRect(); return [box.left, box.top, box.width, box.height]; }',
-                'objectId' => $object,
-                'returnByValue' => true,
-            ]);
+            $box = $this->boundingBox($object);
         } catch (BrowserException $browserException) {
             // As `_scrollRectIntoViewIfNeeded()` of Playwright, which retries these.
             return match (true) {
@@ -764,10 +766,7 @@ final class Frame
             }
         }
 
-        $value = self::at($box, 'result', 'value');
-        $number = static fn (int $index): float => is_array($value) && is_numeric($value[$index] ?? null) ? (float) $value[$index] : 0.0;
-
-        return [$number(0), $number(1), $number(2), $number(3)];
+        return $box === null ? 'the element is not visible' : array_values($box);
     }
 
     /**
@@ -1008,7 +1007,7 @@ final class Frame
     /**
      * Starts the navigation and waits for the event of its new document, or of the one a script
      * redirects to. A step in the history waits as `goBack()` of Playwright for the first navigation
-     * of the frame; within the document, it waits only for a `load` that is missing.
+     * of the frame. Within the document, each waits only for an event that is missing.
      *
      * @param  string|null  $event  a lifecycle event of Chrome; null waits for nothing
      * @param  int  $timeout  milliseconds, for the message and for the deadline when none is given
@@ -1104,6 +1103,10 @@ final class Frame
 
                 $this->documents += $newDocument ? 1 : 0;
             }
+
+            if ($loader === null && $event !== null) {
+                $this->waitUntil($what, fn (): bool => array_key_exists($event, $this->lifecycle()), $deadline, $timeout);
+            }
         } finally {
             foreach ($listeners as $method => $listener) {
                 $this->frames->off($method, $listener);
@@ -1117,9 +1120,13 @@ final class Frame
         // The session of the page, not that of the frame: Chrome does not answer on the session of
         // a frame of another site that the navigation brings into the process of the page.
         try {
-            $result = $this->frames->main()->send('Page.navigate', ['url' => $url, ...($referer === null ? [] : ['referrer' => $referer]), ...($this->id === null ? [] : ['frameId' => $this->id])], $timeout);
+            $result = $this->frames->main()->send('Page.navigate', ['url' => $url, 'referrerPolicy' => 'unsafeUrl', ...($referer === null ? [] : ['referrer' => $referer]), ...($this->id === null ? [] : ['frameId' => $this->id])], $timeout);
         } catch (TimeoutException $timeoutException) {
             throw TimeoutException::waiting('The navigation', $url, $timeout, $timeoutException);
+        }
+
+        if (($result['isDownload'] ?? null) === true) {
+            throw new BrowserException(sprintf('Download is starting at %s', $url));
         }
 
         $error = $result['errorText'] ?? null;

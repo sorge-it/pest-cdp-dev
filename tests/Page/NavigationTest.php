@@ -677,3 +677,16 @@ it('names a glob of waitForURL() with a wrong group', function (string $glob, st
     ['**/a}', "unmatched '}'"],
     ['**/{a', "unmatched '{'"],
 ]);
+
+it('sends the whole URL of the option referer, also to another site, as Playwright does', function (string $referer): void {
+    $page = opened(site().'/index.html')->page();
+    $headers = $page->goto(site().'/headers.php', ['referer' => $referer])->evaluate('JSON.parse(document.body.textContent).referer');
+
+    expect([$headers, $page->evaluate('document.referrer')])->toBe([$referer, $referer]);
+})->with(['https://other.test/campaign?a=1', 'http://other.test/campaign?a=1']);
+
+it('names a URL that starts a download, as Playwright does', function (): void {
+    $page = opened(site().'/index.html')->page();
+
+    expect(fn (): mixed => $page->goto(site().'/download.php'))->toThrow(BrowserException::class, 'Download is starting at '.site().'/download.php');
+});

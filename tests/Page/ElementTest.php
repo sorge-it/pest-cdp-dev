@@ -209,6 +209,66 @@ it('counts a click whose check after it finds the document gone, as Playwright d
     expect($page->script('window.clicks'))->toBe(1);
 });
 
+it('goes on with a wait whose check a navigation ends, or whose iframe the page removes, as Playwright does', function (): void {
+    $page = opened(site().'/elements.html');
+    $page->assertSee('Arrived late');
+    $page->script(<<<'JS'
+        (() => {
+            const frame = document.createElement('iframe');
+            document.body.append(frame);
+            frame.contentDocument.body.innerHTML = '<button id="inside" onclick="parent.inside = true">Inside</button>';
+        })()
+        JS);
+    /** @var list<string> $forged */
+    $forged = [];
+    // Once each: the error that Chrome gives when the document or the frame of the call is gone.
+    $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$forged): array {
+        $expression = data_get($call, 'params.expression');
+        $expression = is_string($expression) ? $expression : '';
+        [$kind, $error] = match (true) {
+            str_contains($expression, ', "point", ') => ['point', 'Inspected target navigated or closed'],
+            str_contains($expression, ', "first visible", ') => ['state', 'Execution context was destroyed.'],
+            ($call['method'] ?? null) === 'DOM.getFrameOwner' => ['frame', 'Frame with the given id was not found.'],
+            default => [null, ''],
+        };
+
+        if ($kind === null || in_array($kind, $forged, true)) {
+            return $message;
+        }
+
+        $forged[] = $kind;
+
+        return [...array_intersect_key($message, ['id' => true, 'sessionId' => true]), 'error' => ['code' => -32000, 'message' => $error]];
+    });
+
+    try {
+        $page->page()->locator('#go')->click();
+        $page->page()->locator('#go')->waitFor();
+        $page->page()->locator('iframe >> internal:control=enter-frame >> #inside')->click();
+    } finally {
+        $restore();
+    }
+
+    expect($forged)->toBe(['point', 'state', 'frame'])
+        ->and($page->script('[window.clicks, window.inside]'))->toBe([1, true]);
+});
+
+it('clicks a button in a shadow root on an element that its slot shows, as Playwright does', function (): void {
+    $page = opened(site().'/elements.html');
+    $page->script(<<<'JS'
+        (() => {
+            document.body.innerHTML = '<div id="host"><span>Save</span></div>';
+            const root = document.getElementById('host').attachShadow({ mode: 'open' });
+            root.innerHTML = '<button><slot></slot></button>';
+            root.querySelector('button').addEventListener('click', () => { window.saved = true; });
+        })()
+        JS);
+
+    $page->page()->getByRole('button', ['name' => 'Save'])->click(['timeout' => 2_000]);
+
+    expect($page->script('window.saved'))->toBeTrue();
+});
+
 it('names a selector for which the page gives no answer, and waits for a point to click', function (): void {
     // The paragraph that comes late moves the button; after it, the button stands still.
     $page = visit(site().'/elements.html')->assertSee('Arrived late');

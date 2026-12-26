@@ -170,6 +170,9 @@ it('fails an action at once on an element that the page removed', function (): v
         ->and(fn () => $target->scrollIntoViewIfNeeded())->toThrow(BrowserException::class, $failed('The scroll to'))
         ->and(fn () => $target->selectText())->toThrow(BrowserException::class, $failed('The text selection of'))
         ->and(fn () => $target->waitForElementState('visible'))->toThrow(BrowserException::class, $failed('The state `visible` of'));
+
+    // As in Playwright, the element does not move any more.
+    $target->waitForElementState('stable');
 });
 
 it('selects the text of a field, of the field of a label and of any other element, and focuses it', function (string $selector, string $focused, string $selected): void {
@@ -456,6 +459,7 @@ it('gives a function its argument with the type of 5.3.0', function (mixed $argu
     'the negative infinity' => [-INF, 'number -Infinity'],
     'a string' => ["a \"b\"\n</script>", "string a \"b\"\n</script>"],
     'a list' => [[1, ['b']], 'object [1,["b"]]'],
+    // 5.3.0 loses the key `__proto__`.
     'an array with keys' => [['a' => 1, '__proto__' => 2], 'object {"a":1,"__proto__":2}'],
     'an empty array' => [[], 'object {}'],
     'an object' => [(object) ['a' => null], 'object {"a":null}'],
@@ -482,6 +486,18 @@ it('fails each call on a handle after dispose()', function (): void {
     expect(fn (): mixed => $handle->jsonValue())->toThrow(BrowserException::class, $disposed)
         ->and(fn (): mixed => $handle->evaluate('1'))->toThrow(BrowserException::class, $disposed)
         ->and(fn () => $handle->dispose())->toThrow(BrowserException::class, $disposed);
+});
+
+it('drops the object of a handle without a wait for a page that is busy, as Playwright does', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $handle = $page->evaluateHandle('({ a: 1 })');
+    $page->evaluate('setTimeout(() => { const end = Date.now() + 1500; while (Date.now() < end); }, 0)');
+    usleep(100_000);
+    $start = hrtime(true);
+    $handle->dispose();
+
+    expect((hrtime(true) - $start) / 1e6)->toBeLessThan(1_000)
+        ->and(fn (): mixed => $handle->jsonValue())->toThrow(BrowserException::class, 'JSHandle is disposed!');
 });
 
 it('keeps the value of a primitive after a navigation, and fails each other call on a handle', function (): void {

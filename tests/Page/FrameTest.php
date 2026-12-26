@@ -411,3 +411,15 @@ it('ends the sessions of the frames of another site with the tab, and a later ca
         ->and($frames->sessions())->toBeEmpty()
         ->and($later)->toBe(1);
 });
+
+it('takes a picture of an element in a scaled iframe at the size that the page shows', function (): void {
+    $page = framesPage();
+    $page->script("Object.assign(document.getElementById('same').style, { transform: 'scale(.5)', transformOrigin: '0 0' })");
+
+    $picture = getimagesizefromstring((string) base64_decode($page->page()->locator('#same >> internal:control=enter-frame >> #source')->screenshot(), true));
+    assert($picture !== false);
+
+    // 60 by 30 in the frame; the picture has each pixel that the element touches.
+    expect($picture[0])->toBeGreaterThanOrEqual(30)->toBeLessThanOrEqual(32)
+        ->and($picture[1])->toBeGreaterThanOrEqual(15)->toBeLessThanOrEqual(17);
+});

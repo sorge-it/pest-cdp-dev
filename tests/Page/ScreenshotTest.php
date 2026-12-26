@@ -6,6 +6,7 @@ use HeadlessChromium\Communication\Session;
 use Pest\Browser\Support\Screenshot;
 use Pest\TestSuite;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Limits;
@@ -426,4 +427,12 @@ it('waits again for an element that is gone or has no box at its scroll, and fai
     expect($forged)->toBe(['handle' => 1, 'release' => 4, 'detached' => 1, 'layout' => 1, 'cleanup' => 1])
         ->and(pictureSize('retried'))->toBe([400, 200])
         ->and($failure)->toContain('DOM.scrollIntoViewIfNeeded failed: -32000 - Forged by the test');
+});
+
+it('takes the size of the window for a page without a viewport, as Playwright does', function (): void {
+    $page = Worker::newContext(['noDefaultViewport' => true])->newPage()->goto(site().'/index.html');
+    $size = getimagesizefromstring((string) base64_decode($page->picture(false), true));
+    assert($size !== false);
+
+    expect([$size[0], $size[1]])->toBe($page->evaluate('[innerWidth, innerHeight]'));
 });

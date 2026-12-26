@@ -29,7 +29,7 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  *
  * Public API are the methods that `Locator` of pest-plugin-browser 5.3.0 has.
  *
- * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, editable?: mixed, focused?: mixed, invalid?: mixed, out?: mixed, failed?: mixed, enter?: mixed, any?: mixed}
+ * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, editable?: mixed, focused?: mixed, done?: mixed, invalid?: mixed, out?: mixed, failed?: mixed, enter?: mixed, any?: mixed}
  */
 final class Locator
 {
@@ -334,7 +334,11 @@ final class Locator
         $what = sprintf('The state `%s` of', $state);
 
         $locator->read('waitForSelector', ['state' => $state], fn () => $locator->within(Validator::timeout($options), $what, fn () => $locator->until($what, function () use ($locator, $state): bool {
-            $answer = $locator->query('first visible');
+            $answer = $locator->attempt('first visible');
+
+            if ($answer === null) {
+                return false;
+            }
 
             if (! $locator->matched($answer['count'])) {
                 return in_array($state, ['detached', 'hidden'], true);
@@ -765,9 +769,10 @@ final class Locator
 
         // The wait checks the field without the file, so the file goes to the page once.
         $this->page->action('Frame', 'setInputFiles', $this->params(['payloads' => [['name' => basename($path), 'mimeType' => $payloads[0]['mimeType'], 'buffer' => '<Buffer>']]]), function () use ($payloads): void {
-            $this->act('The upload into', 'file input');
+            $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
+            $this->act('The upload into', 'file input', deadline: $deadline);
             $this->page->input('Frame');
-            $this->act('The upload into', 'files', $payloads);
+            $this->act('The upload into', 'files', $payloads, deadline: $deadline, log: false);
         });
     }
 
@@ -867,19 +872,14 @@ final class Locator
      */
     public function box(): array
     {
-        [$x, $y, $width, $height] = $this->scrollIntoView('The screenshot of', 'screenshot');
-        // The protocol has scrolled each frame around it already.
-        $point = $this->frame()->pointOnPage($x, $y, 'screenshot', check: false, scroll: false);
-        assert(is_array($point));
-
-        return [$point[0], $point[1], $width, $height];
+        return $this->scrollIntoView('The screenshot of', 'screenshot');
     }
 
     /**
      * Scrolls the element into view, once the operation of the engine can act on it. As Playwright,
      * the scroll is part of the wait: an element that the page hides meanwhile is waited for again.
      *
-     * @return array{float, float, float, float} its box in the viewport of its frame: x, y, width and height
+     * @return array{float, float, float, float} its box in the viewport of the page: x, y, width and height
      */
     public function scrollIntoView(string $what, string $operation): array
     {
@@ -924,11 +924,13 @@ final class Locator
         $attempt = 0;
 
         $this->until($what, function () use ($what, $operation, $argument, $then, &$answer, &$attempt): bool {
-            $answer = $this->query($operation, $argument instanceof Closure ? $argument($attempt) : $argument);
+            $found = $this->attempt($operation, $argument instanceof Closure ? $argument($attempt) : $argument);
 
-            if (! $this->matched($answer['count'])) {
+            if ($found === null || ! $this->matched($found['count'])) {
                 return false;
             }
+
+            $answer = $found;
 
             $attempt++;
 
@@ -952,18 +954,22 @@ final class Locator
     /**
      * Waits for the point of the action, then sends its events there.
      *
-     * @param  array{action: string, position?: array{x: float, y: float}|null, force?: bool, scroll?: bool, trial?: bool}  $point  the action and what its check skips
+     * @param  array{action: string, position?: array{x: float, y: float}|null, force?: bool, scroll?: bool, trial?: bool, state?: bool}  $point  the action and what its check skips; with the `state` of a box, a box that has it gets no events
      * @param  callable(float, float): void  $send
      * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
      * @param  bool|null  $waitAfter  as in `dom.ts`: true waits for a navigation that the events start, false for `noWaitAfter` ends the interceptor without a wait, null never waits
      */
-    public function pointAt(string $what, array $point, callable $send, ?int $deadline = null, ?bool $waitAfter = null): void
+    public function pointAt(string $what, array $point, callable $send, ?int $deadline = null, ?bool $waitAfter = null, bool $log = true): void
     {
         $unanswered = null;
         $timeout = Defaults::callTimeout();
         $deadline ??= hrtime(true) + $timeout * 1_000_000;
 
         $this->act($what, 'point', static fn (int $attempt): array => [...$point, 'attempt' => $attempt], function (array $answer) use ($what, $point, $send, $deadline, $timeout, $waitAfter, &$unanswered): bool {
+            if (($answer['done'] ?? null) === true) {
+                return true;
+            }
+
             $x = $answer['x'] ?? null;
             $y = $answer['y'] ?? null;
 
@@ -973,7 +979,14 @@ final class Locator
 
             // As `_checkFrameIsHitTarget()` of Playwright: each `iframe` on the way must get the
             // point in its parent.
-            $onPage = $this->frame()->pointOnPage((float) $x, (float) $y, $point['action'], ($point['force'] ?? false) !== true, ($point['scroll'] ?? true) !== false);
+            try {
+                $onPage = $this->frame()->pointOnPage((float) $x, (float) $y, $point['action'], ($point['force'] ?? false) !== true, ($point['scroll'] ?? true) !== false);
+            } catch (BrowserException|GoneException) {
+                // The page removed a frame on the way: the wait goes on, and ends when the page is gone.
+                $this->reason = 'the frame is detached';
+
+                return false;
+            }
 
             if (is_string($onPage)) {
                 $this->hit();
@@ -1001,7 +1014,7 @@ final class Locator
             }
 
             return true;
-        }, $deadline);
+        }, $deadline, $log);
 
         if ($unanswered instanceof TimeoutException) {
             throw $unanswered;
@@ -1150,27 +1163,58 @@ final class Locator
     }
 
     /**
-     * As `_setChecked()` of Playwright: a click when the state is another, then the state must be
-     * the wanted one. A radio is unchecked only by a click on another one of its group.
+     * As `_setChecked()` of Playwright: a click when the state is another, then the state of the
+     * same box must be the wanted one. When the click removes the box, the selector finds the next.
      */
     private function setChecked(string $what, bool $state): void
     {
-        $answer = $this->act($what, 'check state');
+        $timeout = Defaults::callTimeout();
+        $deadline = hrtime(true) + $timeout * 1_000_000;
+        $attempts = 0;
 
-        if (($answer['checked'] ?? null) === $state) {
-            return;
-        }
+        do {
+            $clicked = false;
 
-        if (! $state && ($answer['radio'] ?? null) === true) {
-            throw $this->failed($what, 'Cannot uncheck radio button. Radio buttons can only be unchecked by selecting another radio button in the same group');
-        }
+            $this->pointAt($what, ['action' => 'click', 'state' => $state], function (float $x, float $y) use (&$clicked): void {
+                $clicked = true;
+                $this->page->mouse()->click($x, $y);
+            }, $deadline, log: $attempts++ === 0);
 
-        $this->pointAt($what, ['action' => 'click'], function (float $x, float $y): void {
-            $this->page->mouse()->click($x, $y);
-        });
+            /** @var bool $clicked the closure sets it */
+            if (! $clicked) {
+                return;
+            }
 
-        if (($this->act($what, 'check state')['checked'] ?? null) !== $state) {
-            throw $this->failed($what, 'Clicking the checkbox did not change its state');
+            $answer = $this->clicked();
+
+            if ($answer['count'] > 0) {
+                if (($answer['checked'] ?? null) !== $state) {
+                    throw $this->failed($what, 'Clicking the checkbox did not change its state');
+                }
+
+                return;
+            }
+        } while (hrtime(true) < $deadline);
+
+        throw TimeoutException::waiting(sprintf('%s `%s`', $what, $this->name()), $this->page->url(), $timeout)->because('the element is not attached to the DOM');
+    }
+
+    /**
+     * The state of the box that the last click of `setChecked()` reached; no match once it left the
+     * page.
+     *
+     * @return Answer
+     */
+    private function clicked(): array
+    {
+        try {
+            return $this->engine($this->frame(), [[], 'clicked state', null, false, true], $this->isolated);
+        } catch (GoneException) {
+            return ['count' => 0];
+        } catch (BrowserException $browserException) {
+            $this->left($browserException);
+
+            return ['count' => 0];
         }
     }
 
@@ -1271,10 +1315,10 @@ final class Locator
             return '';
         }
 
-        $answer = $this->page->locator(':root '.$text)->query('visible', strict: false);
+        $answer = $this->page->locator(':root '.$text)->attempt('visible', strict: false);
 
         return match (true) {
-            ($answer['visible'] ?? false) !== true => '',
+            $answer === null || ($answer['visible'] ?? false) !== true => '',
             $answer['count'] === 1 => sprintf(', but the tag matches an element: write `:root %s` for it', $text),
             default => sprintf(', but the tag matches %d elements: write `:root %s >> nth=0` for the first', $answer['count'], $text),
         };
@@ -1320,6 +1364,39 @@ final class Locator
     private function query(string $operation, mixed $argument = null, bool $strict = true): array
     {
         return $this->ask($this->page->frame(), $this->object === null ? $this->chain() : [], true, $operation, $argument, $strict && $this->strict);
+    }
+
+    /**
+     * The answer of `query()`, or null when a navigation replaced the document meanwhile: as in
+     * Playwright, the wait goes on in the next document. A handle belongs to its document.
+     *
+     * @return Answer|null
+     */
+    private function attempt(string $operation, mixed $argument = null, bool $strict = true): ?array
+    {
+        try {
+            return $this->query($operation, $argument, $strict);
+        } catch (BrowserException $browserException) {
+            if ($this->object !== null) {
+                throw $browserException;
+            }
+
+            $this->left($browserException);
+
+            return null;
+        }
+    }
+
+    /** Takes the error of a call whose document a navigation replaced, and throws any other. */
+    private function left(BrowserException $browserException): false
+    {
+        if (preg_match(Frame::DOCUMENT_LEFT, $browserException->getMessage()) !== 1) {
+            throw $browserException;
+        }
+
+        $this->reason = 'the page navigated';
+
+        return false;
     }
 
     /**

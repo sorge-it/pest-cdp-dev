@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Pest\Browser\Api\On;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Enums\Device;
 
 const DEVICE = '[innerWidth, devicePixelRatio, navigator.maxTouchPoints > 0, matchMedia("(pointer: coarse)").matches]';
@@ -13,6 +14,38 @@ it('opens the page on the device of on(), with its viewport, pixel ratio and tou
         ->and(visit(site().'/index.html')->on()->iPhone15()->script(DEVICE))->toBe([980, 3, true, true])
         ->and(visit(site().'/index.html')->on()->iPhone15()->script('screen.width'))->toBe(390);
 });
+
+it('turns the screen of a phone as Playwright does', function (): void {
+    $orientation = '[screen.orientation.type, screen.orientation.angle]';
+    $wide = Worker::newContext(['viewport' => ['width' => 800, 'height' => 400], 'isMobile' => true])->newPage()->goto(site().'/index.html');
+
+    expect(visit(site().'/index.html')->on()->iPhone15()->script($orientation))->toBe(['portrait-primary', 0])
+        ->and(visit(site().'/index.html')->script($orientation))->toBe(['landscape-primary', 0])
+        ->and($wide->evaluate($orientation))->toBe(['landscape-primary', 90]);
+});
+
+it('sends the client hints that fit the user agent, as Playwright does', function (string $userAgent, string $platform, string $version, string $architecture, bool $mobile = false): void {
+    $page = Worker::newContext(['userAgent' => $userAgent, 'isMobile' => $mobile])->newPage()->goto(site().'/index.html');
+    $read = <<<'JS'
+        async () => {
+            const { platform, platformVersion, architecture, mobile } = await navigator.userAgentData.getHighEntropyValues(['platformVersion', 'architecture']);
+            const headers = await (await fetch('/headers.php')).json();
+            return [platform, platformVersion, architecture, mobile, headers['sec-ch-ua-platform'], headers['sec-ch-ua-mobile']];
+        }
+        JS;
+
+    expect($page->evaluate($read))->toBe([$platform, $version, $architecture, $mobile, sprintf('"%s"', $platform), $mobile ? '?1' : '?0']);
+})->with([
+    'Android' => ['Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36', 'Android', '14', 'arm', true],
+    'an iPhone' => ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15', 'iOS', '18_5', 'arm', true],
+    'an iPad' => ['Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15', 'iOS', '18_5', 'arm'],
+    'a Mac with an Intel processor' => ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36', 'macOS', '10_15_7', 'x86'],
+    'another Mac' => ['Mozilla/5.0 (Macintosh; Mac OS X 15_0) AppleWebKit/537.36', 'macOS', '15_0', 'arm'],
+    'Windows' => ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Windows', '10.0', 'x86'],
+    'Windows on ARM' => ['Mozilla/5.0 (Windows NT 10.0; ARM64) AppleWebKit/537.36', 'Windows', '10.0', 'arm'],
+    'Linux' => ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36', 'Linux', '', 'x86'],
+    'a name of its own' => ['probe/1.0', 'Windows', '', 'x86'],
+]);
 
 it('takes the last device of the chain, and keeps it through the settings after it', function (): void {
     $page = visit(site().'/index.html')->on()->iPhone15()->desktop()->inDarkMode();

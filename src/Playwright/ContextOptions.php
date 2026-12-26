@@ -12,6 +12,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use BackedEnum;
 use Closure;
+use JsonSerializable;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 
@@ -158,6 +159,18 @@ final class ContextOptions
         ], static fn (string|float|bool|null $field): bool => $field !== null);
     }
 
+    /** As `json_encode()` of 5.3.0, at any depth: a backed enum is its value, an object its public properties. */
+    public static function json(mixed $value): mixed
+    {
+        return match (true) {
+            $value instanceof BackedEnum => $value->value,
+            $value instanceof JsonSerializable => self::json($value->jsonSerialize()),
+            is_object($value) => self::json(get_object_vars($value)),
+            is_array($value) => array_map(self::json(...), $value),
+            default => $value,
+        };
+    }
+
     /**
      * The scheme of `BrowserNewContextParams`, in its order.
      *
@@ -203,16 +216,6 @@ final class ContextOptions
             'proxy' => self::proxy(...),
             'storageState' => self::storageState(...),
         ];
-    }
-
-    /** As `json_encode()` of 5.3.0: a backed enum is its value, at any depth. */
-    private static function json(mixed $value): mixed
-    {
-        return match (true) {
-            $value instanceof BackedEnum => $value->value,
-            is_array($value) => array_map(self::json(...), $value),
-            default => $value,
-        };
     }
 
     /** @return array{width: int, height: int} */

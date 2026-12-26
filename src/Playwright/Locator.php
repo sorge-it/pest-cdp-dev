@@ -1185,7 +1185,7 @@ final class Locator
                 return;
             }
 
-            $answer = $this->clicked();
+            $answer = $this->clicked($what, $deadline);
 
             if ($answer['count'] > 0) {
                 if (($answer['checked'] ?? null) !== $state) {
@@ -1205,17 +1205,24 @@ final class Locator
      *
      * @return Answer
      */
-    private function clicked(): array
+    private function clicked(string $what, int $deadline): array
     {
-        try {
-            return $this->engine($this->frame(), [[], 'clicked state', null, false, true], $this->isolated);
-        } catch (GoneException) {
-            return ['count' => 0];
-        } catch (BrowserException $browserException) {
-            $this->left($browserException);
+        $answer = ['count' => 0];
 
-            return ['count' => 0];
-        }
+        $this->until($what, function () use (&$answer): bool {
+            try {
+                $answer = $this->engine($this->frame(), [[], 'clicked state', null, false, true], $this->isolated);
+            } catch (GoneException) {
+                // The click removed the frame of the box.
+            } catch (BrowserException $browserException) {
+                $this->left($browserException);
+            }
+
+            return true;
+        }, $deadline, log: false);
+
+        /** @var Answer $answer the closure sets it */
+        return $answer;
     }
 
     private function failed(string $what, string $reason): BrowserException

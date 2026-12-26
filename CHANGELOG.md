@@ -16,11 +16,11 @@
   - `selectOption()` also takes a label whose white space differs, such as a non-breaking space.
   - `fill()` leaves a value that a date or a range does not take to the browser, as Playwright does. It
     failed with `Malformed value`.
-  - A picture of an element in a scaled or rotated iframe has the size that the page shows.
+  - A picture of an element in a scaled or rotated iframe of the same site has the size that the page
+    shows.
 - `page()`, its contexts and its handles:
   - `evaluate()` and `script()` give an array or an object on a page with a global such as
-    `var URL`, and a date, a regular expression, an error or a typed array of an iframe as one of the
-    page.
+    `var URL`, and a date, a regular expression or a typed array of an iframe as one of the page.
   - An init script and a binding also run in the empty document that a page opens with, so
     `setContent()` after `newPage()` has them.
   - The option `referer` arrives whole, also at another site.

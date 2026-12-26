@@ -180,13 +180,16 @@ it('finds the box again when the click replaces it, and fails at the timeout whe
 
 it('checks a box whose click leaves the document or removes its iframe', function (): void {
     $page = opened(site().'/actions.html');
+    /** @var string|null $error null for no answer */
     $error = 'Execution context was destroyed.';
-    $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$error): array {
+    $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$error): ?array {
         $expression = data_get($call, 'params.expression');
 
-        return is_string($expression) && str_contains($expression, ', "clicked state", ')
-            ? [...array_intersect_key($message, ['id' => true, 'sessionId' => true]), 'error' => ['code' => -32000, 'message' => $error]]
-            : $message;
+        return match (true) {
+            ! is_string($expression) || ! str_contains($expression, ', "clicked state", ') => $message,
+            $error === null => null,
+            default => [...array_intersect_key($message, ['id' => true, 'sessionId' => true]), 'error' => ['code' => -32000, 'message' => $error]],
+        };
     });
 
     try {
@@ -195,6 +198,13 @@ it('checks a box whose click leaves the document or removes its iframe', functio
         $error = 'Forged by the test';
 
         expect(fn () => $page->page()->locator('#terms')->uncheck())->toThrow(BrowserException::class, 'Forged by the test');
+
+        // A page that does not answer.
+        $error = null;
+        Playwright::setTimeout(1_000);
+
+        expect(fn () => $page->page()->locator('#terms')->check())
+            ->toThrow(TimeoutException::class, 'The check of `#terms` did not happen within 1000 ms on '.site().'/actions.html.');
     } finally {
         $restore();
     }
@@ -207,11 +217,10 @@ it('checks a box whose click leaves the document or removes its iframe', functio
             frame.contentDocument.getElementById('inside').addEventListener('click', () => frame.remove());
         })()
         JS);
-    Playwright::setTimeout(1_000);
 
     expect(fn () => $page->page()->locator('iframe >> internal:control=enter-frame >> #inside')->check())
         ->toThrow(TimeoutException::class, 'no element matches')
-        ->and($page->script("[document.getElementById('terms').checked, document.querySelector('iframe')]"))->toBe([false, null]);
+        ->and($page->script("[document.getElementById('terms').checked, document.querySelector('iframe')]"))->toBe([true, null]);
 });
 
 it('selects the radio of a name and a value', function (): void {

@@ -159,13 +159,19 @@ final class ContextOptions
         ], static fn (string|float|bool|null $field): bool => $field !== null);
     }
 
-    /** As `json_encode()` of 5.3.0, at any depth: a backed enum is its value, an object its public properties. */
+    /**
+     * As `json_encode()` of 5.3.0, at any depth: a backed enum is its value, an object its public
+     * properties. It stays an object, so an empty one does not become a list.
+     */
     public static function json(mixed $value): mixed
     {
+        if ($value instanceof JsonSerializable && ($json = $value->jsonSerialize()) !== $value) {
+            return self::json($json);
+        }
+
         return match (true) {
             $value instanceof BackedEnum => $value->value,
-            $value instanceof JsonSerializable => self::json($value->jsonSerialize()),
-            is_object($value) => self::json(get_object_vars($value)),
+            is_object($value) => (object) self::json(get_object_vars($value)),
             is_array($value) => array_map(self::json(...), $value),
             default => $value,
         };

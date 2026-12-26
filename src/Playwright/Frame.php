@@ -623,7 +623,7 @@ final class Frame
         $world = $this->isolatedWorld();
 
         try {
-            $nodes = $this->sendAll(array_map(static fn (array $handle): array => ['DOM.describeNode', ['objectId' => self::at($handle, 'result', 'objectId')]], $handles));
+            $nodes = $this->describe($handles);
             $elements = $this->sendAll(array_map(static fn (array $node): array => ['DOM.resolveNode', ['backendNodeId' => self::at($node, 'node', 'backendNodeId'), 'executionContextId' => $world]], $nodes));
         } finally {
             $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
@@ -723,7 +723,7 @@ final class Frame
         $handles = $this->ownerHandles($count, $function);
 
         try {
-            $nodes = $this->sendAll(array_map(static fn (array $handle): array => ['DOM.describeNode', ['objectId' => self::at($handle, 'result', 'objectId')]], $handles));
+            $nodes = $this->describe($handles);
         } finally {
             $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
         }
@@ -734,17 +734,17 @@ final class Frame
     /**
      * Scrolls the element that the last call of the engine in this frame kept into view, at once,
      * in each box and each frame around it, as `DOM.scrollIntoViewIfNeeded` in Playwright. An
-     * element that the page removed or hid since gives why, for the wait to try again.
+     * element that the page removed or hid since, or left, gives why, for the wait to try again.
      *
      * @param  string|null  $function  the function of `call()` where the page runs that kept it, or null for the isolated world
      * @return array{float, float, float, float}|string its box in the viewport of the page afterwards: x, y, width and height; or why it has none
      */
     public function scrollIntoView(?string $function = null): array|string
     {
-        [$handle] = $this->ownerHandles(1, $function);
-        $object = self::at($handle, 'result', 'objectId');
-
         try {
+            [$handle] = $this->ownerHandles(1, $function);
+            $object = self::at($handle, 'result', 'objectId');
+
             if (! is_string($object)) {
                 return 'the element is not attached to the DOM';
             }
@@ -756,6 +756,7 @@ final class Frame
             return match (true) {
                 str_contains($browserException->getMessage(), 'Node is detached from document') => 'the element is not attached to the DOM',
                 str_contains($browserException->getMessage(), 'Node does not have a layout object') => 'the element is not visible',
+                preg_match(self::DOCUMENT_LEFT, $browserException->getMessage()) === 1 => 'the page navigated',
                 default => throw $browserException,
             };
         } finally {
@@ -1172,12 +1173,38 @@ final class Frame
      */
     private function ownerHandles(int $count, ?string $function): array
     {
-        $handle = $function === null ? null : $this->handles['__pest_browser_cdp_'.hash('xxh3', $function)] ?? throw new BrowserException(sprintf('The page %s holds no function for the call.', $this->url));
+        $handle = $function === null ? null : $this->handles['__pest_browser_cdp_'.hash('xxh3', $function)] ?? throw $this->left();
         $world = $handle === null ? $this->isolatedWorld() : null;
 
-        return $this->sendAll(array_map(static fn (int $index): array => $handle === null
-            ? ['Runtime.evaluate', ['expression' => sprintf('globalThis.__cdpFrameOwners[%d]', $index), 'contextId' => $world, 'objectGroup' => self::HANDLES]]
-            : ['Runtime.callFunctionOn', ['functionDeclaration' => 'function (index) { return this.world.__cdpFrameOwners[index]; }', 'arguments' => [['value' => $index]], 'objectId' => $handle, 'objectGroup' => self::HANDLES]], range(0, $count - 1)));
+        try {
+            // The world of a new document holds no elements yet.
+            return $this->sendAll(array_map(static fn (int $index): array => $handle === null
+                ? ['Runtime.evaluate', ['expression' => sprintf('globalThis.__cdpFrameOwners?.[%d]', $index), 'contextId' => $world, 'objectGroup' => self::HANDLES]]
+                : ['Runtime.callFunctionOn', ['functionDeclaration' => 'function (index) { return this.world.__cdpFrameOwners[index]; }', 'arguments' => [['value' => $index]], 'objectId' => $handle, 'objectGroup' => self::HANDLES]], range(0, $count - 1)));
+        } catch (BrowserException $browserException) {
+            throw $this->left($browserException);
+        }
+    }
+
+    /**
+     * The node of each handle of `ownerHandles()`.
+     *
+     * @param  non-empty-list<array<array-key, mixed>>  $handles
+     * @return non-empty-list<array<array-key, mixed>>
+     */
+    private function describe(array $handles): array
+    {
+        try {
+            return $this->sendAll(array_map(static fn (array $handle): array => ['DOM.describeNode', ['objectId' => self::at($handle, 'result', 'objectId')]], $handles));
+        } catch (BrowserException $browserException) {
+            throw $this->left($browserException);
+        }
+    }
+
+    /** The error of Playwright for an object that is gone with its document. */
+    private function left(?BrowserException $browserException = null): BrowserException
+    {
+        return new BrowserException(sprintf('Execution context was destroyed, most likely because of a navigation. The page is at %s.', $this->url), previous: $browserException);
     }
 
     /**
@@ -1278,7 +1305,7 @@ final class Frame
         try {
             return $this->send($method, ['objectId' => $object, ...$params]);
         } catch (BrowserException $browserException) {
-            throw new BrowserException(sprintf('Execution context was destroyed, most likely because of a navigation. The page is at %s.', $this->url), previous: $browserException);
+            throw $this->left($browserException);
         }
     }
 

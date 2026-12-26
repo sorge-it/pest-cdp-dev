@@ -169,14 +169,25 @@ it('runs an init script and a binding in the empty document that a page opens wi
 it('takes the options and the cookies as 5.3.0 sends them in JSON: an object, a JsonSerializable and a backed enum', function (): void {
     $viewport = new class implements JsonSerializable
     {
-        /** @return array<string, int> */
+        public int $width = 500;
+
+        public int $height = 400;
+
+        public function jsonSerialize(): static
+        {
+            return $this;
+        }
+    };
+    $cookie = new class implements JsonSerializable
+    {
+        /** @return array<string, mixed> */
         public function jsonSerialize(): array
         {
-            return ['width' => 500, 'height' => 400];
+            return ['name' => 'theme', 'value' => ColorScheme::DARK, 'url' => site()];
         }
     };
     $state = json_decode(json_encode(['cookies' => [['name' => 'first', 'value' => '1', 'url' => site()]], 'origins' => []], JSON_THROW_ON_ERROR));
-    $context = Worker::newContext(['viewport' => $viewport, 'storageState' => $state])->addCookies([['name' => 'theme', 'value' => ColorScheme::DARK, 'url' => site()]]);
+    $context = Worker::newContext(['viewport' => $viewport, 'storageState' => $state])->addCookies([$cookie]);
 
     expect($context->newPage()->goto(site().'/index.html')->evaluate('[innerWidth, document.cookie]'))->toBe([500, 'first=1; theme=dark']);
 });

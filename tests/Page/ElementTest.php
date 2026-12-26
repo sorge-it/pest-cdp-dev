@@ -228,6 +228,8 @@ it('goes on with a wait whose check a navigation ends, or whose iframe the page 
         [$kind, $error] = match (true) {
             str_contains($expression, ', "point", ') => ['point', 'Inspected target navigated or closed'],
             str_contains($expression, ', "first visible", ') => ['state', 'Execution context was destroyed.'],
+            str_contains($expression, '__cdpFrameOwners?.[') => ['owner', 'Cannot find context with specified id'],
+            ($call['method'] ?? null) === 'DOM.describeNode' => ['node', 'Could not find object with given id'],
             ($call['method'] ?? null) === 'DOM.getFrameOwner' => ['frame', 'Frame with the given id was not found.'],
             default => [null, ''],
         };
@@ -249,7 +251,7 @@ it('goes on with a wait whose check a navigation ends, or whose iframe the page 
         $restore();
     }
 
-    expect($forged)->toBe(['point', 'state', 'frame'])
+    expect($forged)->toBe(['point', 'state', 'owner', 'node', 'frame'])
         ->and($page->script('[window.clicks, window.inside]'))->toBe([1, true]);
 });
 

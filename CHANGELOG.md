@@ -32,6 +32,7 @@
   - The options of a context, and `addCookies()`, take an object, a `JsonSerializable` and a backed
     enum, as `json_encode()` of 5.3.0 does.
   - A timeout below 0 runs out at once; it was one day, as 0 is.
+  - A call with a timeout of a few milliseconds does not end the browser when it is busy.
   - `newPage()` and `addCookies()` of a closed context fail with the message of Playwright.
   - A picture of a page with `noDefaultViewport` has the size of the window.
   - `dispose()` of a handle does not wait for the page, and `waitForElementState('stable')` passes for

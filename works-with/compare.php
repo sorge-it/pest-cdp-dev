@@ -5,8 +5,6 @@ declare(strict_types=1);
 // Compares the JUnit reports of both stacks in the directory of the first argument, test by test.
 // Fails when a test passes with pest-plugin-browser and does not pass with this package.
 
-const SHOWN = 40; // tests of each group
-
 /**
  * The failure of each test, an empty string for a test that passes.
  *
@@ -53,12 +51,8 @@ foreach ($groups as $group => $tests) {
     printf("%4d %s\n", count($tests), $group);
 
     if ($group !== 'pass with both') {
-        foreach (array_slice($tests, 0, SHOWN) as $name => $failure) {
+        foreach ($tests as $name => $failure) {
             printf("       %s\n         %s\n", $name, mb_strimwidth(strtr($failure, "\n", ' '), 0, 240, '…'));
-        }
-
-        if (count($tests) > SHOWN) {
-            printf("       and %d more, see the reports\n", count($tests) - SHOWN);
         }
     }
 }

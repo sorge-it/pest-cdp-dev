@@ -1447,8 +1447,12 @@ final class Locator
             foreach ($this->owners($parent, $count) as $index => $child) {
                 if ($child instanceof Frame) {
                     $candidates[] = [$child, $rest, $shown($index)];
-                    $owners = $this->inChild(fn (): array => $this->engine($child, [[['css=frame,iframe']], 'owners', null, false, $shown($index)]));
-                    $collect($child, $owners['count'], static fn (int $inner): bool => $shown($index) && (is_array($owners['visible'] ?? null) ? $owners['visible'][$inner] ?? null : null) === true);
+                    $this->inChild(function () use ($collect, $child, $shown, $index): array {
+                        $owners = $this->engine($child, [[['css=frame,iframe']], 'owners', null, false, $shown($index)]);
+                        $collect($child, $owners['count'], static fn (int $inner): bool => $shown($index) && (is_array($owners['visible'] ?? null) ? $owners['visible'][$inner] ?? null : null) === true);
+
+                        return $owners;
+                    });
                 }
             }
         };

@@ -10,9 +10,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
-use BackedEnum;
 use Closure;
-use JsonSerializable;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 
@@ -160,18 +158,13 @@ final class ContextOptions
     }
 
     /**
-     * As `json_encode()` of 5.3.0, at any depth: a backed enum is its value, an object its public
-     * properties. It stays an object, so an empty one does not become a list.
+     * An object at any depth as 5.3.0 sends it in JSON, such as a backed enum as its value. One
+     * with properties stays an object, so an empty one does not become a list.
      */
     public static function json(mixed $value): mixed
     {
-        if ($value instanceof JsonSerializable && ($json = $value->jsonSerialize()) !== $value) {
-            return self::json($json);
-        }
-
         return match (true) {
-            $value instanceof BackedEnum => $value->value,
-            is_object($value) => (object) self::json(get_object_vars($value)),
+            is_object($value) => json_decode(json_encode($value, JSON_THROW_ON_ERROR)),
             is_array($value) => array_map(self::json(...), $value),
             default => $value,
         };

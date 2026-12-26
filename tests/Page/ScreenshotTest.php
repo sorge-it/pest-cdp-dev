@@ -377,7 +377,7 @@ it('waits again for an element that is gone or has no box at its scroll, and fai
     /** @var array<string, int> $forged */
     $forged = [];
     // Once each: the element is gone at its handle, then at its scroll, then without a box, then
-    // with its document.
+    // with its document and with its frame.
     $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$forged): array {
         $method = $call['method'] ?? null;
         $expression = data_get($call, 'params.expression');
@@ -388,6 +388,7 @@ it('waits again for an element that is gone or has no box at its scroll, and fai
             $method === 'DOM.scrollIntoViewIfNeeded' && ! isset($forged['detached']) => 'detached',
             $method === 'DOM.scrollIntoViewIfNeeded' && ! isset($forged['layout']) => 'layout',
             $method === 'DOM.scrollIntoViewIfNeeded' && ! isset($forged['left']) => 'left',
+            $method === 'DOM.scrollIntoViewIfNeeded' && ! isset($forged['frame']) => 'frame',
             $method === 'Runtime.releaseObjectGroup' => 'release',
             str_contains($expression, '__cdpScreenshotCleanup?.()') => 'cleanup',
             default => null,
@@ -404,7 +405,8 @@ it('waits again for an element that is gone or has no box at its scroll, and fai
             'handle' => [...$head, 'result' => ['result' => ['type' => 'undefined']]],
             'detached' => [...$head, 'error' => ['code' => -32000, 'message' => 'Node is detached from document']],
             'layout' => [...$head, 'error' => ['code' => -32000, 'message' => 'Node does not have a layout object']],
-            'left' => [...$head, 'error' => ['code' => -32000, 'message' => 'Inspected target navigated or closed']],
+            'left' => [...$head, 'error' => ['code' => -32000, 'message' => 'Could not find object with given id']],
+            'frame' => [...$head, 'error' => ['code' => -32000, 'message' => 'Frame with the given id was not found.']],
             default => [...$head, 'error' => ['code' => -32000, 'message' => 'Forged by the test']],
         };
     });
@@ -427,7 +429,7 @@ it('waits again for an element that is gone or has no box at its scroll, and fai
         $restore();
     }
 
-    expect($forged)->toBe(['handle' => 1, 'release' => 5, 'detached' => 1, 'layout' => 1, 'left' => 1, 'cleanup' => 1])
+    expect($forged)->toBe(['handle' => 1, 'release' => 6, 'detached' => 1, 'layout' => 1, 'left' => 1, 'frame' => 1, 'cleanup' => 1])
         ->and(pictureSize('retried'))->toBe([400, 200])
         ->and($failure)->toContain('DOM.scrollIntoViewIfNeeded failed: -32000 - Forged by the test');
 });

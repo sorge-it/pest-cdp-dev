@@ -34,7 +34,7 @@ use Throwable;
 final class Frame
 {
     /** The errors of the browser for a call whose document a navigation replaced. */
-    public const string DOCUMENT_LEFT = '/Inspected target navigated or closed|Execution context was destroyed/';
+    public const string DOCUMENT_LEFT = '/Inspected target navigated or closed|Execution context was destroyed|Cannot find context with specified id|Could not find object with given id/';
 
     /** The load states of Playwright and the lifecycle events of Chrome that mark them. */
     private const array LOAD_STATES = [
@@ -734,7 +734,8 @@ final class Frame
     /**
      * Scrolls the element that the last call of the engine in this frame kept into view, at once,
      * in each box and each frame around it, as `DOM.scrollIntoViewIfNeeded` in Playwright. An
-     * element that the page removed or hid since, or left, gives why, for the wait to try again.
+     * element that the page removed or hid since, also with its frame or its document, gives why,
+     * for the wait to try again.
      *
      * @param  string|null  $function  the function of `call()` where the page runs that kept it, or null for the isolated world
      * @return array{float, float, float, float}|string its box in the viewport of the page afterwards: x, y, width and height; or why it has none
@@ -751,13 +752,16 @@ final class Frame
 
             $this->send('DOM.scrollIntoViewIfNeeded', ['objectId' => $object]);
             $box = $this->boundingBox($object);
-        } catch (BrowserException $browserException) {
-            // As `_scrollRectIntoViewIfNeeded()` of Playwright, which retries these.
+        } catch (BrowserException|GoneException $exception) {
+            $message = $exception->getMessage();
+
+            // As `_scrollRectIntoViewIfNeeded()` of Playwright, which retries the first two.
             return match (true) {
-                str_contains($browserException->getMessage(), 'Node is detached from document') => 'the element is not attached to the DOM',
-                str_contains($browserException->getMessage(), 'Node does not have a layout object') => 'the element is not visible',
-                preg_match(self::DOCUMENT_LEFT, $browserException->getMessage()) === 1 => 'the page navigated',
-                default => throw $browserException,
+                str_contains($message, 'Node is detached from document') => 'the element is not attached to the DOM',
+                str_contains($message, 'Node does not have a layout object') => 'the element is not visible',
+                $exception instanceof GoneException, str_contains($message, 'Frame with the given id was not found') => 'the frame is detached',
+                preg_match(self::DOCUMENT_LEFT, $message) === 1 => 'the page navigated',
+                default => throw $exception,
             };
         } finally {
             try {

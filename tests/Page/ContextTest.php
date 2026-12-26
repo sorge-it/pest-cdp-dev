@@ -167,17 +167,7 @@ it('runs an init script and a binding in the empty document that a page opens wi
 });
 
 it('takes the options and the cookies as 5.3.0 sends them in JSON: an object, a JsonSerializable and a backed enum', function (): void {
-    $viewport = new class implements JsonSerializable
-    {
-        public int $width = 500;
-
-        public int $height = 400;
-
-        public function jsonSerialize(): static
-        {
-            return $this;
-        }
-    };
+    $viewport = new ArrayObject(['width' => 500, 'height' => 400]);
     $cookie = new class implements JsonSerializable
     {
         /** @return array<string, mixed> */

@@ -85,6 +85,22 @@ it('sets the clock of each page of the context with Client::execute(), also of t
         ->and($past(0))->toBeLessThan(60_000);
 });
 
+it('sets the clock of each open page of the context, and of a page that opens later', function (): void {
+    $first = opened(site().'/index.html')->page();
+    $context = $first->context();
+    $second = $context->newPage()->goto(site().'/index.html');
+
+    execute($context, 'clockInstall', ['timeNumber' => 1_893_456_000_000]);
+    $third = $context->newPage()->goto(site().'/index.html');
+    $year = static fn (Page $page): mixed => $page->evaluate('new Date().getUTCFullYear()');
+    $installed = array_map($year, [$first, $second, $third]);
+    execute($context, 'clockSetSystemTime', ['timeNumber' => 1_924_992_000_000]);
+
+    expect($installed)->toBe([2030, 2030, 2030])
+        ->and(array_map($year, [$first, $second, $third]))->toBe([2031, 2031, 2031])
+        ->and(array_map($year, [$second->reload(), $context->newPage()->goto(site().'/index.html')]))->toBe([2031, 2031]);
+});
+
 it('sets the clock of a page that removes its frames meanwhile', function (): void {
     $visit = opened(site().'/frames.html');
     $visit->script(<<<'JS'
@@ -126,6 +142,13 @@ it('names a wrong parameter of Client::execute() as the validator of Playwright 
     'an unknown button' => ['mouseDown', ['button' => 'back'], 'button: expected one of (left|right|middle)'],
     'the id of a page for a call of a context' => ['clockInstall', [], 'Target page, context or browser has been closed'],
 ]);
+
+it('names the method and the section Scope for any other method of Client::execute()', function (string $method): void {
+    $page = opened(site().'/index.html')->page();
+
+    expect(static fn () => execute($page, $method))
+        ->toThrow(NotImplementedException::class, "`{$method}` of `Playwright\\Client::execute()` is out of scope for pest-plugin-browser-cdp. Scope: https://");
+})->with(['click', 'clockPauseAt', 'keyboardDown']);
 
 it('names the section Scope for a time as a string, which only the Node server parses', function (): void {
     $context = opened(site().'/index.html')->page()->context();

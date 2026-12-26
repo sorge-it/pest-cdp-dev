@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use stdClass;
 
 /**
  * The checks of the protocol validator of Playwright 1.65.1, with its messages, on a value as
@@ -130,6 +131,8 @@ final class Validator
      */
     public static function object(mixed $value, string $path): array
     {
+        $value = $value instanceof stdClass ? get_object_vars($value) : $value;
+
         if (! is_array($value)) {
             throw self::invalid(sprintf('%s: expected object, got %s', $path, $value === null ? 'null' : self::type($value)));
         }

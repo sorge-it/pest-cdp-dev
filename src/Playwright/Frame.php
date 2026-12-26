@@ -34,13 +34,14 @@ use Throwable;
 final class Frame
 {
     /** The errors of the browser for a call whose document a navigation replaced. */
-    public const string DOCUMENT_LEFT = '/Inspected target navigated or closed|Execution context was destroyed/';
+    public const string DOCUMENT_LEFT = '/Inspected target navigated or closed|Execution context was destroyed|Cannot find context with specified id|Could not find object with given id/';
 
     /** The load states of Playwright and the lifecycle events of Chrome that mark them. */
     private const array LOAD_STATES = [
         'load' => 'load',
         'domcontentloaded' => 'DOMContentLoaded',
         'networkidle' => 'networkIdle',
+        'networkidle0' => 'networkIdle',
     ];
 
     /** The group of the handles that a call keeps only until its end. */
@@ -342,7 +343,12 @@ final class Frame
     /** Returns at once when the frame has reached the state, as in Playwright. */
     public function waitForLoadState(string $state): void
     {
-        $event = self::LOAD_STATES[$state] ?? throw new BrowserException(sprintf('state: expected one of (load|domcontentloaded|networkidle), got %s.', $state));
+        // The document of the frame has always committed.
+        if ($state === 'commit') {
+            return;
+        }
+
+        $event = self::LOAD_STATES[$state] ?? throw new BrowserException(sprintf('state: expected one of (load|domcontentloaded|networkidle|commit), got %s.', $state));
         $timeout = Defaults::callTimeout();
 
         $this->waitUntil(sprintf('The event `%s`', $state), fn (): bool => array_key_exists($event, $this->lifecycle()), hrtime(true) + $timeout * 1_000_000, $timeout);
@@ -589,13 +595,13 @@ final class Frame
         return is_string($id) ? $id : throw new BrowserException(sprintf('The page %s gave no object for the call.', $this->url));
     }
 
-    /** Lets the browser drop the object of the handle. */
+    /** Lets the browser drop the object of the handle, as Playwright without a wait for the answer. */
     public function release(string $object): void
     {
         try {
-            $this->send('Runtime.releaseObject', ['objectId' => $object]);
-        } catch (BrowserException|GoneException) {
-            // As Playwright: the object is gone already, with its document.
+            $this->sendAllWithoutAnswer($this->session('Runtime.releaseObject'), [['Runtime.releaseObject', ['objectId' => $object]]]);
+        } catch (GoneException) {
+            // The object is gone already, with its document.
         }
     }
 
@@ -617,7 +623,7 @@ final class Frame
         $world = $this->isolatedWorld();
 
         try {
-            $nodes = $this->sendAll(array_map(static fn (array $handle): array => ['DOM.describeNode', ['objectId' => self::at($handle, 'result', 'objectId')]], $handles));
+            $nodes = $this->describe($handles);
             $elements = $this->sendAll(array_map(static fn (array $node): array => ['DOM.resolveNode', ['backendNodeId' => self::at($node, 'node', 'backendNodeId'), 'executionContextId' => $world]], $nodes));
         } finally {
             $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
@@ -717,7 +723,7 @@ final class Frame
         $handles = $this->ownerHandles($count, $function);
 
         try {
-            $nodes = $this->sendAll(array_map(static fn (array $handle): array => ['DOM.describeNode', ['objectId' => self::at($handle, 'result', 'objectId')]], $handles));
+            $nodes = $this->describe($handles);
         } finally {
             $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
         }
@@ -728,33 +734,34 @@ final class Frame
     /**
      * Scrolls the element that the last call of the engine in this frame kept into view, at once,
      * in each box and each frame around it, as `DOM.scrollIntoViewIfNeeded` in Playwright. An
-     * element that the page removed or hid since gives why, for the wait to try again.
+     * element that the page removed or hid since, also with its frame or its document, gives why,
+     * for the wait to try again.
      *
      * @param  string|null  $function  the function of `call()` where the page runs that kept it, or null for the isolated world
-     * @return array{float, float, float, float}|string its box in the viewport of this frame afterwards: x, y, width and height; or why it has none
+     * @return array{float, float, float, float}|string its box in the viewport of the page afterwards: x, y, width and height; or why it has none
      */
     public function scrollIntoView(?string $function = null): array|string
     {
-        [$handle] = $this->ownerHandles(1, $function);
-        $object = self::at($handle, 'result', 'objectId');
-
         try {
+            [$handle] = $this->ownerHandles(1, $function);
+            $object = self::at($handle, 'result', 'objectId');
+
             if (! is_string($object)) {
                 return 'the element is not attached to the DOM';
             }
 
             $this->send('DOM.scrollIntoViewIfNeeded', ['objectId' => $object]);
-            $box = $this->send('Runtime.callFunctionOn', [
-                'functionDeclaration' => 'function () { const box = this.getBoundingClientRect(); return [box.left, box.top, box.width, box.height]; }',
-                'objectId' => $object,
-                'returnByValue' => true,
-            ]);
-        } catch (BrowserException $browserException) {
-            // As `_scrollRectIntoViewIfNeeded()` of Playwright, which retries these.
+            $box = $this->boundingBox($object);
+        } catch (BrowserException|GoneException $exception) {
+            $message = $exception->getMessage();
+
+            // As `_scrollRectIntoViewIfNeeded()` of Playwright, which retries the first two.
             return match (true) {
-                str_contains($browserException->getMessage(), 'Node is detached from document') => 'the element is not attached to the DOM',
-                str_contains($browserException->getMessage(), 'Node does not have a layout object') => 'the element is not visible',
-                default => throw $browserException,
+                str_contains($message, 'Node is detached from document') => 'the element is not attached to the DOM',
+                str_contains($message, 'Node does not have a layout object') => 'the element is not visible',
+                $exception instanceof GoneException, str_contains($message, 'Frame with the given id was not found') => 'the frame is detached',
+                preg_match(self::DOCUMENT_LEFT, $message) === 1 => 'the page navigated',
+                default => throw $exception,
             };
         } finally {
             try {
@@ -764,10 +771,7 @@ final class Frame
             }
         }
 
-        $value = self::at($box, 'result', 'value');
-        $number = static fn (int $index): float => is_array($value) && is_numeric($value[$index] ?? null) ? (float) $value[$index] : 0.0;
-
-        return [$number(0), $number(1), $number(2), $number(3)];
+        return $box === null ? 'the element is not visible' : array_values($box);
     }
 
     /**
@@ -1008,7 +1012,7 @@ final class Frame
     /**
      * Starts the navigation and waits for the event of its new document, or of the one a script
      * redirects to. A step in the history waits as `goBack()` of Playwright for the first navigation
-     * of the frame; within the document, it waits only for a `load` that is missing.
+     * of the frame. Within the document, each waits only for an event that is missing.
      *
      * @param  string|null  $event  a lifecycle event of Chrome; null waits for nothing
      * @param  int  $timeout  milliseconds, for the message and for the deadline when none is given
@@ -1104,6 +1108,10 @@ final class Frame
 
                 $this->documents += $newDocument ? 1 : 0;
             }
+
+            if ($loader === null && $event !== null) {
+                $this->waitUntil($what, fn (): bool => array_key_exists($event, $this->lifecycle()), $deadline, $timeout);
+            }
         } finally {
             foreach ($listeners as $method => $listener) {
                 $this->frames->off($method, $listener);
@@ -1117,9 +1125,13 @@ final class Frame
         // The session of the page, not that of the frame: Chrome does not answer on the session of
         // a frame of another site that the navigation brings into the process of the page.
         try {
-            $result = $this->frames->main()->send('Page.navigate', ['url' => $url, ...($referer === null ? [] : ['referrer' => $referer]), ...($this->id === null ? [] : ['frameId' => $this->id])], $timeout);
+            $result = $this->frames->main()->send('Page.navigate', ['url' => $url, 'referrerPolicy' => 'unsafeUrl', ...($referer === null ? [] : ['referrer' => $referer]), ...($this->id === null ? [] : ['frameId' => $this->id])], $timeout);
         } catch (TimeoutException $timeoutException) {
             throw TimeoutException::waiting('The navigation', $url, $timeout, $timeoutException);
+        }
+
+        if (($result['isDownload'] ?? null) === true) {
+            throw new BrowserException(sprintf('Download is starting at %s', $url));
         }
 
         $error = $result['errorText'] ?? null;
@@ -1165,12 +1177,38 @@ final class Frame
      */
     private function ownerHandles(int $count, ?string $function): array
     {
-        $handle = $function === null ? null : $this->handles['__pest_browser_cdp_'.hash('xxh3', $function)] ?? throw new BrowserException(sprintf('The page %s holds no function for the call.', $this->url));
+        $handle = $function === null ? null : $this->handles['__pest_browser_cdp_'.hash('xxh3', $function)] ?? throw $this->left();
         $world = $handle === null ? $this->isolatedWorld() : null;
 
-        return $this->sendAll(array_map(static fn (int $index): array => $handle === null
-            ? ['Runtime.evaluate', ['expression' => sprintf('globalThis.__cdpFrameOwners[%d]', $index), 'contextId' => $world, 'objectGroup' => self::HANDLES]]
-            : ['Runtime.callFunctionOn', ['functionDeclaration' => 'function (index) { return this.world.__cdpFrameOwners[index]; }', 'arguments' => [['value' => $index]], 'objectId' => $handle, 'objectGroup' => self::HANDLES]], range(0, $count - 1)));
+        try {
+            // The world of a new document holds no elements yet.
+            return $this->sendAll(array_map(static fn (int $index): array => $handle === null
+                ? ['Runtime.evaluate', ['expression' => sprintf('globalThis.__cdpFrameOwners?.[%d]', $index), 'contextId' => $world, 'objectGroup' => self::HANDLES]]
+                : ['Runtime.callFunctionOn', ['functionDeclaration' => 'function (index) { return this.world.__cdpFrameOwners[index]; }', 'arguments' => [['value' => $index]], 'objectId' => $handle, 'objectGroup' => self::HANDLES]], range(0, $count - 1)));
+        } catch (BrowserException $browserException) {
+            throw $this->left($browserException);
+        }
+    }
+
+    /**
+     * The node of each handle of `ownerHandles()`.
+     *
+     * @param  non-empty-list<array<array-key, mixed>>  $handles
+     * @return non-empty-list<array<array-key, mixed>>
+     */
+    private function describe(array $handles): array
+    {
+        try {
+            return $this->sendAll(array_map(static fn (array $handle): array => ['DOM.describeNode', ['objectId' => self::at($handle, 'result', 'objectId')]], $handles));
+        } catch (BrowserException $browserException) {
+            throw $this->left($browserException);
+        }
+    }
+
+    /** The error of Playwright for an object that is gone with its document. */
+    private function left(?BrowserException $browserException = null): BrowserException
+    {
+        return new BrowserException(sprintf('Execution context was destroyed, most likely because of a navigation. The page is at %s.', $this->url), previous: $browserException);
     }
 
     /**
@@ -1271,7 +1309,7 @@ final class Frame
         try {
             return $this->send($method, ['objectId' => $object, ...$params]);
         } catch (BrowserException $browserException) {
-            throw new BrowserException(sprintf('Execution context was destroyed, most likely because of a navigation. The page is at %s.', $this->url), previous: $browserException);
+            throw $this->left($browserException);
         }
     }
 

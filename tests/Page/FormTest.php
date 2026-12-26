@@ -56,6 +56,15 @@ it('empties a field with Delete, and sets a date and a colour at once with their
         ->toBe(['', '2026-11-28', '#ff0000', ['keydown name', 'input name', 'change name', 'input born', 'change born', 'input paint', 'change paint']]);
 });
 
+it('leaves a value that a date or a range does not take to the browser, with its input and change events, as Playwright does', function (): void {
+    $page = visit(site().'/form.html');
+    $page->script("document.body.insertAdjacentHTML('beforeend', '<input id=\"level\" type=\"range\" max=\"100\">')");
+    $page->fill('#born', 'yesterday')->fill('#level', '150');
+
+    expect($page->script("[document.getElementById('born').value, document.getElementById('level').value, window.events.filter((event) => event.endsWith('born'))]"))
+        ->toBe(['', '100', ['input born', 'change born']]);
+});
+
 it('fails for a field it cannot fill, names why, and fills nothing', function (string $selector, string $value, string $reason): void {
     $page = opened(site().'/form.html');
 
@@ -66,7 +75,6 @@ it('fails for a field it cannot fill, names why, and fills nothing', function (s
     'text into a number' => ['#age', 'many', 'Cannot type text into input[type=number]'],
     'a checkbox' => ['#tick', 'on', 'Input of type "checkbox" cannot be filled'],
     'a select' => ['#pick', 'One', 'Element is not an <input>, <textarea> or [contenteditable] element'],
-    'a malformed date' => ['#born', 'yesterday', 'Malformed value'],
     'an element without a field' => ['#plain', 'x', 'Element is not an <input>, <textarea>, <select> or [contenteditable] and does not have a role allowing [aria-readonly]'],
     // As in Playwright, a text inside a button stays with the button, not with the field of the label.
     'a text inside a button of a label' => ['#inside', 'x', 'Element is not an <input>, <textarea>, <select> or [contenteditable] and does not have a role allowing [aria-readonly]'],

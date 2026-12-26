@@ -2383,7 +2383,7 @@
     // snapshotter of a trace keeps the mark, so the snapshot at the input highlights the target.
     const mark = {
         target: 'all', point: 'all', fill: 'all', select: 'all', focus: 'all', 'file input': 'all',
-        files: 'all', 'check state': 'all', checked: 'first', attribute: 'first', text: 'first',
+        files: 'all', checked: 'first', attribute: 'first', text: 'first',
         'inner html': 'first', 'inner text': 'first', 'input value': 'first', enabled: 'first', editable: 'first',
     }[operation];
 
@@ -2509,7 +2509,22 @@
     // Where a click, a hover, a drag or a drop would land, or why it cannot yet: the checks of
     // Playwright before it. Only a click and a tap wait for an enabled element, or field of its label.
     // `force` skips the checks, `scroll` false the scroll, and a drop checks the target only once.
-    const point = async ({ action, position = null, force = false, scroll = true, trial = false, attempt = 0 }) => {
+    // With `state`, as `_setChecked()`: a box that has the state needs no click.
+    const point = async ({ action, position = null, force = false, scroll = true, trial = false, attempt = 0, state = null }) => {
+        if (state !== null) {
+            const box = checked();
+
+            if (box.error !== undefined || box.checked === state) {
+                return { ...box, done: true };
+            }
+
+            if (!state && box.radio) {
+                return { error: 'Cannot uncheck radio button. Radio buttons can only be unchecked by selecting another radio button in the same group' };
+            }
+
+            world.__cdpClicked = element;
+        }
+
         if (!force && !frameVisible) {
             return { wait: 'the element is inside a hidden frame' };
         }
@@ -2520,6 +2535,10 @@
 
         if (!force && ['click', 'tap'].includes(action) && disabled(retarget())) {
             return { wait: 'the element is not enabled' };
+        }
+
+        if (!force && ['click', 'tap'].includes(action) && inert(retarget())) {
+            return { wait: 'the element is inert' };
         }
 
         // As `_offsetPoint()` of Playwright: a position counts from the padding box.
@@ -2604,7 +2623,7 @@
             ? element
             : element.closest('button, [role=button], a, [role=link]') ?? element;
 
-        for (let node = hit; node !== null; node = node.parentNode ?? node.host ?? null) {
+        for (let node = hit; node !== null; node = node.assignedSlot ?? node.parentNode ?? node.host ?? null) {
             if (node === receiver) {
                 // As Playwright: at a drop, the dragged element may stay under the mouse, so the
                 // events are not checked.
@@ -2662,6 +2681,9 @@
 
         return {};
     };
+
+    // As `isElementInert()` of Playwright, by the attribute of the element or of one around it.
+    const inert = (node) => node !== null && (node.hasAttribute('inert') || inert(parentOf(node)));
 
     // As `getReadonly()` of Playwright, by the explicit or the implicit role; null for an element
     // that cannot be read-only.
@@ -2766,6 +2788,10 @@
             return { wait: 'the element is not editable' };
         }
 
+        if (!force && inert(field)) {
+            return { wait: 'the element is inert' };
+        }
+
         if (field.nodeName === 'INPUT') {
             const type = field.type.toLowerCase();
             const set = ['color', 'date', 'time', 'datetime-local', 'month', 'range', 'week'];
@@ -2779,15 +2805,8 @@
             }
 
             if (set.includes(type)) {
-                // The browser keeps the value of a colour in lower case.
-                const wanted = type === 'color' ? value.trim().toLowerCase() : value.trim();
                 field.focus();
-                field.value = wanted;
-
-                if (field.value !== wanted) {
-                    return { error: 'Malformed value' };
-                }
-
+                field.value = value.trim();
                 field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
                 field.dispatchEvent(new Event('change', { bubbles: true }));
 
@@ -2829,6 +2848,10 @@
             return { wait: 'the element is not enabled' };
         }
 
+        if (inert(field)) {
+            return { wait: 'the element is inert' };
+        }
+
         if (field.nodeName !== 'SELECT') {
             return { error: 'Element is not a <select> element' };
         }
@@ -2837,7 +2860,7 @@
         let remaining = values;
 
         for (const option of field.options) {
-            const wanted = (value) => value === option.value || value === option.label;
+            const wanted = (value) => value === option.value || value === option.label || normalize(value) === normalize(option.label);
 
             if (!remaining.some(wanted)) {
                 continue;
@@ -3064,6 +3087,14 @@
 
     const answer = { count: elements.length };
 
+    // The state of the box that `point` kept for `check()` and `uncheck()`: the click can change
+    // what the selector matches.
+    if (operation === 'clicked state') {
+        const box = world.__cdpClicked;
+
+        return box?.isConnected ? { count: 1, ...checked(box) } : { count: 0 };
+    }
+
     // These take each match, or none.
     switch (operation) {
         case 'nodes':
@@ -3084,9 +3115,9 @@
     }
 
     // As `assertDone()` of Playwright: an action on a handle fails once its element left the page.
-    // Such an element is hidden, and its text stays readable.
+    // Such an element is hidden and stable, and its text stays readable.
     if (!element.isConnected && ['point', 'screenshot', 'scrollable', 'select text', 'state'].includes(operation)) {
-        return argument === 'hidden' ? answer : { ...answer, error: 'Element is not attached to the DOM' };
+        return ['hidden', 'stable'].includes(argument) ? answer : { ...answer, error: 'Element is not attached to the DOM' };
     }
 
     switch (operation) {
@@ -3139,9 +3170,7 @@
             return { ...answer, ...fill(argument) };
         case 'select':
             return { ...answer, ...selectOptions(argument) };
-        // `check state` is `checked` inside `check()` and `uncheck()`, so it marks as an action.
         case 'checked':
-        case 'check state':
             return { ...answer, ...checked() };
         case 'any checked':
             return { ...answer, ...anyChecked() };

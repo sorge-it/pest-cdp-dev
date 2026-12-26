@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Arr;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 
 /**
@@ -89,6 +92,135 @@ it('checks and unchecks a checkbox, also by its name and value, and fails for an
     Playwright::setTimeout(500);
 
     expect(withoutPicture(failure(fn (): mixed => $page->check('topics[]', 'music'))))->toStartWith('Selector [topics[]] does not match any element.');
+});
+
+it('selects an option by a label whose white space differs, as Playwright does', function (): void {
+    $page = visit(site().'/actions.html');
+    $page->script("document.getElementById('size').insertAdjacentHTML('beforeend', '<option value=\"k10\"> 10&nbsp;kg </option>')");
+
+    expect($page->select('#size', '10 kg')->script("document.getElementById('size').value"))->toBe('k10');
+});
+
+it('waits until no element around the field is inert, and names it, as Playwright does', function (Closure $act, string $what): void {
+    $page = opened(site().'/actions.html');
+    $page->script("document.body.inert = true; document.getElementById('name').blur()");
+    Playwright::setTimeout(500);
+
+    expect(fn (): mixed => $act($page->page()))
+        ->toThrow(TimeoutException::class, sprintf('%s did not happen within 500 ms on %s/actions.html: the element is inert.', $what, site()))
+        ->and($page->script("[document.getElementById('name').value, window.events]"))->toBe(['Ada', []]);
+
+    Playwright::setTimeout(5_000);
+    $page->script('setTimeout(() => { document.body.inert = false; }, 200)');
+    $act($page->page());
+
+    expect($page->script('window.events.length'))->toBeGreaterThan(0);
+})->with([
+    'fill()' => [static fn (Page $page) => $page->locator('#name')->fill('Grace'), 'The fill of `#name`'],
+    'selectOption()' => [static fn (Page $page) => $page->locator('#size')->selectOption('m'), 'The select of `#size`'],
+    'check()' => [static fn (Page $page) => $page->locator('#terms')->check(), 'The check of `#terms`'],
+]);
+
+it('reads the state of the box that it clicked, also when the selector matches another one after the click', function (): void {
+    $page = opened(site().'/actions.html');
+    $page->script("document.body.innerHTML = '<input id=\"a\" type=\"checkbox\"><input id=\"b\" type=\"checkbox\">'");
+
+    $state = "[...document.querySelectorAll('input')].map((box) => box.checked)";
+
+    $page->page()->getByRole('checkbox', ['checked' => false])->first()->check();
+
+    expect($page->script($state))->toBe([true, false]);
+
+    $page->page()->locator('input:checked')->uncheck();
+
+    expect($page->script($state))->toBe([false, false]);
+});
+
+it('finds the box again when the click replaces it, and fails at the timeout when each click does', function (): void {
+    $page = opened(site().'/actions.html');
+    // The click puts a new box in the place of the old one, checked from the second click on.
+    $page->script(<<<'JS'
+        (() => {
+            window.clicks = 0;
+            const render = () => {
+                document.body.innerHTML = `<input id="box" type="checkbox" ${window.clicks > 1 ? 'checked' : ''}>`;
+                document.getElementById('box').addEventListener('click', () => {
+                    window.clicks++;
+                    render();
+                });
+            };
+            render();
+        })()
+        JS);
+
+    $page->page()->locator('#box')->check();
+
+    expect($page->script("[document.getElementById('box').checked, window.clicks]"))->toBe([true, 2]);
+
+    $page->script("document.body.innerHTML = '<input id=\"box\" type=\"checkbox\">'");
+    Playwright::setTimeout(500);
+    $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call): array {
+        $expression = data_get($call, 'params.expression');
+
+        if (is_string($expression) && str_contains($expression, ', "clicked state", ')) {
+            usleep(600_000);
+            Arr::set($message, 'result.result.value', ['count' => 0]);
+        }
+
+        return $message;
+    });
+
+    try {
+        expect(fn () => $page->page()->locator('#box')->check())
+            ->toThrow(TimeoutException::class, 'The check of `#box` did not happen within 500 ms on '.site().'/actions.html: the element is not attached to the DOM.');
+    } finally {
+        $restore();
+    }
+});
+
+it('checks a box whose click leaves the document or removes its iframe', function (): void {
+    $page = opened(site().'/actions.html');
+    /** @var string|null $error null for no answer */
+    $error = 'Execution context was destroyed.';
+    $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$error): ?array {
+        $expression = data_get($call, 'params.expression');
+
+        return match (true) {
+            ! is_string($expression) || ! str_contains($expression, ', "clicked state", ') => $message,
+            $error === null => null,
+            default => [...array_intersect_key($message, ['id' => true, 'sessionId' => true]), 'error' => ['code' => -32000, 'message' => $error]],
+        };
+    });
+
+    try {
+        $page->page()->locator('#terms')->check();
+        // Any other error ends the call.
+        $error = 'Forged by the test';
+
+        expect(fn () => $page->page()->locator('#terms')->uncheck())->toThrow(BrowserException::class, 'Forged by the test');
+
+        // A page that does not answer.
+        $error = null;
+        Playwright::setTimeout(1_000);
+
+        expect(fn () => $page->page()->locator('#terms')->check())
+            ->toThrow(TimeoutException::class, 'The check of `#terms` did not happen within 1000 ms on '.site().'/actions.html.');
+    } finally {
+        $restore();
+    }
+
+    $page->script(<<<'JS'
+        (() => {
+            const frame = document.createElement('iframe');
+            document.body.prepend(frame);
+            frame.contentDocument.body.innerHTML = '<input id="inside" type="checkbox">';
+            frame.contentDocument.getElementById('inside').addEventListener('click', () => frame.remove());
+        })()
+        JS);
+
+    expect(fn () => $page->page()->locator('iframe >> internal:control=enter-frame >> #inside')->check())
+        ->toThrow(TimeoutException::class, 'no element matches')
+        ->and($page->script("[document.getElementById('terms').checked, document.querySelector('iframe')]"))->toBe([true, null]);
 });
 
 it('selects the radio of a name and a value', function (): void {

@@ -26,14 +26,14 @@ it('returns at once for a state the page has reached', function (string $state):
     $page->waitForEvent($state);
 
     expect(since($start))->toBeLessThan(2_500);
-})->with(['domcontentloaded', 'load']);
+})->with(['domcontentloaded', 'load', 'commit']);
 
-it('waits for networkidle until a request after the load has ended (C4)', function (): void {
+it('waits for networkidle until a request after the load has ended (C4)', function (string $state): void {
     $page = visit(site().'/late-fetch.html');
 
     expect($page->script('window.fetched'))->toBeFalse()
-        ->and($page->waitForEvent('networkidle')->script('window.fetched'))->toBeTrue();
-});
+        ->and($page->waitForEvent($state)->script('window.fetched'))->toBeTrue();
+})->with(['networkidle', 'networkidle0']);
 
 it('fails at the timeout for networkidle on a page that never stops requesting, and names the page', function (): void {
     $page = opened(site().'/polling.html');
@@ -47,7 +47,7 @@ it('fails for a state or a waitUntil it does not know, and names those it knows'
     Playwright::setTimeout(1_000);
 
     expect(fn (): mixed => visit(site().'/index.html')->waitForEvent('idle'))
-        ->toThrow(ExpectationFailedException::class, 'state: expected one of (load|domcontentloaded|networkidle), got idle.')
+        ->toThrow(ExpectationFailedException::class, 'state: expected one of (load|domcontentloaded|networkidle|commit), got idle.')
         ->and(fn (): mixed => visit(site().'/index.html', ['waitUntil' => 'idle'])->url())
         ->toThrow(ExpectationFailedException::class, 'waitUntil: expected one of (load|domcontentloaded|networkidle|commit)');
 });
@@ -123,6 +123,23 @@ it('navigates to an anchor of the same page at once, as no new document comes', 
     $start = hrtime(true);
 
     expect($page->navigate(site().'/index.html#part')->script('location.hash'))->toBe('#part')
+        ->and(since($start))->toBeLessThan(2_500);
+});
+
+it('waits at an anchor of the same page for a state that the page has not reached', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $page->goto(site().'/hanging.html', ['waitUntil' => 'commit']);
+
+    expect($page->goto(site().'/hanging.html#part')->evaluate('[document.readyState, location.hash]'))->toBe(['complete', '#part']);
+});
+
+it('runs out at once with a timeout below 0, as Playwright does', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $start = hrtime(true);
+
+    expect(static function () use ($page): void {
+        Playwright::usingTimeout(-1, static fn () => $page->locator('#missing')->click());
+    })->toThrow(TimeoutException::class)
         ->and(since($start))->toBeLessThan(2_500);
 });
 

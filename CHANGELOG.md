@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.1.1 - 2026-12-27
+
+### Fixed
+
+- Actions of a locator, and of the methods of `visit()` that use one:
+  - An action or a wait goes on when the page navigates during its check, or removes the iframe of the
+    element. It failed at once with an error of the browser.
+  - A click on a button in a shadow root also counts when it hits an element that a `<slot>` shows
+    there. It failed with `… receives the click instead`.
+  - `check()` and `uncheck()` read the state of the box that they clicked, also when the selector
+    matches another one after the click, such as `input:checked`, and have one timeout for all steps.
+  - `click()`, `check()`, `fill()` and `selectOption()` wait while the element is `inert`. A fill could
+    type into the field that had the focus.
+  - `selectOption()` also takes a label whose white space differs, such as a non-breaking space.
+  - `fill()` leaves a value that a date or a range does not take to the browser, as Playwright does. It
+    failed with `Malformed value`.
+  - A picture of an element in a scaled or rotated iframe of the same site has the size that the page
+    shows.
+- `page()`, its contexts and its handles:
+  - `evaluate()` and `script()` give an array or an object on a page with a global such as
+    `var URL`, and a date, a regular expression or a typed array of an iframe as one of the page.
+  - An init script and a binding also run in the empty document that a page opens with, so
+    `setContent()` after `newPage()` has them.
+  - The option `referer` arrives whole, also at another site.
+  - `goto()` to an anchor of the same page waits for `waitUntil` when the page has not reached it.
+  - `goto()` to a download names it: `Download is starting at …`.
+  - `waitForLoadState()` takes `commit` and `networkidle0`.
+  - A context with a user agent sends the client hints that fit it, such as `Sec-CH-UA-Platform`, and a
+    phone has a `screen.orientation` that fits its screen.
+  - The options of a context, and `addCookies()`, take an object, a `JsonSerializable` and a backed
+    enum, as `json_encode()` of 5.3.0 does.
+  - A timeout below 0 runs out at once; it was one day, as 0 is.
+  - A call with a timeout of a few milliseconds does not end the browser when it is busy.
+  - `newPage()` and `addCookies()` of a closed context fail with the message of Playwright.
+  - A picture of a page with `noDefaultViewport` has the size of the window.
+  - `dispose()` of a handle does not wait for the page, and `waitForElementState('stable')` passes for
+    an element that the page removed.
+
 ## 1.1.0 - 2026-12-26
 
 ### Added

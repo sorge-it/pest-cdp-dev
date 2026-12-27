@@ -1029,38 +1029,39 @@ final class Page
     public function addInitScript(string $source): PageScript
     {
         $tab = $this->tab();
-        $script = new PageScript($tab, $source);
+        $script = new PageScript($source, static function (string $guid) use ($tab): void {
+            unset($tab->initScripts[$guid]);
+        });
         // First, so a frame of another site that attaches during the calls gets it with its setup.
         $tab->initScripts[$script->guid()] = $script;
+        $tab->sendScript($script);
 
+        return $script;
+    }
+
+    /** Gives the script to each session of the tab that does not have it yet. */
+    public function sendScript(PageScript $script): void
+    {
         try {
-            $script->keep($tab->page->getSession(), $tab->send(...$script->call()));
+            $script->keep($this->page->getSession(), $this->send(...$script->call()));
         } catch (Throwable $throwable) {
             $script->dispose();
 
             throw $throwable;
         }
 
-        $sessions = array_values(array_filter($tab->frames->sessions(), static fn (Session $session): bool => ! $script->isIn($session)));
+        $sessions = array_values(array_filter($this->frames->sessions(), static fn (Session $session): bool => ! $script->isIn($session)));
         $timeout = Defaults::callTimeout();
         $calls = array_map(static fn (Session $session): array => [$session, ...$script->call(), null, null], $sessions);
 
         foreach (Call::settleAll($calls, hrtime(true) + $timeout * 1_000_000, $timeout) as $index => $answer) {
             $script->keep($sessions[$index], is_array($answer) ? $answer : null);
         }
-
-        return $script;
     }
 
     public function initScript(string $guid): ?PageScript
     {
         return $this->initScripts[$guid] ?? null;
-    }
-
-    /** For `PageScript::dispose()`: a frame that attaches later does not get the script. */
-    public function dropInitScript(string $guid): void
-    {
-        unset($this->initScripts[$guid]);
     }
 
     /** @return array<string, string> the media that `emulateMedia()` set */

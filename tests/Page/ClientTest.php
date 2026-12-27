@@ -721,16 +721,9 @@ it('names the method and the section Scope for any other method of Client::execu
     $scope = ' of `Playwright\Client::execute()` is out of scope for pest-plugin-browser-cdp. Scope: https://';
 
     expect(static fn (): mixed => execute($page, 'pickLocator'))->toThrow(NotImplementedException::class, '`Page.pickLocator`'.$scope)
-        ->and(static fn (): mixed => execute($context, 'clockPauseAt'))->toThrow(NotImplementedException::class, '`BrowserContext.clockPauseAt`'.$scope)
+        ->and(static fn (): mixed => execute($context, 'pause'))->toThrow(NotImplementedException::class, '`BrowserContext.pause`'.$scope)
         ->and(static fn (): mixed => execute('frame@'.$page->frame()->id(), 'mouseMove'))->toThrow(NotImplementedException::class, '`Frame.mouseMove`'.$scope)
         ->and(static fn (): mixed => execute($session, 'mouseMove'))->toThrow(NotImplementedException::class, '`CDPSession.mouseMove`'.$scope);
-});
-
-it('names the section Scope for a time as a string, which only the Node server parses', function (): void {
-    $context = opened(site().'/index.html')->page()->context();
-
-    expect(static fn (): mixed => execute($context, 'clockInstall', ['timeString' => '2030-01-01']))
-        ->toThrow(NotImplementedException::class, '`timeString` of `clockInstall` of `Playwright\Client::execute()` is out of scope');
 });
 
 it('fails a call of Client::execute() on a page or a context that is closed', function (): void {

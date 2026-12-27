@@ -34,7 +34,40 @@ final class Clock
         $this->change('setSystemTime', $time);
     }
 
-    private function change(string $method, float $time): void
+    /** The time stands still at this one, while the timers go on. */
+    public function setFixedTime(float $time): void
+    {
+        $this->change('setFixedTime', $time);
+    }
+
+    /**
+     * The clock goes on to the time and stops there, with its timers.
+     *
+     * @param  float  $time  milliseconds since the epoch
+     */
+    public function pauseAt(float $time): void
+    {
+        $this->change('pauseAt', $time);
+    }
+
+    public function resume(): void
+    {
+        $this->change('resume');
+    }
+
+    /** Moves the time on by the milliseconds and fires each timer that is due once. */
+    public function fastForward(float $ticks): void
+    {
+        $this->change('fastForward', $ticks);
+    }
+
+    /** Moves the time on by the milliseconds and fires each timer as often as it is due. */
+    public function runFor(float $ticks): void
+    {
+        $this->change('runFor', $ticks);
+    }
+
+    private function change(string $method, ?float $value = null): void
     {
         if (! $this->installed) {
             $script = sprintf('if (!globalThis.__pwClock) globalThis.__pwClock = (%s)(globalThis);', trim((string) file_get_contents(__DIR__.'/clock.js')));
@@ -43,9 +76,9 @@ final class Clock
             $this->installed = true;
         }
 
-        $time = json_encode($time, JSON_THROW_ON_ERROR);
-        $this->context->addInitScript(sprintf("globalThis.__pwClock.controller.log('%s', %d, %s);", $method, $this->now(), $time));
-        $this->context->evaluateInFrames(sprintf('globalThis.__pwClock.controller.%s(%s);', $method, $time));
+        $value = $value === null ? 'undefined' : json_encode($value, JSON_THROW_ON_ERROR);
+        $this->context->addInitScript(sprintf("globalThis.__pwClock.controller.log('%s', %d, %s);", $method, $this->now(), $value));
+        $this->context->evaluateInFrames(sprintf('globalThis.__pwClock.controller.%s(%s);', $method, $value));
     }
 
     private function now(): float

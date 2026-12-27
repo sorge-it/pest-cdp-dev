@@ -687,7 +687,11 @@ final class Frame
                 }
             }
         } finally {
-            $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
+            try {
+                $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
+            } catch (BrowserException|GoneException) {
+                // The event removed the frame, and the handles with it.
+            }
         }
     }
 

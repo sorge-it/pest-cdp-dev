@@ -375,7 +375,13 @@ final class Locator
             };
 
             if ($state === 'attached' || ($state === 'visible' && $visible)) {
-                $element = $this->handles(1)[0];
+                try {
+                    $element = $this->handles(1)[0];
+                } catch (BrowserException|GoneException $exception) {
+                    if ($exception instanceof BrowserException) {
+                        $this->left($exception);
+                    }
+                }
             }
 
             return $element instanceof Element || ($state === 'hidden' && ! $visible);

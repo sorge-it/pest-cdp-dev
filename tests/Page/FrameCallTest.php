@@ -232,7 +232,7 @@ it('gives a field the bytes of files, or files and a directory that the browser 
 
     try {
         $upload('#one', ['payloads' => [$payload('one.csv', '1', ['mimeType' => 'text/x-own'])]]);
-        $upload('#several', ['payloads' => [$payload('c.txt', 'C'), $payload('d.unknown', 'D'), $payload('e.MP4', 'E')]]);
+        $upload('#several', ['payloads' => [$payload('c.txt', 'C'), $payload('d.unknown', 'D'), $payload('e.MP4', 'E'), $payload('f.xlsx', 'F'), $payload('g.js', 'G')]]);
         $bytes = [filesIn($page, '#one'), filesIn($page, '#several')];
         $upload('#several', ['localPaths' => [$directory.'/a.txt', $directory.'/b.txt']]);
         $upload('#folder', ['localDirectory' => $directory]);
@@ -241,7 +241,7 @@ it('gives a field the bytes of files, or files and a directory that the browser 
         sort($folder);
         $name = basename($directory);
 
-        expect($bytes)->toBe([[['one.csv', 'text/x-own', '1']], [['c.txt', 'text/plain', 'C'], ['d.unknown', 'application/octet-stream', 'D'], ['e.MP4', 'video/mp4', 'E']]])
+        expect($bytes)->toBe([[['one.csv', 'text/x-own', '1']], [['c.txt', 'text/plain', 'C'], ['d.unknown', 'application/octet-stream', 'D'], ['e.MP4', 'video/mp4', 'E'], ['f.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'F'], ['g.js', 'text/javascript', 'G']]])
             ->and(filesIn($page, '#several'))->toBe([['a.txt', 'text/plain', 'A'], ['b.txt', 'text/plain', 'B']])
             ->and($folder)->toBe([[$name.'/a.txt', 'text/plain', 'A'], [$name.'/b.txt', 'text/plain', 'B']])
             ->and(failure(static fn (): mixed => $upload('#one', ['localPaths' => [$directory.'/a.txt', $directory.'/b.txt']])))->toContain('Non-multiple file input can only accept single file')

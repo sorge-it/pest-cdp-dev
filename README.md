@@ -1399,12 +1399,12 @@ says.
 
 MIT, see [`LICENSE`](LICENSE), except for the parts that come from pest-plugin-browser (MIT), from
 Playwright (Apache-2.0), from its copies of pixelmatch (ISC) and of the fake timers of Christian
-Johansen (BSD-3-Clause), from pngjs 7.0.0 (MIT) and from axe-core 4.10.3 (MPL-2.0, with parts under
-MIT and ISC).
+Johansen (BSD-3-Clause), from pngjs 7.0.0 (MIT), from mime 4.1.0 (MIT) and from axe-core 4.10.3
+(MPL-2.0, with parts under MIT and ISC).
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists each of these files with its origin and
 copyright; [`LICENSES/`](LICENSES) holds the texts of the licenses, and [`NOTICE`](NOTICE)
-Playwright's notice. Each file with code from Playwright, pixelmatch, the fake timers or pngjs
-starts with SPDX tags.
+Playwright's notice. Each file with code from Playwright, pixelmatch, the fake timers, pngjs
+or mime starts with SPDX tags.
 `resources/js/axe.min.js` is the file of axe-core, unchanged, with its notice; its source code is
 [dequelabs/axe-core](https://github.com/dequelabs/axe-core/tree/v4.10.3) at tag `v4.10.3`. For the
 package as a whole, `composer.json` declares

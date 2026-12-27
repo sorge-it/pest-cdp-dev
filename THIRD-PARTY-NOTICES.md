@@ -87,7 +87,6 @@ licenses are in [`LICENSES/`](LICENSES).
 | `src/Playwright/FrameCalls.php` | From `v1.65.1`, the parameters of each method of a frame in the order of the scheme, their results, the methods with `slowMo`, the message of a drop without files and that of WebMCP, and the parameters that a trace keeps, translated from TypeScript | `packages/protocol/src/validator.ts`, `packages/playwright-core/src/server/dispatchers/frameDispatcher.ts`, `packages/playwright-core/src/server/dispatchers/dispatcher.ts`, `packages/playwright-core/src/server/frames.ts`, `packages/playwright-core/src/server/webmcp.ts`, `packages/isomorphic/protocolMetainfo.ts` |
 | `src/Playwright/FileUpload.php` | From `v1.65.1`, the sources of the files of an upload, their checks and their messages, translated from TypeScript | `packages/protocol/src/validator.ts`, `packages/playwright-core/src/server/fileUploadUtils.ts` |
 | `src/Playwright/SerializedValue.php` | From `v1.65.1`, the schema of a value of the protocol, translated from TypeScript | `packages/protocol/src/validator.ts` |
-| `src/Playwright/MimeType.php` | From `v1.65.1`, the types of the extensions, as `getMimeTypeForPath()`, as a PHP table | `packages/isomorphic/mimeType.ts` |
 | `src/Support/JavaScriptSerializer.php` | `SERIALIZE`, translated from TypeScript to JavaScript and shortened | `packages/isomorphic/utilityScriptSerializers.ts` |
 | `src/Playwright/Locator.php` | The value of `fill()` as one input, or a press of `Delete` when it is empty; `clear()` as an empty fill; the click of `check()` and `uncheck()` and the check of the state after it; the focus before the keys of `type()`; from `v1.65.1`, the click with its options and the modifiers held around it, the wait of a click without `noWaitAfter` and of a press for the navigation that it starts, and `dragTo()` with one timeout for the drag and the drop, the frames of `internal:control=enter-frame` and `internal:control=any-frame`, the content frame of an element, the check that each `iframe` gets the point of an action, and the world where the page runs for an engine without `contentScript`, with the `requestAnimationFrame` of the page at its first use in the document, the box of an element for its picture, and the selectors of `filter()`, `and()` and `or()`, the states of `waitFor()`, the double click, and the call of a function with each element; from `v1.65.1`, the upload of files and of a directory, the drop of files and data, the touch of an element, the waits of `expect()` and of the ARIA snapshot, the choice of options by each key, and `isEditable()` with its message, translated from TypeScript | `packages/playwright-core/src/server/dom.ts`, `packages/playwright-core/src/server/frames.ts`, `packages/playwright-core/src/server/frameSelectors.ts`, `packages/injected/src/utilityScript.ts`, `packages/playwright-core/src/client/locator.ts`, `packages/injected/src/injectedScript.ts` |
 | `src/Playwright/Context.php` | The media features of a page: `no-preference` for reduced motion unless set, and `no-override` for either feature; the emulated focus of each page; from `v1.65.1`, the checks of a cookie and its fields for Chrome, the table of the permissions and its names for an older Chrome, the checks of a position and its override for each page, and the network conditions of `setOffline()`, the attach of each frame of another site and the emulation of its session, the behavior of downloads, the media features `forced-colors` and `prefers-contrast`, and the order of the emulation of a session with the CSP, the certificate errors and the scripts of the page; from `v1.65.1`, the proxy of a new context with `shouldProxyLoopback()`, the steps of `setStorageState()` with its message; from `v1.65.1`, `grantPermissions()` for each origin, `setGeolocation()`, the media of `emulatedMedia()`, the check of the frame of `newCDPSession()`, and the state of the context in the session of each frame of another site and of each service worker; from `v1.65.1`, the message of `exposeBinding()` and the order of the scripts of `allInitScripts()`, translated from TypeScript | `packages/playwright-core/src/server/page.ts`, `packages/playwright-core/src/server/chromium/crPage.ts`, `packages/playwright-core/src/server/network.ts`, `packages/playwright-core/src/server/browserContext.ts`, `packages/playwright-core/src/server/chromium/crBrowser.ts`, `packages/playwright-core/src/server/chromium/crNetworkManager.ts`, `packages/playwright-core/src/server/chromium/crServiceWorker.ts`, `packages/protocol/src/validator.ts` |
@@ -183,7 +182,6 @@ The copyright notices of the sources, word for word:
 | `packages/injected/src/ariaSnapshotDistiller.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/isomorphic/ariaSnapshotRenderer.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/isomorphic/yaml.ts` | Copyright (c) Microsoft Corporation. |
-| `packages/isomorphic/mimeType.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/injected/src/webMCP.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/injected/src/selectorGenerator.ts` | Copyright (c) Microsoft Corporation. |
 | `packages/playwright-core/src/server/dispatchers/frameDispatcher.ts` | Copyright (c) Microsoft Corporation. |
@@ -240,6 +238,19 @@ The copyright notices of the sources, word for word:
 | File | Part | Source |
 |---|---|---|
 | `src/Support/Png.php` | `PNG.sync.read()`: the chunks with their checks and messages, the inflate, the filters, Adam7, the bit depths, the palette, the transparent colour and the scale to 8 bits; `PNG.sync.write()` with its defaults, but the filter None in each row; translated from JavaScript | `lib/png-sync.js`, `lib/packer-sync.js`, `lib/packer.js`, `lib/parser-sync.js`, `lib/parser.js`, `lib/sync-reader.js`, `lib/filter-parse-sync.js`, `lib/filter-parse.js`, `lib/paeth-predictor.js`, `lib/interlace.js`, `lib/bitmapper.js`, `lib/format-normaliser.js`, `lib/constants.js` |
+
+## mime
+
+- Origin: the npm package [`mime@4.1.0`](https://www.npmjs.com/package/mime/v/4.1.0), integrity
+  `sha512-X5ju04+cAzsojXKes0B/S4tcYtFAJ6tTMuSPBEn9CPGlrWr8Fiw7qYeLT0XyH80HSoAoqWCaz+MWKh22P7G1cw==`,
+  which gives Playwright 1.65.1 the type of a file.
+- Source code: [broofa/mime](https://github.com/broofa/mime).
+- License: MIT, see [`LICENSES/MIT.txt`](LICENSES/MIT.txt).
+- Copyright notice, word for word: Copyright (c) 2023 Robert Kieffer
+
+| File | Part | Source |
+|---|---|---|
+| `src/Support/MimeType.php` | The types with their extensions, and `getType()` for a name without a path, translated from JavaScript | `types/standard.ts`, `types/other.ts`, `src/Mime.ts` |
 
 ## axe-core
 

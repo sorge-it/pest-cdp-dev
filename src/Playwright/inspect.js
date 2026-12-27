@@ -539,21 +539,34 @@
     // same origin in the document, too.
     const modelContext = document.modelContext;
     const registeredTools = async () => ((await modelContext?.getTools()) ?? []).filter((tool) => tool.window === window);
+    const parsed = (text, fallback) => {
+        try {
+            return JSON.parse(text);
+        } catch {
+            return fallback;
+        }
+    };
     const describeTool = ({ name, description, inputSchema, annotations }) => {
+        // Chrome before 155 gives the schema as a text of JSON.
+        const schema = typeof inputSchema === 'string' ? parsed(inputSchema, undefined) : (inputSchema ?? undefined);
         const hints = ['readOnly', 'untrustedContent', 'consequential'].filter((hint) => annotations?.[`${hint}Hint`]);
 
-        return { name, description, inputSchema: inputSchema ?? undefined, ...(hints.length > 0 ? { annotations: Object.fromEntries(hints.map((hint) => [hint, true])) } : {}) };
+        return { name, description, inputSchema: schema, ...(hints.length > 0 ? { annotations: Object.fromEntries(hints.map((hint) => [hint, true])) } : {}) };
     };
     const callTool = async ({ name, input }) => {
         const tool = (await registeredTools()).find((one) => one.name === name);
-        const result = await modelContext.executeTool(tool, revive(input) ?? {});
+        const given = revive(input) ?? {};
+        const result = await modelContext.executeTool(tool, given).catch((error) => {
+            // Chrome before 155 takes the input as a text of JSON.
+            if (!String(error?.message).includes('Failed to parse input')) {
+                throw error;
+            }
+
+            return modelContext.executeTool(tool, JSON.stringify(given));
+        });
 
         // Chromium gives the result as a text.
-        try {
-            return result === 'undefined' ? undefined : JSON.parse(result);
-        } catch {
-            return result;
-        }
+        return result === 'undefined' ? undefined : parsed(result, result);
     };
 
     // As `deepEquals()` of Playwright.

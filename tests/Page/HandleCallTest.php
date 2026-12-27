@@ -161,21 +161,77 @@ it('waits for a selector in an element until the element leaves the page', funct
     expect(failure(static fn (): mixed => $wait(['selector' => 'li'])))->toContain('Element is not attached to the DOM');
 });
 
-it('gives the value of code as the protocol writes it', function (string $expression, array $value): void {
+it('fails an action on an element that left the page, whose text stays readable', function (string $method, array $params = []): void {
+    $page = opened(site().'/states.html')->page();
+    $name = elementIn(mainFrame($page), '#name');
+    $page->evaluate("document.querySelector('#name').remove()");
+
+    expect(failure(static fn (): mixed => execute($name, $method, $params)))->toContain('Element is not attached to the DOM')
+        ->and(called($name, 'textContent'))->toBe('');
+})->with([
+    ['fill', ['value' => 'a']],
+    ['type', ['text' => 'a']],
+    ['press', ['key' => 'a']],
+    ['focus'],
+    ['selectOption', ['options' => [['value' => 's']]]],
+    ['check'],
+    ['isChecked'],
+    ['isEnabled'],
+    ['isDisabled'],
+    ['isEditable'],
+]);
+
+it('acts on the element around a text node, and names a node that is none', function (): void {
+    $page = opened(site().'/matchers.html')->page();
+    $frame = mainFrame($page);
+    $page->evaluate("(() => { document.body.insertAdjacentHTML('afterbegin', '<button id=\"press\" onclick=\"window.pressed = true\">Press</button>'); })()");
+    $text = handleOf($frame, "document.querySelector('#press').firstChild");
+
+    expect(execute($text, 'click'))->toBe([])
+        ->and($page->evaluate('window.pressed'))->toBeTrue()
+        ->and(called($text, 'isEnabled'))->toBeTrue()
+        ->and(called($text, 'textContent'))->toBe('Press')
+        ->and(failure(static fn (): mixed => execute($text, 'focus')))->toContain('Node is not an element')
+        ->and(failure(static fn (): mixed => execute($text, 'press', ['key' => 'a'])))->toContain('Node is not an element')
+        ->and(failure(static fn (): mixed => execute(handleOf($frame, 'document'), 'click')))->toContain('Element is not attached to the DOM');
+});
+
+it('taps an element also without touch in the options, as only a frame needs it', function (): void {
+    $page = opened(site().'/states.html')->page();
+    $frame = mainFrame($page);
+    $page->evaluate("(() => { document.querySelector('#plain').addEventListener('touchstart', () => { window.touched = true; }); })()");
+
+    expect(execute(elementIn($frame, '#plain'), 'tap'))->toBe([])
+        ->and($page->evaluate('window.touched'))->toBeTrue()
+        ->and(failure(static fn (): mixed => execute($frame, 'tap', ['selector' => '#plain'])))->toContain('The page does not support tap.');
+});
+
+it('gives a value of a frame inside the page to a selector that goes into it', function (): void {
+    $page = framesPage()->page();
+    [$main, $same] = [mainFrame($page), frameGuid($page, false)];
+    pageInFrame($page, $same)->evaluate("(() => { document.body.insertAdjacentHTML('beforeend', '<select id=\"pick\"><option value=\"a\">A</option><option value=\"b\">B</option></select>'); document.querySelector('#pick').addEventListener('mine', (event) => { window.got = event.type; }); })()");
+    $option = elementIn($same, '#pick option >> nth=1');
+    $selector = '#same >> internal:control=enter-frame >> #pick';
+
+    expect(execute($main, 'selectOption', ['selector' => $selector, 'elements' => [['guid' => $option]]]))->toBe(['values' => ['b']])
+        ->and(called($main, 'evalOnSelectorAll', ['selector' => $selector, 'expression' => '(elements, option) => elements[0].contains(option)', 'arg' => ['value' => ['h' => 0], 'handles' => [['guid' => $option]]]]))->toBe(['b' => true]);
+});
+
+it('gives the value of code as the protocol writes it', function (string $expression, array $value, ?array $ofHandle = null): void {
     $frame = mainFrame(opened(site().'/index.html')->page());
     $handle = handleOf($frame, $expression);
 
     expect(called($frame, 'evaluateExpression', ['expression' => $expression, 'arg' => NO_ARGUMENT]))->toBe($value)
-        ->and(called($handle, 'jsonValue'))->toBe($value)
-        ->and(evaluated($handle, '(value) => value'))->toBe($value)
-        ->and(evaluated($frame, '(value) => value', [$handle], ['h' => 0]))->toBe($value);
+        ->and(called($handle, 'jsonValue'))->toBe($ofHandle ?? $value)
+        ->and(evaluated($handle, '(value) => value'))->toBe($ofHandle ?? $value)
+        ->and(evaluated($frame, '(value) => value', [$handle], ['h' => 0]))->toBe($ofHandle ?? $value);
 })->with([
     'a text' => ["'text'", ['s' => 'text']],
     'a boolean' => ['false', ['b' => false]],
     'a number' => ['1.5', ['n' => 1.5]],
     'no number' => ['0 / 0', ['v' => 'NaN']],
     'minus zero' => ['-0', ['v' => '-0']],
-    'a bigint' => ['12n', ['bi' => '12']],
+    'a bigint, which a handle does not know' => ['12n', ['bi' => '12'], ['v' => 'undefined']],
     'null' => ['null', ['v' => 'null']],
     'undefined' => ['undefined', ['v' => 'undefined']],
     'an object' => ['({ list: [1] })', ['o' => [['k' => 'list', 'v' => ['a' => [['n' => 1]], 'id' => 2]]], 'id' => 1]],
@@ -199,13 +255,13 @@ it('runs a method of an object, and names code that is no function', function ()
 
 it('gives the properties of a value, each as a handle', function (): void {
     $frame = mainFrame(opened(site().'/index.html')->page());
-    $object = handleOf($frame, "({ one: 1, body: document.body, later: Promise.resolve(2), get hidden() { return 3; }, [Symbol('key')]: 'symbol' })");
+    $object = handleOf($frame, "({ one: 1, body: document.body, later: Promise.resolve(2), get hidden() { return 3; }, [Symbol('key')]: 'symbol', then() {} })");
     $properties = data_get(execute($object, 'getPropertyList'), 'properties');
     assert(is_array($properties));
     $list = array_column(array_map(static fn (mixed $property): array => [data_get($property, 'name'), guidIn($property, 'value')], $properties), 1, 0);
     $property = static fn (string $guid, string $name): string => guidIn(execute($guid, 'getProperty', ['name' => $name]), 'handle');
 
-    expect(array_keys($list))->toBe(['one', 'body', 'later', 'Symbol(key)'])
+    expect(array_keys($list))->toBe(['one', 'body', 'later', 'then', 'Symbol(key)'])
         ->and(called($list['one'], 'jsonValue'))->toBe(['n' => 1])
         ->and(called($list['body'], 'innerText'))->toBe('Hello')
         ->and(evaluated($list['later'], '(promise) => promise instanceof Promise'))->toBe(['b' => true])
@@ -227,6 +283,8 @@ it('gives a handle for the value of code, which each call takes until its end', 
     $texts = [evaluated($next, '(object) => object.count'), called($heading, 'textContent'), called($ofMine, 'getAttribute', ['name' => 'id'])];
     $results = array_map(static fn (string $guid): mixed => execute($guid, 'dispose'), [$object, $heading, handleOf($frame, '1')]);
     $mine->dispose();
+    // A read of the id after the end does not bring the handle back.
+    (fn (): string => $this->guid)->call($mine);
 
     expect($texts)->toBe([['n' => 2], 'Hello', null])
         ->and($results)->each->toBe([]);
@@ -259,7 +317,10 @@ it('fails a handle in another document as Playwright does, but a primitive value
 
     expect(failure(static fn (): mixed => called($object, 'jsonValue')))->toContain($gone)
         ->and(failure(static fn (): mixed => execute($body, 'click')))->toContain($gone)
-        ->and(failure(static fn (): mixed => $give($same, $body)))->toContain($gone)
+        ->and(failure(static fn (): mixed => execute($body, 'dispatchEvent', ['type' => 'click', 'eventInit' => NO_ARGUMENT])))->toContain($gone)
+        ->and(failure(static fn (): mixed => $give($same, $body)))->toContain('Unable to adopt element handle from a different document')
+        ->and(failure(static fn (): mixed => $give($same, $object)))->toContain($world)
+        ->and(failure(static fn (): mixed => execute($same, 'waitForFunction', ['expression' => '(body) => false', 'arg' => ['value' => ['h' => 0], 'handles' => [['guid' => $body]]]])))->toContain('Unable to adopt element handle from a different document')
         ->and(called($number, 'jsonValue'))->toBe(['n' => 7]);
 });
 
@@ -318,11 +379,13 @@ it('adds a script or a style to a frame by its URL or its text, and gives the el
     expect($attribute('addScriptTag', ['url' => $urls[0]], 'src'))->toBe($urls[0])
         ->and($html('addScriptTag', ['content' => 'window.second = 2']))->toBe('window.second = 2')
         ->and($attribute('addScriptTag', ['content' => 'window.third = 3', 'type' => 'module'], 'type'))->toBe('module')
+        ->and($attribute('addScriptTag', ['url' => $urls[0]], 'type'))->toBeNull()
         ->and($attribute('addStyleTag', ['url' => $urls[1]], 'rel'))->toBe('stylesheet')
+        ->and($attribute('addStyleTag', ['content' => 'h2 { margin: 0 }'], 'type'))->toBe('text/css')
         ->and($html('addStyleTag', ['content' => 'h1 { margin: 4px }']))->toBe('h1 { margin: 4px }')
         ->and($page->evaluate("[window.first, window.second, getComputedStyle(document.querySelector('h1')).color, getComputedStyle(document.querySelector('h1')).marginTop]"))->toBe([1, 2, 'rgb(1, 2, 3)', '4px'])
-        ->and(failure(static fn (): mixed => execute($frame, 'addScriptTag', ['url' => '/missing.php'])))->toContain('Failed to load script at /missing.php')
-        ->and(failure(static fn (): mixed => execute($frame, 'addStyleTag', ['url' => '/missing.php'])))->toContain('Failed to load style at /missing.php')
+        ->and(failure(static fn (): mixed => execute($frame, 'addScriptTag', ['url' => '/missing.php'])))->toContain('Failed to load script at '.site().'/missing.php')
+        ->and(failure(static fn (): mixed => execute($frame, 'addStyleTag', ['url' => '/missing.php'])))->toContain('Failed to load style at '.site().'/missing.php')
         ->and(failure(static fn (): mixed => execute($frame, 'addScriptTag')))->toContain('Provide an object with a `url`, `path` or `content` property');
 });
 
@@ -334,6 +397,15 @@ it('names the policy of a page that forbids a script or a style', function (): v
     expect(failure(static fn (): mixed => execute($frame, 'addScriptTag', ['content' => 'window.ran = 1'])))->toContain($message)
         ->and(failure(static fn (): mixed => execute($frame, 'addScriptTag', ['url' => '/network.js'])))->toContain($message)
         ->and(execute($frame, 'addStyleTag', ['content' => 'p { margin: 0 }']))->toHaveKey('element');
+});
+
+it('adds a style to a page whose policy only reports it, after an error of the policy before the call', function (): void {
+    $page = opened(site().'/csp.php?inner=1&report=1')->page();
+    $frame = mainFrame($page);
+    $page->evaluate("console.error('Refused by the Content Security Policy')");
+
+    expect(execute($frame, 'addStyleTag', ['content' => 'p { margin: 7px }']))->toHaveKey('element')
+        ->and($page->evaluate("getComputedStyle(document.querySelector('p')).marginTop"))->toBe('7px');
 });
 
 it('waits until a function gives a value that is true, and gives its handle', function (): void {
@@ -414,7 +486,7 @@ it('shows an element in the text of a message of the console as Playwright does,
 
     $page->goto(site().'/second.html');
 
-    expect(data_get(execute($page, 'consoleMessages', ['filter' => 'all']), 'messages.2.text'))->toBe('last {a: 1} JSHandle@node');
+    expect(data_get(execute($page, 'consoleMessages', ['filter' => 'all']), 'messages.2.text'))->toBe('last {a: 1} JSHandle@<h1>Hello</h1>');
 });
 
 it('names a method that a value or an element does not have', function (): void {
@@ -434,16 +506,18 @@ it('names a wrong parameter of a call to a handle or a frame as the validator of
     ['element', 'fill', [], 'value: expected string, got undefined'],
     ['element', 'press', [], 'key: expected string, got undefined'],
     ['element', 'press', ['key' => 'Nothing'], 'Unknown key: "Nothing"'],
+    ['element', 'press', ['key' => 'a', 'noWaitAfter' => 1, 'delay' => 'x'], 'delay: expected float, got string'],
     ['element', 'type', [], 'text: expected string, got undefined'],
     ['element', 'getAttribute', [], 'name: expected string, got undefined'],
     ['element', 'getProperty', [], 'name: expected string, got undefined'],
     ['element', 'querySelector', [], 'selector: expected string, got undefined'],
     ['element', 'querySelector', ['selector' => 'a', 'strict' => 1], 'strict: expected boolean, got number'],
     ['element', 'waitForSelector', ['selector' => 'a', 'state' => 'other'], 'state: expected one of (attached|detached|visible|hidden)'],
-    ['element', 'waitForElementState', [], 'state: expected one of (visible|hidden|stable|enabled|disabled|editable), got undefined'],
+    ['element', 'waitForElementState', [], 'state: expected one of (visible|hidden|stable|enabled|disabled|editable)'],
     ['element', 'waitForElementState', ['state' => 'other'], 'state: expected one of (visible|hidden|stable|enabled|disabled|editable)'],
     ['element', 'selectText', ['force' => 'yes'], 'force: expected boolean, got string'],
     ['element', 'screenshot', ['type' => 'gif'], 'type: expected one of (png|jpeg|webp)'],
+    ['element', 'screenshot', ['mask' => [['frame' => ['guid' => 'frame@missing'], 'selector' => 'a']]], 'mask[0].frame: no object with guid frame@missing'],
     ['element', 'dispatchEvent', ['eventInit' => NO_ARGUMENT], 'type: expected string, got undefined'],
     ['element', 'dispatchEvent', ['type' => 'click'], 'eventInit: expected object, got undefined'],
     ['element', 'evaluateExpression', ['arg' => NO_ARGUMENT], 'expression: expected string, got undefined'],

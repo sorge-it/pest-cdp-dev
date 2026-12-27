@@ -220,7 +220,13 @@ final class Page
         $this->pageLog = new PageLog($this->frames, function (string $id, array $remote): ?Handle {
             $frame = $this->frames->frame($id);
 
-            return $frame instanceof Frame ? $this->inFrame($frame)->handle($remote) : null;
+            $handle = $frame instanceof Frame ? $this->inFrame($frame)->handle($remote) : null;
+
+            if ($handle instanceof Element) {
+                $handle->askPreview();
+            }
+
+            return $handle;
         });
         /** @var ArrayObject<string, Handle> $handles */
         $handles = new ArrayObject;

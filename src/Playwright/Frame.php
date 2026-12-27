@@ -40,6 +40,9 @@ final class Frame
     /** The error of Playwright for a value of the page that another world holds. */
     public const string OTHER_WORLD = 'JSHandles can be evaluated only in the context they were created!';
 
+    /** The error of Playwright for an element of another document. */
+    public const string OTHER_DOCUMENT = 'Unable to adopt element handle from a different document';
+
     /** The load states of Playwright and the lifecycle events of Chrome that mark them. */
     private const array LOAD_STATES = [
         'load' => 'load',
@@ -685,11 +688,27 @@ final class Frame
     }
 
     /**
-     * The own properties of the object.
+     * Calls the function on the object without a wait, also from inside an event listener.
      *
+     * @param  Closure(mixed): void  $callback  gets the value once a read has the answer, null for a failure
+     */
+    public function callLater(string $object, string $function, Closure $callback): void
+    {
+        $session = $this->session('A call');
+        $connection = $session->getConnection();
+        assert($connection instanceof Connection);
+        $connection->sendWithCallback($session, new Message('Runtime.callFunctionOn', ['objectId' => $object, 'functionDeclaration' => $function, 'returnByValue' => true]), static function (?array $answer) use ($callback): void {
+            $callback(self::at($answer, 'result', 'value'));
+        });
+    }
+
+    /**
+     * The own properties of the object that have a value, so none with a getter.
+     *
+     * @param  bool  $all  false for those that are enumerable
      * @return array<array-key, array<array-key, mixed>> the `RemoteObject` of each value by the name of its property
      */
-    public function properties(string $object): array
+    public function properties(string $object, bool $all = true): array
     {
         $answer = $this->sendFor($object, 'Runtime.getProperties', ['ownProperties' => true]);
         $properties = [];
@@ -697,7 +716,7 @@ final class Frame
         foreach (is_array($answer['result'] ?? null) ? $answer['result'] : [] as $property) {
             [$name, $value] = [self::at($property, 'name'), self::at($property, 'value')];
 
-            if (is_string($name) && is_array($value)) {
+            if (is_string($name) && is_array($value) && ($all || self::at($property, 'enumerable') === true)) {
                 $properties[$name] = $value;
             }
         }
@@ -1565,7 +1584,7 @@ final class Frame
         try {
             $object = $from->send('DOM.resolveNode', ['backendNodeId' => $node, ...($world === null ? [] : ['executionContextId' => $world])]);
         } catch (BrowserException $browserException) {
-            throw new BrowserException('Unable to adopt element handle from a different document', previous: $browserException);
+            throw new BrowserException(self::OTHER_DOCUMENT, previous: $browserException);
         }
 
         return Call::string(is_array($object['object'] ?? null) ? $object['object'] : [], 'objectId');

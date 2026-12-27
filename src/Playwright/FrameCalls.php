@@ -34,29 +34,35 @@ final readonly class FrameCalls extends Calls
 
     /**
      * As `addScriptTag()` and `addStyleTag()` of Playwright. The policy of the page stops a style in
-     * the document without an event of the style, so that of the policy ends the wait.
+     * the document without an event of the style, so that of the policy ends the wait, unless the
+     * policy only reports.
      */
     private const string ADD_TAG = <<<'JS'
         async ({ method, url, content, type }) => {
             const node = document.createElement(method === 'addScriptTag' ? 'script' : url === null ? 'style' : 'link');
             const isInline = method === 'addScriptTag' && url === null;
+            const end = new AbortController();
             const loaded = isInline ? null : new Promise((resolve, reject) => {
                 node.onload = resolve;
-                node.onerror = () => reject(new Error(`Failed to load ${method === 'addScriptTag' ? 'script' : 'style'} at ${url}`));
-                document.addEventListener('securitypolicyviolation', reject, { once: true });
+                node.onerror = () => reject(new Error(`Failed to load ${method === 'addScriptTag' ? 'script' : 'style'} at ${node.src ?? node.href}`));
+                document.addEventListener('securitypolicyviolation', (event) => event.disposition === 'enforce' && reject(event), { signal: end.signal });
             });
 
-            if (method === 'addScriptTag') {
-                node.type = type || (isInline ? 'text/javascript' : '');
-                isInline ? (node.text = content) : (node.src = url);
-            } else if (url === null) {
-                node.append(content);
+            if (isInline) {
+                Object.assign(node, { type: type || 'text/javascript', text: content });
+            } else if (method === 'addScriptTag') {
+                Object.assign(node, { src: url, ...(type ? { type } : {}) });
             } else {
-                Object.assign(node, { rel: 'stylesheet', href: url });
+                Object.assign(node, url === null ? { type: 'text/css', textContent: content } : { rel: 'stylesheet', href: url });
             }
 
             document.head.append(node);
-            await loaded;
+
+            try {
+                await loaded;
+            } finally {
+                end.abort();
+            }
 
             return node;
         }
@@ -146,6 +152,8 @@ final readonly class FrameCalls extends Calls
      */
     private function withPolicyError(Closure $call): Handle
     {
+        // An error from before the call has nothing to do with it.
+        $this->page->readReports();
         $error = null;
         $entry = static function (array $params) use (&$error): void {
             $entry = is_array($params['entry'] ?? null) ? $params['entry'] : [];

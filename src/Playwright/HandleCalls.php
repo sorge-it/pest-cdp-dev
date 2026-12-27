@@ -24,23 +24,6 @@ final readonly class HandleCalls extends Calls
         'setInputFiles', 'tap', 'type', 'uncheck',
     ];
 
-    /** As `getProperties()` of Playwright: the own properties that are enumerable and no accessors. */
-    private const string PROPERTIES = <<<'JS'
-        (object) => {
-            const properties = { __proto__: null };
-
-            for (const key of Reflect.ownKeys(object)) {
-                const property = Reflect.getOwnPropertyDescriptor(object, key);
-
-                if (property.enumerable && 'value' in property) {
-                    properties[String(key)] = property.value;
-                }
-            }
-
-            return properties;
-        }
-        JS;
-
     /**
      * @param  array<string, mixed>  $params
      * @param  Closure(mixed, string, string): object  $reference  the object that a value names, by the path of the value and the type
@@ -131,45 +114,39 @@ final readonly class HandleCalls extends Calls
         return ['handle' => $this->run(function () use ($name): array {
             // In an object of its own, a promise stays one.
             $holder = Evaluation::callOn($this->handle, '(object, name) => ({ value: object[name] })', [['value' => $name]], false);
+            $object = is_string($holder['objectId'] ?? null) ? $holder['objectId'] : '';
+            $value = $this->page->frame()->properties($object)['value'] ?? [];
+            $this->page->frame()->release($object);
 
-            return self::handle($this->page->handle($this->properties($holder)['value'] ?? []));
-        })];
-    }
-
-    /** @return array<string, mixed> */
-    private function getPropertyList(): array
-    {
-        return ['properties' => $this->run(function (): array {
-            if ($this->handle instanceof JSHandle && $this->handle->primitive() !== null) {
-                return [];
-            }
-
-            $properties = $this->properties(Evaluation::callOn($this->handle, self::PROPERTIES, [], false));
-
-            return array_map(fn (int|string $name, array $value): array => ['name' => (string) $name, 'value' => self::handle($this->page->handle($value))], array_keys($properties), $properties);
+            return self::handle($this->page->handle($value));
         })];
     }
 
     /**
-     * The properties of the object, which goes then.
+     * As `getProperties()` of Playwright: the own properties that are enumerable and no accessors.
      *
-     * @param  array<array-key, mixed>  $holder  its `RemoteObject`
-     * @return array<array-key, array<array-key, mixed>> the `RemoteObject` of each value by its name
+     * @return array<string, mixed>
      */
-    private function properties(array $holder): array
+    private function getPropertyList(): array
     {
-        $object = is_string($holder['objectId'] ?? null) ? $holder['objectId'] : '';
-        $properties = $this->page->frame()->properties($object);
-        $this->page->frame()->release($object);
+        return ['properties' => $this->run(function (): array {
+            $this->handle->assertAlive();
+            $frame = $this->page->frame();
+            $object = $this->handle->argument($frame, false)['objectId'] ?? null;
+            $properties = is_string($object) ? $frame->properties($object, all: false) : [];
 
-        return $properties;
+            return array_map(fn (int|string $name, array $value): array => ['name' => (string) $name, 'value' => self::handle($this->page->handle($value))], array_keys($properties), $properties);
+        })];
     }
 
     /** @return array<string, mixed> */
     private function screenshot(Element $element): array
     {
         $options = array_diff_key($this->params, ['timeout' => true]);
-        ScreenshotOptions::from($options);
+
+        foreach (ScreenshotOptions::from($options)->masks as $index => $mask) {
+            ($this->reference)(['guid' => $mask['frame']], sprintf('mask[%d].frame', $index), 'Frame');
+        }
 
         return ['binary' => $this->run(static fn (): string => $element->screenshot($options))];
     }
@@ -185,7 +162,7 @@ final readonly class HandleCalls extends Calls
     /** @return array<string, mixed> */
     private function waitForElementState(Element $element): array
     {
-        $state = Validator::required($this->params, 'state', '', 'one of (visible|hidden|stable|enabled|disabled|editable)', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['visible', 'hidden', 'stable', 'enabled', 'disabled', 'editable']));
+        $state = Validator::enum($this->params['state'] ?? null, 'state', ['visible', 'hidden', 'stable', 'enabled', 'disabled', 'editable']);
 
         return $this->done(static fn () => $element->waitForElementState($state));
     }

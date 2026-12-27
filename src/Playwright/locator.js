@@ -2431,7 +2431,10 @@
         }
     }
 
-    const element = elements[0];
+    // As `retarget()` of Playwright: for an action or a state, the element around a text node stands
+    // for it; null for a node without one, such as the document.
+    const forElement = ['checked', 'drop', 'editable', 'enabled', 'file input', 'files', 'fill', 'input value', 'point', 'screenshot', 'scrollable', 'select', 'select text', 'state', 'target'];
+    const element = elements[0]?.nodeType !== Node.ELEMENT_NODE && forElement.includes(operation) ? elements[0]?.parentElement : elements[0];
 
     const frame = () => new Promise((resolve) => world.requestAnimationFrame(resolve));
 
@@ -2953,6 +2956,10 @@
     // have the focus gets the caret at its start; `keepSelection` leaves it. The focus of its
     // document or shadow root decides, as the page emulates the focus of the window.
     const focus = (keepSelection) => {
+        if (element.nodeType !== Node.ELEMENT_NODE) {
+            return { error: 'Node is not an element' };
+        }
+
         const root = element.getRootNode();
         const focused = root.activeElement === element;
 
@@ -3209,8 +3216,10 @@
     }
 
     // As `assertDone()` of Playwright: an action on a handle fails once its element left the page.
-    // Such an element is hidden and stable, and its text stays readable.
-    if (!element.isConnected && ['point', 'screenshot', 'scrollable', 'select text', 'state'].includes(operation)) {
+    // Such an element is hidden and stable, its text stays readable, and its field takes files.
+    const attached = ['blur', 'checked', 'drop', 'editable', 'enabled', 'fill', 'focus', 'point', 'screenshot', 'scrollable', 'select', 'select text', 'state', 'target'];
+
+    if (element === null || (!element.isConnected && attached.includes(operation))) {
         return ['hidden', 'stable'].includes(argument) ? answer : { ...answer, error: 'Element is not attached to the DOM' };
     }
 
@@ -3282,9 +3291,9 @@
         case 'drop':
             return { ...answer, ...drop(argument) };
         case 'blur':
-            element.blur();
+            element.blur?.();
 
-            return answer;
+            return element.nodeType === Node.ELEMENT_NODE ? answer : { ...answer, error: 'Node is not an element' };
         case 'input value':
             return { ...answer, ...inputValue() };
         default:

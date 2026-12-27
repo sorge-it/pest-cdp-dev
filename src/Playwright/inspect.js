@@ -1125,40 +1125,9 @@
         return {};
     };
 
-    // As `previewNode()` of Playwright.
-    const preview = () => {
-        const oneLine = (text) => text.replace(/\n/g, '↵').replace(/\t/g, '⇆');
-        const trimmed = (text, limit) => ([...text].length > limit ? `${[...text].slice(0, limit - 1).join('')}\u2026` : text);
-        const tag = element.nodeName.toLowerCase();
-
-        if (element.nodeType === Node.TEXT_NODE) {
-            return oneLine(`#text=${element.nodeValue}`);
-        }
-
-        if (element.nodeType !== Node.ELEMENT_NODE) {
-            return oneLine(`<${tag} />`);
-        }
-
-        const attributes = [...element.attributes].filter(({ name }) => name !== 'style')
-            .map(({ name, value }) => (value === '' && ['checked', 'selected', 'disabled', 'readonly', 'multiple'].includes(name) ? ` ${name}` : ` ${name}="${value}"`))
-            .sort((a, b) => a.length - b.length);
-        const start = `<${tag}${trimmed(attributes.join(''), 500)}`;
-
-        if (['area', 'base', 'br', 'col', 'command', 'embed', 'hr', 'img', 'input', 'keygen', 'link', 'menuitem', 'meta', 'param', 'source', 'track', 'wbr'].includes(tag)) {
-            return oneLine(`${start}/>`);
-        }
-
-        const children = [...element.childNodes];
-        const onlyText = children.length <= 5 && children.every((child) => child.nodeType === Node.TEXT_NODE);
-
-        return oneLine(`${start}>${onlyText ? trimmed(element.textContent, 50) : '\u2026'}</${tag}>`);
-    };
-
     switch (operation) {
         case 'dispatch event':
             return dispatchEvent(argument);
-        case 'preview':
-            return { value: preview() };
         case 'aria snapshot':
             return ariaSnapshot(argument);
         case 'aria yaml':

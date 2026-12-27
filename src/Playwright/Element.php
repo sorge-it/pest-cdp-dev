@@ -11,6 +11,8 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+
 /**
  * One element of a page, as an `ElementHandle` of Playwright: it stays the same element after the
  * page changes. An action fails once the element left the page, and each call but `boundingBox()`
@@ -32,9 +34,14 @@ final class Element implements Handle
     /** The object of the element in the other world, once a call needs it. */
     private ?string $other = null;
 
+    /** The text of the node, once the browser answered `askPreview()`. */
+    private ?string $preview = null;
+
+    private bool $disposed = false;
+
     /** The id of the handle, private as in 5.3.0, where a test reads it for `Client::execute()`. */
     private string $guid {
-        get => $this->page->keepHandle('handle@'.$this->object, fn (): Handle => $this);
+        get => $this->disposed ? 'handle@'.$this->object : $this->page->keepHandle('handle@'.$this->object, fn (): Handle => $this);
     }
 
     /**
@@ -89,7 +96,10 @@ final class Element implements Handle
     public function argument(Frame $frame, bool $isolated): array
     {
         $own = $this->page->frame();
-        $this->assertAlive();
+
+        if ($own->document() !== $this->document) {
+            throw new BrowserException(Frame::OTHER_DOCUMENT);
+        }
 
         // As `adoptIfNeeded()` of Playwright: an element goes to each world of its document.
         return ['objectId' => $frame === $own ? $this->object($isolated) : $frame->adopt($this->object, $own, $isolated)];
@@ -102,6 +112,7 @@ final class Element implements Handle
 
     public function dispose(): void
     {
+        $this->disposed = true;
         $this->page->dropHandle('handle@'.$this->object);
 
         foreach (array_filter([$this->object, $this->other]) as $object) {
@@ -109,10 +120,18 @@ final class Element implements Handle
         }
     }
 
-    /** As `JSHandle@` with `previewNode()` of Playwright: the tag, the attributes and a short text. */
+    /** Asks for the text of `preview()` as the node is now, as `_initializePreview()` of Playwright. */
+    public function askPreview(): void
+    {
+        $this->page->frame()->callLater($this->object, (string) file_get_contents(__DIR__.'/preview.js'), function (mixed $preview): void {
+            $this->preview = is_string($preview) ? $preview : null;
+        });
+    }
+
+    /** As `JSHandle.toString()` of Playwright: the tag, the attributes and a short text of the node. */
     public function preview(): string
     {
-        return 'JSHandle@'.$this->locator->preview();
+        return 'JSHandle@'.($this->preview ?? 'node');
     }
 
     /** The text of the element and of each node in it, hidden or not. */

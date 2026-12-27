@@ -36,7 +36,7 @@ final class JSHandle implements Handle
 
     /** The id of the handle, private as in 5.3.0, where a test reads it for `Client::execute()`. */
     private string $guid {
-        get => $this->page->keepHandle($this->id, fn (): Handle => $this->isNode() ? $this->page->handle($this->remote) : $this);
+        get => $this->disposed ? $this->id : $this->page->keepHandle($this->id, fn (): Handle => $this->isNode() ? $this->page->handle($this->remote) : $this);
     }
 
     /**
@@ -110,7 +110,8 @@ final class JSHandle implements Handle
             is_string($value) => ['s' => $value],
             is_bool($value) => ['b' => $value],
             is_int($value), is_float($value) => ['n' => $value],
-            is_string($special) => str_ends_with($special, 'n') ? ['bi' => substr($special, 0, -1)] : ['v' => $special],
+            $this->isBigInt() => ['v' => 'undefined'],
+            is_string($special) => ['v' => $special],
             default => ['v' => ($this->remote['type'] ?? null) === 'undefined' ? 'undefined' : 'null'],
         };
     }
@@ -119,15 +120,21 @@ final class JSHandle implements Handle
     {
         // As Playwright, a primitive value goes to each world, an object only to its own.
         if ($this->object === null) {
-            return array_intersect_key($this->remote, ['value' => true, 'unserializableValue' => true]);
+            return $this->isBigInt() ? [] : array_intersect_key($this->remote, ['value' => true, 'unserializableValue' => true]);
         }
 
-        return $isolated || $frame !== $this->page->frame() ? throw new BrowserException(Frame::OTHER_WORLD) : ['objectId' => $this->object];
+        return $isolated || $frame !== $this->page->frame() || $frame->document() !== $this->document ? throw new BrowserException(Frame::OTHER_WORLD) : ['objectId' => $this->object];
     }
 
     public function assertAlive(): void
     {
         $this->page->frame()->assertDocument($this->document);
+    }
+
+    /** The value of a handle that Playwright does not know, so it is `undefined`; see `parseUnserializableValue()`. */
+    private function isBigInt(): bool
+    {
+        return ($this->remote['type'] ?? null) === 'bigint';
     }
 
     private function isNode(): bool

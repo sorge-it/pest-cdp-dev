@@ -138,14 +138,17 @@ abstract readonly class Calls
     }
 
     /**
-     * The parameters of these keys, checked as the options of a click.
+     * The parameters of these keys, checked in their order as the options of a click.
      *
      * @return array<string, mixed>
      */
     protected function options(string ...$keys): array
     {
         $options = array_intersect_key($this->params, array_flip($keys));
-        ClickOptions::from($options);
+
+        foreach ($keys as $key) {
+            ClickOptions::from(array_intersect_key($options, [$key => true]));
+        }
 
         return $options;
     }
@@ -326,7 +329,8 @@ abstract readonly class Calls
     /** @param  array<string, mixed>  $options */
     private function tap(Locator $locator, array $options): void
     {
-        if (($this->page->context()->options()['hasTouch'] ?? false) !== true) {
+        // As Playwright, an element gets a touch also without the option.
+        if ($this->type() === 'Frame' && ($this->page->context()->options()['hasTouch'] ?? false) !== true) {
             throw new BrowserException(self::TAP);
         }
 

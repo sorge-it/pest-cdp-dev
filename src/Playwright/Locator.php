@@ -52,10 +52,10 @@ final class Locator
         JS;
 
     /** The operations of `inspect.js`, which the engine gets for them only. */
-    private const array INSPECT = ['aria snapshot', 'aria yaml', 'dispatch event', 'expect', 'preview', 'selector', 'webmcp call', 'webmcp tools'];
+    private const array INSPECT = ['aria snapshot', 'aria yaml', 'dispatch event', 'expect', 'selector', 'webmcp call', 'webmcp tools'];
 
     /** The operations that need the world where the page runs. */
-    private const array IN_PAGE = ['dispatch event', 'evaluate', 'evaluate until true', 'preview'];
+    private const array IN_PAGE = ['dispatch event', 'evaluate', 'evaluate until true'];
 
     /**
      * The functions of the engine by their world and with `inspect.js` or not, made once for the
@@ -674,14 +674,6 @@ final class Locator
     public function dispatchEvent(string $type, array $init): void
     {
         $this->act(sprintf('The event `%s` on', $type), 'dispatch event', ['type' => $type, 'init' => $init]);
-    }
-
-    /** The first element in one line, as `previewNode()` of Playwright. */
-    public function preview(): string
-    {
-        $preview = $this->query('preview')['value'] ?? null;
-
-        return is_string($preview) ? $preview : 'node';
     }
 
     /**
@@ -1809,7 +1801,13 @@ final class Locator
     {
         // A property is read where the page runs too.
         $inPage = in_array($operation, self::IN_PAGE, true) || (is_array($argument) && ($argument['expression'] ?? null) === 'to.have.property');
-        $answer = $this->engine($frame, [$chain, $operation, $argument instanceof Closure ? $argument($frame) : $argument, $strict, $visible], $inPage ? false : null);
+        // The handles of the argument go only to the frame where the operation runs.
+        $answer = $this->objects === [] ? null : $this->engine($frame, [$chain, 'count', null, $strict, $visible], objects: []);
+
+        if ($answer === null || array_intersect_key($answer, ['enter' => true, 'any' => true, 'jump' => true]) === []) {
+            $answer = $this->engine($frame, [$chain, $operation, $argument instanceof Closure ? $argument($frame) : $argument, $strict, $visible], $inPage ? false : null);
+        }
+
         $this->frame = $frame;
         $shown = static fn (int $index): bool => $visible && (is_array($answer['visible'] ?? null) ? $answer['visible'][$index] ?? null : null) === true;
 
@@ -1919,20 +1917,21 @@ final class Locator
      *
      * @param  list<mixed>  $arguments
      * @param  bool|null  $isolated  false where the page runs, for a selector engine without `contentScript`; null for the world that the chain needs
+     * @param  list<Handle>|null  $objects  null for those of the argument of the operation
      * @return Answer
      */
-    private function engine(Frame $frame, array $arguments, ?bool $isolated = null): array
+    private function engine(Frame $frame, array $arguments, ?bool $isolated = null, ?array $objects = null): array
     {
         $engines = $this->page->context()->options()['selectorEngines'] ?? [];
         $chain = json_encode([$arguments[0] ?? null, $engines], JSON_THROW_ON_ERROR);
         $isolated ??= ! isset(self::$mainWorld[$chain]);
         $this->source = $this->source($isolated, in_array($arguments[1] ?? null, self::INSPECT, true));
-        $answer = $this->answer($frame, [...$arguments, $engines, $isolated], $isolated);
+        $answer = $this->answer($frame, [...$arguments, $engines, $isolated], $isolated, $objects ?? $this->objects);
 
         if (is_array($answer) && ($answer['main'] ?? null) === true) {
             self::$mainWorld[$chain] = true;
 
-            return $this->engine($frame, $arguments, false);
+            return $this->engine($frame, $arguments, false, $objects);
         }
 
         $this->isolated = $isolated;
@@ -1962,14 +1961,17 @@ final class Locator
      * the argument, each in the world of the call.
      *
      * @param  list<mixed>  $arguments
+     * @param  list<Handle>  $objects
      */
-    private function answer(Frame $frame, array $arguments, bool $isolated): mixed
+    private function answer(Frame $frame, array $arguments, bool $isolated, array $objects): mixed
     {
         // Under an `iframe` in the element, the search starts at the document.
         $handle = $this->element ?? ($frame === $this->page->frame() ? $this->within : null);
-        $objects = array_map(static fn (Handle $object): array => $object->argument($frame, $isolated), $this->objects);
+        $objects = array_map(static fn (Handle $object): array => $object->argument($frame, $isolated), $objects);
 
         if (! $isolated) {
+            $handle?->assertAlive();
+
             return $frame->callWithObjects($this->source, [
                 ...array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
                 $handle?->argument($frame, false) ?? ['value' => null],

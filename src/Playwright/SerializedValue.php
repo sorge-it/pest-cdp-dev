@@ -14,8 +14,8 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 
 /**
  * The type `SerializedValue` of the protocol of Playwright: a value of JavaScript that JSON cannot
- * carry as it is, such as `undefined`, a date or an object that holds itself. `inspect.js` makes the
- * value of it.
+ * carry as it is, such as `undefined`, a date or an object that holds itself. `REVIVE` of
+ * `JavaScriptSerializer` makes the value of it.
  *
  * @internal
  */

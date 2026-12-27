@@ -41,10 +41,10 @@ final class Client
     }
 
     /**
-     * Runs the method on the page, the frame, the context or the CDP session of the id. As in 5.3.0,
-     * it runs once the generator is read.
+     * Runs the method on the page, the frame, the element, the value, the context or the CDP session
+     * of the id. As in 5.3.0, it runs once the generator is read.
      *
-     * @param  string  $guid  the private `$guid` of a `Page` or a `Context`, the private `$frameGuid` of a `Page`, or the one in a result
+     * @param  string  $guid  the private `$guid` of a `Page`, a `Context`, an `Element` or a `JSHandle`, the private `$frameGuid` of a `Page`, or the one in a result
      * @param  array<string, mixed>  $params  as the validator of Playwright takes them; `timeout` holds for each message to the browser
      * @param  array<string, mixed>  $meta  `timeout`, which goes before that of `$params`; any other key has no effect
      * @return Generator<int, array<string, mixed>>
@@ -113,7 +113,7 @@ final class Client
                 ...[...$this->button($params), Validator::optional($params, 'delay', '', Validator::float(...)) ?? 0.0],
             ),
             'emulateMedia' => $run($page->emulateMedia(...), ContextOptions::media($params)),
-            'consoleMessages' => $result = ['messages' => $run(fn (bool $all): array => array_map($this->message(...), $this->log($page)->messages($all)), $this->all($params))],
+            'consoleMessages' => $result = ['messages' => $run(fn (bool $all): array => $this->messages($page, $all), $this->all($params))],
             'pageErrors' => $result = ['errors' => $run(fn (bool $all): array => array_map(static fn (array $error): array => ['error' => $error['error']], $this->log($page)->errors($all)), $this->all($params))],
             default => throw $this->outOfScope($page, $method),
         };
@@ -188,33 +188,33 @@ final class Client
         return Validator::optional($params, 'filter', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['all', 'since-navigation'])) === 'all';
     }
 
+    /** @return list<array<string, mixed>> */
+    private function messages(Page $page, bool $all): array
+    {
+        $log = $this->log($page);
+        // The first read can bring a message whose element is asked for its text only then.
+        $page->readReports();
+
+        return array_map($this->message(...), $log->messages($all));
+    }
+
     /**
      * As `serializeConsoleMessage()`: an argument is the guid of its handle, and the text shows an
-     * element with its tag.
+     * element with its tag. The server of Playwright reads that of `debug` before the tag is there.
      *
      * @param  Message  $message
      * @return array<string, mixed>
      */
     private function message(array $message): array
     {
-        $previews = array_map(fn (array $argument): string => $argument['handle'] instanceof Element ? $this->preview($argument['handle']) : $argument['preview'], $message['args']);
+        $previews = array_map(fn (array $argument): string => $argument['handle'] instanceof Element ? $argument['handle']->preview() : $argument['preview'], $message['args']);
 
         return [
             ...$message,
-            'text' => $previews === [] ? $message['text'] : implode(' ', $previews),
+            'text' => $previews === [] || $message['type'] === 'debug' ? $message['text'] : implode(' ', $previews),
             // The value of a worker has no page to name it.
             'args' => array_map(static fn (array $argument): array => ['guid' => $argument['handle']?->guid() ?? 'handle@'.($argument['objectId'] ?? $argument['preview'])], $message['args']),
         ];
-    }
-
-    /** As `JSHandle.toString()` of Playwright; `JSHandle@node` once the document of the element is gone. */
-    private function preview(Element $element): string
-    {
-        try {
-            return $element->preview();
-        } catch (BrowserException|GoneException) {
-            return 'JSHandle@node';
-        }
     }
 
     private function newCdpSession(Context $context, ?Page $page, ?Frame $frame): CdpSession

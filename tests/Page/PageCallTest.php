@@ -265,7 +265,7 @@ it('expects a picture of a page or of an element, or another one', function (): 
         ->and(static fn (): mixed => $expect(['comparator' => 'ssim-cie94']))->toThrow(NotImplementedException::class, '`comparator: ssim-cie94` of `expectScreenshot`');
 
     // The box grows for 10 s, so no two pictures are equal.
-    $page->evaluate("(() => { let width = 0; setInterval(() => { document.querySelector('#box').style.width = `${width += 2}px`; }, 50); })()");
+    $page->evaluate("(() => { let width = 0; setInterval(() => { document.querySelector('#box').style.width = (width += 2) + 'px'; }, 50); })()");
 
     expect(failure(static fn (): mixed => $expect(['timeout' => 1_500])))->toContain('Expect failed: Failed to take two consecutive stable screenshots.');
 });

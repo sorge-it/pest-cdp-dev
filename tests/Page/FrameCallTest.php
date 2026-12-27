@@ -82,7 +82,7 @@ it('sets the fields of a document that it writes into a frame of the page and in
     $inside = pageInFrame($page, $guid);
     $results = [execute($guid, 'setContent', ['html' => <<<'HTML'
         <input type="checkbox" id="box"><select id="choice"><option>a</option><option>b</option></select>
-        <input id="field"><input type="file" id="file"><div id="zone">Zone</div>
+        <input id="field"><input type="file" id="file"><div id="zone" style="height: 80px">Zone</div>
         HTML])];
     $inside->evaluate(<<<'JS'
         () => {
@@ -94,6 +94,7 @@ it('sets the fields of a document that it writes into a frame of the page and in
             zone.addEventListener('drop', (event) => window.events.push(event.dataTransfer.getData('text/plain')));
         }
         JS);
+    // Chrome moves a touch to a field that is close, so the zone is high.
     // Chrome sends the input into a frame of another site only once it has drawn the frame.
     $page->picture(false);
     $active = static fn (): mixed => $inside->evaluate('document.activeElement.id');

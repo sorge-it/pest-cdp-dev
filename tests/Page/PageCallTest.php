@@ -264,7 +264,8 @@ it('expects a picture of a page or of an element, or another one', function (): 
         ->and(static fn (): mixed => $expect(['type' => 'webp']))->toThrow(NotImplementedException::class, '`type: webp` of `expectScreenshot`')
         ->and(static fn (): mixed => $expect(['comparator' => 'ssim-cie94']))->toThrow(NotImplementedException::class, '`comparator: ssim-cie94` of `expectScreenshot`');
 
-    $page->evaluate("setInterval(() => { document.querySelector('#box').style.background = '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'); }, 10)");
+    // The box grows for 10 s, so no two pictures are equal.
+    $page->evaluate("(() => { let width = 0; setInterval(() => { document.querySelector('#box').style.width = `${width += 2}px`; }, 50); })()");
 
     expect(failure(static fn (): mixed => $expect(['timeout' => 1_500])))->toContain('Expect failed: Failed to take two consecutive stable screenshots.');
 });
@@ -373,7 +374,7 @@ it('gives the anonymous scripts that a page has before the start', function (): 
     $sources = array_filter(array_column(coverageOf(execute($page, 'stopJSCoverage')), 'source'), is_string(...));
 
     expect($twice)->toContain('JSCoverage is already enabled')
-        ->and(array_filter($sources, static fn (string $source): bool => str_starts_with($source, 'function anonymous(') && str_contains($source, 'return 3')))->toHaveCount(1);
+        ->and(array_filter($sources, static fn (string $source): bool => str_starts_with($source, '(function anonymous(') && str_contains($source, 'return 3')))->toHaveCount(1);
 });
 
 it('gives the parts of the style sheets that a page uses', function (): void {

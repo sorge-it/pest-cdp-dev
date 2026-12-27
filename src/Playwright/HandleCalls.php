@@ -17,7 +17,7 @@ use Closure;
  *
  * @internal
  */
-final readonly class HandleCalls extends Calls
+final readonly class HandleCalls extends ElementCalls
 {
     protected const array SLOW = [
         'check', 'click', 'dblclick', 'dispatchEvent', 'fill', 'focus', 'hover', 'press', 'scrollIntoViewIfNeeded', 'selectOption', 'selectText',
@@ -142,11 +142,8 @@ final readonly class HandleCalls extends Calls
     /** @return array<string, mixed> */
     private function screenshot(Element $element): array
     {
+        $this->screenshotOptions();
         $options = array_diff_key($this->params, ['timeout' => true]);
-
-        foreach (ScreenshotOptions::from($options)->masks as $index => $mask) {
-            ($this->reference)(['guid' => $mask['frame']], sprintf('mask[%d].frame', $index), 'Frame');
-        }
 
         return ['binary' => $this->run(static fn (): string => $element->screenshot($options))];
     }

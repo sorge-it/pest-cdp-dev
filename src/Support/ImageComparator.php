@@ -47,13 +47,13 @@ final class ImageComparator
      * 1.65.1 keeps.
      *
      * @param  float  $threshold  of pixelmatch, 0 to 1
-     * @param  int  $maxDiffPixels  the different pixels allowed
-     * @param  float  $maxDiffPixelRatio  the part of the pixels that may differ; the lower limit counts
+     * @param  int|null  $maxDiffPixels  the different pixels allowed; null for no limit of its own
+     * @param  float|null  $maxDiffPixelRatio  the part of the pixels that may differ, or null; the lower limit counts, and without one none may differ
      */
     public function __construct(
         private readonly float $threshold = 0.3,
-        private readonly int $maxDiffPixels = 300,
-        private readonly float $maxDiffPixelRatio = 0.01,
+        private readonly ?int $maxDiffPixels = 300,
+        private readonly ?float $maxDiffPixelRatio = 0.01,
     ) {}
 
     /**
@@ -99,7 +99,8 @@ final class ImageComparator
         // As Playwright: the size of the padded snapshot counts.
         $pixels = $width * $height;
         $ratio = ceil(fdiv($count, $pixels) * 100) / 100;
-        $pixelsMessage = $count > min($this->maxDiffPixels, $pixels * $this->maxDiffPixelRatio)
+        $limits = [...($this->maxDiffPixels === null ? [] : [$this->maxDiffPixels]), ...($this->maxDiffPixelRatio === null ? [] : [$pixels * $this->maxDiffPixelRatio])];
+        $pixelsMessage = $count > ($limits === [] ? 0 : min($limits))
             ? sprintf('%d pixels (ratio %.2f of all image pixels) are different.', $count, $ratio)
             : '';
 

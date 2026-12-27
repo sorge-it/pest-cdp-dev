@@ -25,8 +25,6 @@ use stdClass;
  * such as those of the clock of a context, with the results of its protocol. They run in PHP.
  *
  * @internal
- *
- * @phpstan-import-type Message from PageLog
  */
 final class Client
 {
@@ -73,62 +71,34 @@ final class Client
         // As the server of Playwright answers a call to an object that it does not have.
         [$object, $context, $page] = $this->find($guid) ?? throw new GoneException('Target page, context or browser has been closed');
 
-        if ($page instanceof Page || $object instanceof Handle) {
-            $calls = $object instanceof Handle ? new HandleCalls($object, $method, $params, $this->reference(...)) : new FrameCalls($page, $method, $params, $this->reference(...));
+        $calls = match (true) {
+            $object instanceof Handle => new HandleCalls($object, $method, $params, $this->reference(...)),
+            $object instanceof Page => new PageCalls($object, $method, $params, $this->reference(...)),
+            $page instanceof Page => new FrameCalls($page, $method, $params, $this->reference(...)),
+            default => null,
+        };
 
+        if ($calls instanceof Calls) {
             return $calls->result() ?? throw $this->outOfScope($object, $method);
         }
 
-        // The arguments of `$run` are checked before the call goes into the trace.
-        $run = fn (Closure $call, mixed ...$arguments): mixed => $context->tracing()->call($object instanceof Page ? $object : null, $this->type($object), $method, $params, static fn (): mixed => $call(...$arguments));
-
         return match (true) {
-            $object instanceof Page => $this->onPage($object, $method, $params, $run),
-            $object instanceof Context => $this->onContext($object, $method, $params, $run),
+            $object instanceof Context => $this->onContext($object, $method, $params),
             $object instanceof CdpSession => $this->onSession($object, $method, $params),
+            $object instanceof PageScript => $this->onScript($object, $method),
             default => throw $this->outOfScope($object, $method),
         };
     }
 
     /**
      * @param  array<string, mixed>  $params
-     * @param  Closure(Closure, mixed...): mixed  $run  runs the call with the arguments
      * @return array<string, mixed>
      */
-    private function onPage(Page $page, string $method, array $params, Closure $run): array
+    private function onContext(Context $context, string $method, array $params): array
     {
         $result = [];
-
-        match ($method) {
-            'mouseMove' => $run($page->mouse()->move(...),
-                Validator::required($params, 'x', '', 'float', Validator::float(...)),
-                Validator::required($params, 'y', '', 'float', Validator::float(...)),
-                Validator::optional($params, 'steps', '', Validator::integer(...)) ?? 1,
-            ),
-            'mouseDown' => $run($page->mouse()->down(...), ...$this->button($params)),
-            'mouseUp' => $run($page->mouse()->up(...), ...$this->button($params)),
-            'mouseClick' => $run($page->mouse()->click(...),
-                Validator::required($params, 'x', '', 'float', Validator::float(...)),
-                Validator::required($params, 'y', '', 'float', Validator::float(...)),
-                ...[...$this->button($params), Validator::optional($params, 'delay', '', Validator::float(...)) ?? 0.0],
-            ),
-            'emulateMedia' => $run($page->emulateMedia(...), ContextOptions::media($params)),
-            'consoleMessages' => $result = ['messages' => $run(fn (bool $all): array => $this->messages($page, $all), $this->all($params))],
-            'pageErrors' => $result = ['errors' => $run(fn (bool $all): array => array_map(static fn (array $error): array => ['error' => $error['error']], $this->log($page)->errors($all)), $this->all($params))],
-            default => throw $this->outOfScope($page, $method),
-        };
-
-        return $result;
-    }
-
-    /**
-     * @param  array<string, mixed>  $params
-     * @param  Closure(Closure, mixed...): mixed  $run  runs the call with the arguments
-     * @return array<string, mixed>
-     */
-    private function onContext(Context $context, string $method, array $params, Closure $run): array
-    {
-        $result = [];
+        // The arguments are checked before the call goes into the trace.
+        $run = static fn (Closure $call, mixed ...$arguments): mixed => $context->tracing()->call(null, 'BrowserContext', $method, $params, static fn (): mixed => $call(...$arguments));
 
         match ($method) {
             'setOffline' => $run($context->setOffline(...), Validator::required($params, 'offline', '', 'boolean', Validator::boolean(...))),
@@ -165,59 +135,21 @@ final class Client
         return $result;
     }
 
-    private function outOfScope(Page|Context|CdpSession|Frame|Handle $object, string $method): NotImplementedException
+    private function outOfScope(Page|Context|CdpSession|Frame|Handle|PageScript $object, string $method): NotImplementedException
     {
         return NotImplementedException::outOfScope(sprintf('`%s.%s` of `Playwright\Client::execute()`', $this->type($object), $method));
     }
 
-    /** What the page has logged until now. */
-    private function log(Page $page): PageLog
-    {
-        $page->readReports();
-
-        return $page->pageLog();
-    }
-
     /**
-     * Whether the parameter `filter` asks also for what came before the current document.
+     * As Playwright, not an action of the trace.
      *
-     * @param  array<string, mixed>  $params
-     */
-    private function all(array $params): bool
-    {
-        return Validator::optional($params, 'filter', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['all', 'since-navigation'])) === 'all';
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function messages(Page $page, bool $all): array
-    {
-        $log = $this->log($page);
-
-        // Each frame answers after its messages, and once more after the text of an element in them.
-        for ($round = 0; $round < 2; $round++) {
-            Frame::callEach($page->frames()->all(), '() => 0', [], false);
-        }
-
-        return array_map($this->message(...), $log->messages($all));
-    }
-
-    /**
-     * As `serializeConsoleMessage()`: an argument is the guid of its handle, and the text shows an
-     * element with its tag. The server of Playwright reads that of `debug` before the tag is there.
-     *
-     * @param  Message  $message
      * @return array<string, mixed>
      */
-    private function message(array $message): array
+    private function onScript(PageScript $script, string $method): array
     {
-        $previews = array_map(fn (array $argument): string => $argument['handle'] instanceof Element ? $argument['handle']->preview() : $argument['preview'], $message['args']);
+        $method === 'dispose' ? $script->dispose() : throw $this->outOfScope($script, $method);
 
-        return [
-            ...$message,
-            'text' => $previews === [] || $message['type'] === 'debug' ? $message['text'] : implode(' ', $previews),
-            // The value of a worker has no page to name it.
-            'args' => array_map(static fn (array $argument): array => ['guid' => $argument['handle']?->guid() ?? 'handle@'.($argument['objectId'] ?? $argument['preview'])], $message['args']),
-        ];
+        return [];
     }
 
     private function newCdpSession(Context $context, ?Page $page, ?Frame $frame): CdpSession
@@ -252,7 +184,7 @@ final class Client
      *
      * @param  string  $type  the class in the protocol; `*` for any
      */
-    private function reference(mixed $value, string $path, string $type): Page|Context|CdpSession|Frame|Handle
+    private function reference(mixed $value, string $path, string $type): Page|Context|CdpSession|Frame|Handle|PageScript
     {
         $guid = is_array($value) || $value instanceof stdClass ? Validator::object($value, $path)['guid'] ?? null : null;
 
@@ -277,18 +209,6 @@ final class Client
         return $object;
     }
 
-    /**
-     * @param  array<string, mixed>  $params
-     * @return array{string, int}
-     */
-    private function button(array $params): array
-    {
-        return [
-            Validator::optional($params, 'button', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['left', 'right', 'middle'])) ?? 'left',
-            Validator::optional($params, 'clickCount', '', Validator::integer(...)) ?? 1,
-        ];
-    }
-
     /** @param  array<string, mixed>  $params */
     private function time(string $method, array $params): ?float
     {
@@ -308,13 +228,13 @@ final class Client
     /**
      * The open object of the id, with its context, and for a frame the page with its calls in it.
      *
-     * @return array{Page|Context|CdpSession|Frame|Handle, Context, ?Page}|null
+     * @return array{Page|Context|CdpSession|Frame|Handle|PageScript, Context, ?Page}|null
      */
     private function find(string $guid): ?array
     {
         foreach (array_filter(Worker::contexts(), static fn (Context $context): bool => ! $context->isClosed()) as $context) {
             $page = $context->pageInFrame($guid);
-            $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $page?->frame() ?? $context->handle($guid);
+            $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $page?->frame() ?? $context->handle($guid) ?? $context->pageScript($guid);
 
             if ($object !== null) {
                 return [$object, $context, $page];
@@ -325,7 +245,7 @@ final class Client
     }
 
     /** The name of the class in the protocol. */
-    private function type(Page|Context|CdpSession|Frame|Handle $object): string
+    private function type(Page|Context|CdpSession|Frame|Handle|PageScript $object): string
     {
         return match (true) {
             $object instanceof Page => 'Page',
@@ -334,6 +254,7 @@ final class Client
             $object instanceof Frame => 'Frame',
             $object instanceof Element => 'ElementHandle',
             $object instanceof Handle => 'JSHandle',
+            $object instanceof PageScript => 'Disposable',
         };
     }
 }

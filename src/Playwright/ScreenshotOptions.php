@@ -27,6 +27,8 @@ final readonly class ScreenshotOptions
      * @param  list<array{frame: string, selector: string}>  $masks  the guid of a frame, and the selector of the elements to cover in it
      * @param  string  $style  CSS for each document and each open shadow root of the page
      * @param  int|null  $timeout  milliseconds for the picture; null for the timeout of `Playwright`
+     * @param  bool  $fullPage  the whole page, not only the viewport
+     * @param  array{x: float, y: float, width: float, height: float}|null  $clip  the part of the page or of the viewport, in CSS pixels
      */
     public function __construct(
         public string $type = 'png',
@@ -39,15 +41,22 @@ final readonly class ScreenshotOptions
         public string $maskColor = '#F0F',
         public string $style = '',
         public ?int $timeout = null,
+        public bool $fullPage = false,
+        public ?array $clip = null,
     ) {}
 
-    /** @param  array<array-key, mixed>  $options */
-    public static function from(array $options): self
+    /**
+     * @param  array<array-key, mixed>  $options
+     * @param  bool  $ofPage  whether `fullPage` and `clip` are options too
+     */
+    public static function from(array $options, bool $ofPage = false): self
     {
         $enum = static fn (string $key, string ...$values): ?string => Validator::optional($options, $key, '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, array_values($values)));
 
         $type = $enum('type', 'png', 'jpeg', 'webp') ?? 'png';
         $quality = Validator::optional($options, 'quality', '', Validator::integer(...));
+        $fullPage = $ofPage ? Validator::optional($options, 'fullPage', '', Validator::boolean(...)) : null;
+        $clip = $ofPage ? Validator::optional($options, 'clip', '', Validator::rect(...)) : null;
         $omitBackground = Validator::optional($options, 'omitBackground', '', Validator::boolean(...));
         $caret = $enum('caret', 'hide', 'initial');
         $animations = $enum('animations', 'disabled', 'allow');
@@ -64,6 +73,12 @@ final readonly class ScreenshotOptions
             throw new BrowserException(sprintf('Expected options.quality to be between 0 and 100 (inclusive), got %d', $quality));
         }
 
+        foreach (['width', 'height'] as $side) {
+            if ($clip !== null && $clip[$side] <= 0) {
+                throw new BrowserException(sprintf('Expected options.clip.%s to be greater than 0.', $side));
+            }
+        }
+
         return new self(
             type: $type,
             quality: $quality,
@@ -75,6 +90,8 @@ final readonly class ScreenshotOptions
             maskColor: ($maskColor ?? '') ?: '#F0F',
             style: $style ?? '',
             timeout: Validator::timeout($options),
+            fullPage: $fullPage ?? false,
+            clip: $clip,
         );
     }
 

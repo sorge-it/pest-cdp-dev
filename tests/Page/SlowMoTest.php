@@ -102,6 +102,8 @@ it('waits the time of slowMo after each action that Playwright slows down, set b
             'Frame.dispatchEvent' => took(fn (): mixed => execute($raw->frameGuid(), 'dispatchEvent', ['selector' => '#plain', 'type' => 'click', 'eventInit' => ['value' => ['o' => [], 'id' => 1], ...HANDLES]])),
             'ElementHandle.click' => took(fn (): mixed => execute(elementIn($raw->frameGuid(), '#plain'), 'click')),
             'Frame.tap' => took(fn (): string => failure(static fn (): mixed => execute($raw->frameGuid(), 'tap', ['selector' => '#plain']))),
+            'Page.mouseWheel' => took(fn (): mixed => execute($raw, 'mouseWheel', ['deltaX' => 0, 'deltaY' => 1])),
+            'Page.touchscreenTap' => took(fn (): string => failure(static fn (): mixed => execute($raw, 'touchscreenTap', ['x' => 1, 'y' => 1]))),
             'keyboard down' => took(fn () => $raw->keyboard()->down('Shift')),
             'keyboard up' => took(fn () => $raw->keyboard()->up('Shift')),
             'goto' => took(fn (): Page => $raw->goto(site().'/second.html')),

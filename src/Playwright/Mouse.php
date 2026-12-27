@@ -18,8 +18,8 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
  * The mouse of a page, as in Playwright: its point and its buttons stay between calls, and each
  * event carries the modifiers of the keyboard. A move with the left button down that starts a
  * drag of HTML hands it to Chrome as drag events, as Playwright does in Chromium. Each public call
- * that sends input is one action, which waits once for slowMo, as `mouseMove`, `mouseDown`,
- * `mouseUp` and `mouseClick` in `protocolMetainfo.ts`.
+ * that sends input is one action, which waits once for slowMo, as the methods `mouse*` in
+ * `protocolMetainfo.ts`.
  *
  * @internal
  */
@@ -180,6 +180,22 @@ final class Mouse
             if ($calls !== []) {
                 $this->page->sendAll($calls);
             }
+        });
+    }
+
+    /** Turns the wheel at the point of the mouse by the pixels, as `mouse.wheel()` of Playwright. */
+    public function wheel(float $deltaX, float $deltaY): void
+    {
+        $this->page->action('Page', 'mouseWheel', ['deltaX' => $deltaX, 'deltaY' => $deltaY], function () use ($deltaX, $deltaY): void {
+            $this->page->input('Page', 'mouseWheel');
+            $this->page->send('Input.dispatchMouseEvent', [
+                'type' => 'mouseWheel',
+                'x' => $this->x,
+                'y' => $this->y,
+                'modifiers' => $this->page->keyboard()->mask(),
+                'deltaX' => $deltaX,
+                'deltaY' => $deltaY,
+            ]);
         });
     }
 

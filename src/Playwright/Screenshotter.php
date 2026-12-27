@@ -95,17 +95,15 @@ final readonly class Screenshotter
     ) {}
 
     /**
-     * The page with the options of pest-plugin-browser: no caret, no animations, one pixel for each
-     * CSS pixel.
+     * The viewport, the whole page, or the part of the option `clip`, as `screenshotPage()`.
      *
      * @param  array{int, int}  $viewport  the size of the viewport in CSS pixels
-     * @return string the PNG in base64
+     * @param  list<Locator>  $masks  the elements to cover
+     * @return string the picture in base64
      */
-    public function capture(bool $fullPage, array $viewport): string
+    public function page(ScreenshotOptions $options, array $viewport, array $masks): string
     {
-        $options = new ScreenshotOptions(disableAnimations: true);
-
-        return $this->around($options, $this->frames->main(...), function () use ($fullPage, $viewport, $options): string {
+        return $this->around($options, $this->frames->main(...), function () use ($options, $viewport, $masks): string {
             $metrics = $this->frames->main()->send('Page.getLayoutMetrics');
             $visual = $metrics['cssVisualViewport'] ?? null;
             $content = $metrics['cssContentSize'] ?? null;
@@ -116,20 +114,30 @@ final readonly class Screenshotter
 
             $number = static fn (mixed $value): float => is_int($value) || is_float($value) ? (float) $value : 0.0;
             $zoom = $number($visual['scale'] ?? 1) ?: 1.0;
-            $ratio = $this->deviceScaleFactor;
+            $ratio = $options->css ? $this->deviceScaleFactor : 1.0;
+
+            if ($options->fullPage) {
+                return $this->take([...$this->clip($options->clip, $number($content['width'] ?? 0), $number($content['height'] ?? 0)), 'scale' => 1 / $ratio], true, $options, $masks);
+            }
 
             // As Playwright: a phone page wider than its viewport is zoomed out, and the picture
             // shows what the viewport shows, one pixel for each pixel of the viewport.
-            return $this->take($fullPage
-                ? ['x' => 0, 'y' => 0, 'width' => $number($content['width'] ?? 0), 'height' => $number($content['height'] ?? 0), 'scale' => 1 / $ratio]
-                : [
-                    'x' => $number($visual['pageX'] ?? 0),
-                    'y' => $number($visual['pageY'] ?? 0),
-                    'width' => ceil($viewport[0] / $zoom),
-                    'height' => ceil($viewport[1] / $zoom),
-                    'scale' => $zoom / $ratio,
-                ], $fullPage, $options);
+            $clip = $this->clip($options->clip, $viewport[0], $viewport[1]);
+
+            return $this->take([
+                'x' => $number($visual['pageX'] ?? 0) + $clip['x'],
+                'y' => $number($visual['pageY'] ?? 0) + $clip['y'],
+                'width' => ceil($clip['width'] / $zoom),
+                'height' => ceil($clip['height'] / $zoom),
+                'scale' => $zoom / $ratio,
+            ], false, $options, $masks);
         });
+    }
+
+    /** Removes the panes of the masks and of the highlights in each frame. */
+    public function hideHighlights(): void
+    {
+        Frame::callEach($this->frames->all(), self::UNMASK, []);
     }
 
     /**
@@ -161,6 +169,30 @@ final readonly class Screenshotter
                 'scale' => $options->css ? 1 / $this->deviceScaleFactor : 1,
             ], $width > $viewport[0] || $height > $viewport[1], $options, $masks);
         });
+    }
+
+    /**
+     * The part inside the size, as `trimClipToSize()`; all of it without a clip.
+     *
+     * @param  array{x: float, y: float, width: float, height: float}|null  $clip
+     * @return array{x: float, y: float, width: float, height: float}
+     */
+    private function clip(?array $clip, float $width, float $height): array
+    {
+        if ($clip === null) {
+            return ['x' => 0.0, 'y' => 0.0, 'width' => $width, 'height' => $height];
+        }
+
+        $x = max(0.0, min($clip['x'], $width));
+        $y = max(0.0, min($clip['y'], $height));
+        $inside = [
+            'x' => $x,
+            'y' => $y,
+            'width' => max(0.0, min($clip['x'] + $clip['width'], $width)) - $x,
+            'height' => max(0.0, min($clip['y'] + $clip['height'], $height)) - $y,
+        ];
+
+        return $inside['width'] > 0 && $inside['height'] > 0 ? $inside : throw new BrowserException('Clipped area is either empty or outside the resulting image');
     }
 
     /**
@@ -240,7 +272,7 @@ final readonly class Screenshotter
             }
         } finally {
             if ($masks !== []) {
-                Frame::callEach($this->frames->all(), self::UNMASK, []);
+                $this->hideHighlights();
             }
 
             if ($transparent) {

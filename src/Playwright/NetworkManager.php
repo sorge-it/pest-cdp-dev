@@ -19,7 +19,8 @@ use stdClass;
 /**
  * The network of a context in each of its sessions, as `CRNetworkManager` of Playwright 1.65.1:
  * offline, extra headers and credentials. The domain `Network` is on only offline, with extra
- * headers, which Chrome sends only then (P1), or while a trace records the requests.
+ * headers, which Chrome sends only then (P1), or while a trace records the requests. Once a page
+ * has headers of its own, it stays on.
  *
  * @internal
  */
@@ -46,6 +47,9 @@ final class NetworkManager
 
     private bool $traced = false;
 
+    /** Whether a page has got headers of its own, which end with the domain `Network`. */
+    private bool $pageHeaders = false;
+
     /**
      * @param  list<array{name: string, value: string}>  $headers  the option `extraHTTPHeaders`
      * @param  list<array{username: string, password: string, origin: ?string, send: ?string}>  $credentials  the option `httpCredentials`
@@ -63,11 +67,12 @@ final class NetworkManager
      *
      * @param  bool  $merged  for a page: one header per name in any case, the last wins; a service worker takes them as they are
      * @param  bool  $blank  for the page of the storage state: each request gets an empty page
+     * @param  list<array{name: string, value: string}>  $headers  those of the page
      * @return list<array{string, array<string, mixed>}>
      */
-    public function setup(bool $merged = true, bool $blank = false): array
+    public function setup(bool $merged = true, bool $blank = false, array $headers = []): array
     {
-        $calls = $this->offline || $this->headers !== [] || ($this->traced && ! $blank) ? [self::NETWORK] : [];
+        $calls = $this->offline || $this->headers !== [] || $headers !== [] || ($this->traced && ! $blank) ? [self::NETWORK] : [];
 
         if ($blank || $this->credentials !== [] || $this->proxyCredentials !== null) {
             $calls[] = ['Network.setCacheDisabled', ['cacheDisabled' => true]];
@@ -78,8 +83,8 @@ final class NetworkManager
             $calls[] = $this->conditions();
         }
 
-        if ($this->headers !== []) {
-            $calls[] = ['Network.setExtraHTTPHeaders', ['headers' => $this->headerObject($merged)]];
+        if ($this->headers !== [] || $headers !== []) {
+            $calls[] = ['Network.setExtraHTTPHeaders', ['headers' => $this->headerObject($merged, $headers)]];
         }
 
         return $calls;
@@ -116,7 +121,7 @@ final class NetworkManager
 
     /**
      * The trace has stopped: the calls that turn the domain `Network` off again in each session,
-     * unless the context is offline or sends extra headers.
+     * unless the context is offline or sends extra headers, also those of a page.
      *
      * @return list<array{string, array<string, mixed>}>
      */
@@ -124,7 +129,7 @@ final class NetworkManager
     {
         $this->traced = false;
 
-        return $this->offline || $this->headers !== [] ? [] : [['Network.disable', []]];
+        return $this->offline || $this->headers !== [] || $this->pageHeaders ? [] : [['Network.disable', []]];
     }
 
     /**
@@ -135,7 +140,21 @@ final class NetworkManager
      */
     public function watch(): array
     {
-        return [[self::NETWORK], $this->setup() === [] ? [['Network.disable', []]] : []];
+        return [[self::NETWORK], $this->setup() === [] && ! $this->pageHeaders ? [['Network.disable', []]] : []];
+    }
+
+    /**
+     * The calls that give each session of a page its headers after those of the context, as
+     * `updateExtraHTTPHeaders()`.
+     *
+     * @param  list<array{name: string, value: string}>  $headers
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function setPageHeaders(array $headers): array
+    {
+        $this->pageHeaders = true;
+
+        return [self::NETWORK, ['Network.setExtraHTTPHeaders', ['headers' => $this->headerObject(true, $headers)]]];
     }
 
     public function isOffline(): bool
@@ -157,7 +176,7 @@ final class NetworkManager
 
         return match (true) {
             $offline && $domain => [self::NETWORK, $this->conditions()],
-            $domain => [$this->conditions(), ['Network.disable', []]],
+            $domain && ! $this->pageHeaders => [$this->conditions(), ['Network.disable', []]],
             default => [$this->conditions()],
         };
     }
@@ -216,12 +235,16 @@ final class NetworkManager
         return ['Network.emulateNetworkConditions', ['offline' => $this->offline, 'latency' => 0, 'downloadThroughput' => -1, 'uploadThroughput' => -1]];
     }
 
-    /** As `headersArrayToObject()`, for a page after `mergeHeaders()`. */
-    private function headerObject(bool $merged): stdClass
+    /**
+     * As `headersArrayToObject()`, for a page after `mergeHeaders()`.
+     *
+     * @param  list<array{name: string, value: string}>  $more  the headers of the page
+     */
+    private function headerObject(bool $merged, array $more): stdClass
     {
         $headers = [];
 
-        foreach ($this->headers as ['name' => $name, 'value' => $value]) {
+        foreach ([...$this->headers, ...$more] as ['name' => $name, 'value' => $value]) {
             $headers[$merged ? strtolower($name) : $name] = [$name, $value];
         }
 

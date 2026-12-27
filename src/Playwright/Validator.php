@@ -156,6 +156,22 @@ final class Validator
         ];
     }
 
+    /**
+     * As the type `Rect` of Playwright: an object with the floats `x`, `y`, `width` and `height`.
+     *
+     * @return array{x: float, y: float, width: float, height: float}
+     */
+    public static function rect(mixed $value, string $path): array
+    {
+        $rect = self::object($value, $path);
+
+        return [
+            ...self::point($rect, $path),
+            'width' => self::required($rect, 'width', $path, 'float', self::float(...)),
+            'height' => self::required($rect, 'height', $path, 'float', self::float(...)),
+        ];
+    }
+
     private static function path(string $path, string $key): string
     {
         return $path === '' ? $key : $path.'.'.$key;

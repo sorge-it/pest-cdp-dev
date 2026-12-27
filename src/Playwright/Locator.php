@@ -1435,7 +1435,7 @@ final class Locator
             }, $deadline, log: $attempts++ === 0);
 
             /** @var bool $clicked the closure sets it */
-            if (! $clicked) {
+            if (! $clicked || $click->trial) {
                 return;
             }
 

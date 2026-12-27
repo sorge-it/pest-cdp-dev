@@ -87,6 +87,7 @@ const TRACE_METHODS = [
     'Frame.textContent', 'Frame.title', 'Frame.type', 'Frame.uncheck', 'Frame.waitForFunction', 'Frame.waitForSelector',
     'JSHandle.evaluateExpression', 'JSHandle.jsonValue', 'Page.expectScreenshot', 'Page.goBack', 'Page.goForward',
     'Page.keyboardDown', 'Page.keyboardInsertText', 'Page.keyboardPress', 'Page.keyboardType', 'Page.keyboardUp',
+    'BrowserContext.newCDPSession', 'BrowserContext.setOffline', 'Page.emulateMedia', 'Page.pageErrors',
     'Page.mouseClick', 'Page.mouseDown', 'Page.mouseMove', 'Page.mouseUp', 'Page.reload', 'Page.screenshot',
     'Page.setViewportSize', 'Tracing.tracingGroup',
 ];
@@ -493,7 +494,7 @@ it('records a trace of each test with --trace, and keeps that of a failed test i
         ->and($click['parentId'])->toBe($groups[2]['callId'])
         ->and(data_get(eventsOf($events, 'after', 'callId', $click['callId']), '0.error.name'))->toBe('TimeoutError')
         ->and(array_column(eventsOf($events, 'log', 'callId', $click['callId']), 'message'))->toContain('waiting for locator(#missing)', '  - no element matches')
-        ->and(eventsOf($events, 'console')[0])->toMatchArray(['messageType' => 'log', 'text' => 'traced 42 {a: 1} undefined', 'args' => [['preview' => 'traced', 'value' => 'traced'], ['preview' => '42', 'value' => 42], ['preview' => '{a: 1}', 'value' => null], ['preview' => 'undefined', 'value' => null]]])
+        ->and(eventsOf($events, 'console', 'messageType', 'log')[0])->toMatchArray(['text' => 'traced 42 {a: 1} undefined', 'args' => [['preview' => 'traced', 'value' => 'traced'], ['preview' => '42', 'value' => 42], ['preview' => '{a: 1}', 'value' => null], ['preview' => 'undefined', 'value' => null]]])
         ->and(data_get(eventsOf($events, 'event', 'method', 'pageError'), '0.params.error.error'))->toMatchArray(['message' => 'Thrown in the page', 'name' => 'Error'])
         ->and($frames)->not->toBeEmpty()
         ->and(substr($entries[traceText($frames[0]['file'] ?? null)] ?? '', 0, 3))->toBe("\xFF\xD8\xFF")
@@ -646,6 +647,23 @@ it('writes ZIP64 past 65 535 entries or 4 GB, and fails when the archive cannot 
         ->and($read)->toBe([65_536, $text])
         ->and($unwritable)->toMatch('/^\d+ bytes could not be written to '.preg_quote($file, '/').'-read-only\.$/')
         ->and($unreadable)->toBe($file.'-read-only could not be read.');
+});
+
+it('records a call of Client::execute() to a context or a page, but not one to a session or with a wrong parameter, as Playwright does', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $context = $page->context();
+    $context->tracing()->start('client');
+    execute($context, 'setOffline', ['offline' => false]);
+    $session = data_get(execute($context, 'newCDPSession', ['page' => ['guid' => $page->guid()]]), 'session.guid');
+    execute(traceText($session), 'send', ['method' => 'Page.enable']);
+    failure(static fn (): mixed => execute($page, 'mouseMove', ['x' => 1]));
+    execute($page, 'pageErrors');
+    execute($page, 'emulateMedia', ['media' => 'print']);
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $actions = array_map(static fn (array $event): string => traceText($event['class'] ?? null).'.'.traceText($event['method'] ?? null), eventsOf($events, 'before'));
+
+    expect($actions)->toBe(['BrowserContext.setOffline', 'BrowserContext.newCDPSession', 'Page.pageErrors', 'Page.emulateMedia'])
+        ->and(traceFormatErrors($events))->toBe([]);
 });
 
 it('names the trace in the failure, lists it on the summary of GitHub Actions, and opens the trace viewer without Node', function (): void {

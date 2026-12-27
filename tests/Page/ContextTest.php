@@ -310,6 +310,17 @@ it('takes the reports of a context of newContext() with the binding and the scri
         ->and(fn (): Context => $visited->exposeBinding(InitScript::BINDING_NAME))->toThrow(BrowserException::class, 'Function "__pestBrowserReport" has been already registered');
 });
 
+it('takes the reports of a new page before its first navigation', function (): void {
+    $context = Worker::newContext([])->exposeBinding(InitScript::BINDING_NAME);
+    $context->addInitScript(InitScript::get());
+
+    $page = $context->newPage();
+    $page->evaluate("console.log('on the empty page')");
+
+    expect($page->url())->toBe('about:blank')
+        ->and($page->consoleLogs())->toBe([['message' => 'on the empty page']]);
+});
+
 it('names a page that the browser does not set up, and a target that is not a page', function (Closure $forge, string $exception, string $message, int $timeout = 5_000): void {
     $context = Worker::newContext([]);
     // Only the case without an answer waits for the timeout; the others keep the time of a loaded host.

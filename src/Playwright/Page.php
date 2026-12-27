@@ -38,6 +38,7 @@ use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
 use SorgeIt\PestPluginBrowserCdp\Support\Selector;
 use SorgeIt\PestPluginBrowserCdp\Support\Shell;
 use Symfony\Component\Console\Output\OutputInterface;
+use Throwable;
 use UnexpectedValueException;
 
 /**
@@ -186,6 +187,15 @@ final class Page
     /** Kept, as a trace still names the page after its end. */
     private readonly string $guid;
 
+    private readonly PageLog $pageLog;
+
+    /**
+     * The media that `emulateMedia()` set, which go before the options of the context.
+     *
+     * @var array<string, string>
+     */
+    private array $media = [];
+
     /**
      * The reports of each frame of the tab, by the id of the frame, as 5.3.0 keeps them by frame.
      *
@@ -221,8 +231,9 @@ final class Page
         $this->page->getSession()->on('method:Inspector.targetCrashed', function (): void {
             $this->frame->markCrashed();
         });
+        $this->pageLog = new PageLog($this->frames);
         $this->frames->on('Runtime.bindingCalled', function (array $params): void {
-            $this->report($params);
+            ($params['name'] ?? null) === Credentials::BINDING_NAME ? $this->answerCredentials($params) : $this->report($params);
         });
         $this->page->getSession()->on('method:Input.dragIntercepted', function (array $params): void {
             $data = $params['data'] ?? null;
@@ -903,6 +914,35 @@ final class Page
         $tab->viewport = [$width, $height];
     }
 
+    /**
+     * Sets the media of the page, as `emulateMedia()` of Playwright; one that is not named stays as
+     * it is.
+     *
+     * @param  array<string, string>  $media  as `ContextOptions::media()` gives them
+     */
+    public function emulateMedia(array $media): void
+    {
+        $tab = $this->tab();
+        $before = $tab->media;
+        // First, so a frame of another site that attaches during the calls gets the new media.
+        $tab->media = [...$before, ...$media];
+
+        try {
+            $this->context->updateMedia($tab);
+        } catch (Throwable $throwable) {
+            $tab->media = $before;
+            $this->context->restoreMedia($tab);
+
+            throw $throwable;
+        }
+    }
+
+    /** @return array<string, string> the media that `emulateMedia()` set */
+    public function media(): array
+    {
+        return $this->tab()->media;
+    }
+
     public function context(): Context
     {
         return $this->context;
@@ -961,6 +1001,21 @@ final class Page
     public function input(string $class, ?string $method = null, ?array $point = null): void
     {
         $this->context->tracing()->input($class, $method, $point);
+    }
+
+    /** The messages of the console and the errors of the page. */
+    public function pageLog(): PageLog
+    {
+        return $this->pageLog;
+    }
+
+    /**
+     * Reads each event that the frame has sent, as 5.3.0 reads its reports: a call to the frame, whose
+     * answer comes after them.
+     */
+    public function readReports(): void
+    {
+        $this->frame->send('Runtime.evaluate', ['expression' => '0']);
     }
 
     /** Adds the line to the log of the action of the trace that runs. */
@@ -1174,12 +1229,20 @@ final class Page
     }
 
     /**
-     * As 5.3.0: a call to the frame first, as each report that the frame sent before it comes
-     * before its answer.
+     * Answers `webAuthn.js` in the world that asked, without a wait: the call can come while the
+     * test waits for the page.
+     *
+     * @param  array<array-key, mixed>  $params  of `Runtime.bindingCalled`, with the `frameId` of `FrameManager`
      */
-    private function readReports(): void
+    private function answerCredentials(array $params): void
     {
-        $this->frame->send('Runtime.evaluate', ['expression' => '0']);
+        $script = $this->context->credentials()->answer(Call::string($params, 'payload'));
+        $session = $this->frames->session(Call::string($params, 'frameId'));
+
+        if ($script !== null && $session instanceof Session) {
+            assert($this->connection instanceof CdpConnection);
+            $this->connection->sendWithoutAnswer($session, new Message('Runtime.evaluate', ['expression' => $script, 'contextId' => $params['executionContextId'] ?? null]));
+        }
     }
 
     /** @param  array<array-key, mixed>  $params  of `Runtime.bindingCalled`, with the `frameId` of `FrameManager` */

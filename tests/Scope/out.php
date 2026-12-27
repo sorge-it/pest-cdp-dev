@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\ServiceProvider;
-use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\CdpBrowserInstaller\CommandLine;
 use SorgeIt\CdpBrowserInstaller\Installer;
 use SorgeIt\CdpBrowserInstaller\InstallerException;
@@ -181,22 +180,8 @@ return [
     ],
     [
         'row' => 'Any other call of `Playwright\Client`',
-        'finds' => static function (): array {
-            $found = array_values(array_diff(get_class_methods(Client::class), ['instance', 'execute']));
-
-            foreach (['click', 'clockPauseAt'] as $method) {
-                try {
-                    iterator_to_array(Client::instance()->execute('page@none', $method));
-                    $found[] = $method.' runs';
-                } catch (NotImplementedException) {
-                    continue;
-                } catch (ExpectationFailedException $expectationFailedException) {
-                    $found[] = $method.' fails with: '.$expectationFailedException->getMessage();
-                }
-            }
-
-            return $found;
-        },
+        // A method of the protocol needs a page to call: `ClientTest` calls one of each object.
+        'finds' => static fn (): array => array_values(array_diff(get_class_methods(Client::class), ['instance', 'execute'])),
     ],
     [
         'row' => 'The other methods of `Execution`, and `PlaywrightNotInstalledException`',

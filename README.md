@@ -101,8 +101,8 @@ problem with its report and the test that covers it.
 
 ## Installation
 
-You need PHP 8.4 or later with `ext-fileinfo`, `ext-posix`, `ext-sockets` and `ext-zlib`, macOS
-(tested on arm64) or Linux with glibc (on musl, with the system's Chromium), and
+You need PHP 8.4 or later with `ext-fileinfo`, `ext-openssl`, `ext-posix`, `ext-sockets` and
+`ext-zlib`, macOS (tested on arm64) or Linux with glibc (on musl, with the system's Chromium), and
 [Pest](https://pestphp.com/docs/installation) 4 from 4.4, or Pest 5; see
 [requirements](#requirements) and, before the first run, [security](#security).
 
@@ -473,7 +473,7 @@ The table below decides each behavior it names. This question decides any other:
 | `Configuration::httpServer()` with a server of your own, in a process of its own or in the test process on `sorge-it/http-server`, as [app server](#app-server) says | in |
 | Each method of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()`, as the API locks list them, except those in the row of `prelaunch()` below | in |
 | Each problem of the original in the rule tables of [how it works](#how-it-works) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
-| `Playwright\Client::instance()->execute()`, which a test calls for what the API of the original does not have: `mouseMove`, `mouseDown` and `mouseUp` with the private `$guid` of a `Page`, and `clockInstall` and `clockSetSystemTime` with that of a `Context` and `timeNumber`; also `Execution::instance()->waitForExpectation()` | in |
+| `Playwright\Client::instance()->execute()`, which a test calls for what the API of the original does not have. With the private `$guid` of a `Page`: `mouseMove`, `mouseDown`, `mouseUp`, `mouseClick`, `emulateMedia`, `consoleMessages` and `pageErrors`. With that of a `Context`: `setOffline`, `grantPermissions`, `setGeolocation`, `credentialsInstall`, `credentialsGet`, `newCDPSession`, and `clockInstall` and `clockSetSystemTime` with `timeNumber`. With the `guid` that `newCDPSession` gives: `send` and `detach`. Also `Execution::instance()->waitForExpectation()` | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
 | The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`, with its own environment variables, such as `CDP_BROWSER_PATH` and `CDP_BROWSER_LOCK_TIMEOUT`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
@@ -482,7 +482,7 @@ The table below decides each behavior it names. This question decides any other:
 | A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes a server of your own | out |
 | A server of your own in the test process on amphp, such as one built like the `LaravelHttpServer` of 5.3.0: the package runs no Revolt event loop, so such a server answers no request | out |
 | `BrowserFactory::prelaunch()` and `Artifact::contents()`: both need the id of an object in the Node server. Also `keyDown()` and `keyUp()` of an object other than a page, which fail in the original too. A call fails with PHP's `Call to undefined method`, or for `Artifact` with `Class … not found`, because that class does not exist here. | out |
-| Any other call of `Playwright\Client`: this package has no Node server and no client for its protocol. `execute()` with another method, or with `timeString`, throws a `NotImplementedException` that names this section. For the color scheme, use `inDarkMode()`, `inLightMode()`, `--dark` or `--light`. | out |
+| Any other call of `Playwright\Client`: this package has no Node server and no client for its protocol. `execute()` with another method, or with `timeString`, throws a `NotImplementedException` that names this section. | out |
 | The other methods of `Execution`, and `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that calls one of the methods fails with `Call to undefined method`, a test that loads one of the exceptions with `Class … not found`, and a `catch` of one catches nothing. | out |
 | The option `clientCertificates` of `visit()`: Playwright sends the requests through a TLS proxy of its own in Node. A list with a certificate throws a `NotImplementedException` that names this section; an empty list sends nothing, as in Playwright. | out |
 | The option `recordVideo` of `visit()`: Playwright records each page with ffmpeg. The option throws a `NotImplementedException` that names this section. | out |
@@ -762,8 +762,8 @@ options of `visit()`. Each setting and each option behaves as in 5.3.0, takes Pl
 and fails with Playwright's message, such as
 `cookies[0].sameSite: expected one of (Strict|Lax|None)`, except where [scope](#scope) marks it
 `out` or [differences on purpose](#differences-on-purpose) names it: **`navigate()` after
-`withHost()`**, **Unanswered credentials**, **Paused requests**, **WebAuthn**, **Frame selector
-messages** for `testIdAttributeName`, and **`NAN` and `INF`**.
+`withHost()`**, **Unanswered credentials**, **Paused requests**, **Frame selector messages** for
+`testIdAttributeName`, and **`NAN` and `INF`**.
 
 ### Browser flags
 
@@ -880,13 +880,9 @@ header that is neither the server's own address nor a host of the test, and the 
   `net::ERR_INVALID_AUTH_CREDENTIALS` and holds a `fetch()` for good. Reason: to name the cause of a
   failure, the same with each build.
 - **Paused requests.** With `httpCredentials` or the credentials of `proxy`, each request of the
-  page waits until the test process reads the browser again ([rules for tests](#rules-for-tests));
-  Playwright lets it go on at once in Node. Reason: no Node.
-- **WebAuthn.** The credentials of `storageState` are in a Chrome virtual authenticator, which also
-  answers each frame of the page and checks a request as for a real key: a cross-origin frame needs
-  `allow="publickey-credentials-get"`, and the `rpId` must be the host of the page or a domain above
-  it, not an IP address. Playwright answers with a script in each frame and signs in Node. Reason:
-  no Node, and a simpler build: PHP has no signer without `ext-openssl`, so Chrome signs.
+  page waits until the test process reads the browser again ([rules for tests](#rules-for-tests)).
+  So does a call of `navigator.credentials` that the credentials of `storageState` or of
+  `credentialsInstall` answer. Playwright answers both at once in Node. Reason: no Node.
 - **`navigate()` after `withHost()`.** A path stays on the host of `withHost()`. 5.3.0 sets the host
   only while the page opens, so its `navigate('/settings')` goes to `127.0.0.1` without the cookies
   of the host
@@ -1259,7 +1255,7 @@ known problem of the original.
 | B1 | The browser ends and its user data directory is removed in each way PHP ends: at the end of the run, by an exception, `exit()`, a fatal error, `SIGINT`, `SIGHUP`, `SIGTERM` or `SIGKILL`, also a `SIGINT` or `SIGHUP` to the whole process group, as Ctrl+C sends a `SIGINT` to it. A watchdog outside the group ends it where no shutdown function runs. | Playwright | [Playwright #26980](https://github.com/microsoft/playwright/issues/26980), [Playwright #41013](https://github.com/microsoft/playwright/issues/41013) |
 | B2 | When PHP and its watchdog both end, as after `kill -9` of both or the OOM killer, their user data directory stays. Once the browser has ended too, the lock that PHP, the browser and the watchdog held in it is free, and the next browser start in the same parent directory removes it; a link, a FIFO or a directory of another user is never touched. | Playwright | [Playwright #43618](https://github.com/microsoft/playwright/issues/43618), [Playwright #36682](https://github.com/microsoft/playwright/issues/36682) |
 | B3 | A child of `pcntl_fork()` that ends leaves the browser to the process that started it: only that process closes it. | pest-plugin-browser | [pest-plugin-browser #297](https://github.com/pestphp/pest-plugin-browser/pull/297) |
-| B4 | A browser that does not respond to a call to the browser itself within the timeout ends at once, and the next `visit()` starts a new one. A browser that does not end within 5 s after `Browser.close` is killed. | Playwright | [Playwright #41900](https://github.com/microsoft/playwright/issues/41900), [Playwright #42068](https://github.com/microsoft/playwright/issues/42068), [Playwright #39753](https://github.com/microsoft/playwright/issues/39753) |
+| B4 | A browser that does not respond to a call to the browser itself within the timeout ends at once, and the next `visit()` starts a new one. A call with `Playwright\Client::execute()`, whose timeout the test sets, only fails. A browser that does not end within 5 s after `Browser.close` is killed. | Playwright | [Playwright #41900](https://github.com/microsoft/playwright/issues/41900), [Playwright #42068](https://github.com/microsoft/playwright/issues/42068), [Playwright #39753](https://github.com/microsoft/playwright/issues/39753) |
 | B5 | While its browser runs, a test process runs no process besides the browser, the child processes of the browser and its watchdog (a `php` process); after the run, none stays. No Node server runs, so none can stay after the run, as one does under pest-plugin-browser 4.3.1 and 5.2.0 on Linux where `/bin/sh` is dash; 5.3.0 starts the server with `exec` through the shell (#254), but a `SIGTERM` to the run still leaves it running (Pest #1825). The app server runs in the test process, so it cannot outlive a `SIGTERM`. The text below the table says how the installer, which runs before each browser start, ends with the run. | pest-plugin-browser | [Pest #1754](https://github.com/pestphp/pest/issues/1754), [Pest #2019](https://github.com/pestphp/pest/issues/2019), [pest-plugin-browser #169](https://github.com/pestphp/pest-plugin-browser/pull/169), [pest-plugin-browser #254](https://github.com/pestphp/pest-plugin-browser/pull/254), [pest-plugin-browser #281](https://github.com/pestphp/pest-plugin-browser/pull/281), [pest-plugin-browser #304](https://github.com/pestphp/pest-plugin-browser/pull/304), [pest-plugin-browser #211](https://github.com/pestphp/pest-plugin-browser/pull/211), [Pest #1825](https://github.com/pestphp/pest/issues/1825) |
 | B6 | Browser tests run under `pest --mutate`. A mutant starts its own browser while the browser of the run before the mutants still runs, and no browser removes the user data directory of one that runs. The stream wrapper of Pest Mutate 5.0.2 makes each `flock()` a blocking shared lock, so the package opens the lock file of a user data directory without that wrapper. | pest-plugin-browser | [Pest #2072](https://github.com/pestphp/pest/issues/2072) |
 
@@ -1366,7 +1362,8 @@ says.
 
 ## Requirements
 
-- PHP 8.4 or later, with `ext-fileinfo`, `ext-posix`, `ext-sockets`, `ext-zlib` and `proc_open()`.
+- PHP 8.4 or later, with `ext-fileinfo`, `ext-openssl`, `ext-posix`, `ext-sockets`, `ext-zlib` and
+  `proc_open()`.
 - Pest 4 (4.4 or later) or Pest 5. The package replaces pest-plugin-browser
   `^4.0 || >=5.0 <5.4`. A project that requires pest-plugin-browser 5.4 or later gets a conflict
   from Composer.

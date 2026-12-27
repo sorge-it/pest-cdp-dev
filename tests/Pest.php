@@ -6,6 +6,7 @@ use HeadlessChromium\Communication\Connection;
 use HeadlessChromium\Communication\Socket\SocketInterface;
 use HeadlessChromium\Communication\Socket\WaitForDataInterface;
 use Pest\Browser\Api\PendingAwaitablePage;
+use Pest\Browser\Playwright\Client;
 use Pest\Mutate\Support\StreamWrapper;
 use Pest\Plugins\Snapshot as SnapshotPlugin;
 use Pest\TestSuite;
@@ -19,6 +20,8 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 use SorgeIt\PestPluginBrowserCdp\Support\Screenshot;
@@ -1057,6 +1060,21 @@ function forgeMessages(Connection $connection, Closure $forge): Closure
 
         return $messages;
     });
+}
+
+/**
+ * Runs the method on the page or the context as a test written for pest-plugin-browser does: with
+ * the private `$guid` of the object.
+ *
+ * @param  Page|Context|string  $target  a string is the id itself, such as one of a result
+ * @param  array<string, mixed>  $params
+ * @return mixed the `result` of the answer
+ */
+function execute(Page|Context|string $target, string $method, array $params = []): mixed
+{
+    $guid = is_string($target) ? $target : (fn (): string => $this->guid)->call($target);
+
+    return iterator_to_array(Client::instance()->execute($guid, $method, $params))[0]['result'];
 }
 
 /**

@@ -90,7 +90,8 @@ const TRACE_METHODS = [
     'BrowserContext.newCDPSession', 'BrowserContext.setOffline', 'Page.emulateMedia', 'Page.pageErrors',
     'Page.mouseClick', 'Page.mouseDown', 'Page.mouseMove', 'Page.mouseUp', 'Page.reload', 'Page.screenshot',
     'Page.setViewportSize', 'Tracing.tracingGroup', 'Frame.ariaSnapshot', 'Frame.ariaSnapshotJSON', 'Frame.drop',
-    'Frame.expect', 'Frame.tap', 'Frame.webmcpTools',
+    'Frame.expect', 'Frame.tap', 'Frame.webmcpTools', 'Frame.frameElement', 'ElementHandle.click', 'ElementHandle.setInputFiles',
+    'ElementHandle.selectOption', 'ElementHandle.getProperty', 'ElementHandle.jsonValue', 'JSHandle.getPropertyList',
 ];
 
 /**
@@ -706,6 +707,38 @@ it('records a call of Client::execute() to a frame with its input and its snapsh
         ->and(count($methods))->toBe(8)
         ->and(data_get($params, ['Frame.setInputFiles', 'payloads']))->toBe($redacted)
         ->and(data_get($params, ['Frame.drop', 'payloads']))->toBe($redacted);
+});
+
+it('records a call of Client::execute() to a handle with its input and its snapshots, but not its end, as Playwright does', function (): void {
+    $page = opened(site().'/matchers.html')->page();
+    $frame = $page->frameGuid();
+    [$zone, $file, $many] = array_map(static fn (string $selector): string => elementIn($frame, $selector), ['#zone', '#one', '#many']);
+    $object = handleOf($frame, '({ one: 1 })');
+    $page->context()->tracing()->start('handle calls');
+    execute($zone, 'click');
+    execute($file, 'setInputFiles', ['localPaths' => [__FILE__]]);
+    execute($many, 'selectOption', ['options' => [['value' => 'c']]]);
+    execute($zone, 'getProperty', ['name' => 'id']);
+    execute($zone, 'jsonValue');
+    execute($object, 'getPropertyList');
+    evaluated($object, '(object) => object.one');
+    failure(static fn (): mixed => execute($frame, 'frameElement'));
+    execute($object, 'dispose');
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $phases = [];
+
+    foreach (eventsOf($events, 'before') as $before) {
+        $phases[traceText($before['class'] ?? null).'.'.traceText($before['method'] ?? null)] = array_values(array_map(static fn (array $snapshot): string => $snapshot['phase'], array_filter(snapshotsOf($events), static fn (array $snapshot): bool => $snapshot['callId'] === $before['callId'])));
+    }
+
+    $action = ['before', 'action', 'after'];
+
+    expect(traceFormatErrors($events))->toBe([])
+        ->and($phases)->toBe([
+            'ElementHandle.click' => $action, 'ElementHandle.setInputFiles' => $action, 'ElementHandle.selectOption' => $action,
+            'ElementHandle.getProperty' => [], 'ElementHandle.jsonValue' => [], 'JSHandle.getPropertyList' => [],
+            'JSHandle.evaluateExpression' => ['before', 'after'], 'Frame.frameElement' => [],
+        ]);
 });
 
 it('names the trace in the failure, lists it on the summary of GitHub Actions, and opens the trace viewer without Node', function (): void {

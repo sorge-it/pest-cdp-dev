@@ -93,6 +93,14 @@ final class FrameManager
      */
     private array $worlds = [];
 
+    /**
+     * The name of the last world where the page runs in each frame, by the id of the frame; Chrome
+     * gives a name to one world only, also in another process.
+     *
+     * @var array<string, string>
+     */
+    private array $documents = [];
+
     /** @var array<string, Frame> */
     private array $frames = [];
 
@@ -247,6 +255,17 @@ final class FrameManager
     public function world(string $id): ?int
     {
         return $this->worlds[$id][1] ?? null;
+    }
+
+    /**
+     * The name of the last document of the frame, which no other document of the browser has; null for
+     * the first empty one of the tab.
+     *
+     * @param  string  $id  empty for the main frame
+     */
+    public function document(string $id): ?string
+    {
+        return $this->documents[$id === '' ? $this->mainId : $id] ?? null;
     }
 
     /** Whether the frame runs in a process of its own, with a session of its own. */
@@ -416,6 +435,7 @@ final class FrameManager
 
             if (($data['isDefault'] ?? null) === true && is_string($data['frameId'] ?? null) && is_int($context['id'] ?? null)) {
                 $this->worlds[$data['frameId']] = [$id, $context['id']];
+                $this->documents[$data['frameId']] = Call::string($context, 'uniqueId');
             }
         });
         $session->on('method:Runtime.executionContextDestroyed', function (array $params) use ($id, $target): void {
@@ -429,15 +449,9 @@ final class FrameManager
         });
         // A report of `InitScript` names the frame whose main world called the binding.
         $session->on('method:Runtime.bindingCalled', function (array $params) use ($id): void {
-            $frame = array_search([$id, $params['executionContextId'] ?? null], $this->worlds, true);
+            $frame = $this->frameOfWorld($id, $params['executionContextId'] ?? null);
 
-            // chrome-php sends `Runtime.enable` before this class reads events, so the world of the
-            // first empty document of the tab is not known.
-            if ($frame === false && $id === $this->page->getSession()->getSessionId() && ! isset($this->worlds[$this->mainId])) {
-                $frame = $this->mainId;
-            }
-
-            foreach (is_string($frame) ? $this->listeners['Runtime.bindingCalled'] ?? [] : [] as $listener) {
+            foreach ($frame === null ? [] : $this->listeners['Runtime.bindingCalled'] ?? [] as $listener) {
                 $listener([...$params, 'frameId' => $frame]);
             }
         });
@@ -459,7 +473,11 @@ final class FrameManager
     private function relay(Session $session, array $methods): void
     {
         foreach ($methods as $method) {
-            $session->on('method:'.$method, function (array $params) use ($method): void {
+            $session->on('method:'.$method, function (array $params) use ($session, $method): void {
+                if ($method === 'Runtime.consoleAPICalled') {
+                    $params['frameId'] = $this->frameOfWorld($session->getSessionId(), $params['executionContextId'] ?? null);
+                }
+
                 foreach ($this->listeners[$method] ?? [] as $listener) {
                     $listener($params);
                 }
@@ -467,11 +485,25 @@ final class FrameManager
         }
     }
 
+    /** The frame whose page runs in the world of the session; null for any other world, such as that of a worker. */
+    private function frameOfWorld(string $session, mixed $context): ?string
+    {
+        $frame = array_search([$session, $context], $this->worlds, true);
+
+        // chrome-php sends `Runtime.enable` before this class reads events, so the world of the first
+        // empty document of the tab is not known.
+        return match (true) {
+            is_string($frame) => $frame,
+            $session === $this->page->getSession()->getSessionId() && ! isset($this->worlds[$this->mainId]) => $this->mainId,
+            default => null,
+        };
+    }
+
     /** The frame is gone, and each frame inside it, as `_removeFramesRecursively()` of Playwright. */
     private function remove(string $frame): void
     {
         $this->removeChildren($frame);
-        unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->pending[$frame], $this->worlds[$frame], $this->frames[$frame], $this->numbers[$frame]);
+        unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->pending[$frame], $this->worlds[$frame], $this->documents[$frame], $this->frames[$frame], $this->numbers[$frame]);
     }
 
     private function removeChildren(string $frame): void

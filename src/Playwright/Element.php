@@ -18,22 +18,35 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
  *
  * Public API are the methods that `Element` of pest-plugin-browser 5.3.0 has.
  */
-final readonly class Element
+final class Element implements Handle
 {
     /** The options of `tap()`; `ClickOptions` checks them as the validator of Playwright. */
     private const array TAP = ['force' => true, 'scroll' => true, 'modifiers' => true, 'position' => true, 'timeout' => true, 'trial' => true];
 
     /** The waits and the actions of a locator, on this element. */
-    private Locator $locator;
+    private readonly Locator $locator;
+
+    /** The document of the element; see `Frame::document()`. */
+    private readonly ?string $document;
+
+    /** The object of the element in the other world, once a call needs it. */
+    private ?string $other = null;
+
+    /** The id of the handle, private as in 5.3.0, where a test reads it for `Client::execute()`. */
+    private string $guid {
+        get => $this->page->keepHandle('handle@'.$this->object, fn (): Handle => $this);
+    }
 
     /**
      * @param  Page  $page  with the frame of the element
-     * @param  string  $object  the handle of the element in the isolated world of its frame
+     * @param  string  $object  the id of the element in a world of its frame
      * @param  string  $selector  that found the element, for the messages
+     * @param  bool  $isolated  false for an object of the world where the page runs
      */
-    public function __construct(private Page $page, private string $object, string $selector)
+    public function __construct(private readonly Page $page, private readonly string $object, string $selector = 'JSHandle@node', private readonly bool $isolated = true)
     {
-        $this->locator = new Locator($page, $selector, object: $object);
+        $this->locator = new Locator($page, $selector, element: $this);
+        $this->document = $page->frame()->document();
     }
 
     /**
@@ -51,7 +64,55 @@ final readonly class Element
     /** The id of the handle in the protocol of Playwright. */
     public function guid(): string
     {
-        return 'handle@'.$this->object;
+        return $this->guid;
+    }
+
+    public function page(): Page
+    {
+        return $this->page;
+    }
+
+    /** The locator whose calls go to this element. */
+    public function locator(): Locator
+    {
+        return $this->locator;
+    }
+
+    /** The object of the element in the isolated world, or in the one where the page runs. */
+    public function object(bool $isolated = true): string
+    {
+        $frame = $this->page->frame();
+
+        return $isolated === $this->isolated ? $this->object : $this->other ??= $frame->adopt($this->object, $frame, $isolated);
+    }
+
+    public function argument(Frame $frame, bool $isolated): array
+    {
+        $own = $this->page->frame();
+        $this->assertAlive();
+
+        // As `adoptIfNeeded()` of Playwright: an element goes to each world of its document.
+        return ['objectId' => $frame === $own ? $this->object($isolated) : $frame->adopt($this->object, $own, $isolated)];
+    }
+
+    public function assertAlive(): void
+    {
+        $this->page->frame()->assertDocument($this->document);
+    }
+
+    public function dispose(): void
+    {
+        $this->page->dropHandle('handle@'.$this->object);
+
+        foreach (array_filter([$this->object, $this->other]) as $object) {
+            $this->page->frame()->release($object);
+        }
+    }
+
+    /** As `JSHandle@` with `previewNode()` of Playwright: the tag, the attributes and a short text. */
+    public function preview(): string
+    {
+        return 'JSHandle@'.$this->locator->preview();
     }
 
     /** The text of the element and of each node in it, hidden or not. */

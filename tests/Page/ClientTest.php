@@ -171,7 +171,7 @@ it('gives the messages of the console of a page as Playwright does, also those o
             // Chrome gives no URL for a script that another one added.
             'location' => ['url' => '', 'lineNumber' => 1, 'columnNumber' => 10],
         ])
-        ->and($byType['debug'])->toMatchArray(['text' => '1e+21 0 Infinity undefined true JSHandle@node Symbol(id)'])
+        ->and($byType['debug'])->toMatchArray(['text' => '1e+21 0 Infinity undefined true JSHandle@<body>…</body> Symbol(id)'])
         ->and($args)->toHaveCount(7)->each->toStartWith('handle@')
         ->and(data_get($byType, 'warning.timestamp'))->toBeGreaterThan(1_700_000_000_000)
         ->and($byType['info'])->toMatchArray(['text' => 'from the worker'])

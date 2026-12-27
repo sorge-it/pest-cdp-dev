@@ -460,6 +460,20 @@ final class Context
         return array_find($this->openPages(), static fn (Page $page): bool => $page->guid() === $guid);
     }
 
+    /** The handle of the guid in an open page. */
+    public function handle(string $guid): ?Handle
+    {
+        foreach ($this->openPages() as $page) {
+            $handle = $page->keptHandle($guid);
+
+            if ($handle instanceof Handle) {
+                return $handle;
+            }
+        }
+
+        return null;
+    }
+
     /** The frame of the id in an open page: the page with the calls of a frame in it. */
     public function pageInFrame(string $guid): ?Page
     {

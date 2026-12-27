@@ -8,8 +8,8 @@
 // The selector engines and action checks of Playwright for `Locator`, in an isolated world, or
 // where the page runs for an engine of the context without `contentScript`. The chain lists levels,
 // the outermost first; in each, the first selector with a match counts. `world` keeps the state
-// between calls; where the page runs, it is not a global of the page. An `Element` calls it with
-// an empty chain and itself as `handle`, and a highlight calls it again by its name.
+// between calls; where the page runs, it is not a global of the page. An `Element` is the `handle`:
+// the match of an empty chain, or the scope of any other. A highlight calls it again by its name.
 (async function engine(chain, operation, argument, strict, frameVisible = true, custom = [], isolated = true, world = globalThis, handle = null) {
     // An error of a selector, with the message of Playwright. The locator reports it as a selector
     // that is not valid; any other error of the page fails the script.
@@ -2897,7 +2897,8 @@
 
         for (const [index, option] of [...field.options].entries()) {
             const labelled = (label) => label === option.label || normalize(label) === normalize(option.label);
-            const wanted = ({ valueOrLabel, value, label, index: position }) => (valueOrLabel === undefined || valueOrLabel === option.value || labelled(valueOrLabel))
+            const wanted = ({ element: chosenElement, valueOrLabel, value, label, index: position }) => (chosenElement === undefined || world.__cdpObjects?.[chosenElement] === option)
+                && (valueOrLabel === undefined || valueOrLabel === option.value || labelled(valueOrLabel))
                 && (value === undefined || value === option.value) && (label === undefined || labelled(label)) && (position === undefined || position === index);
 
             if (!remaining.some(wanted)) {
@@ -3176,7 +3177,7 @@
         world, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
         checkedRoles, disabledRoles, expandedRoles, levelRoles, pressedRoles, selectedRoles, ariaChecked, ariaPressed, ariaSelected, ariaExpanded, ariaLevel,
         hiddenForAria, notRendered, contentOf, prohibitsName, textAlternative, flat, accessibleName, accessibleDescription, idRefs, labelledByElements, labelsOf,
-        closestCrossShadow, parseSelector, querySelectorAll, serialize: engine.serialize,
+        closestCrossShadow, parseSelector, querySelectorAll, serialize: engine.serialize, revive: engine.revive,
     });
 
     // These take each match, or none.
@@ -3193,7 +3194,12 @@
             return answer;
         case 'evaluate':
             // An empty chain stands for no element.
-            return { ...answer, value: await globalThis.eval(`(${argument})`)(chain.length === 0 ? [] : elements) };
+            return { ...answer, value: await globalThis.eval(`(${argument})`)(chain.length === 0 ? [] : elements, world.__cdpObjects) };
+    }
+
+    // As `waitForSelector()` of Playwright, a wait inside a handle fails once its element left the page.
+    if (operation === 'first visible' && handle?.isConnected === false) {
+        return { ...answer, error: 'Element is not attached to the DOM' };
     }
 
     // A strict locator with more than one match fails at once, as in Playwright: no action, such
@@ -3209,6 +3215,8 @@
     }
 
     switch (operation) {
+        case 'evaluate until true':
+            return globalThis.eval(`(${argument})`)(element, world.__cdpObjects) ? answer : { ...answer, wait: 'the function gives no value that is true' };
         case 'visible':
             return { ...answer, visible: elements.some(shown) };
         case 'first visible':

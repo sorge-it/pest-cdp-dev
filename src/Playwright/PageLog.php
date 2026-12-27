@@ -18,7 +18,7 @@ use Closure;
  *
  * @internal
  *
- * @phpstan-type Message array{type: string, text: string, args: list<array{preview: string, value: mixed, objectId: ?string}>, location: array{url: string, lineNumber: int, columnNumber: int}, timestamp: float}
+ * @phpstan-type Message array{type: string, text: string, args: list<array{preview: string, value: mixed, handle: ?Handle, objectId: ?string}>, location: array{url: string, lineNumber: int, columnNumber: int}, timestamp: float}
  * @phpstan-type Error array{error: array{message: string, name: string, stack: string}, location: array{url: string, line: int, column: int}}
  */
 final class PageLog
@@ -42,8 +42,12 @@ final class PageLog
     /** @var list<Closure(Error): void> */
     private array $onError = [];
 
-    /** Reads the messages, the errors and the documents of the page from each of its sessions. */
-    public function __construct(FrameManager $frames)
+    /**
+     * Reads the messages, the errors and the documents of the page from each of its sessions.
+     *
+     * @param  Closure(string, array<array-key, mixed>): ?Handle  $handle  makes the handle of a value in the frame of the id, by its `RemoteObject`
+     */
+    public function __construct(FrameManager $frames, private readonly Closure $handle)
     {
         $frames->on('Runtime.consoleAPICalled', $this->console(...));
         $frames->on('Log.entryAdded', $this->entry(...));
@@ -187,11 +191,12 @@ final class PageLog
     /**
      * A call of `console`, as `_onConsoleAPI()`.
      *
-     * @param  array<array-key, mixed>  $params  of `Runtime.consoleAPICalled`
+     * @param  array<array-key, mixed>  $params  of `Runtime.consoleAPICalled`, with the `frameId` of `FrameManager`
      */
     private function console(array $params): void
     {
-        $args = array_map($this->argument(...), array_values(array_filter(is_array($params['args'] ?? null) ? $params['args'] : [], is_array(...))));
+        $frame = self::text($params, 'frameId');
+        $args = array_map(fn (array $argument): array => $this->argument($argument, $frame), array_values(array_filter(is_array($params['args'] ?? null) ? $params['args'] : [], is_array(...))));
 
         $this->message([
             'type' => self::text($params, 'type') ?? 'log',
@@ -280,9 +285,10 @@ final class PageLog
      * if it is a primitive.
      *
      * @param  array<array-key, mixed>  $argument  a `RemoteObject`
-     * @return array{preview: string, value: mixed, objectId: ?string}
+     * @param  string|null  $frame  the id of its frame; null for a worker
+     * @return array{preview: string, value: mixed, handle: ?Handle, objectId: ?string}
      */
-    private function argument(array $argument): array
+    private function argument(array $argument, ?string $frame): array
     {
         $value = $argument['value'] ?? null;
         $preview = is_array($argument['preview'] ?? null);
@@ -305,6 +311,7 @@ final class PageLog
                 default => self::text($argument, 'description') ?? self::text($argument, 'type') ?? '',
             },
             'value' => $value,
+            'handle' => $frame === null ? null : ($this->handle)($frame, $argument),
             'objectId' => self::text($argument, 'objectId'),
         ];
     }

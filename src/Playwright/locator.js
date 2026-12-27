@@ -2433,7 +2433,7 @@
 
     // As `retarget()` of Playwright: for an action or a state, the element around a text node stands
     // for it; null for a node without one, such as the document.
-    const forElement = ['checked', 'drop', 'editable', 'enabled', 'file input', 'files', 'fill', 'input value', 'point', 'screenshot', 'scrollable', 'select', 'select text', 'state', 'target'];
+    const forElement = ['checked', 'drop', 'editable', 'enabled', 'file input', 'files', 'fill', 'first visible', 'input value', 'point', 'screenshot', 'scrollable', 'select', 'select text', 'state', 'target'];
     const element = elements[0]?.nodeType !== Node.ELEMENT_NODE && forElement.includes(operation) ? elements[0]?.parentElement : elements[0];
 
     const frame = () => new Promise((resolve) => world.requestAnimationFrame(resolve));
@@ -3056,9 +3056,9 @@
 
     // As `inputValue()` of Playwright: the value of the field, or of the field of its label.
     const inputValue = () => {
-        const field = retarget();
+        const field = element && retarget();
 
-        return ['INPUT', 'TEXTAREA', 'SELECT'].includes(field.nodeName) ? { value: field.value } : { error: 'Node is not an <input>, <textarea> or <select> element' };
+        return ['INPUT', 'TEXTAREA', 'SELECT'].includes(field?.nodeName) ? { value: field.value } : { error: 'Node is not an <input>, <textarea> or <select> element' };
     };
 
     // As `isChecked()` of each match in turn, as pest-plugin-browser asks them: the first that is
@@ -3218,6 +3218,14 @@
     // As `assertDone()` of Playwright: an action on a handle fails once its element left the page.
     // Such an element is hidden and stable, its text stays readable, and its field takes files.
     const attached = ['blur', 'checked', 'drop', 'editable', 'enabled', 'fill', 'focus', 'point', 'screenshot', 'scrollable', 'select', 'select text', 'state', 'target'];
+
+    if (element === null && operation === 'first visible') {
+        return { ...answer, visible: false };
+    }
+
+    if (element === null && operation === 'input value') {
+        return { ...answer, ...inputValue() };
+    }
 
     if (element === null || (!element.isConnected && attached.includes(operation))) {
         return ['hidden', 'stable'].includes(argument) ? answer : { ...answer, error: 'Element is not attached to the DOM' };

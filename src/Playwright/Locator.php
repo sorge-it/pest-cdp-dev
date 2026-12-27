@@ -1801,10 +1801,12 @@ final class Locator
     {
         // A property is read where the page runs too.
         $inPage = in_array($operation, self::IN_PAGE, true) || (is_array($argument) && ($argument['expression'] ?? null) === 'to.have.property');
-        // The handles of the argument go only to the frame where the operation runs.
+        // The handles of the argument go only to the frame where the operation runs, which the count
+        // without them finds. Only `evaluate` runs without a match too.
         $answer = $this->objects === [] ? null : $this->engine($frame, [$chain, 'count', null, $strict, $visible], objects: []);
+        $isElsewhere = $answer !== null && array_intersect_key($answer, ['enter' => true, 'any' => true, 'jump' => true]) !== [];
 
-        if ($answer === null || array_intersect_key($answer, ['enter' => true, 'any' => true, 'jump' => true]) === []) {
+        if ($answer === null || (! $isElsewhere && $operation !== 'count' && ($answer['count'] > 0 || $operation === 'evaluate'))) {
             $answer = $this->engine($frame, [$chain, $operation, $argument instanceof Closure ? $argument($frame) : $argument, $strict, $visible], $inPage ? false : null);
         }
 

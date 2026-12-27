@@ -25,6 +25,9 @@ final class Element implements Handle
     /** The options of `tap()`; `ClickOptions` checks them as the validator of Playwright. */
     private const array TAP = ['force' => true, 'scroll' => true, 'modifiers' => true, 'position' => true, 'timeout' => true, 'trial' => true];
 
+    /** The function of `askPreview()`. */
+    private static ?string $previewNode = null;
+
     /** The waits and the actions of a locator, on this element. */
     private readonly Locator $locator;
 
@@ -123,7 +126,8 @@ final class Element implements Handle
     /** Asks for the text of `preview()` as the node is now, as `_initializePreview()` of Playwright. */
     public function askPreview(): void
     {
-        $this->page->frame()->callLater($this->object, (string) file_get_contents(__DIR__.'/preview.js'), function (mixed $preview): void {
+        self::$previewNode ??= (string) file_get_contents(__DIR__.'/preview.js');
+        $this->page->frame()->callLater($this->object, self::$previewNode, function (mixed $preview): void {
             $this->preview = is_string($preview) ? $preview : null;
         });
     }

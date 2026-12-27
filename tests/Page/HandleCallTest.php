@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Element;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 
 /** The argument `undefined` of the protocol. */
@@ -184,13 +185,18 @@ it('fails an action on an element that left the page, whose text stays readable'
 it('acts on the element around a text node, and names a node that is none', function (): void {
     $page = opened(site().'/matchers.html')->page();
     $frame = mainFrame($page);
-    $page->evaluate("(() => { document.body.insertAdjacentHTML('afterbegin', '<button id=\"press\" onclick=\"window.pressed = true\">Press</button>'); })()");
+    $page->evaluate("(() => { document.body.insertAdjacentHTML('afterbegin', '<button id=\"press\" onclick=\"window.pressed = true\">Press</button><p id=\"unseen\" style=\"visibility: hidden\">Unseen</p>'); })()");
     $text = handleOf($frame, "document.querySelector('#press').firstChild");
 
     expect(execute($text, 'click'))->toBe([])
         ->and($page->evaluate('window.pressed'))->toBeTrue()
         ->and(called($text, 'isEnabled'))->toBeTrue()
         ->and(called($text, 'textContent'))->toBe('Press')
+        ->and(called($text, 'isVisible'))->toBeTrue()
+        ->and(called(handleOf($frame, "document.querySelector('#unseen').firstChild"), 'isVisible'))->toBeFalse()
+        ->and(called(handleOf($frame, 'document'), 'isVisible'))->toBeFalse()
+        ->and(called(handleOf($frame, 'document'), 'isHidden'))->toBeTrue()
+        ->and(failure(static fn (): mixed => called(handleOf($frame, 'document'), 'inputValue')))->toContain('Node is not an <input>, <textarea> or <select> element')
         ->and(failure(static fn (): mixed => execute($text, 'focus')))->toContain('Node is not an element')
         ->and(failure(static fn (): mixed => execute($text, 'press', ['key' => 'a'])))->toContain('Node is not an element')
         ->and(failure(static fn (): mixed => execute(handleOf($frame, 'document'), 'click')))->toContain('Element is not attached to the DOM');
@@ -209,11 +215,17 @@ it('taps an element also without touch in the options, as only a frame needs it'
 it('gives a value of a frame inside the page to a selector that goes into it', function (): void {
     $page = framesPage()->page();
     [$main, $same] = [mainFrame($page), frameGuid($page, false)];
-    pageInFrame($page, $same)->evaluate("(() => { document.body.insertAdjacentHTML('beforeend', '<select id=\"pick\"><option value=\"a\">A</option><option value=\"b\">B</option></select>'); document.querySelector('#pick').addEventListener('mine', (event) => { window.got = event.type; }); })()");
-    $option = elementIn($same, '#pick option >> nth=1');
+    pageInFrame($page, $same)->evaluate("(() => { document.body.insertAdjacentHTML('beforeend', '<select id=\"pick\"><option value=\"a\">A</option><option value=\"b\">B</option></select>'); document.querySelector('#pick').addEventListener('drop', (event) => { window.got = event.dataTransfer.getData('text/plain'); }); })()");
+    [$first, $option] = [elementIn($same, '#pick option >> nth=0'), elementIn($same, '#pick option >> nth=1')];
+    $transfer = handleOf($same, "(() => { const transfer = new DataTransfer(); transfer.setData('text/plain', 'From a handle'); return transfer; })()");
     $selector = '#same >> internal:control=enter-frame >> #pick';
+    $anywhere = 'internal:control=any-frame >> #pick';
+    execute($main, 'dispatchEvent', ['selector' => $anywhere, 'type' => 'drop', 'eventInit' => ['value' => ['o' => [['k' => 'dataTransfer', 'v' => ['h' => 0]]], 'id' => 1], 'handles' => [['guid' => $transfer]]]]);
+    $page->evaluate("setTimeout(() => document.querySelector('#same').classList.add('ready'), 200)");
 
-    expect(execute($main, 'selectOption', ['selector' => $selector, 'elements' => [['guid' => $option]]]))->toBe(['values' => ['b']])
+    expect(execute($main, 'selectOption', ['selector' => 'iframe.ready >> internal:control=enter-frame >> #pick', 'elements' => [['guid' => $option]]]))->toBe(['values' => ['b']])
+        ->and(execute($main, 'selectOption', ['selector' => $anywhere, 'elements' => [['guid' => $first]]]))->toBe(['values' => ['a']])
+        ->and(pageInFrame($page, $same)->evaluate('window.got'))->toBe('From a handle')
         ->and(called($main, 'evalOnSelectorAll', ['selector' => $selector, 'expression' => '(elements, option) => elements[0].contains(option)', 'arg' => ['value' => ['h' => 0], 'handles' => [['guid' => $option]]]]))->toBe(['b' => true]);
 });
 
@@ -399,10 +411,18 @@ it('names the policy of a page that forbids a script or a style', function (): v
         ->and(execute($frame, 'addStyleTag', ['content' => 'p { margin: 0 }']))->toHaveKey('element');
 });
 
-it('adds a style to a page whose policy only reports it, after an error of the policy before the call', function (): void {
+it('adds a style after an error of the policy before the call', function (): void {
+    $page = opened(site().'/csp.php?inner=1')->page();
+    $page->evaluate("(() => { setTimeout(() => document.body.append(Object.assign(document.createElement('script'), { textContent: '1' })), 50); })()");
+    // No call reads the error before that of the test.
+    usleep(300_000);
+
+    expect(execute(mainFrame($page), 'addStyleTag', ['content' => 'p { margin: 7px }']))->toHaveKey('element');
+});
+
+it('adds a style to a page whose policy only reports it', function (): void {
     $page = opened(site().'/csp.php?inner=1&report=1')->page();
     $frame = mainFrame($page);
-    $page->evaluate("console.error('Refused by the Content Security Policy')");
 
     expect(execute($frame, 'addStyleTag', ['content' => 'p { margin: 7px }']))->toHaveKey('element')
         ->and($page->evaluate("getComputedStyle(document.querySelector('p')).marginTop"))->toBe('7px');
@@ -487,6 +507,22 @@ it('shows an element in the text of a message of the console as Playwright does,
     $page->goto(site().'/second.html');
 
     expect(data_get(execute($page, 'consoleMessages', ['filter' => 'all']), 'messages.2.text'))->toBe('last {a: 1} JSHandle@<h1>Hello</h1>');
+});
+
+it('shows an element of a frame of another site in the text of a message, and one of a page that is gone without its tag', function (): void {
+    $page = framesPage()->page();
+    $cross = frameGuid($page, true);
+    $element = pageInFrame($page, $cross)->keptHandle(elementIn($cross, 'body'));
+    assert($element instanceof Element);
+    pageInFrame($page, $cross)->evaluate("setTimeout(() => console.log(Object.assign(document.createElement('b'), { textContent: 'Cross' })), 0)");
+    $page->wait(0.2);
+
+    expect(data_get(execute($page, 'consoleMessages'), 'messages.0.text'))->toBe('JSHandle@<b>Cross</b>');
+
+    $page->close();
+    $element->askPreview();
+
+    expect($element->preview())->toBe('JSHandle@node');
 });
 
 it('names a method that a value or an element does not have', function (): void {

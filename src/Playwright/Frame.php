@@ -694,12 +694,17 @@ final class Frame
      */
     public function callLater(string $object, string $function, Closure $callback): void
     {
-        $session = $this->session('A call');
-        $connection = $session->getConnection();
-        assert($connection instanceof Connection);
-        $connection->sendWithCallback($session, new Message('Runtime.callFunctionOn', ['objectId' => $object, 'functionDeclaration' => $function, 'returnByValue' => true]), static function (?array $answer) use ($callback): void {
-            $callback(self::at($answer, 'result', 'value'));
-        });
+        try {
+            $session = $this->session('A call');
+            $connection = $session->getConnection();
+            assert($connection instanceof Connection);
+            $connection->sendWithCallback($session, new Message('Runtime.callFunctionOn', ['objectId' => $object, 'functionDeclaration' => $function, 'returnByValue' => true]), static function (?array $answer) use ($callback): void {
+                $callback(self::at($answer, 'result', 'value'));
+            });
+        } catch (CommunicationException|GoneException|TargetDestroyed) {
+            // The listener reads the last events of a page or a browser that has gone.
+            $callback(null);
+        }
     }
 
     /**

@@ -192,8 +192,11 @@ final class Client
     private function messages(Page $page, bool $all): array
     {
         $log = $this->log($page);
-        // The first read can bring a message whose element is asked for its text only then.
-        $page->readReports();
+
+        // Each frame answers after its messages, and once more after the text of an element in them.
+        for ($round = 0; $round < 2; $round++) {
+            Frame::callEach($page->frames()->all(), '() => 0', [], false);
+        }
 
         return array_map($this->message(...), $log->messages($all));
     }

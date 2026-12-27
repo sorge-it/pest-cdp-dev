@@ -55,7 +55,10 @@ it('runs the actions of Playwright in a frame of the page and in one of another 
         execute($guid, 'click', ['selector' => '#button', 'modifiers' => ['Shift']]),
         execute($guid, 'dblclick', ['selector' => '#button']),
         execute($guid, 'hover', ['selector' => '#source', 'position' => ['x' => 3, 'y' => 3]]),
-        $inside->evaluate('[...document.querySelectorAll("#button:hover, #source:hover")].map((element) => element.id).filter((id) => id !== "source")'),
+    ];
+    $hovered = $inside->evaluate('document.querySelectorAll("#source:hover").length');
+    $results = [
+        ...$results,
         execute($guid, 'fill', ['selector' => '#field', 'value' => 'a']),
         execute($guid, 'type', ['selector' => '#field', 'text' => 'b']),
         execute($guid, 'press', ['selector' => '#field', 'key' => 'c']),
@@ -63,12 +66,55 @@ it('runs the actions of Playwright in a frame of the page and in one of another 
     ];
 
     expect($results)->each->toBe([])
+        ->and($hovered)->toBe(1)
         ->and($inside->evaluate('window.events'))->toBe(['click true', 'click false', 'click false', 'keydown b', 'keydown c', 'drop drag'])
         ->and(called($guid, 'inputValue', ['selector' => '#field']))->toBe('abc')
         ->and(called($guid, 'queryCount', ['selector' => 'iframe']))->toBe(1)
         ->and(called($guid, 'getAttribute', ['selector' => '#name', 'name' => 'data-name']))->toBe($otherSite ? 'cross' : 'same')
         ->and(called($guid, 'textContent', ['selector' => '#button']))->toBe('Press')
         ->and(called($guid, 'title'))->toBe('Frame');
+})->with(['same site' => false, 'another site' => true]);
+
+it('sets the fields of a document that it writes into a frame of the page and into one of another site', function (bool $otherSite): void {
+    Chromium::addArguments('--site-per-process');
+    $page = opened(site().'/frames.html', ['deviceScaleFactor' => 1, 'hasTouch' => true])->page();
+    $guid = frameGuid($page, $otherSite);
+    $inside = pageInFrame($page, $guid);
+    $results = [execute($guid, 'setContent', ['html' => <<<'HTML'
+        <input type="checkbox" id="box"><select id="choice"><option>a</option><option>b</option></select>
+        <input id="field"><input type="file" id="file"><div id="zone">Zone</div>
+        HTML])];
+    $inside->evaluate(<<<'JS'
+        () => {
+            window.events = [];
+            document.querySelector('#field').addEventListener('blur', () => window.events.push('blur'));
+            const zone = document.querySelector('#zone');
+            zone.addEventListener('touchstart', () => window.events.push('touch'));
+            zone.addEventListener('dragover', (event) => event.preventDefault());
+            zone.addEventListener('drop', (event) => window.events.push(event.dataTransfer.getData('text/plain')));
+        }
+        JS);
+    // Chrome sends the input into a frame of another site only once it has drawn the frame.
+    $page->picture(false);
+    $active = static fn (): mixed => $inside->evaluate('document.activeElement.id');
+    $checked = static fn (): mixed => called($guid, 'isChecked', ['selector' => '#box']);
+    $results[] = execute($guid, 'check', ['selector' => '#box']);
+    $states = [$checked()];
+    $results[] = execute($guid, 'uncheck', ['selector' => '#box']);
+    $states[] = $checked();
+    $results[] = execute($guid, 'focus', ['selector' => '#field']);
+    $states[] = $active();
+    $results[] = execute($guid, 'blur', ['selector' => '#field']);
+    $states[] = $active();
+    $results[] = execute($guid, 'tap', ['selector' => '#zone']);
+    $results[] = execute($guid, 'drop', ['selector' => '#zone', 'data' => [['mimeType' => 'text/plain', 'value' => 'Text']]]);
+    $results[] = execute($guid, 'setInputFiles', ['selector' => '#file', 'payloads' => [['name' => 'a.txt', 'buffer' => base64_encode('A')]]]);
+
+    expect($results)->each->toBe([])
+        ->and($states)->toBe([true, false, 'field', ''])
+        ->and($inside->evaluate('window.events'))->toBe(['blur', 'touch', 'Text'])
+        ->and(filesIn($inside, '#file'))->toBe([['a.txt', 'text/plain', 'A']])
+        ->and(execute($guid, 'selectOption', ['selector' => '#choice', 'options' => [['valueOrLabel' => 'b']]]))->toBe(['values' => ['b']]);
 })->with(['same site' => false, 'another site' => true]);
 
 it('runs an action with the options of the call', function (): void {

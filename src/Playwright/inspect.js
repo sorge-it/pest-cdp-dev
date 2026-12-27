@@ -536,9 +536,9 @@
     };
 
     // As `WebMCPScript` of Playwright, for Chromium. `getTools()` has the tools of the frames of the
-    // same origin in the document, too.
+    // same origin in the document, too. Chrome before 160 names the window of a tool `window`.
     const modelContext = document.modelContext;
-    const registeredTools = async () => ((await modelContext?.getTools()) ?? []).filter((tool) => tool.window === window);
+    const registeredTools = async () => ((await modelContext?.getTools()) ?? []).filter((tool) => (tool.source ?? tool.window) === window);
     const parsed = (text, fallback) => {
         try {
             return JSON.parse(text);

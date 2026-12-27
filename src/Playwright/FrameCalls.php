@@ -383,7 +383,6 @@ final readonly class FrameCalls
         return new Locator($this->page, $this->required('selector'), $this->strict());
     }
 
-    /** The locator of a method that has no parameter `strict`. */
     private function locatorWithoutStrict(): Locator
     {
         return new Locator($this->page, $this->required('selector'), $this->strictSelectors());

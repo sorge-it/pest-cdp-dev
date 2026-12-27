@@ -87,7 +87,7 @@ final readonly class FileUpload
         $mimeType = Validator::optional($payload, 'mimeType', $path, Validator::string(...)) ?? '';
         $buffer = Validator::required($payload, 'buffer', $path, 'base64-encoded buffer', Validator::binary(...));
 
-        return ['name' => $name, 'mimeType' => $mimeType === '' ? MimeType::ofName($name) : $mimeType, 'buffer' => $buffer];
+        return ['name' => $name, 'mimeType' => $mimeType === '' ? MimeType::getType($name) : $mimeType, 'buffer' => $buffer];
     }
 
     /** @return Payload */
@@ -99,6 +99,6 @@ final readonly class FileUpload
             throw new BrowserException(sprintf("ENOENT: no such file or directory, open '%s'", $path));
         }
 
-        return ['name' => basename($path), 'mimeType' => MimeType::ofName(basename($path)), 'buffer' => base64_encode($contents), 'lastModifiedMs' => (float) filemtime($path) * 1_000];
+        return ['name' => basename($path), 'mimeType' => MimeType::getType(basename($path)), 'buffer' => base64_encode($contents), 'lastModifiedMs' => (float) filemtime($path) * 1_000];
     }
 }

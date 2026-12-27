@@ -5,7 +5,7 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2023 Robert Kieffer
 // SPDX-FileCopyrightText: 2026 Stefan Sorge
 // SPDX-License-Identifier: MIT
-// Changed: ported from JavaScript to PHP; see THIRD-PARTY-NOTICES.md.
+// Changed: translated from TypeScript; see THIRD-PARTY-NOTICES.md.
 
 namespace SorgeIt\PestPluginBrowserCdp\Support;
 
@@ -1001,8 +1001,8 @@ final class MimeType
         'x-conference/x-cooltalk' => ['ice'],
     ];
 
-    /** As Playwright, `application/octet-stream` for an unknown extension; a name without a dot is one. */
-    public static function ofName(string $name): string
+    /** As Playwright, `application/octet-stream` for an unknown extension; a name without a dot counts as the extension. */
+    public static function getType(string $name): string
     {
         $extension = strtolower(substr((string) strrchr('.'.$name, '.'), 1));
 

@@ -158,7 +158,7 @@ it('waits the time of slowMo after each action that Playwright slows down, set b
         ->and($failed)->toBeGreaterThanOrEqual(300 + $slow)
         ->and($slowFailure)->toBe($plainFailure)
         ->and($plainFailure)->toContain('#nothing')
-        ->and($each)->toHaveCount(17)
+        ->and($each)->toHaveCount(20)
         ->and(array_filter($each, static fn (float $ms): bool => $ms < $short))->toBe([])
         ->and($closed)->toBe(['nothing', false])
         ->and(array_slice($ended, 0, 2))->toBe(['RuntimeException: The action failed.', 'nothing'])

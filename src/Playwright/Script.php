@@ -58,6 +58,16 @@ final readonly class Script
      */
     public static function value(mixed $serialized, string $url): mixed
     {
+        return JavaScriptSerializer::parse(self::decode($serialized, $url));
+    }
+
+    /**
+     * The `SerializedValue` that `SERIALIZE` gave.
+     *
+     * @param  string  $url  of the frame, for the messages
+     */
+    public static function decode(mixed $serialized, string $url): mixed
+    {
         // The value comes as JSON in a string, where its objects cost what the answer did not.
         $why = is_string($serialized) ? Memory::unfit($serialized) : null;
 
@@ -66,11 +76,9 @@ final readonly class Script
         }
 
         try {
-            $value = is_string($serialized) ? json_decode(Json::wellFormed($serialized), true, 100_000, JSON_THROW_ON_ERROR) : null;
+            return is_string($serialized) ? json_decode(Json::wellFormed($serialized), true, 100_000, JSON_THROW_ON_ERROR) : null;
         } catch (JsonException $jsonException) {
             throw new BrowserException(sprintf('The value of the script on %s is not valid JSON: %s', $url, $jsonException->getMessage()), previous: $jsonException);
         }
-
-        return JavaScriptSerializer::parse($value);
     }
 }

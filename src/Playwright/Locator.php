@@ -1061,9 +1061,7 @@ final class Locator
      */
     public function callWebMcpTool(string $name, array $input): mixed
     {
-        $result = $this->engine($this->page->frame(), [[], 'webmcp call', ['name' => $name, 'input' => $input], false, true], true)['value'] ?? null;
-
-        return json_decode(is_string($result) ? $result : 'null', true);
+        return Script::decode($this->engine($this->page->frame(), [[], 'webmcp call', ['name' => $name, 'input' => $input], false, true], true)['value'] ?? null, $this->page->url());
     }
 
     /**

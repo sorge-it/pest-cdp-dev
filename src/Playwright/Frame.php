@@ -250,6 +250,18 @@ final class Frame
         return $this->url;
     }
 
+    /** The frame whose document holds the `iframe` of this one; null for the main frame. */
+    public function parent(): ?self
+    {
+        return $this->parent;
+    }
+
+    /** The number that a reference of an ARIA snapshot names the frame by; see `FrameManager::numbered()`. */
+    public function number(): int
+    {
+        return $this->id === null ? 0 : $this->frames->number($this->id);
+    }
+
     /**
      * Forgets the isolated world, or only the one of the id: its context is gone, or the frame runs
      * in another session, where the id may name another context.
@@ -305,10 +317,14 @@ final class Frame
         });
     }
 
-    /** Writes the HTML as the document of the frame and waits for its `load`; the URL stays. */
-    public function setContent(string $html): void
+    /**
+     * Writes the HTML as the document of the frame and waits for its load state; the URL stays.
+     *
+     * @param  string  $waitUntil  a load state of Playwright, or `commit`, which waits for nothing
+     */
+    public function setContent(string $html, string $waitUntil = 'load'): void
     {
-        $this->navigation('The event `load` after setContent()', 'load', Defaults::callTimeout(), function () use ($html): false {
+        $this->navigation(sprintf('The event `%s` after setContent()', $waitUntil), self::LOAD_STATES[$waitUntil] ?? null, Defaults::callTimeout(), function () use ($html): false {
             $this->call(self::SET_CONTENT, [$html]);
 
             // `document.open()` sends the lifecycle event `init`, as a new document does.
@@ -640,6 +656,43 @@ final class Frame
 
             return Call::string(is_array($object) ? $object : [], 'objectId');
         }, $elements);
+    }
+
+    /**
+     * Gives the field that the last call of the engine in this frame kept the files of the paths, as
+     * `DOM.setFileInputFiles` in Playwright. The browser reads a directory after the call, so its
+     * `input` ends the wait.
+     *
+     * @param  list<string>  $paths
+     * @param  string|null  $function  the function of `call()` where the page runs that kept it, or null for the isolated world
+     */
+    public function setFiles(array $paths, bool $directory, ?string $function = null): void
+    {
+        [$handle] = $this->ownerHandles(1, $function);
+        $field = Call::string(is_array($handle['result'] ?? null) ? $handle['result'] : [], 'objectId');
+
+        try {
+            $input = $directory ? $this->sendFor($field, 'Runtime.callFunctionOn', [
+                'functionDeclaration' => 'function () { return { done: new Promise((resolve) => this.addEventListener("input", () => resolve(), { once: true })) }; }',
+                'objectGroup' => self::HANDLES,
+            ]) : null;
+            $this->sendFor($field, 'DOM.setFileInputFiles', ['files' => $paths]);
+            $done = self::at($input, 'result', 'objectId');
+
+            if (is_string($done)) {
+                try {
+                    $this->callOn($done, 'function () { return this.done; }');
+                } catch (BrowserException|GoneException) {
+                    // As Playwright: the field has the files when its event ends the document.
+                }
+            }
+        } finally {
+            try {
+                $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);
+            } catch (BrowserException|GoneException) {
+                // The event removed the frame, and the handles with it.
+            }
+        }
     }
 
     /**

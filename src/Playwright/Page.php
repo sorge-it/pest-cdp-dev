@@ -50,14 +50,25 @@ use UnexpectedValueException;
  */
 final class Page
 {
-    /** The HTML of Playwright's `page.content()`: the doctype and the document element. */
+    /**
+     * As `documentContent()` of Playwright: the doctype and the document element, with each open
+     * shadow root in it as a declarative one if asked.
+     */
     private const string CONTENT = <<<'JS'
-        (() => {
-            let html = '';
-            if (document.doctype) html = new XMLSerializer().serializeToString(document.doctype);
-            if (document.documentElement) html += document.documentElement.outerHTML;
-            return html;
-        })()
+        (includeShadow) => {
+            const doctype = document.doctype ? new XMLSerializer().serializeToString(document.doctype) : '';
+            const root = document.documentElement;
+
+            if (!root || !includeShadow) {
+                return doctype + (root ? root.outerHTML : '');
+            }
+
+            const roots = (node) => [...node.querySelectorAll('*')].filter((element) => element.shadowRoot).flatMap((element) => [element.shadowRoot, ...roots(element.shadowRoot)]);
+            const empty = root.cloneNode(false).outerHTML;
+            const end = empty.lastIndexOf('</');
+
+            return doctype + empty.slice(0, end) + root.getHTML({ shadowRoots: roots(document) }) + empty.slice(end);
+        }
         JS;
 
     /**
@@ -186,6 +197,11 @@ final class Page
 
     /** Kept, as a trace still names the page after its end. */
     private readonly string $guid;
+
+    /** The id of the frame, private as in 5.3.0, where a test reads it for `Client::execute()`. */
+    private string $frameGuid {
+        get => 'frame@'.$this->frame->id();
+    }
 
     private readonly PageLog $pageLog;
 
@@ -724,17 +740,22 @@ final class Page
         return $this;
     }
 
-    public function content(): string
+    /** @param  bool  $includeShadow  whether the HTML has the open shadow roots too */
+    public function content(bool $includeShadow = false): string
     {
-        $content = $this->trace('Frame', 'content', [], fn (): mixed => $this->frame->evaluateRaw(self::CONTENT, isolated: true));
+        $content = $this->trace('Frame', 'content', [], fn (): mixed => $this->frame->call(self::CONTENT, [$includeShadow]));
 
         return is_string($content) ? $content : '';
     }
 
-    /** Replaces the document of the frame by the HTML and waits for its `load`. */
-    public function setContent(string $html): self
+    /**
+     * Replaces the document of the frame by the HTML and waits for its load state.
+     *
+     * @param  string  $waitUntil  a load state of Playwright, or `commit`, which waits for nothing
+     */
+    public function setContent(string $html, string $waitUntil = 'load'): self
     {
-        $this->trace('Frame', 'setContent', ['html' => $html], fn () => $this->frame->setContent($html));
+        $this->trace('Frame', 'setContent', ['html' => $html], fn () => $this->frame->setContent($html, $waitUntil));
 
         return $this;
     }
@@ -1028,6 +1049,12 @@ final class Page
     public function guid(): string
     {
         return $this->guid;
+    }
+
+    /** The id of the frame that the calls go to, as the guid of a frame of Playwright. */
+    public function frameGuid(): string
+    {
+        return $this->frameGuid;
     }
 
     /**

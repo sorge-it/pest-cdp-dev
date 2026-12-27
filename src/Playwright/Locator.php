@@ -29,7 +29,8 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  *
  * Public API are the methods that `Locator` of pest-plugin-browser 5.3.0 has.
  *
- * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, editable?: mixed, focused?: mixed, done?: mixed, invalid?: mixed, out?: mixed, failed?: mixed, enter?: mixed, any?: mixed}
+ * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, editable?: mixed, focused?: mixed, done?: mixed, invalid?: mixed, out?: mixed, failed?: mixed, enter?: mixed, any?: mixed, jump?: mixed, refused?: mixed, frames?: mixed, matches?: mixed, received?: mixed}
+ * @phpstan-type Matcher array{expression: string, expressionArg?: mixed, pseudo?: ?string, expectedText?: ?list<array<string, mixed>>, expectedNumber?: ?float, expectedValue?: array<string, mixed>, useInnerText?: ?bool}
  */
 final class Locator
 {
@@ -46,9 +47,16 @@ final class Locator
         })()
         JS;
 
-    private static ?string $engine = null;
+    /** The operations of `inspect.js`, which the engine gets for them only. */
+    private const array INSPECT = ['aria snapshot', 'aria yaml', 'expect', 'selector', 'webmcp call', 'webmcp tools'];
 
-    private static ?string $mainWorldEngine = null;
+    /**
+     * The functions of the engine by their world and with `inspect.js` or not, made once for the
+     * process.
+     *
+     * @var array<array-key, string>
+     */
+    private static array $sources = [];
 
     /**
      * The chains, with the selector engines of the context, that need the world where the page
@@ -72,6 +80,9 @@ final class Locator
      * without `contentScript` runs where the page runs, as in Playwright.
      */
     private bool $isolated = true;
+
+    /** The function that gave the last answer. */
+    private string $source = '';
 
     /**
      * @param  string  $selector  a selector of Playwright, with its engines and `>>`
@@ -258,7 +269,7 @@ final class Locator
     /** The guid of the frame that this locator searches in. */
     public function page(): string
     {
-        return 'frame@'.$this->page->frame()->id();
+        return $this->page->frameGuid();
     }
 
     public function count(): int
@@ -331,28 +342,52 @@ final class Locator
         $strict = Validator::optional($options, 'strict', '', Validator::boolean(...));
         $state = Validator::optional($options, 'state', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['attached', 'detached', 'visible', 'hidden'])) ?? 'visible';
         $locator = $this->with($selector, $strict);
-        $what = sprintf('The state `%s` of', $state);
 
-        $locator->read('waitForSelector', ['state' => $state], fn () => $locator->within(Validator::timeout($options), $what, fn () => $locator->until($what, function () use ($locator, $state): bool {
-            $answer = $locator->attempt('first visible');
+        $locator->read('waitForSelector', ['state' => $state], fn (): mixed => $locator->within(Validator::timeout($options), sprintf('The state `%s` of', $state), fn (): ?Element => $locator->waitForElement($state)));
+    }
+
+    /**
+     * Waits for the state as `waitFor()`, without an action of the trace, and gives the element that
+     * ended the wait.
+     *
+     * @return Element|null null for a state without a visible or attached element
+     */
+    public function waitForElement(string $state): ?Element
+    {
+        $element = null;
+
+        $this->until(sprintf('The state `%s` of', $state), function () use ($state, &$element): bool {
+            $answer = $this->attempt('first visible');
 
             if ($answer === null) {
                 return false;
             }
 
-            if (! $locator->matched($answer['count'])) {
+            if (! $this->matched($answer['count'])) {
                 return in_array($state, ['detached', 'hidden'], true);
             }
 
             $visible = ($answer['visible'] ?? false) === true;
-            $locator->reason = match ($state) {
+            $this->reason = match ($state) {
                 'detached' => 'the element is attached',
                 'hidden' => 'the element is visible',
                 default => 'the element is not visible',
             };
 
-            return $state === 'attached' || ($state !== 'detached' && $visible === ($state === 'visible'));
-        }, null)));
+            if ($state === 'attached' || ($state === 'visible' && $visible)) {
+                try {
+                    $element = $this->handles(1)[0];
+                } catch (BrowserException|GoneException $exception) {
+                    if ($exception instanceof BrowserException) {
+                        $this->left($exception);
+                    }
+                }
+            }
+
+            return $element instanceof Element || ($state === 'hidden' && ! $visible);
+        }, null);
+
+        return $element;
     }
 
     /**
@@ -680,39 +715,65 @@ final class Locator
 
     /**
      * As `locator.selectOption()` of Playwright with each value as a value or a label, as
-     * pest-plugin-browser gives it: once the element is visible and its field an enabled select,
-     * the options are selected, then the select gets `input` and `change`.
+     * pest-plugin-browser gives it.
      *
      * @param  array<int, string|int>|string|int  $value
      */
     public function selectOption(array|string|int $value): void
     {
-        $values = array_map(static fn (string|int $each): string => (string) $each, is_array($value) ? array_values($value) : [$value]);
+        $this->select(array_map(static fn (string|int $each): array => ['valueOrLabel' => (string) $each], is_array($value) ? array_values($value) : [$value]));
+    }
 
-        $this->page->action('Frame', 'selectOption', $this->params(['options' => array_map(static fn (string $each): array => ['valueOrLabel' => $each], $values)]), function () use ($values): array {
+    /**
+     * As `Frame.selectOption` of Playwright: once the element is visible and its field an enabled
+     * select, the options are selected, then the select gets `input` and `change`. An option must
+     * match each key of a choice.
+     *
+     * @param  list<array{valueOrLabel?: string, value?: string, label?: string, index?: int}>  $options
+     * @param  bool  $force  skips the checks
+     * @return list<string> the values of the selected options
+     */
+    public function select(array $options, bool $force = false): array
+    {
+        return $this->page->action('Frame', 'selectOption', $this->params(['options' => $options]), function () use ($options, $force): array {
             $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
             $waited = $this->input('The select of', $deadline);
+            $values = $this->act('The select of', 'select', ['options' => $options, 'force' => $force], deadline: $deadline, log: ! $waited)['value'] ?? null;
 
-            return $this->act('The select of', 'select', $values, deadline: $deadline, log: ! $waited);
+            return array_values(array_filter(is_array($values) ? $values : [], is_string(...)));
         });
     }
 
-    /** As `locator.check()` of Playwright: clicks a checkbox or a radio that is not checked. */
-    public function check(): void
+    /**
+     * As `locator.check()` of Playwright: clicks a checkbox or a radio that is not checked.
+     *
+     * @param  array<string, mixed>|null  $options
+     */
+    public function check(?array $options = null): void
     {
-        $this->page->action('Frame', 'check', $this->params(), fn () => $this->setChecked('The check of', true));
+        $this->setCheckedAs('check', 'The check of', true, $options);
     }
 
-    /** As `locator.uncheck()` of Playwright: clicks a checkbox that is checked. */
-    public function uncheck(): void
+    /**
+     * As `locator.uncheck()` of Playwright: clicks a checkbox that is checked.
+     *
+     * @param  array<string, mixed>|null  $options
+     */
+    public function uncheck(?array $options = null): void
     {
-        $this->page->action('Frame', 'uncheck', $this->params(), fn () => $this->setChecked('The uncheck of', false));
+        $this->setCheckedAs('uncheck', 'The uncheck of', false, $options);
     }
 
     /** As `locator.focus()` of Playwright, once the element is in the page. */
     public function focus(): void
     {
         $this->page->action('Frame', 'focus', $this->params(), fn (): array => $this->act('The focus of', 'focus', true));
+    }
+
+    /** As `locator.blur()` of Playwright, once the element is in the page. */
+    public function blur(): void
+    {
+        $this->page->action('Frame', 'blur', $this->params(), fn (): array => $this->act('The blur of', 'blur'));
     }
 
     /**
@@ -767,12 +828,54 @@ final class Locator
             'buffer' => base64_encode($contents),
         ]];
 
-        // The wait checks the field without the file, so the file goes to the page once.
-        $this->page->action('Frame', 'setInputFiles', $this->params(['payloads' => [['name' => basename($path), 'mimeType' => $payloads[0]['mimeType'], 'buffer' => '<Buffer>']]]), function () use ($payloads): void {
-            $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
-            $this->act('The upload into', 'file input', deadline: $deadline);
-            $this->page->input('Frame');
-            $this->act('The upload into', 'files', $payloads, deadline: $deadline, log: false);
+        $this->page->action('Frame', 'setInputFiles', $this->params(['payloads' => [['name' => basename($path), 'mimeType' => $payloads[0]['mimeType'], 'buffer' => '<Buffer>']]]), fn () => $this->upload($payloads));
+    }
+
+    /**
+     * Gives the field of the element the files, once the element is in the page. The wait checks
+     * the field without the files, so they go to the page once.
+     *
+     * @param  list<array{name: string, mimeType: string, buffer: string}>  $payloads  with the bytes in base64
+     */
+    public function upload(array $payloads): void
+    {
+        $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
+        $this->act('The upload into', 'file input', ['multiple' => count($payloads) > 1], deadline: $deadline);
+        $this->page->input('Frame');
+        $this->act('The upload into', 'files', $payloads, deadline: $deadline, log: false);
+    }
+
+    /**
+     * As `upload()`, but the browser reads the files, as `setInputFilePaths()` of Playwright.
+     *
+     * @param  list<string>  $paths  absolute; the one directory with `$directory`
+     */
+    public function uploadPaths(array $paths, bool $directory): void
+    {
+        $this->act('The upload into', 'file input', ['multiple' => count($paths) > 1, 'directory' => $directory]);
+        $this->page->input('Frame');
+
+        foreach ($paths as $path) {
+            if (! file_exists($path)) {
+                throw new BrowserException(sprintf("ENOENT: no such file or directory, access '%s'", $path));
+            }
+        }
+
+        $this->frame()->setFiles($paths, $directory, $this->inPage());
+    }
+
+    /**
+     * As `locator.drop()` of Playwright: once the element is visible, stable and in front at the
+     * point, it gets the events of a drag from outside the page, with the files and the data.
+     *
+     * @param  list<array{name: string, mimeType: string, buffer: string, lastModifiedMs?: float}>  $payloads  with the bytes in base64
+     * @param  list<array{mimeType: string, value: string}>  $data
+     * @param  array{x: float, y: float}|null  $position
+     */
+    public function drop(array $payloads, array $data, ?array $position = null): void
+    {
+        $this->pointAt('The drop onto', ['action' => 'drop', 'position' => $position], function (float $x, float $y) use ($payloads, $data): void {
+            $this->act('The drop onto', 'drop', ['payloads' => $payloads, 'data' => $data, 'x' => $x, 'y' => $y], log: false);
         });
     }
 
@@ -858,10 +961,146 @@ final class Locator
      * Shows a box over each element with the selector under it, as `locator.highlight()` of
      * Playwright, until a picture with masks. It ends with the document: Playwright draws it again
      * each second, also in the next document and in a frame that comes later.
+     *
+     * @param  string  $style  CSS for each box
      */
-    public function highlight(): void
+    public function highlight(string $style = ''): void
     {
-        $this->query('highlight', sprintf("locator('%s')", $this->name()), strict: false);
+        $this->query('highlight', ['label' => sprintf("locator('%s')", $this->name()), 'style' => $style], strict: false);
+    }
+
+    /** Ends the highlight of this locator. */
+    public function hideHighlight(): void
+    {
+        $this->query('hide highlight', strict: false);
+    }
+
+    /**
+     * Whether the element can be edited, as `isEditable()` of Playwright: an element that takes no
+     * text fails, which `isEditable()` of pest-plugin-browser gives as false.
+     */
+    public function canBeEdited(): bool
+    {
+        $what = 'Reading the editable state of';
+        $answer = $this->act($what, 'editable');
+
+        return is_string($answer['refused'] ?? null) ? throw $this->failed($what, $answer['refused']) : ($answer['editable'] ?? null) === true;
+    }
+
+    /** Touches the element with the checks of `click()`, once it is in the page. */
+    public function touch(ClickOptions $tap): void
+    {
+        $this->pointAt('The tap on', ['action' => 'tap', ...$tap->point()], function (float $x, float $y) use ($tap): void {
+            $this->page->keyboard()->withModifiers($tap->modifiers, function () use ($x, $y): void {
+                $modifiers = $this->page->keyboard()->mask();
+                $this->page->sendAll([
+                    ['Input.dispatchTouchEvent', ['type' => 'touchStart', 'modifiers' => $modifiers, 'touchPoints' => [['x' => $x, 'y' => $y]]]],
+                    ['Input.dispatchTouchEvent', ['type' => 'touchEnd', 'modifiers' => $modifiers, 'touchPoints' => []]],
+                ]);
+            });
+        });
+    }
+
+    /**
+     * The ARIA snapshot of the first element, for `AriaSnapshot`.
+     *
+     * @param  array{mode: string, depth: ?int, boxes: bool}  $options
+     * @param  bool  $wait  whether to wait for an element
+     * @return array{list<mixed>, list<array{string, int}>} the nodes, and the reference and the depth of each `iframe` among them
+     */
+    public function ariaSnapshot(array $options, bool $wait): array
+    {
+        $answer = null;
+
+        $this->until('The ARIA snapshot of', function () use ($options, $wait, &$answer): bool {
+            $answer = $this->attempt('aria snapshot', static fn (Frame $frame): array => [...$options, 'prefix' => $frame->number() === 0 ? '' : 'f'.$frame->number()]);
+
+            if ($answer !== null && $answer['count'] === 0 && ! $wait) {
+                throw new BrowserException(sprintf('Selector "%s" does not match any element', $this->name()));
+            }
+
+            return $answer !== null && $this->matched($answer['count']);
+        }, null);
+
+        /** @var list<mixed> $nodes */
+        $nodes = $answer['value'] ?? [];
+        /** @var list<array{string, int}> $frames */
+        $frames = $answer['frames'] ?? [];
+
+        return [$nodes, $frames];
+    }
+
+    /**
+     * The nodes of `ariaSnapshot()` as YAML.
+     *
+     * @param  list<mixed>  $nodes
+     */
+    public function ariaYaml(array $nodes): string
+    {
+        $yaml = $this->engine($this->page->frame(), [[], 'aria yaml', $nodes, false, true], true)['value'] ?? null;
+
+        return is_string($yaml) ? $yaml : '';
+    }
+
+    /**
+     * The tools that the document registered for WebMCP, as `Frame.webmcpTools` of Playwright.
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    public function webMcpTools(): array
+    {
+        $tools = $this->engine($this->page->frame(), [[], 'webmcp tools', null, false, true], true)['value'] ?? null;
+
+        return array_values(array_filter(is_array($tools) ? $tools : [], is_array(...)));
+    }
+
+    /**
+     * Runs the tool of WebMCP with the input, a `SerializedValue`, and gives its result as one.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public function callWebMcpTool(string $name, array $input): mixed
+    {
+        return Script::decode($this->engine($this->page->frame(), [[], 'webmcp call', ['name' => $name, 'input' => $input], false, true], true)['value'] ?? null, $this->page->url());
+    }
+
+    /**
+     * Waits as `Frame.expect` of Playwright until the matcher holds, or does not hold with
+     * `$isNot`. A matcher for a list needs a locator that is not strict.
+     *
+     * @param  Matcher  $matcher
+     */
+    public function expect(array $matcher, bool $isNot): void
+    {
+        $this->until('The expectation of', function () use ($matcher, $isNot): bool {
+            $answer = $this->attempt('expect', $matcher);
+
+            return $answer !== null && $this->holds($answer, $matcher, $isNot) !== $isNot;
+        }, null);
+    }
+
+    /**
+     * The selector that Playwright writes for the first element, as `resolveSelector()`, through each
+     * frame around it.
+     *
+     * @param  string  $testId  the attributes of a test id, with commas between them
+     */
+    public function resolve(string $testId): string
+    {
+        $answer = $this->query('selector', ['owner' => false, 'testId' => $testId]);
+
+        if (! $this->matched($answer['count'])) {
+            throw new BrowserException(sprintf('No element matching %s', $this->name()));
+        }
+
+        $selectors = [$answer['value'] ?? ''];
+
+        for ($frame = $this->frame(); ($parent = $frame->parent()) instanceof Frame; $frame = $parent) {
+            $frame->callOnOwner('function () { globalThis.__cdpOwner = this; }', []);
+            array_unshift($selectors, $this->engine($parent, [[], 'selector', ['owner' => true, 'testId' => $testId], false, true], true)['value'] ?? '');
+        }
+
+        return implode(' >> internal:control=enter-frame >> ', array_filter($selectors, is_string(...)));
     }
 
     /**
@@ -885,7 +1124,7 @@ final class Locator
     {
         $box = [0.0, 0.0, 0.0, 0.0];
         $this->act($what, $operation, then: function () use (&$box): bool {
-            $scrolled = $this->frame()->scrollIntoView($this->isolated ? null : $this->source(false));
+            $scrolled = $this->frame()->scrollIntoView($this->inPage());
             $this->reason = is_string($scrolled) ? $scrolled : null;
             $box = is_array($scrolled) ? $scrolled : $box;
 
@@ -1113,11 +1352,60 @@ final class Locator
     }
 
     /** The function of the engine for the isolated world, or for the world where the page runs. */
-    private function source(bool $isolated): string
+    private function source(bool $isolated, bool $inspect = false): string
     {
-        self::$engine ??= (string) file_get_contents(__DIR__.'/locator.js');
+        $key = sprintf('%d%d', $isolated, $inspect);
 
-        return $isolated ? self::$engine : self::$mainWorldEngine ??= sprintf(self::MAIN_WORLD, self::$engine);
+        return self::$sources[$key] ??= match (true) {
+            ! $isolated => sprintf(self::MAIN_WORLD, $this->source(true, $inspect)),
+            $inspect => sprintf("Object.assign(%s, { inspect: %s\n, serialize: %s\n})", rtrim($this->source(true)), rtrim((string) file_get_contents(__DIR__.'/inspect.js')), JavaScriptSerializer::SERIALIZE),
+            default => (string) file_get_contents(__DIR__.'/locator.js'),
+        };
+    }
+
+    /** The function that gave the last answer where the page runs; null for the isolated world. */
+    private function inPage(): ?string
+    {
+        return $this->isolated ? null : $this->source;
+    }
+
+    /**
+     * Whether the answer of the engine holds for the matcher.
+     *
+     * @param  Answer  $answer
+     * @param  Matcher  $matcher
+     */
+    private function holds(array $answer, array $matcher, bool $isNot): bool
+    {
+        if (is_string($answer['error'] ?? null)) {
+            throw $this->failed('The expectation of', $answer['error']);
+        }
+
+        if (! $this->matched($answer['count'])) {
+            return $this->matchesNothing($matcher, $isNot);
+        }
+
+        $this->reason = sprintf('received %s', json_encode($answer['received'] ?? null, JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+        return ($answer['matches'] ?? null) === true;
+    }
+
+    /**
+     * Whether the matcher holds without an element, as `_expectInternal()` of Playwright. The answer
+     * `$isNot` lets the wait go on.
+     *
+     * @param  Matcher  $matcher
+     */
+    private function matchesNothing(array $matcher, bool $isNot): bool
+    {
+        $expression = $matcher['expression'];
+
+        return match (true) {
+            $expression === 'to.have.count' => ($matcher['expectedNumber'] ?? null) === 0.0,
+            str_ends_with($expression, '.array') => ($matcher['expectedText'] ?? []) === [],
+            $isNot => ! in_array($expression, ['to.be.visible', 'to.be.attached', 'to.be.in.viewport'], true),
+            default => in_array($expression, ['to.be.hidden', 'to.be.detached'], true),
+        };
     }
 
     /** The fill of `fill()`, named as the action that calls it. */
@@ -1163,10 +1451,22 @@ final class Locator
     }
 
     /**
+     * Runs `check()` or `uncheck()` with the options.
+     *
+     * @param  array<string, mixed>|null  $options
+     */
+    private function setCheckedAs(string $method, string $what, bool $state, ?array $options): void
+    {
+        $click = $this->only($options, 'force', 'scroll', 'position', 'trial');
+
+        $this->perform($method, $what, $click, static fn (self $locator) => $locator->setChecked($what, $state, $click));
+    }
+
+    /**
      * As `_setChecked()` of Playwright: a click when the state is another, then the state of the
      * same box must be the wanted one. When the click removes the box, the selector finds the next.
      */
-    private function setChecked(string $what, bool $state): void
+    private function setChecked(string $what, bool $state, ClickOptions $click): void
     {
         $timeout = Defaults::callTimeout();
         $deadline = hrtime(true) + $timeout * 1_000_000;
@@ -1175,13 +1475,13 @@ final class Locator
         do {
             $clicked = false;
 
-            $this->pointAt($what, ['action' => 'click', 'state' => $state], function (float $x, float $y) use (&$clicked): void {
+            $this->pointAt($what, ['action' => 'click', 'state' => $state, ...$click->point()], function (float $x, float $y) use (&$clicked): void {
                 $clicked = true;
                 $this->page->mouse()->click($x, $y);
             }, $deadline, log: $attempts++ === 0);
 
             /** @var bool $clicked the closure sets it */
-            if (! $clicked) {
+            if (! $clicked || $click->trial) {
                 return;
             }
 
@@ -1417,8 +1717,9 @@ final class Locator
      */
     private function ask(Frame $frame, array $chain, bool $visible, string $operation, mixed $argument, bool $strict): array
     {
-        // A function of the test runs where the page runs.
-        $answer = $this->engine($frame, [$chain, $operation, $argument, $strict, $visible], $operation === 'evaluate' ? false : null);
+        // A function of the test runs where the page runs, and a property is read there.
+        $inPage = $operation === 'evaluate' || (is_array($argument) && ($argument['expression'] ?? null) === 'to.have.property');
+        $answer = $this->engine($frame, [$chain, $operation, $argument instanceof Closure ? $argument($frame) : $argument, $strict, $visible], $inPage ? false : null);
         $this->frame = $frame;
         $shown = static fn (int $index): bool => $visible && (is_array($answer['visible'] ?? null) ? $answer['visible'][$index] ?? null : null) === true;
 
@@ -1430,6 +1731,13 @@ final class Locator
             }
 
             return ['count' => 0];
+        }
+
+        // The reference of an ARIA snapshot names its frame, where the chain starts.
+        if (is_int($answer['jump'] ?? null)) {
+            $target = $this->page->frames()->numbered($answer['jump']) ?? throw new BrowserException(sprintf('Invalid frame in aria-ref selector "%s"', $this->name()));
+
+            return $target === $frame ? ['count' => 0] : $this->inChild(fn (): array => $this->ask($target, $chain, $visible, $operation, $argument, $strict));
         }
 
         $any = $answer['any'] ?? null;
@@ -1512,7 +1820,7 @@ final class Locator
     private function endHit(): void
     {
         $engines = $this->page->context()->options()['selectorEngines'] ?? [];
-        $this->frame()->callWithoutAnswer($this->source($this->isolated), [[], 'hit', null, false, true, $engines, $this->isolated], $this->isolated);
+        $this->frame()->callWithoutAnswer($this->source, [[], 'hit', null, false, true, $engines, $this->isolated], $this->isolated);
     }
 
     /**
@@ -1528,9 +1836,10 @@ final class Locator
         $engines = $this->page->context()->options()['selectorEngines'] ?? [];
         $chain = json_encode([$arguments[0] ?? null, $engines], JSON_THROW_ON_ERROR);
         $isolated ??= ! isset(self::$mainWorld[$chain]);
+        $this->source = $this->source($isolated, in_array($arguments[1] ?? null, self::INSPECT, true));
         $answer = $this->object === null
-            ? $frame->call($this->source($isolated), [...$arguments, $engines, $isolated], $isolated)
-            : $frame->callWithElement($this->object, $this->source(true), [...$arguments, $engines, true]);
+            ? $frame->call($this->source, [...$arguments, $engines, $isolated], $isolated)
+            : $frame->callWithElement($this->object, $this->source, [...$arguments, $engines, true]);
 
         if (is_array($answer) && ($answer['main'] ?? null) === true) {
             self::$mainWorld[$chain] = true;
@@ -1567,7 +1876,7 @@ final class Locator
      */
     private function owners(Frame $frame, int $count): array
     {
-        return $frame->contentFrames($count, $this->isolated ? null : $this->source(false));
+        return $frame->contentFrames($count, $this->inPage());
     }
 
     /**
@@ -1579,7 +1888,7 @@ final class Locator
     {
         $page = $this->page->inFrame($this->frame());
 
-        return array_map(fn (string $object): Element => new Element($page, $object, $this->name()), $this->frame()->elements($count, $this->isolated ? null : $this->source(false)));
+        return array_map(fn (string $object): Element => new Element($page, $object, $this->name()), $this->frame()->elements($count, $this->inPage()));
     }
 
     /**

@@ -45,15 +45,13 @@ final readonly class Element
     {
         $tap = ClickOptions::from(array_intersect_key($options ?? [], self::TAP));
 
-        $this->page->action('ElementHandle', 'tap', $tap->params(), fn () => $this->locator->within($tap->timeout, 'The tap on', fn () => $this->locator->pointAt('The tap on', ['action' => 'tap', ...$tap->point()], function (float $x, float $y) use ($tap): void {
-            $this->page->keyboard()->withModifiers($tap->modifiers, function () use ($x, $y): void {
-                $modifiers = $this->page->keyboard()->mask();
-                $this->page->sendAll([
-                    ['Input.dispatchTouchEvent', ['type' => 'touchStart', 'modifiers' => $modifiers, 'touchPoints' => [['x' => $x, 'y' => $y]]]],
-                    ['Input.dispatchTouchEvent', ['type' => 'touchEnd', 'modifiers' => $modifiers, 'touchPoints' => []]],
-                ]);
-            });
-        })));
+        $this->page->action('ElementHandle', 'tap', $tap->params(), fn () => $this->locator->within($tap->timeout, 'The tap on', fn () => $this->locator->touch($tap)));
+    }
+
+    /** The id of the handle in the protocol of Playwright. */
+    public function guid(): string
+    {
+        return 'handle@'.$this->object;
     }
 
     /** The text of the element and of each node in it, hidden or not. */

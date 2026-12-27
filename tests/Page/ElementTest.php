@@ -246,12 +246,15 @@ it('goes on with a wait whose check a navigation ends, or whose iframe the page 
     try {
         $page->page()->locator('#go')->click();
         $page->page()->locator('#go')->waitFor();
+        $first = $forged;
+        $forged = [];
         $page->page()->locator('iframe >> internal:control=enter-frame >> #inside')->click();
     } finally {
         $restore();
     }
 
-    expect($forged)->toBe(['point', 'state', 'owner', 'node', 'frame'])
+    expect($first)->toBe(['point', 'state', 'owner', 'node'])
+        ->and($forged)->toEqualCanonicalizing(['owner', 'node', 'point', 'frame'])
         ->and($page->script('[window.clicks, window.inside]'))->toBe([1, true]);
 });
 

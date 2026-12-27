@@ -97,6 +97,9 @@ it('waits the time of slowMo after each action that Playwright slows down, set b
             'type' => took(fn () => $raw->locator('#typed')->type('ab')),
             'press' => took(fn () => $raw->locator('#typed')->press('ArrowLeft')),
             'setInputFiles' => took(fn () => $raw->locator('#cv')->setInputFiles(__FILE__)),
+            'Frame.setInputFiles' => took(fn (): mixed => execute($raw->frameGuid(), 'setInputFiles', ['selector' => '#cv', 'localPaths' => [__FILE__]])),
+            'Frame.drop' => took(fn (): string => failure(static fn (): mixed => execute($raw->frameGuid(), 'drop', ['selector' => '#plain']))),
+            'Frame.tap' => took(fn (): string => failure(static fn (): mixed => execute($raw->frameGuid(), 'tap', ['selector' => '#plain']))),
             'keyboard down' => took(fn () => $raw->keyboard()->down('Shift')),
             'keyboard up' => took(fn () => $raw->keyboard()->up('Shift')),
             'goto' => took(fn (): Page => $raw->goto(site().'/second.html')),
@@ -155,7 +158,7 @@ it('waits the time of slowMo after each action that Playwright slows down, set b
         ->and($failed)->toBeGreaterThanOrEqual(300 + $slow)
         ->and($slowFailure)->toBe($plainFailure)
         ->and($plainFailure)->toContain('#nothing')
-        ->and($each)->toHaveCount(17)
+        ->and($each)->toHaveCount(20)
         ->and(array_filter($each, static fn (float $ms): bool => $ms < $short))->toBe([])
         ->and($closed)->toBe(['nothing', false])
         ->and(array_slice($ended, 0, 2))->toBe(['RuntimeException: The action failed.', 'nothing'])

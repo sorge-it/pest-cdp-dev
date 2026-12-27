@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Shop</title>
+    <style>
+        #low { margin-top: 3000px; }
+        #styled { color: rgb(1, 2, 3); }
+        #styled::before { content: "new"; color: rgb(4, 5, 6); }
+        #zone { width: 200px; height: 100px; background: #eee; }
+    </style>
+</head>
+<body>
+    <ul><li class="a b">One</li><li class="c">Two</li></ul>
+    <input id="name" value="Ada" aria-label="Name" aria-description="Your name" required>
+    <input id="bad" aria-invalid="true" aria-errormessage="why"><p id="why">Too short</p>
+    <input id="terms" type="checkbox" checked><input id="half" type="checkbox">
+    <select id="many" multiple><option value="a" selected>A</option><option value="b" selected>B</option><option value="c">C</option></select>
+    <input id="locked" readonly><button id="off" disabled>Off</button>
+    <p id="hidden" style="display: none">Hidden</p>
+    <p id="styled">Styled <span hidden>text</span></p>
+    <input id="one" type="file"><input id="several" type="file" multiple><input id="folder" type="file" webkitdirectory>
+    <div id="zone">Drop here</div><div id="closed">Not here</div>
+    <div id="host"></div>
+    <p id="low">Low</p>
+    <script>
+        window.events = [];
+        document.getElementById('half').indeterminate = true;
+        document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<p>Shadow text</p>';
+        document.getElementById('name').addEventListener('blur', () => window.events.push('blur'));
+        const zone = document.getElementById('zone');
+        zone.addEventListener('dragover', (event) => event.preventDefault());
+        zone.addEventListener('drop', async (event) => {
+            const text = event.dataTransfer.getData('text/plain');
+            const files = await Promise.all([...event.dataTransfer.files].map(async (file) => [file.name, file.type, await file.text()]));
+            window.events.push(['drop', text, files, [event.clientX, event.clientY]]);
+        });
+        const list = ['x', 1, null];
+        document.getElementById('name').data = {
+            list,
+            bare: Object.create(null),
+            values: {
+                date: new Date('2030-01-02T03:04:05.000Z'), pattern: /a+/gi, big: 12n, address: new URL('https://example.com/a'), none: undefined, nan: NaN,
+                bytes: new Uint8Array([1, 2]), error: Object.assign(new Error('no'), { name: 'Late' }), again: [true, -0, Infinity, -Infinity],
+            },
+        };
+    </script>
+</body>
+</html>

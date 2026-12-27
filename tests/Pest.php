@@ -1067,13 +1067,14 @@ function forgeMessages(Connection $connection, Closure $forge): Closure
  * the private `$guid` of the object.
  *
  * @param  Page|Context|string  $target  a string is the id itself, such as one of a result
- * @param  array<string, mixed>  $params
+ * @param  array<array-key, mixed>  $params
  * @return mixed the `result` of the answer
  */
 function execute(Page|Context|string $target, string $method, array $params = []): mixed
 {
     $guid = is_string($target) ? $target : (fn (): string => $this->guid)->call($target);
 
+    /** @var array<string, mixed> $params */
     return iterator_to_array(Client::instance()->execute($guid, $method, $params))[0]['result'];
 }
 

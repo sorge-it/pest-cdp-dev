@@ -341,12 +341,14 @@ it('sends calls of CDP to a page through a session of its own, such as those of 
     $created = $visit->script('('.CREATE.')({})');
     $credentials = data_get(execute($session, 'send', ['method' => 'WebAuthn.getCredentials', 'params' => ['authenticatorId' => $authenticator]]), 'result.credentials');
     $failed = failure(static fn (): mixed => execute($session, 'send', ['method' => 'WebAuthn.fly']));
+    $invalid = failure(static fn (): mixed => execute($session, 'send', ['method' => 'Runtime.evaluate']));
     $detached = execute($session, 'detach');
     $gone = 'Target page, context or browser has been closed';
 
     expect($credentials)->toHaveCount(1)
         ->and(base64Url(data_get($created, 'id')))->toBe(base64Url(data_get($credentials, '0.credentialId')))
         ->and($failed)->toBe("Protocol error (WebAuthn.fly): 'WebAuthn.fly' wasn't found")
+        ->and($invalid)->toBe('Protocol error (Runtime.evaluate): Invalid parameters')
         ->and($detached)->toBe([])
         ->and($second)->not->toBe($session)
         ->and(data_get(execute($second, 'send', ['method' => 'Runtime.evaluate', 'params' => ['expression' => '1 + 1']]), 'result.result.value'))->toBe(2)
@@ -363,10 +365,21 @@ it('fails a call of a CDP session at once when the session ends during the call'
     $guid = data_get(execute($context, 'newCDPSession', ['frame' => ['guid' => frameGuid($page, true)]]), 'session.guid');
     assert(is_string($guid));
     $session = $context->cdpSession($guid);
-    // The answer never comes, as from a frame that goes away; the end of the session does.
-    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): array => data_get($call, 'params.expression') === '"gone"'
-        ? ['method' => 'Target.detachedFromTarget', 'params' => ['sessionId' => $call['sessionId'] ?? null]]
-        : $message);
+    // An error comes as the answer, right after the end of the session, as from a frame that goes away.
+    /** @var ArrayObject<int, mixed> $ids */
+    $ids = new ArrayObject;
+    $restore = interceptSocket(workerChrome()->connection(), static function (string $data) use ($ids): void {
+        $call = json_decode($data, true);
+
+        if (data_get($call, 'params.expression') === '"gone"') {
+            $ids[] = data_get($call, 'id');
+        }
+    }, static fn (array $received): array => array_merge(...array_map(static fn (string $raw): array => in_array(data_get(json_decode($raw, true), 'id'), $ids->getArrayCopy(), true)
+        ? [
+            (string) json_encode(['method' => 'Target.detachedFromTarget', 'params' => ['sessionId' => substr($guid, strlen('cdp-session@'))]]),
+            (string) json_encode(['id' => $ids[0], 'error' => ['code' => -32001, 'message' => 'Session with given id not found.']]),
+        ]
+        : [$raw], $received)));
 
     try {
         $failed = failure(static fn (): mixed => execute($guid, 'send', ['method' => 'Runtime.evaluate', 'params' => ['expression' => '"gone"']]));
@@ -380,28 +393,40 @@ it('fails a call of a CDP session at once when the session ends during the call'
 
 it('keeps the browser when a call with a short timeout gets no answer', function (): void {
     $page = opened(site().'/index.html')->page();
-    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): ?array => ($call['method'] ?? null) === 'Browser.grantPermissions' ? null : $message);
+    $target = ['page' => ['guid' => $page->guid()]];
+    $session = data_get(execute($page->context(), 'newCDPSession', $target), 'session.guid');
+    assert(is_string($session));
+    $silent = ['Browser.grantPermissions', 'Target.attachToTarget', 'Target.detachFromTarget'];
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): ?array => in_array($call['method'] ?? null, $silent, true) ? null : $message);
 
     try {
-        $failed = failure(static fn (): mixed => execute($page->context(), 'grantPermissions', ['permissions' => ['midi'], 'timeout' => 50]));
+        $failed = [
+            failure(static fn (): mixed => execute($page->context(), 'grantPermissions', ['permissions' => ['midi'], 'timeout' => 50])),
+            failure(static fn (): mixed => execute($page->context(), 'newCDPSession', [...$target, 'timeout' => 50])),
+            failure(static fn (): mixed => execute($session, 'detach', ['timeout' => 50])),
+        ];
     } finally {
         $restore();
     }
 
-    expect($failed)->toContain('Browser.grantPermissions')
+    expect($failed)->each->toContain('50 ms')
         ->and($page->evaluate('1 + 1'))->toBe(2);
 });
 
-it('records a call to a context, a page or a session as an action of the trace', function (): void {
+it('records a call to a context or a page as an action of the trace, but not one to a session or with a wrong parameter, as Playwright does', function (): void {
     $page = opened(site().'/index.html')->page();
     $page->context()->tracing()->start('client');
     execute($page->context(), 'setOffline', ['offline' => false]);
+    $session = data_get(execute($page->context(), 'newCDPSession', ['page' => ['guid' => $page->guid()]]), 'session.guid');
+    assert(is_string($session));
+    execute($session, 'send', ['method' => 'Page.enable']);
+    failure(static fn (): mixed => execute($page, 'mouseMove', ['x' => 1]));
     execute($page, 'pageErrors');
     execute($page, 'emulateMedia', ['media' => 'print']);
     $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
     $actions = array_map(static fn (array $event): string => traceText($event['class'] ?? null).'.'.traceText($event['method'] ?? null), eventsOf($events, 'before'));
 
-    expect($actions)->toBe(['BrowserContext.setOffline', 'Page.pageErrors', 'Page.emulateMedia'])
+    expect($actions)->toBe(['BrowserContext.setOffline', 'BrowserContext.newCDPSession', 'Page.pageErrors', 'Page.emulateMedia'])
         ->and(traceFormatErrors($events))->toBe([]);
 });
 
@@ -741,9 +766,11 @@ it('names the section Scope for a time as a string, which only the Node server p
         ->toThrow(NotImplementedException::class, '`timeString` of `clockInstall` of `Playwright\Client::execute()` is out of scope');
 });
 
-it('fails a call of Client::execute() on a page that is closed', function (): void {
+it('fails a call of Client::execute() on a page or a context that is closed', function (): void {
     $page = opened(site().'/index.html')->page();
     $page->close();
+    $page->context()->close();
 
+    expect(static fn (): mixed => execute($page->context(), 'credentialsGet'))->toThrow(ExpectationFailedException::class, 'Target page, context or browser has been closed');
     expect(static fn (): mixed => execute($page, 'mouseDown'))->toThrow(ExpectationFailedException::class, 'Target page, context or browser has been closed');
 });

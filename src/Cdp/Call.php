@@ -73,6 +73,12 @@ final class Call
         return $results;
     }
 
+    /** @param  array<string, mixed>  $params */
+    public static function notify(Session $session, string $method, array $params): void
+    {
+        self::abandon(self::post($session, $method, $params));
+    }
+
     /**
      * Sends each call on its own channel, then waits for every answer until one deadline, as
      * Playwright evaluates in each frame in parallel. A failure fails only its own call; a call
@@ -232,7 +238,7 @@ final class Call
                 throw new LimitException(sprintf('%s failed: %s', $method, $response->getErrorMessage()));
             }
 
-            throw new BrowserException(sprintf('%s failed: %s', $method, $response->getErrorMessage()));
+            throw new BrowserException(sprintf('%s failed: %s', $method, $response->getErrorMessage()), answer: $response->getErrorMessage(false));
         }
 
         $result = $response->getData()['result'] ?? [];

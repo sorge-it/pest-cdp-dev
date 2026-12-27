@@ -931,12 +931,7 @@ final class Page
             $this->context->updateMedia($tab);
         } catch (Throwable $throwable) {
             $tab->media = $before;
-
-            try {
-                $this->context->updateMedia($tab);
-            } catch (Throwable) {
-                // The first failure is the one that counts.
-            }
+            $this->context->restoreMedia($tab);
 
             throw $throwable;
         }

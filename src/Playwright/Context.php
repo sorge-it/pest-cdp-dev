@@ -191,7 +191,7 @@ final class Context
         }
 
         if (isset($this->options['permissions'])) {
-            $this->grantPermissions(self::permissions($this->options));
+            $this->grantPermissions(self::permissions($this->options), new: true);
         }
 
         /** @var array{cookies?: list<array<string, string|float|bool>>, origins?: list<array{origin: string}>, credentials?: list<array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: ?int}>}|null $state */
@@ -243,14 +243,25 @@ final class Context
             return $this;
         }
 
+        // First, so a frame of another site that attaches during the calls gets the new state.
+        $calls = $this->network->setOffline($offline);
+
         try {
-            $this->updateOffline($offline);
-        } catch (Throwable $throwable) {
-            try {
-                $this->updateOffline(! $offline);
-            } catch (Throwable) {
-                // The first failure is the one that counts.
+            foreach ($this->openPages() as $page) {
+                $this->emulateNetwork($page, $calls);
             }
+
+            foreach ($this->workers->sessions($this->id) as $session) {
+                $this->sendAll($session, $calls);
+            }
+        } catch (Throwable $throwable) {
+            $calls = $this->network->setOffline(! $offline);
+
+            foreach ($this->openPages() as $page) {
+                $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $calls);
+            }
+
+            $this->notifyAll($this->workers->sessions($this->id), $calls);
 
             throw $throwable;
         }
@@ -262,8 +273,9 @@ final class Context
      * As `grantPermissions()` of Playwright: the origin, or every origin, keeps those that it has.
      *
      * @param  list<string>  $permissions
+     * @param  bool  $new  whether the context starts: then a browser that does not answer ends
      */
-    public function grantPermissions(array $permissions, ?string $origin = null): void
+    public function grantPermissions(array $permissions, ?string $origin = null, bool $new = false): void
     {
         $this->ensureOpen();
         self::checkPermissions($permissions);
@@ -271,10 +283,10 @@ final class Context
         $permissions = $this->permissions[$origin] = array_values(array_unique([...$this->permissions[$origin] ?? [], ...$permissions]));
 
         try {
-            $this->grant($permissions, $origin, self::PERMISSIONS);
+            $this->grant($permissions, $origin, $new, self::PERMISSIONS);
         } catch (BrowserException) {
             // An older Chrome refuses `localNetwork`.
-            $this->grant($permissions, $origin, ['local-network-access' => ['localNetworkAccess']] + self::PERMISSIONS);
+            $this->grant($permissions, $origin, $new, ['local-network-access' => ['localNetworkAccess']] + self::PERMISSIONS);
         }
     }
 
@@ -298,6 +310,12 @@ final class Context
     public function updateMedia(Page $page): void
     {
         $this->sendToFrames($page, [$this->media($page)]);
+    }
+
+    /** Sends the media of the page to it after a failed call, without a wait, as Playwright. */
+    public function restoreMedia(Page $page): void
+    {
+        $this->notifyAll($this->sessions($page), [$this->media($page)]);
     }
 
     /** Gives each document of each page, also the open ones, a binding of CDP that `Page` answers. */
@@ -676,21 +694,6 @@ final class Context
         return ['proxyServer' => $proxy['server'], 'proxyBypassList' => $loopback ? '<-loopback>'.($bypass === '' ? '' : ','.$bypass) : $bypass];
     }
 
-    /** Sends the state of the network to each page and each service worker. */
-    private function updateOffline(bool $offline): void
-    {
-        // First, so a frame of another site that attaches during the calls gets the new state.
-        $calls = $this->network->setOffline($offline);
-
-        foreach ($this->openPages() as $page) {
-            $this->emulateNetwork($page, $calls);
-        }
-
-        foreach ($this->workers->sessions($this->id) as $session) {
-            $this->sendAll($session, $calls);
-        }
-    }
-
     /** Fails as the server of Playwright does on a context that has closed, with its message. */
     private function ensureOpen(): void
     {
@@ -954,6 +957,27 @@ final class Context
         }
     }
 
+    /** @return list<Session> that of the tab and of each frame of another site */
+    private function sessions(Page $page): array
+    {
+        return array_values(array_filter([$page->frames()->session($page->frames()->main()->id()), ...$page->frames()->sessions()], static fn (?Session $session): bool => $session instanceof Session));
+    }
+
+    /**
+     * Sends the calls to each session without a wait for the answers.
+     *
+     * @param  list<Session>  $sessions
+     * @param  list<array{string, array<string, mixed>}>  $calls
+     */
+    private function notifyAll(array $sessions, array $calls): void
+    {
+        foreach ($sessions as $session) {
+            foreach ($calls as [$method, $params]) {
+                Call::notify($session, $method, $params);
+            }
+        }
+    }
+
     /**
      * Sends the calls one after the other; a session that just left takes nothing, as in Playwright.
      *
@@ -1038,14 +1062,20 @@ final class Context
      * @param  string  $origin  `*` for every origin
      * @param  array<string, list<string>>  $table
      */
-    private function grant(array $permissions, string $origin, array $table): void
+    private function grant(array $permissions, string $origin, bool $new, array $table): void
     {
-        // A call of a test can have a short timeout, so none ends the browser as `Chrome::send()` does.
-        Call::send($this->chrome->connection(), 'Browser.grantPermissions', [
+        $params = [
             ...($origin === '*' ? [] : ['origin' => $origin]),
             'browserContextId' => $this->id,
             'permissions' => array_merge(...array_map(static fn (string $permission): array => $table[$permission], $permissions)),
-        ]);
+        ];
+
+        // The call of a test can have a short timeout, which says nothing about the browser.
+        if ($new) {
+            $this->chrome->send('Browser.grantPermissions', $params);
+        } else {
+            Call::send($this->chrome->connection(), 'Browser.grantPermissions', $params);
+        }
     }
 
     /**

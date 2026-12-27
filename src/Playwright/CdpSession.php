@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use HeadlessChromium\Communication\Connection;
 use HeadlessChromium\Communication\Session;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
@@ -34,7 +35,7 @@ final class CdpSession
 
     public function __construct(private readonly Chrome $chrome, string $targetId)
     {
-        $id = Call::string(Call::send($chrome->connection(), 'Target.attachToTarget', ['targetId' => $targetId, 'flatten' => true]), 'sessionId');
+        $id = Call::string($this->call($chrome->connection(), 'Target.attachToTarget', ['targetId' => $targetId, 'flatten' => true]), 'sessionId');
         $this->session = $chrome->connection()->createSession($targetId, $id);
         $this->detached = $this->detached(...);
         $chrome->connection()->on('method:Target.detachedFromTarget', $this->detached);
@@ -60,20 +61,31 @@ final class CdpSession
      */
     public function send(string $method, array $params): array
     {
-        try {
-            return Call::send($this->session, $method, $params, broken: fn (): ?string => $this->open ? null : 'the session is closed');
-        } catch (GoneException) {
-            throw new GoneException('Target page, context or browser has been closed');
-        } catch (BrowserException $browserException) {
-            // The text of Playwright, without the code that chrome-php puts before that of the browser.
-            throw new BrowserException(sprintf('Protocol error (%s): %s', $method, preg_replace('/^.*? failed: (-?\d+ - )?/', '', $browserException->getMessage())), $browserException->getCode(), $browserException);
-        }
+        return $this->call($this->session, $method, $params);
     }
 
     public function detach(): void
     {
-        Call::send($this->chrome->connection(), 'Target.detachFromTarget', ['sessionId' => $this->session->getSessionId()]);
+        $this->call($this->chrome->connection(), 'Target.detachFromTarget', ['sessionId' => $this->session->getSessionId()]);
         $this->end();
+    }
+
+    /**
+     * A call with the errors of Playwright. A timeout does not end the browser, because the test sets it.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<array-key, mixed>
+     */
+    private function call(Connection|Session $channel, string $method, array $params): array
+    {
+        try {
+            return Call::send($channel, $method, $params);
+        } catch (BrowserException|GoneException $exception) {
+            // The end of the session can come right before an error as the answer.
+            throw $exception instanceof GoneException || ! $this->open
+                ? new GoneException('Target page, context or browser has been closed')
+                : new BrowserException(sprintf('Protocol error (%s): %s', $method, $exception->answer ?? $exception->getMessage()));
+        }
     }
 
     /** @param  array<array-key, mixed>  $params */

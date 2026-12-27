@@ -6,6 +6,7 @@ use Pest\Browser\Playwright\Playwright;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\CookieUrl;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 
@@ -465,9 +466,18 @@ it('keeps the browser when a call to a context runs out of its own time', functi
     $title = $page->evaluate('document.title');
     $downloads = $context->downloads();
     assert(is_string($downloads));
+    mkdir($downloads, 0o755, true);
+    touch($downloads.'/report.pdf');
+    $nested = static fn (): mixed => workerChrome()->stayDuring(static function () use ($context): array {
+        workerChrome()->stayDuring(static fn (): bool => true);
+
+        return $context->cookies();
+    });
 
     expect($message)->toContain('Storage.getCookies')
         ->and($title)->not->toBe('')
+        ->and(static fn (): string => $unanswered('Storage.getCookies', $nested))->toThrow(TimeoutException::class, 'Storage.getCookies')
+        ->and(workerChrome()->isRunning())->toBeTrue()
         ->and($unanswered('Target.disposeBrowserContext', static fn (): mixed => execute($context, 'close')))->toContain('Target.disposeBrowserContext')
         ->and(workerChrome()->isRunning())->toBeTrue()
         ->and(is_dir($downloads))->toBeFalse();

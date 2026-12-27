@@ -24,6 +24,7 @@
 - A trace shows an array in the console with its items, such as `[1, 2]`, a number as JavaScript
   writes it, such as `1e+21`, and the error of a class with a `name` of its own under that name.
 - A `setOffline()` that fails puts the network of each page back as it was.
+- `consoleLogs()` and `javaScriptErrors()` have the reports of a new page before its first navigation.
 
 ## 1.1.1 - 2026-12-27
 

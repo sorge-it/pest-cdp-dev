@@ -404,6 +404,12 @@ final class FrameManager
         $session->on('method:Runtime.bindingCalled', function (array $params) use ($id): void {
             $frame = array_search([$id, $params['executionContextId'] ?? null], $this->worlds, true);
 
+            // chrome-php sends `Runtime.enable` before this class reads events, so the world of the
+            // first empty document of the tab is not known.
+            if ($frame === false && $id === $this->page->getSession()->getSessionId() && ! isset($this->worlds[$this->mainId])) {
+                $frame = $this->mainId;
+            }
+
             foreach (is_string($frame) ? $this->listeners['Runtime.bindingCalled'] ?? [] : [] as $listener) {
                 $listener([...$params, 'frameId' => $frame]);
             }

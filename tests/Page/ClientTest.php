@@ -226,7 +226,7 @@ it('gives the messages and errors since the last navigation unless it asks for a
     };
 
     $log('before', 50);
-    $visit->script("setTimeout(() => { throw new Error('Before'); }, 0)");
+    $visit->script("new Promise((resolve) => { setTimeout(() => { throw new Error('Before'); }, 0); setTimeout(resolve, 0); })");
     $page->reload();
     $left = [$texts(), data_get(execute($page, 'pageErrors'), 'errors')];
     $errors = data_get(execute($page, 'pageErrors', ['filter' => 'all']), 'errors.*.error.message');

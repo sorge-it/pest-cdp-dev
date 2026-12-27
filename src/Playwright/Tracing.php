@@ -69,7 +69,7 @@ final class Tracing
     ];
 
     /** The methods without the flag `snapshot` in `protocolMetainfo.ts`. */
-    private const array WITHOUT_SNAPSHOT = ['ElementHandle.contentFrame', 'ElementHandle.ownerFrame', 'Frame.title', 'JSHandle.jsonValue', 'Page.close', 'Tracing.tracingGroup'];
+    private const array WITHOUT_SNAPSHOT = ['ElementHandle.contentFrame', 'ElementHandle.ownerFrame', 'Frame.title', 'JSHandle.jsonValue', 'Page.close', 'Page.consoleMessages', 'Page.pageErrors', 'Tracing.tracingGroup'];
 
     /**
      * As `_captureFrameSnapshot()`: the streamer of `snapshotter.js` in the frame, from its first
@@ -178,7 +178,7 @@ final class Tracing
     /**
      * The page of the call that runs, the name of its method, and its deadline of `hrtime(true)`.
      *
-     * @var array{Page, string, int}|null
+     * @var array{?Page, string, int}|null
      */
     private ?array $running = null;
 
@@ -335,14 +335,14 @@ final class Tracing
      *
      * @template T
      *
-     * @param  Page  $page  the page of the call
+     * @param  Page|null  $page  the page of the call; null for a call without a snapshot, such as one to a context
      * @param  string  $class  the class of the protocol, such as `Frame`
      * @param  string  $method  the method of the protocol, such as `click`
      * @param  array<string, mixed>  $params  the parameters as 5.3.0 sends them
      * @param  Closure(): T  $call
      * @return T
      */
-    public function call(Page $page, string $class, string $method, array $params, Closure $call): mixed
+    public function call(?Page $page, string $class, string $method, array $params, Closure $call): mixed
     {
         if ($this->path === null || $this->call !== null) {
             return $call();
@@ -351,7 +351,7 @@ final class Tracing
         $timeout = $params['timeout'] ?? Defaults::callTimeout();
         $id = $this->begin(['class' => $class, 'method' => $method, 'params' => [...$params, 'timeout' => $timeout]]);
         $name = $class.'.'.$method;
-        $snapshot = ! in_array($name, self::WITHOUT_SNAPSHOT, true);
+        $snapshot = $page instanceof Page && ! in_array($name, self::WITHOUT_SNAPSHOT, true);
         $this->call = $id;
         $this->running = [$page, $name, hrtime(true) + (is_int($timeout) && $timeout > 0 ? $timeout : Defaults::NO_TIMEOUT) * 1_000_000];
         $error = null;

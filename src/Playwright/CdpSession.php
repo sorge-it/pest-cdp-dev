@@ -14,6 +14,8 @@ use Closure;
 use HeadlessChromium\Communication\Session;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 
 /**
  * A CDP session of a test on a page or a frame of another site, as `CDPSession` of Playwright: a
@@ -32,13 +34,9 @@ final class CdpSession
 
     public function __construct(private readonly Chrome $chrome, string $targetId)
     {
-        $id = Call::string($chrome->send('Target.attachToTarget', ['targetId' => $targetId, 'flatten' => true]), 'sessionId');
+        $id = Call::string(Call::send($chrome->connection(), 'Target.attachToTarget', ['targetId' => $targetId, 'flatten' => true]), 'sessionId');
         $this->session = $chrome->connection()->createSession($targetId, $id);
-        $this->detached = function (array $params) use ($id): void {
-            if (($params['sessionId'] ?? null) === $id) {
-                $this->end();
-            }
-        };
+        $this->detached = $this->detached(...);
         $chrome->connection()->on('method:Target.detachedFromTarget', $this->detached);
     }
 
@@ -62,13 +60,28 @@ final class CdpSession
      */
     public function send(string $method, array $params): array
     {
-        return Call::send($this->session, $method, $params);
+        try {
+            return Call::send($this->session, $method, $params, broken: fn (): ?string => $this->open ? null : 'the session is closed');
+        } catch (GoneException) {
+            throw new GoneException('Target page, context or browser has been closed');
+        } catch (BrowserException $browserException) {
+            // The text of Playwright, without the code that chrome-php puts before that of the browser.
+            throw new BrowserException(sprintf('Protocol error (%s): %s', $method, preg_replace('/^.*? failed: (-?\d+ - )?/', '', $browserException->getMessage())), $browserException->getCode(), $browserException);
+        }
     }
 
     public function detach(): void
     {
-        $this->chrome->send('Target.detachFromTarget', ['sessionId' => $this->session->getSessionId()]);
+        Call::send($this->chrome->connection(), 'Target.detachFromTarget', ['sessionId' => $this->session->getSessionId()]);
         $this->end();
+    }
+
+    /** @param  array<array-key, mixed>  $params */
+    private function detached(array $params): void
+    {
+        if (($params['sessionId'] ?? null) === $this->session->getSessionId()) {
+            $this->end();
+        }
     }
 
     private function end(): void

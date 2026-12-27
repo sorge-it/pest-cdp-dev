@@ -493,7 +493,7 @@ it('records a trace of each test with --trace, and keeps that of a failed test i
         ->and($click['parentId'])->toBe($groups[2]['callId'])
         ->and(data_get(eventsOf($events, 'after', 'callId', $click['callId']), '0.error.name'))->toBe('TimeoutError')
         ->and(array_column(eventsOf($events, 'log', 'callId', $click['callId']), 'message'))->toContain('waiting for locator(#missing)', '  - no element matches')
-        ->and(eventsOf($events, 'console')[0])->toMatchArray(['messageType' => 'log', 'text' => 'traced 42 {a: 1} undefined', 'args' => [['preview' => 'traced', 'value' => 'traced'], ['preview' => '42', 'value' => 42], ['preview' => '{a: 1}', 'value' => null], ['preview' => 'undefined', 'value' => null]]])
+        ->and(eventsOf($events, 'console', 'messageType', 'log')[0])->toMatchArray(['text' => 'traced 42 {a: 1} undefined', 'args' => [['preview' => 'traced', 'value' => 'traced'], ['preview' => '42', 'value' => 42], ['preview' => '{a: 1}', 'value' => null], ['preview' => 'undefined', 'value' => null]]])
         ->and(data_get(eventsOf($events, 'event', 'method', 'pageError'), '0.params.error.error'))->toMatchArray(['message' => 'Thrown in the page', 'name' => 'Error'])
         ->and($frames)->not->toBeEmpty()
         ->and(substr($entries[traceText($frames[0]['file'] ?? null)] ?? '', 0, 3))->toBe("\xFF\xD8\xFF")

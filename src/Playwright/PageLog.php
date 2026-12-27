@@ -291,11 +291,20 @@ final class PageLog
     {
         $value = $argument['value'] ?? null;
         $preview = is_array($argument['preview'] ?? null);
+        $number = self::text($argument, 'unserializableValue');
 
         return [
             'preview' => match (true) {
                 is_string($value) => $value,
-                array_key_exists('value', $argument) => (string) json_encode($value),
+                // A number: the text of JavaScript, such as `1e+21`.
+                array_key_exists('value', $argument) => self::text($argument, 'description') ?? (string) json_encode($value),
+                // As `parseUnserializableValue()`, which does not know a `BigInt`.
+                $number !== null => match ($number) {
+                    'NaN', 'Infinity', '-Infinity' => $number,
+                    '-0' => '0',
+                    default => 'undefined',
+                },
+                ($argument['subtype'] ?? null) === 'node' => 'JSHandle@node',
                 $preview && self::text($argument, 'description') === 'Object' => '{'.implode(', ', array_map(static fn (array $property): string => self::text($property, 'name').': '.(self::text($property, 'value') ?? 'undefined'), $this->properties($argument))).'}',
                 $preview && ($argument['subtype'] ?? null) === 'array' => $this->sparseArray($this->properties($argument)),
                 default => self::text($argument, 'description') ?? self::text($argument, 'type') ?? '',

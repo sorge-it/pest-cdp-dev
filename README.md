@@ -881,7 +881,8 @@ header that is neither the server's own address nor a host of the test, and the 
   failure, the same with each build.
 - **Paused requests.** With `httpCredentials` or the credentials of `proxy`, each request of the
   page waits until the test process reads the browser again ([rules for tests](#rules-for-tests));
-  Playwright lets it go on at once in Node. Reason: no Node.
+  Playwright lets it go on at once in Node. So does a call of `navigator.credentials` that the
+  credentials of `storageState` or of `credentialsInstall` answer. Reason: no Node.
 - **`navigate()` after `withHost()`.** A path stays on the host of `withHost()`. 5.3.0 sets the host
   only while the page opens, so its `navigate('/settings')` goes to `127.0.0.1` without the cookies
   of the host

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use HeadlessChromium\Communication\Session;
+use Pest\Browser\Enums\ColorScheme;
 use Pest\Browser\Playwright\Client;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
@@ -11,6 +12,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
 
 /**
  * Runs the method on the page or the context as a test written for pest-plugin-browser does: with
@@ -124,12 +126,12 @@ it('emulates the media of a page, also in its frame of another site and in its n
     execute($page, 'emulateMedia', ['media' => 'print']);
     $printed = $visit->script($media);
     $read();
-    execute($page, 'emulateMedia', ['colorScheme' => 'dark', 'reducedMotion' => 'reduce', 'forcedColors' => 'active', 'contrast' => 'more']);
+    execute($page, 'emulateMedia', ['colorScheme' => ColorScheme::DARK, 'reducedMotion' => 'reduce', 'forcedColors' => 'active', 'contrast' => 'more']);
     $page->reload();
     $all = $visit->script($media);
     $read();
 
-    // The browser refuses the call, so the page keeps its media.
+    // The browser has set the media when the call fails, so the page gets its own back.
     $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): array => ($call['method'] ?? null) === 'Emulation.setEmulatedMedia'
         ? ['id' => $message['id'], 'sessionId' => $message['sessionId'], 'error' => ['code' => -32000, 'message' => 'Refused']]
         : $message);
@@ -140,6 +142,7 @@ it('emulates the media of a page, also in its frame of another site and in its n
         $restore();
     }
 
+    $restored = $visit->script($media);
     execute($page, 'emulateMedia', ['forcedColors' => 'none', 'contrast' => 'no-override']);
     $kept = $visit->script($media);
     execute($page, 'emulateMedia', ['media' => 'no-override']);
@@ -147,7 +150,8 @@ it('emulates the media of a page, also in its frame of another site and in its n
     expect($printed)->toBe([true, false, false, false, false])
         ->and($all)->toBe([true, true, true, true, true])
         ->and($inFrame)->toBe([[true, false, false, false, false], [true, true, true, true, true]])
-        ->and($refused)->toContain('Emulation.setEmulatedMedia failed: Refused')
+        ->and($refused)->toContain('Emulation.setEmulatedMedia failed: -32000 - Refused')
+        ->and($restored)->toBe($all)
         ->and($kept)->toBe([true, true, true, false, false])
         ->and($visit->script($media))->toBe([false, true, true, false, false])
         // Another page of the context has the media of the context.
@@ -162,33 +166,35 @@ it('gives the messages of the console of a page as Playwright does, also those o
             const script = document.createElement('script');
             script.textContent = "\n  console.warn('careful', [1, , 3], [1, , , 4], { a: 1, b: undefined }, NaN, null, undefined);";
             document.body.append(script);
+            console.debug(1e21, -0, Infinity, 10n, true, document.body, Symbol('id'));
             const worker = new Worker(URL.createObjectURL(new Blob(["console.info('from the worker'); postMessage(1);"])));
 
-            return Promise.all([fetch('/missing.json'), new Promise((resolve) => { worker.onmessage = resolve; })]).then(() => true);
+            return Promise.all([fetch('/missing.php'), new Promise((resolve) => { worker.onmessage = resolve; })]).then(() => true);
         })()
         JS);
     $messages = [];
     within(5, static function () use ($page, &$messages): bool {
         $messages = data_get(execute($page, 'consoleMessages'), 'messages');
 
-        return is_array($messages) && count($messages) === 3;
+        return is_array($messages) && count($messages) === 4;
     });
     assert(is_array($messages));
     $byType = array_column($messages, null, 'type');
     $args = data_get($byType, 'warning.args.*.guid');
 
-    expect(array_keys($byType))->toEqualCanonicalizing(['warning', 'info', 'error'])
+    expect(array_keys($byType))->toEqualCanonicalizing(['warning', 'debug', 'info', 'error'])
         ->and($byType['warning'])->toMatchArray([
             'text' => 'careful [1, empty, 3] [1, empty x 2, 4] {a: 1, b: undefined} NaN null undefined',
             'location' => ['url' => site().'/index.html', 'lineNumber' => 1, 'columnNumber' => 10],
         ])
+        ->and($byType['debug'])->toMatchArray(['text' => '1e+21 0 Infinity undefined true JSHandle@node Symbol(id)'])
         ->and($args)->toHaveCount(7)->each->toStartWith('handle@')
         ->and(data_get($byType, 'warning.timestamp'))->toBeGreaterThan(1_700_000_000_000)
         ->and($byType['info'])->toMatchArray(['text' => 'from the worker'])
         ->and($byType['error'])->toMatchArray([
             'text' => 'Failed to load resource: the server responded with a status of 404 (Not Found)',
             'args' => [],
-            'location' => ['url' => site().'/missing.json', 'lineNumber' => 0, 'columnNumber' => 0],
+            'location' => ['url' => site().'/missing.php', 'lineNumber' => 0, 'columnNumber' => 0],
         ]);
 });
 
@@ -199,7 +205,6 @@ it('gives the errors of a page as Playwright does, also that of a worker', funct
         (() => {
             const throwLater = (error) => new Promise((resolve) => { setTimeout(resolve, 0); setTimeout(() => { throw error; }, 0); });
             const worker = new Worker(URL.createObjectURL(new Blob(["setTimeout(() => { postMessage(1); throw new RangeError('In the worker'); }, 0);"])));
-            worker.onerror = (event) => event.preventDefault();
             const named = new Error('Out of stock');
             named.name = 'StockError';
 
@@ -264,9 +269,22 @@ it('takes the context off the network and puts it back with setOffline', functio
     execute($context, 'setOffline', ['offline' => true]);
     $offline = $visit->script($state);
     execute($context, 'setOffline', ['offline' => false]);
+    $online = $visit->script($state);
+    // The browser has set the state when the call fails, so the page goes back online.
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): array => ($call['method'] ?? null) === 'Network.emulateNetworkConditions'
+        ? ['id' => $message['id'], 'sessionId' => $message['sessionId'], 'error' => ['code' => -32000, 'message' => 'Refused']]
+        : $message);
+
+    try {
+        $refused = failure(static fn (): mixed => execute($context, 'setOffline', ['offline' => true]));
+    } finally {
+        $restore();
+    }
 
     expect($offline)->toBe(['offline', false])
-        ->and($visit->script($state))->toBe(['online', true]);
+        ->and($online)->toBe(['online', true])
+        ->and($refused)->toContain('Refused')
+        ->and($visit->script('navigator.onLine'))->toBeTrue();
 });
 
 it('grants permissions to one origin or to each, in addition to those granted before', function (): void {
@@ -308,7 +326,7 @@ it('sends calls of CDP to a page through a session of its own, such as those of 
     $page = $visit->page();
     $context = $page->context();
     $open = static function () use ($context, $page): string {
-        $guid = data_get(execute($context, 'newCDPSession', ['page' => ['guid' => $page->guid()]]), 'session.guid');
+        $guid = data_get(execute($context, 'newCDPSession', ['page' => (object) ['guid' => $page->guid()]]), 'session.guid');
         assert(is_string($guid));
 
         return $guid;
@@ -328,7 +346,7 @@ it('sends calls of CDP to a page through a session of its own, such as those of 
 
     expect($credentials)->toHaveCount(1)
         ->and(base64Url(data_get($created, 'id')))->toBe(base64Url(data_get($credentials, '0.credentialId')))
-        ->and($failed)->toContain('WebAuthn.fly')
+        ->and($failed)->toBe("Protocol error (WebAuthn.fly): 'WebAuthn.fly' wasn't found")
         ->and($detached)->toBe([])
         ->and($second)->not->toBe($session)
         ->and(data_get(execute($second, 'send', ['method' => 'Runtime.evaluate', 'params' => ['expression' => '1 + 1']]), 'result.result.value'))->toBe(2)
@@ -337,6 +355,54 @@ it('sends calls of CDP to a page through a session of its own, such as those of 
     $page->close();
 
     expect(static fn (): mixed => execute($second, 'detach'))->toThrow(ExpectationFailedException::class, $gone);
+});
+
+it('fails a call of a CDP session at once when the session ends during the call', function (): void {
+    $page = framesPage()->page();
+    $context = $page->context();
+    $guid = data_get(execute($context, 'newCDPSession', ['frame' => ['guid' => frameGuid($page, true)]]), 'session.guid');
+    assert(is_string($guid));
+    $session = $context->cdpSession($guid);
+    // The answer never comes, as from a frame that goes away; the end of the session does.
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): array => data_get($call, 'params.expression') === '"gone"'
+        ? ['method' => 'Target.detachedFromTarget', 'params' => ['sessionId' => $call['sessionId'] ?? null]]
+        : $message);
+
+    try {
+        $failed = failure(static fn (): mixed => execute($guid, 'send', ['method' => 'Runtime.evaluate', 'params' => ['expression' => '"gone"']]));
+    } finally {
+        $restore();
+    }
+
+    expect($failed)->toBe('Target page, context or browser has been closed')
+        ->and($session?->isOpen())->toBeFalse();
+});
+
+it('keeps the browser when a call with a short timeout gets no answer', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): ?array => ($call['method'] ?? null) === 'Browser.grantPermissions' ? null : $message);
+
+    try {
+        $failed = failure(static fn (): mixed => execute($page->context(), 'grantPermissions', ['permissions' => ['midi'], 'timeout' => 50]));
+    } finally {
+        $restore();
+    }
+
+    expect($failed)->toContain('Browser.grantPermissions')
+        ->and($page->evaluate('1 + 1'))->toBe(2);
+});
+
+it('records a call to a context, a page or a session as an action of the trace', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $page->context()->tracing()->start('client');
+    execute($page->context(), 'setOffline', ['offline' => false]);
+    execute($page, 'pageErrors');
+    execute($page, 'emulateMedia', ['media' => 'print']);
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $actions = array_map(static fn (array $event): string => traceText($event['class'] ?? null).'.'.traceText($event['method'] ?? null), eventsOf($events, 'before'));
+
+    expect($actions)->toBe(['BrowserContext.setOffline', 'Page.pageErrors', 'Page.emulateMedia'])
+        ->and(traceFormatErrors($events))->toBe([]);
 });
 
 it('opens a session of CDP for a frame of another site, and names a frame without one of its own', function (): void {
@@ -396,6 +462,8 @@ it('fails a call of navigator.credentials as Playwright does, and leaves one wit
     // A credential that is not resident is found by its id only.
     $id = data_get($visit->script('('.CREATE.')({ authenticatorSelection: {}, rp: { name: "Shop" } })'), 'id');
     assert(is_string($id));
+    $nameless = data_get($visit->script('('.CREATE.')({ user: { id: new Uint8Array(0), name: "ada", displayName: "Ada" } })'), 'id');
+    assert(is_string($nameless));
     $blank = $context->newPage();
     // Page code can call the binding too.
     $visit->script("['null', '[]', '{\"id\": 1}', '{\"id\": 999, \"request\": {\"type\": \"steal\"}}'].forEach((payload) => __pwWebAuthnBinding(payload))");
@@ -403,8 +471,9 @@ it('fails a call of navigator.credentials as Playwright does, and leaves one wit
     expect($visit->script('('.GET.')({})'))->toBe(['NotAllowedError', 'No matching credential'])
         ->and($visit->script('('.GET.')({ rpId: "example.test", ids: ["'.$id.'"] })'))->toBe(['NotAllowedError', 'No matching credential'])
         ->and(data_get($visit->script('('.GET.')({ ids: ["bm9uZQ", "'.$id.'"] })'), 'id'))->toBe($id)
+        ->and(data_get($visit->script('('.GET.')({ ids: ["'.$nameless.'"] })'), 'response'))->toBeArray()->not->toHaveKey('userHandle')
         ->and($visit->script('('.CREATE.')({ excludeCredentials: [{ type: "public-key", id: Uint8Array.from(atob("'.strtr($id, '-_', '+/').'"), (character) => character.charCodeAt(0)) }] })'))->toBe(['InvalidStateError', 'Credential excluded'])
-        ->and($visit->script('navigator.credentials.get({ password: true })'))->toBeNull()
+        ->and($visit->script('navigator.credentials.get({ signal: AbortSignal.abort() }).then(() => null, (error) => error.name)'))->toBe('AbortError')
         ->and($visit->script('navigator.credentials.create({}).then(() => null, (error) => error.name)'))->toBe('NotSupportedError')
         // The empty page has no `navigator.credentials` of its own, and no host.
         ->and($blank->evaluate('('.CREATE.')({ rp: { name: "Shop" } })'))->toBe(['NotAllowedError', 'Invalid URL'])
@@ -600,9 +669,9 @@ it('names a wrong parameter of Client::execute() as the validator of Playwright 
     'an unknown button' => ['mouseDown', ['button' => 'back'], 'button: expected one of (left|right|middle)'],
     'a medium that no page has' => ['emulateMedia', ['media' => 'paper'], 'media: expected one of (screen|print|no-override)'],
     'an unknown filter' => ['consoleMessages', ['filter' => 'last'], 'filter: expected one of (all|since-navigation)'],
+    'an unknown filter of the errors' => ['pageErrors', ['filter' => 1], 'filter: expected one of (all|since-navigation)'],
     'no point of a click' => ['mouseClick', ['x' => 1], 'y: expected float, got undefined'],
-    'the id of a page for a call of a session' => ['send', ['method' => 'Page.enable'], 'Target page, context or browser has been closed'],
-    'the id of a page for a call of a context' => ['clockInstall', [], 'Target page, context or browser has been closed'],
+    'a string as the delay of a click' => ['mouseClick', ['x' => 1, 'y' => 1, 'delay' => '5'], 'delay: expected float, got string'],
 ]);
 
 it('names a wrong parameter of a call to a context as Playwright does', function (string $method, array $params, string $message): void {
@@ -616,14 +685,34 @@ it('names a wrong parameter of a call to a context as Playwright does', function
     'an unknown permission' => ['grantPermissions', ['permissions' => ['teleport']], 'Unknown permission: teleport'],
     'an origin without a scheme' => ['grantPermissions', ['permissions' => ['geolocation'], 'origin' => 'example.test'], 'Invalid URL'],
     'a latitude out of range' => ['setGeolocation', ['geolocation' => ['latitude' => 91, 'longitude' => 0]], 'geolocation.latitude: precondition -90 <= LATITUDE <= 90 failed.'],
+    'a permission that is no string' => ['grantPermissions', ['permissions' => [1]], 'permissions[0]: expected string, got number'],
+    'no latitude' => ['setGeolocation', ['geolocation' => ['longitude' => 0]], 'geolocation.latitude: expected float, got undefined'],
+    'a position that is no object' => ['setGeolocation', ['geolocation' => 'Berlin'], 'geolocation: expected object, got string'],
+    'a number as the id of a party' => ['credentialsGet', ['rpId' => 1], 'rpId: expected string, got number'],
     'a session of nothing' => ['newCDPSession', [], 'CDP session must be initiated with either Page or Frame, not none or both'],
-    'a session of a page and a frame' => ['newCDPSession', ['page' => ['guid' => 'page@a'], 'frame' => ['guid' => 'frame@a']], 'CDP session must be initiated with either Page or Frame, not none or both'],
     'a page that is no object' => ['newCDPSession', ['page' => 'page@a'], 'page: expected guid for Page'],
     'a page that is not there' => ['newCDPSession', ['page' => ['guid' => 'page@a']], 'page: no object with guid page@a'],
     'a frame that is not there' => ['newCDPSession', ['frame' => ['guid' => 'frame@a']], 'frame: no object with guid frame@a'],
-    'the id of another object for a frame' => ['newCDPSession', ['frame' => ['guid' => 'page@a']], 'frame: no object with guid page@a'],
-    'the id of a context for a call of a page' => ['pageErrors', [], 'Target page, context or browser has been closed'],
 ]);
+
+it('names an object of another class, and a page together with a frame, for a new CDP session as Playwright does', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $context = $page->context();
+    $frame = 'frame@'.$page->frame()->id();
+    $session = data_get(execute($context, 'newCDPSession', ['frame' => ['guid' => $frame]]), 'session.guid');
+    assert(is_string($session));
+
+    expect(static fn (): mixed => execute($context, 'newCDPSession', ['page' => ['guid' => $frame]]))
+        ->toThrow(ExpectationFailedException::class, "page: object with guid {$frame} has type Frame, expected Page")
+        ->and(static fn (): mixed => execute($context, 'newCDPSession', ['page' => ['guid' => $context->guid()]]))
+        ->toThrow(ExpectationFailedException::class, "page: object with guid {$context->guid()} has type BrowserContext, expected Page")
+        ->and(static fn (): mixed => execute($context, 'newCDPSession', ['frame' => ['guid' => $session]]))
+        ->toThrow(ExpectationFailedException::class, "frame: object with guid {$session} has type CDPSession, expected Frame")
+        ->and(static fn (): mixed => execute($context, 'newCDPSession', ['page' => ['guid' => $page->guid()], 'frame' => ['guid' => $frame]]))
+        ->toThrow(ExpectationFailedException::class, 'CDP session must be initiated with either Page or Frame, not none or both')
+        ->and(static fn (): mixed => execute($session, 'send'))
+        ->toThrow(ExpectationFailedException::class, 'method: expected string, got undefined');
+});
 
 it('refuses a time after the last date of JavaScript, as Playwright does', function (string $method): void {
     $context = opened(site().'/index.html')->page()->context();
@@ -632,12 +721,18 @@ it('refuses a time after the last date of JavaScript, as Playwright does', funct
         ->toThrow(ExpectationFailedException::class, 'Invalid date: 9000000000000000');
 })->with(['clockInstall', 'clockSetSystemTime']);
 
-it('names the method and the section Scope for any other method of Client::execute()', function (string $method): void {
+it('names the method and the section Scope for any other method of Client::execute()', function (): void {
     $page = opened(site().'/index.html')->page();
+    $context = $page->context();
+    $session = data_get(execute($context, 'newCDPSession', ['page' => ['guid' => $page->guid()]]), 'session.guid');
+    assert(is_string($session));
+    $scope = ' of `Playwright\Client::execute()` is out of scope for pest-plugin-browser-cdp. Scope: https://';
 
-    expect(static fn (): mixed => execute($page, $method))
-        ->toThrow(NotImplementedException::class, "`{$method}` of `Playwright\\Client::execute()` is out of scope for pest-plugin-browser-cdp. Scope: https://");
-})->with(['click', 'clockPauseAt', 'keyboardDown']);
+    expect(static fn (): mixed => execute($page, 'keyboardDown'))->toThrow(NotImplementedException::class, '`Page.keyboardDown`'.$scope)
+        ->and(static fn (): mixed => execute($context, 'clockPauseAt'))->toThrow(NotImplementedException::class, '`BrowserContext.clockPauseAt`'.$scope)
+        ->and(static fn (): mixed => execute('frame@'.$page->frame()->id(), 'click'))->toThrow(NotImplementedException::class, '`Frame.click`'.$scope)
+        ->and(static fn (): mixed => execute($session, 'mouseMove'))->toThrow(NotImplementedException::class, '`CDPSession.mouseMove`'.$scope);
+});
 
 it('names the section Scope for a time as a string, which only the Node server parses', function (): void {
     $context = opened(site().'/index.html')->page()->context();

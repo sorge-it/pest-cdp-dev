@@ -168,7 +168,7 @@ final class Credentials
             'ok' => true,
             'id' => $id,
             'clientDataJSON' => self::encode($this->clientData('webauthn.create', $request, $origin)),
-            'attestationObject' => self::encode(self::ATTESTATION.chr(strlen($data)).$data),
+            'attestationObject' => self::encode(self::ATTESTATION.pack('C', strlen($data)).$data),
             'authenticatorData' => self::encode($data),
             'publicKey' => $publicKey,
         ];
@@ -246,7 +246,7 @@ final class Credentials
 
     private function authenticatorData(string $rpId, int $flags, int $signCount): string
     {
-        return hash('sha256', $rpId, true).chr($flags).pack('N', $signCount);
+        return hash('sha256', $rpId, true).pack('CN', $flags, $signCount);
     }
 
     /**

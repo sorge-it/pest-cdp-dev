@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+// SPDX-FileCopyrightText: Microsoft Corporation
+// SPDX-FileCopyrightText: 2026 Stefan Sorge
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Changed: ported for CDP; see THIRD-PARTY-NOTICES.md.
+
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Generator;
@@ -12,6 +17,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Support\Failure;
+use stdClass;
 
 /**
  * The calls to the Node server of 5.3.0 that a test makes for what the API of 5.3.0 does not have,
@@ -44,6 +50,9 @@ final class Client
      */
     public function execute(string $guid, string $method, array $params = [], array $meta = []): Generator
     {
+        // As the client of 5.3.0 sends them.
+        $params = array_map(ContextOptions::json(...), $params);
+
         try {
             $timeout = Validator::timeout($meta) ?? Validator::timeout($params) ?? Defaults::callTimeout();
             $result = Playwright::usingTimeout($timeout, fn (): array => $this->run($guid, $method, $params));
@@ -60,68 +69,98 @@ final class Client
      */
     private function run(string $guid, string $method, array $params): array
     {
-        $result = $this->ask($guid, $method, $params);
+        // As the server of Playwright answers a call to an object that it does not have.
+        [$object, $context] = $this->find($guid) ?? throw new GoneException('Target page, context or browser has been closed');
 
-        if ($result === null) {
-            $this->change($guid, $method, $params);
-        }
-
-        return $result ?? [];
+        return $context->tracing()->call($object instanceof Page ? $object : null, $this->type($object), $method, $params, fn (): array => match (true) {
+            $object instanceof Page => $this->onPage($object, $method, $params),
+            $object instanceof Context => $this->onContext($object, $method, $params),
+            $object instanceof CdpSession => $this->onSession($object, $method, $params),
+            default => throw $this->outOfScope($object, $method),
+        });
     }
 
     /**
-     * Runs a method that has a result; null for any other.
-     *
      * @param  array<string, mixed>  $params
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    private function ask(string $guid, string $method, array $params): ?array
+    private function onPage(Page $page, string $method, array $params): array
     {
-        return match ($method) {
-            'consoleMessages' => ['messages' => array_map($this->message(...), $this->log($guid)->messages($this->all($params)))],
-            'pageErrors' => ['errors' => array_map(static fn (array $error): array => ['error' => $error['error']], $this->log($guid)->errors($this->all($params)))],
-            'newCDPSession' => ['session' => ['guid' => $this->newCdpSession($guid, $params)->guid()]],
-            'send' => ['result' => $this->cdpSession($guid)->send(Validator::required($params, 'method', '', 'string', Validator::string(...)), $this->object($params, 'params') ?? [])],
-            'credentialsGet' => ['credentials' => $this->context($guid)->credentials()->get(Validator::optional($params, 'rpId', '', Validator::string(...)), Validator::optional($params, 'id', '', Validator::string(...)))],
-            default => null,
-        };
-    }
+        $result = [];
 
-    /** @param  array<string, mixed>  $params */
-    private function change(string $guid, string $method, array $params): void
-    {
         match ($method) {
-            'mouseMove' => $this->page($guid)->mouse()->move(
+            'mouseMove' => $page->mouse()->move(
                 Validator::required($params, 'x', '', 'float', Validator::float(...)),
                 Validator::required($params, 'y', '', 'float', Validator::float(...)),
                 Validator::optional($params, 'steps', '', Validator::integer(...)) ?? 1,
             ),
-            'mouseDown' => $this->page($guid)->mouse()->down(...$this->button($params)),
-            'mouseUp' => $this->page($guid)->mouse()->up(...$this->button($params)),
-            'mouseClick' => $this->page($guid)->mouse()->click(
+            'mouseDown' => $page->mouse()->down(...$this->button($params)),
+            'mouseUp' => $page->mouse()->up(...$this->button($params)),
+            'mouseClick' => $page->mouse()->click(
                 Validator::required($params, 'x', '', 'float', Validator::float(...)),
                 Validator::required($params, 'y', '', 'float', Validator::float(...)),
                 ...[...$this->button($params), Validator::optional($params, 'delay', '', Validator::float(...)) ?? 0.0],
             ),
-            'emulateMedia' => $this->page($guid)->emulateMedia(ContextOptions::media($params)),
-            'setOffline' => $this->context($guid)->setOffline(Validator::required($params, 'offline', '', 'boolean', Validator::boolean(...))),
-            'grantPermissions' => $this->context($guid)->grantPermissions(
+            'emulateMedia' => $page->emulateMedia(ContextOptions::media($params)),
+            'consoleMessages' => $result = ['messages' => array_map($this->message(...), $this->log($page)->messages($this->all($params)))],
+            'pageErrors' => $result = ['errors' => array_map(static fn (array $error): array => ['error' => $error['error']], $this->log($page)->errors($this->all($params)))],
+            default => throw $this->outOfScope($page, $method),
+        };
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function onContext(Context $context, string $method, array $params): array
+    {
+        $result = [];
+
+        match ($method) {
+            'setOffline' => $context->setOffline(Validator::required($params, 'offline', '', 'boolean', Validator::boolean(...))),
+            'grantPermissions' => $context->grantPermissions(
                 Validator::required($params, 'permissions', '', 'array', static fn (mixed $value, string $path): array => Validator::array($value, $path, Validator::string(...))),
                 Validator::optional($params, 'origin', '', Validator::string(...)),
             ),
-            'setGeolocation' => $this->context($guid)->setGeolocation(Validator::optional($params, 'geolocation', '', ContextOptions::geolocation(...))),
-            'credentialsInstall' => $this->context($guid)->credentials()->inject(),
-            'detach' => $this->cdpSession($guid)->detach(),
-            'clockInstall' => $this->context($guid)->clock()->install($this->time($method, $params)),
-            'clockSetSystemTime' => $this->context($guid)->clock()->setSystemTime($this->time($method, $params) ?? 0.0),
-            default => throw NotImplementedException::outOfScope(sprintf('`%s` of `Playwright\Client::execute()`', $method)),
+            'setGeolocation' => $context->setGeolocation(Validator::optional($params, 'geolocation', '', ContextOptions::geolocation(...))),
+            'credentialsInstall' => $context->credentials()->inject(),
+            'credentialsGet' => $result = ['credentials' => $context->credentials()->get(Validator::optional($params, 'rpId', '', Validator::string(...)), Validator::optional($params, 'id', '', Validator::string(...)))],
+            'newCDPSession' => $result = ['session' => ['guid' => $this->newCdpSession($context, $params)->guid()]],
+            'clockInstall' => $context->clock()->install($this->time($method, $params)),
+            'clockSetSystemTime' => $context->clock()->setSystemTime($this->time($method, $params) ?? 0.0),
+            default => throw $this->outOfScope($context, $method),
         };
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function onSession(CdpSession $session, string $method, array $params): array
+    {
+        $result = [];
+
+        match ($method) {
+            'send' => $result = ['result' => $session->send(Validator::required($params, 'method', '', 'string', Validator::string(...)), $this->object($params, 'params') ?? [])],
+            'detach' => $session->detach(),
+            default => throw $this->outOfScope($session, $method),
+        };
+
+        return $result;
+    }
+
+    private function outOfScope(Page|Context|CdpSession|Frame $object, string $method): NotImplementedException
+    {
+        return NotImplementedException::outOfScope(sprintf('`%s.%s` of `Playwright\Client::execute()`', $this->type($object), $method));
     }
 
     /** What the page has logged until now. */
-    private function log(string $guid): PageLog
+    private function log(Page $page): PageLog
     {
-        $page = $this->page($guid);
         $page->readReports();
 
         return $page->pageLog();
@@ -149,44 +188,35 @@ final class Client
     }
 
     /** @param  array<string, mixed>  $params */
-    private function newCdpSession(string $guid, array $params): CdpSession
+    private function newCdpSession(Context $context, array $params): CdpSession
     {
-        $context = $this->context($guid);
         $page = $this->channel($params, 'page', 'Page');
         $frame = $this->channel($params, 'frame', 'Frame');
 
-        if (($page === null) === ($frame === null)) {
-            throw new BrowserException('CDP session must be initiated with either Page or Frame, not none or both');
-        }
-
-        if ($page !== null) {
-            return $context->newCdpSession($this->openPage($page) ?? throw new BrowserException('page: no object with guid '.$page));
-        }
-
-        $id = str_starts_with((string) $frame, 'frame@') ? substr((string) $frame, strlen('frame@')) : '';
-
-        foreach (Worker::contexts() as $each) {
-            $page = $each->pageOfFrame($id);
-
-            if ($page instanceof Page) {
-                return $context->newCdpSession($page, $id);
-            }
-        }
-
-        throw new BrowserException('frame: no object with guid '.$frame);
+        return match (true) {
+            $page instanceof Page && $frame === null => $context->newCdpSession($page->frames()->main()),
+            $frame instanceof Frame && $page === null => $context->newCdpSession($frame),
+            default => throw new BrowserException('CDP session must be initiated with either Page or Frame, not none or both'),
+        };
     }
 
     /**
-     * The id of the object in the parameter, as `tChannelImplFromWire()` reads it.
+     * The object that the parameter names, as `tChannelImplFromWire()` reads it.
      *
      * @param  array<string, mixed>  $params
      */
-    private function channel(array $params, string $key, string $type): ?string
+    private function channel(array $params, string $key, string $type): Page|Context|CdpSession|Frame|null
     {
-        return Validator::optional($params, $key, '', static function (mixed $value, string $path) use ($type): string {
-            $guid = is_array($value) ? $value['guid'] ?? null : null;
+        return Validator::optional($params, $key, '', function (mixed $value, string $path) use ($type): Page|Context|CdpSession|Frame {
+            $guid = is_array($value) || $value instanceof stdClass ? Validator::object($value, $path)['guid'] ?? null : null;
 
-            return is_string($guid) ? $guid : throw new BrowserException(sprintf('%s: expected guid for %s', $path, $type));
+            if (! is_string($guid)) {
+                throw new BrowserException(sprintf('%s: expected guid for %s', $path, $type));
+            }
+
+            [$object] = $this->find($guid) ?? throw new BrowserException(sprintf('%s: no object with guid %s', $path, $guid));
+
+            return $this->type($object) === $type ? $object : throw new BrowserException(sprintf('%s: object with guid %s has type %s, expected %s', $path, $guid, $this->type($object), $type));
         });
     }
 
@@ -230,41 +260,32 @@ final class Client
         return $time;
     }
 
-    private function page(string $guid): Page
-    {
-        return $this->openPage($guid) ?? throw $this->gone();
-    }
-
-    private function openPage(string $guid): ?Page
+    /**
+     * The open object of the id, with its context.
+     *
+     * @return array{Page|Context|CdpSession|Frame, Context}|null
+     */
+    private function find(string $guid): ?array
     {
         foreach (Worker::contexts() as $context) {
-            if (($page = $context->page($guid)) instanceof Page) {
-                return $page;
+            $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $context->frame($guid);
+
+            if ($object !== null) {
+                return [$object, $context];
             }
         }
 
         return null;
     }
 
-    private function cdpSession(string $guid): CdpSession
+    /** The name of the class in the protocol. */
+    private function type(Page|Context|CdpSession|Frame $object): string
     {
-        foreach (Worker::contexts() as $context) {
-            if (($session = $context->cdpSession($guid)) instanceof CdpSession) {
-                return $session;
-            }
-        }
-
-        throw $this->gone();
-    }
-
-    private function context(string $guid): Context
-    {
-        return array_find(Worker::contexts(), static fn (Context $context): bool => $context->guid() === $guid) ?? throw $this->gone();
-    }
-
-    /** As the server of Playwright answers a call to an object that it does not have. */
-    private function gone(): GoneException
-    {
-        return new GoneException('Target page, context or browser has been closed');
+        return match (true) {
+            $object instanceof Page => 'Page',
+            $object instanceof Context => 'BrowserContext',
+            $object instanceof CdpSession => 'CDPSession',
+            $object instanceof Frame => 'Frame',
+        };
     }
 }

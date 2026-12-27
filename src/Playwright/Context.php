@@ -243,15 +243,16 @@ final class Context
             return $this;
         }
 
-        // First, so a frame of another site that attaches during the calls gets the new state.
-        $calls = $this->network->setOffline($offline);
+        try {
+            $this->updateOffline($offline);
+        } catch (Throwable $throwable) {
+            try {
+                $this->updateOffline(! $offline);
+            } catch (Throwable) {
+                // The first failure is the one that counts.
+            }
 
-        foreach ($this->openPages() as $page) {
-            $this->emulateNetwork($page, $calls);
-        }
-
-        foreach ($this->workers->sessions($this->id) as $session) {
-            $this->sendAll($session, $calls);
+            throw $throwable;
         }
 
         return $this;
@@ -315,21 +316,14 @@ final class Context
         return $this->credentials;
     }
 
-    /**
-     * Attaches a CDP session to the page or its frame, as `newCDPSession()` of Playwright.
-     *
-     * @param  string|null  $frame  the id of a frame of the page
-     */
-    public function newCdpSession(Page $page, ?string $frame = null): CdpSession
+    /** Attaches a CDP session to the frame, as `newCDPSession()` of Playwright. */
+    public function newCdpSession(Frame $frame): CdpSession
     {
-        $main = $page->frames()->main()->id();
-        $target = $frame ?? $main;
-
-        if ($target !== $main && ! $page->frames()->ownsSession($target)) {
+        if (! $frame->ownsSession()) {
             throw new BrowserException("This frame does not have a separate CDP session, it is a part of the parent frame's session");
         }
 
-        $session = new CdpSession($this->chrome, $target);
+        $session = new CdpSession($this->chrome, $frame->id());
 
         return $this->cdpSessions[$session->guid()] = $session;
     }
@@ -448,10 +442,14 @@ final class Context
         return array_find($this->openPages(), static fn (Page $page): bool => $page->guid() === $guid);
     }
 
-    /** The open page that holds the frame of the id. */
-    public function pageOfFrame(string $id): ?Page
+    /** The frame of the id in an open page. */
+    public function frame(string $guid): ?Frame
     {
-        return array_find($this->openPages(), static fn (Page $page): bool => $page->frames()->frame($id) instanceof Frame);
+        if (! str_starts_with($guid, 'frame@')) {
+            return null;
+        }
+
+        return array_find(array_map(static fn (Page $page): ?Frame => $page->frames()->frame(substr($guid, strlen('frame@'))), $this->openPages()), static fn (?Frame $frame): bool => $frame instanceof Frame);
     }
 
     /**
@@ -676,6 +674,21 @@ final class Context
         $loopback = array_intersect(self::LOOPBACK, array_map(trim(...), explode(',', $bypass))) === [];
 
         return ['proxyServer' => $proxy['server'], 'proxyBypassList' => $loopback ? '<-loopback>'.($bypass === '' ? '' : ','.$bypass) : $bypass];
+    }
+
+    /** Sends the state of the network to each page and each service worker. */
+    private function updateOffline(bool $offline): void
+    {
+        // First, so a frame of another site that attaches during the calls gets the new state.
+        $calls = $this->network->setOffline($offline);
+
+        foreach ($this->openPages() as $page) {
+            $this->emulateNetwork($page, $calls);
+        }
+
+        foreach ($this->workers->sessions($this->id) as $session) {
+            $this->sendAll($session, $calls);
+        }
     }
 
     /** Fails as the server of Playwright does on a context that has closed, with its message. */
@@ -1027,7 +1040,8 @@ final class Context
      */
     private function grant(array $permissions, string $origin, array $table): void
     {
-        $this->chrome->send('Browser.grantPermissions', [
+        // A call of a test can have a short timeout, so none ends the browser as `Chrome::send()` does.
+        Call::send($this->chrome->connection(), 'Browser.grantPermissions', [
             ...($origin === '*' ? [] : ['origin' => $origin]),
             'browserContextId' => $this->id,
             'permissions' => array_merge(...array_map(static fn (string $permission): array => $table[$permission], $permissions)),

@@ -164,14 +164,14 @@
             clientDataJSON: fromBase64Url(result.clientDataJSON),
             authenticatorData: fromBase64Url(result.authenticatorData),
             signature: fromBase64Url(result.signature),
-            userHandle: fromBase64Url(result.userHandle),
+            userHandle: result.userHandle ? fromBase64Url(result.userHandle) : null,
         });
 
         return publicKeyCredential(result.id, response, () => ({
             clientDataJSON: result.clientDataJSON,
             authenticatorData: result.authenticatorData,
             signature: result.signature,
-            userHandle: result.userHandle,
+            ...(result.userHandle ? { userHandle: result.userHandle } : {}),
         }));
     };
 

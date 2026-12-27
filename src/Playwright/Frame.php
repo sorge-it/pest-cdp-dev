@@ -234,6 +234,12 @@ final class Frame
         return array_map(static fn (self $frame): mixed => $results[spl_object_id($frame)] ?? null, $frames);
     }
 
+    /** Whether the frame is the main one of its page or one of another site, each with a session. */
+    public function ownsSession(): bool
+    {
+        return $this === $this->frames->main() || $this->frames->ownsSession($this->id());
+    }
+
     public function id(): string
     {
         return $this->id ?? $this->main()->getFrameId();

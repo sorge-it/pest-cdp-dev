@@ -922,20 +922,24 @@ final class Page
      */
     public function emulateMedia(array $media): void
     {
-        $this->trace('Page', 'emulateMedia', $media, function () use ($media): void {
-            $tab = $this->tab();
-            $before = $tab->media;
-            // First, so a frame of another site that attaches during the calls gets the new media.
-            $tab->media = [...$before, ...$media];
+        $tab = $this->tab();
+        $before = $tab->media;
+        // First, so a frame of another site that attaches during the calls gets the new media.
+        $tab->media = [...$before, ...$media];
+
+        try {
+            $this->context->updateMedia($tab);
+        } catch (Throwable $throwable) {
+            $tab->media = $before;
 
             try {
                 $this->context->updateMedia($tab);
-            } catch (Throwable $throwable) {
-                $tab->media = $before;
-
-                throw $throwable;
+            } catch (Throwable) {
+                // The first failure is the one that counts.
             }
-        });
+
+            throw $throwable;
+        }
     }
 
     /** @return array<string, string> the media that `emulateMedia()` set */

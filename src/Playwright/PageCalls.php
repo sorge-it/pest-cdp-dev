@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use HeadlessChromium\Communication\Session;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
@@ -34,6 +35,9 @@ final readonly class PageCalls extends Calls
         'goBack', 'goForward', 'keyboardDown', 'keyboardInsertText', 'keyboardPress', 'keyboardType', 'keyboardUp', 'mouseClick', 'mouseDown', 'mouseMove',
         'mouseUp', 'mouseWheel', 'reload', 'touchscreenTap',
     ];
+
+    /** The milliseconds for the last events of the frames of other sites. */
+    private const int FRAME_TIMEOUT = 1_000;
 
     /** The methods `webStorage…` of Playwright on the storage of the kind. */
     private const string WEB_STORAGE = <<<'JS'
@@ -345,15 +349,15 @@ final readonly class PageCalls extends Calls
 
         $options = $this->screenshotOptions(true, ['type', 'quality']);
         $capture = function (int $milliseconds, int $deadline) use ($locator, $options): string {
+            $picture = $options->validated();
             $this->page->waitForFrames($milliseconds, $deadline);
 
-            return (string) base64_decode($locator instanceof Locator ? $this->page->elementPicture($locator, $options) : $this->page->capture($options), true);
+            return (string) base64_decode($locator instanceof Locator ? $this->page->elementPicture($locator, $picture) : $this->page->capture($picture), true);
         };
         $expectation = new ScreenshotExpectation($capture, new ImageComparator($threshold, $maxDiffPixels, $maxDiffPixelRatio), $expected === null ? null : (string) base64_decode($expected, true), $isNot);
 
-        return $this->run(function () use ($expectation, $options): array {
+        return $this->run(function () use ($expectation): array {
             try {
-                $options->validated();
                 $actual = $expectation->settle(Defaults::callTimeout(), $this->page->url());
             } catch (BrowserException|GoneException|LimitException|ScreenshotMismatchException|TimeoutException|UnexpectedValueException $exception) {
                 throw new BrowserException('Expect failed: '.$exception->getMessage(), previous: $exception);
@@ -377,15 +381,11 @@ final readonly class PageCalls extends Calls
     private function log(): PageLog
     {
         $this->page->readReports();
-        $this->readFrames();
+        // A frame that hangs has no answer, and its messages are not worth the timeout of the call.
+        $deadline = hrtime(true) + self::FRAME_TIMEOUT * 1_000_000;
+        Call::settleAll(array_map(static fn (Session $session): array => [$session, 'Runtime.evaluate', ['expression' => '0'], null, null], $this->page->frames()->sessions()), $deadline, self::FRAME_TIMEOUT);
 
         return $this->page->pageLog();
-    }
-
-    /** Reads the events of each frame up to the answer of a call to it. */
-    private function readFrames(): void
-    {
-        Frame::callEach($this->page->frames()->all(), '() => 0', [], false);
     }
 
     /** Whether the parameter `filter` asks also for what came before the current document. */
@@ -408,11 +408,11 @@ final readonly class PageCalls extends Calls
         $all = $this->all();
 
         return ['messages' => $this->run(function () use ($all): array {
-            $log = $this->log();
+            $messages = $this->log()->messages($all);
             // The text of an element comes after the first answer of its frame, which had the message.
-            $this->readFrames();
+            $this->log();
 
-            return array_map($this->message(...), $log->messages($all));
+            return array_map($this->message(...), $messages);
         })];
     }
 

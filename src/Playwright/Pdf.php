@@ -81,7 +81,8 @@ final readonly class Pdf
             : self::FORMATS[strtolower($params['format'])] ?? throw new BrowserException('Unknown paper format: '.$params['format']);
         $margins = [];
 
-        foreach (['Top', 'Bottom', 'Left', 'Right'] as $side) {
+        // The first margin that is wrong gives the message, in the order of Playwright.
+        foreach (['Top', 'Left', 'Bottom', 'Right'] as $side) {
             $margins['margin'.$side] = self::inches($params['margin'][$side] ?? '');
         }
 

@@ -260,6 +260,7 @@ it('expects a picture of a page or of an element, or another one', function (): 
         ->and(failure(static fn (): mixed => $expect(['expected' => base64_encode('text')])))->toContain('Expect failed: ')
         ->and(failure(static fn (): mixed => $expect(['clip' => ['x' => 0, 'y' => 0, 'width' => 0, 'height' => 1]])))->toContain('Expect failed: Expected options.clip.width to be greater than 0.')
         ->and(failure(static fn (): mixed => $expect([], true)))->toContain('Expect failed: "not" matcher requires expected result')
+        ->and(failure(static fn (): mixed => $expect(['clip' => ['x' => 0, 'y' => 0, 'width' => 0, 'height' => 1]], true)))->toContain('Expect failed: "not" matcher requires expected result')
         ->and(static fn (): mixed => $expect(['type' => 'webp']))->toThrow(NotImplementedException::class, '`type: webp` of `expectScreenshot`')
         ->and(static fn (): mixed => $expect(['comparator' => 'ssim-cie94']))->toThrow(NotImplementedException::class, '`comparator: ssim-cie94` of `expectScreenshot`');
 
@@ -299,7 +300,8 @@ it('reads the options of a PDF as Playwright does', function (array $params, arr
 ]);
 
 it('refuses a size of a PDF that is no number', function (): void {
-    expect(static fn (): array => Pdf::options(Pdf::params(['width' => 'widecm'])))->toThrow(BrowserException::class, 'Failed to parse parameter value: widecm');
+    expect(static fn (): array => Pdf::options(Pdf::params(['width' => 'widecm'])))->toThrow(BrowserException::class, 'Failed to parse parameter value: widecm')
+        ->and(static fn (): array => Pdf::options(Pdf::params(['margin' => ['bottom' => 'lowcm', 'left' => 'nearcm']])))->toThrow(BrowserException::class, 'Failed to parse parameter value: nearcm');
 });
 
 it('reads and writes the storage of a page', function (string $kind): void {
@@ -362,6 +364,18 @@ it('gives the functions that a page runs, with the source of each script', funct
         ->and(execute($page, 'startJSCoverage'))->toBe([]);
 });
 
+it('gives the anonymous scripts that a page has before the start', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $page->evaluate("(() => { window.made = new Function('return 3'); })()");
+    ran($page, 'startJSCoverage', ['reportAnonymousScripts' => true]);
+    $twice = failure(static fn (): mixed => execute($page, 'startJSCoverage'));
+    $page->evaluate('window.made()');
+    $sources = array_filter(array_column(coverageOf(execute($page, 'stopJSCoverage')), 'source'), is_string(...));
+
+    expect($twice)->toContain('JSCoverage is already enabled')
+        ->and(array_filter($sources, static fn (string $source): bool => str_starts_with($source, 'function anonymous(') && str_contains($source, 'return 3')))->toHaveCount(1);
+});
+
 it('gives the parts of the style sheets that a page uses', function (): void {
     $page = opened(site().'/index.html')->page();
     ran($page, 'startCSSCoverage');
@@ -401,6 +415,29 @@ it('clears the messages and the errors of a page', function (): void {
     expect($before)->toBeTrue()
         ->and($cleared)->toBe([['messages' => []], ['errors' => []]])
         ->and(data_get(execute($page, 'consoleMessages'), 'messages.*.text'))->toBe(['After']);
+});
+
+it('reads what a frame of another site sends late, but not longer than a second', function (): void {
+    $page = framesPage()->page();
+    $frame = pageInFrame($page, frameGuid($page, true));
+    // The frame is busy, so the answer of the page comes before its message.
+    $late = static function (int $milliseconds, string $code) use ($frame): void {
+        $frame->evaluate(sprintf('(() => { setTimeout(() => { const end = Date.now() + %d; while (Date.now() < end); %s }, 0); })()', $milliseconds, $code));
+        usleep(100_000);
+    };
+
+    $late(600, "throw new Error('Cross');");
+    $errors = data_get(execute($page, 'pageErrors'), 'errors');
+    $late(600, "console.log('Cross');");
+    ran($page, 'clearConsoleMessages');
+    $messages = execute($page, 'consoleMessages', ['filter' => 'all']);
+    $late(4_000, '');
+    $start = hrtime(true);
+    execute($page, 'pageErrors');
+
+    expect($errors)->toHaveCount(1)
+        ->and($messages)->toBe(['messages' => []])
+        ->and((hrtime(true) - $start) / 1e6)->toBeLessThan(3_000);
 });
 
 it('sets the size, removes the highlights, collects the garbage and comes to the front', function (): void {

@@ -737,11 +737,10 @@ final class Context
             return $this->setUp($targetId, $host, $forStorageState);
         } catch (Throwable $throwable) {
             // As Playwright: a page that is not set up does not stay open.
-            try {
-                Call::notify($this->chrome->connection(), 'Target.closeTarget', ['targetId' => $targetId]);
-            } catch (BrowserException|GoneException) {
-                // A browser that has ended has no page.
-            }
+            $connection = $this->chrome->connection();
+            $this->notify(static function (string $method, array $params) use ($connection): void {
+                $connection->sendWithoutAnswer(null, new Message($method, $params));
+            }, [['Target.closeTarget', ['targetId' => $targetId]]]);
 
             throw $throwable;
         }

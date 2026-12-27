@@ -217,10 +217,16 @@ it('sets the credentials of HTTP authentication of a context', function (): void
     $page = opened(site().'/index.html')->page();
     $context = $page->context()->guid();
     $page->evaluate("navigator.serviceWorker.register('/worker.js').then(() => navigator.serviceWorker.ready).then(() => true)");
-    $set = static fn (mixed ...$credentials): array => sentDuring(['Fetch.enable', 'Fetch.disable'], static fn () => ran($context, 'setHTTPCredentials', ['httpCredentials' => array_values($credentials)]));
+    // The methods that went out more than once: to the page and to its worker.
+    $toBoth = static function (Closure $call): array {
+        $counts = array_count_values(array_filter(array_column(sentDuring(['Fetch.enable', 'Fetch.disable'], $call), 0), is_string(...)));
+
+        return array_keys(array_filter($counts, static fn (int $count): bool => $count > 1));
+    };
+    $set = static fn (mixed ...$credentials): array => $toBoth(static fn () => ran($context, 'setHTTPCredentials', ['httpCredentials' => array_values($credentials)]));
     $ada = ['username' => 'ada', 'password' => 'secret'];
     // The browser pauses the requests already when the call fails, so it lets them go again.
-    $back = sentDuring(['Fetch.enable', 'Fetch.disable'], static function () use ($context, $ada): void {
+    $back = $toBoth(static function () use ($context, $ada): void {
         expect(refused('Fetch.enable', static fn (): mixed => execute($context, 'setHTTPCredentials', ['httpCredentials' => [$ada]])))->toContain('Refused');
     });
     $wrong = $set([...$ada, 'password' => 'wrong']);
@@ -228,12 +234,12 @@ it('sets the credentials of HTTP authentication of a context', function (): void
     // The requests pause already.
     $right = $set($ada);
 
-    expect(array_column($back, 0))->toBe(['Fetch.enable', 'Fetch.disable', 'Fetch.disable'])
-        ->and($wrong)->toHaveCount(2)
+    expect($back)->toBe(['Fetch.disable'])
+        ->and($wrong)->toBe(['Fetch.enable'])
         ->and($denied)->toBe(['denied' => true])
         ->and($right)->toBe([])
         ->and(requestHeaders($page, '/headers.php?auth'))->toHaveKey('authorization', 'Basic '.base64_encode('ada:secret'))
-        ->and(array_column($set(), 0))->toBe(['Fetch.disable', 'Fetch.disable'])
+        ->and($set())->toBe(['Fetch.disable'])
         ->and(requestHeaders($page))->toHaveKey('host');
 });
 
@@ -433,9 +439,11 @@ it('sets the storage state of a context in place of what it has', function (): v
     // Without a state, the context has nothing after it.
     ran($guid, 'setStorageState');
     $page->reload();
+    $after = $page->evaluate($installed);
+    ran($guid, 'credentialsInstall');
 
     expect($message)->toContain("Error setting storage state:\n")->toContain('Refused')
-        ->and([$before, $page->evaluate($installed)])->toBe([true, false])
+        ->and([$before, $after, $page->evaluate($installed)])->toBe([true, false, true])
         ->and(execute($guid, 'storageState', ['credentials' => true]))->toBe(['cookies' => [], 'origins' => [], 'credentials' => []]);
 });
 

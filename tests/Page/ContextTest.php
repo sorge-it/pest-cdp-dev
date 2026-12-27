@@ -313,6 +313,7 @@ it('takes the reports of a context of newContext() with the binding and the scri
 it('takes the reports of a new page before its first navigation', function (): void {
     $context = Worker::newContext([])->exposeBinding(InitScript::BINDING_NAME);
     $context->addInitScript(InitScript::get());
+
     $page = $context->newPage();
     $page->evaluate("console.log('on the empty page')");
 

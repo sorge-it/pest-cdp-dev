@@ -8,6 +8,9 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Pdf;
+use SorgeIt\PestPluginBrowserCdp\Playwright\ScreenshotExpectation;
+use SorgeIt\PestPluginBrowserCdp\Support\ImageComparator;
+use SorgeIt\PestPluginBrowserCdp\Support\Png;
 
 /**
  * The message of the call while the browser refuses each call of the method of CDP.
@@ -270,6 +273,18 @@ it('expects a picture of a page or of an element, or another one', function (): 
     expect(failure(static fn (): mixed => $expect(['timeout' => 1_500])))->toContain('Expect failed: Failed to take two consecutive stable screenshots.');
 });
 
+it('takes a picture that changes to the expected one', function (): void {
+    $picture = static fn (string $pixel): string => Png::write(['width' => 1, 'height' => 1, 'data' => $pixel]);
+    [$red, $expected] = [$picture("\xFF\x00\x00\xFF"), $picture("\x00\x00\xFF\xFF")];
+    $pictures = [$red, $expected, $expected];
+    $capture = static function () use (&$pictures): string {
+        return (string) array_shift($pictures);
+    };
+
+    expect(new ScreenshotExpectation($capture, new ImageComparator, $expected)->settle(5_000, 'https://example.test'))->toBeNull()
+        ->and($pictures)->toBe([]);
+});
+
 it('prints a page as a PDF of the size', function (): void {
     $page = opened(site().'/index.html')->page();
     $box = static function (array $params) use ($page): array {
@@ -387,8 +402,11 @@ it('gives the parts of the style sheets that a page uses', function (): void {
 
     $entries = coverageOf(execute($page, 'stopCSSCoverage'));
     ran($page, 'startCSSCoverage', ['resetOnNavigation' => false]);
-    $page->goto(site().'/screenshot.html');
-    $page->goto(site().'/coverage.html');
+    // Each document stays until a frame of it, so its sheets are read before the next one.
+    foreach (['/screenshot.html', '/coverage.html'] as $path) {
+        $page->goto(site().$path);
+        $page->evaluate('new Promise((resolve) => requestAnimationFrame(() => setTimeout(() => resolve(true))))');
+    }
 
     $all = coverageOf(execute($page, 'stopCSSCoverage'));
     $text = data_get($entries, '0.text');

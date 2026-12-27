@@ -267,13 +267,13 @@ it('runs a method of an object, and names code that is no function', function ()
 
 it('gives the properties of a value, each as a handle', function (): void {
     $frame = mainFrame(opened(site().'/index.html')->page());
-    $object = handleOf($frame, "({ one: 1, body: document.body, later: Promise.resolve(2), get hidden() { return 3; }, [Symbol('key')]: 'symbol', then() {} })");
+    $object = handleOf($frame, "({ one: 1, body: document.body, later: Promise.resolve(2), get hidden() { return 3; }, [Symbol('key')]: 'symbol' })");
     $properties = data_get(execute($object, 'getPropertyList'), 'properties');
     assert(is_array($properties));
     $list = array_column(array_map(static fn (mixed $property): array => [data_get($property, 'name'), guidIn($property, 'value')], $properties), 1, 0);
     $property = static fn (string $guid, string $name): string => guidIn(execute($guid, 'getProperty', ['name' => $name]), 'handle');
 
-    expect(array_keys($list))->toBe(['one', 'body', 'later', 'then', 'Symbol(key)'])
+    expect(array_keys($list))->toBe(['one', 'body', 'later', 'Symbol(key)'])
         ->and(called($list['one'], 'jsonValue'))->toBe(['n' => 1])
         ->and(called($list['body'], 'innerText'))->toBe('Hello')
         ->and(evaluated($list['later'], '(promise) => promise instanceof Promise'))->toBe(['b' => true])

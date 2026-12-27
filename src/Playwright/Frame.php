@@ -680,7 +680,11 @@ final class Frame
             $done = self::at($input, 'result', 'objectId');
 
             if (is_string($done)) {
-                $this->callOn($done, 'function () { return this.done; }');
+                try {
+                    $this->callOn($done, 'function () { return this.done; }');
+                } catch (BrowserException|GoneException) {
+                    // As Playwright: the field has the files when its event ends the document.
+                }
             }
         } finally {
             $this->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);

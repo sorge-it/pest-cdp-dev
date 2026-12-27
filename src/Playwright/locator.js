@@ -3173,10 +3173,10 @@
 
     // What the operations of `inspect.js` need.
     const tools = () => ({
-        world, chain, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
+        world, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
         checkedRoles, disabledRoles, expandedRoles, levelRoles, pressedRoles, selectedRoles, ariaChecked, ariaPressed, ariaSelected, ariaExpanded, ariaLevel,
         hiddenForAria, notRendered, contentOf, prohibitsName, textAlternative, flat, accessibleName, accessibleDescription, idRefs, labelledByElements, labelsOf,
-        closestCrossShadow, parseSelector, querySelectorAll,
+        closestCrossShadow, parseSelector, querySelectorAll, serialize: engine.serialize,
     });
 
     // These take each match, or none.
@@ -3212,6 +3212,9 @@
         case 'visible':
             return { ...answer, visible: elements.some(shown) };
         case 'first visible':
+            // For the handle that `waitForElement()` in PHP gives.
+            world.__cdpFrameOwners = [element];
+
             return { ...answer, visible: shown(element) };
         case 'owners':
             // For `contentFrames()` of the frame in PHP, which reads them in this world.

@@ -10,7 +10,7 @@
         world, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
         checkedRoles, disabledRoles, expandedRoles, levelRoles, pressedRoles, selectedRoles, ariaChecked, ariaPressed, ariaSelected, ariaExpanded, ariaLevel,
         hiddenForAria, notRendered, contentOf, prohibitsName, textAlternative, flat, accessibleName, accessibleDescription, idRefs, labelledByElements, labelsOf,
-        closestCrossShadow, parseSelector, querySelectorAll,
+        closestCrossShadow, parseSelector, querySelectorAll, serialize,
     } = tools;
 
     const invalidRoles = ['application', 'checkbox', 'columnheader', 'combobox', 'gridcell', 'listbox', 'radiogroup', 'rowheader', 'searchbox', 'slider', 'spinbutton', 'switch', 'textbox', 'tree'];
@@ -512,7 +512,7 @@
         if (value.o !== undefined) {
             const object = {};
             refs.set(value.id, object);
-            value.o.forEach(({ k, v }) => {
+            value.o.filter(({ k }) => k !== '__proto__').forEach(({ k, v }) => {
                 object[k] = revive(v, refs);
             });
 
@@ -520,6 +520,40 @@
         }
 
         return undefined;
+    };
+
+    // A value for the message: the answer goes through JSON, which cannot carry each value of the page.
+    const printed = (value) => {
+        if (!['object', 'function', 'symbol', 'bigint'].includes(typeof value) || value === null) {
+            return value;
+        }
+
+        try {
+            return String(value);
+        } catch {
+            return Object.prototype.toString.call(value);
+        }
+    };
+
+    // As `WebMCPScript` of Playwright, for Chromium. `getTools()` has the tools of the frames of the
+    // same origin in the document, too.
+    const modelContext = document.modelContext;
+    const registeredTools = async () => ((await modelContext?.getTools()) ?? []).filter((tool) => tool.window === window);
+    const describeTool = ({ name, description, inputSchema, annotations }) => {
+        const hints = ['readOnly', 'untrustedContent', 'consequential'].filter((hint) => annotations?.[`${hint}Hint`]);
+
+        return { name, description, inputSchema: inputSchema ?? undefined, ...(hints.length > 0 ? { annotations: Object.fromEntries(hints.map((hint) => [hint, true])) } : {}) };
+    };
+    const callTool = async ({ name, input }) => {
+        const tool = (await registeredTools()).find((one) => one.name === name);
+        const result = await modelContext.executeTool(tool, revive(input) ?? {});
+
+        // Chromium gives the result as a text.
+        try {
+            return result === 'undefined' ? undefined : JSON.parse(result);
+        } catch {
+            return result;
+        }
     };
 
     // As `deepEquals()` of Playwright.
@@ -722,8 +756,7 @@
 
             const received = target[last];
 
-            // The answer goes through JSON, which cannot carry each object of the page.
-            return { received: Object(received) === received || typeof received === 'bigint' ? String(received) : received, matches: equals(received, revive(expectedValue)) };
+            return { received: printed(received), matches: equals(received, revive(expectedValue)) };
         },
         'to.be.in.viewport': async ({ expectedNumber }) => {
             const ratio = await new Promise((resolve) => {
@@ -1115,6 +1148,10 @@
             return ariaSnapshot(argument);
         case 'aria yaml':
             return { value: toYaml(argument) };
+        case 'webmcp tools':
+            return { value: (await registeredTools()).map(describeTool) };
+        case 'webmcp call':
+            return { value: serialize(await callTool(argument)) };
         case 'expect':
             return expectAnswer();
         default:

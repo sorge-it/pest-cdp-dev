@@ -89,7 +89,8 @@ const TRACE_METHODS = [
     'Page.keyboardDown', 'Page.keyboardInsertText', 'Page.keyboardPress', 'Page.keyboardType', 'Page.keyboardUp',
     'BrowserContext.newCDPSession', 'BrowserContext.setOffline', 'Page.emulateMedia', 'Page.pageErrors',
     'Page.mouseClick', 'Page.mouseDown', 'Page.mouseMove', 'Page.mouseUp', 'Page.reload', 'Page.screenshot',
-    'Page.setViewportSize', 'Tracing.tracingGroup', 'Frame.ariaSnapshot', 'Frame.drop', 'Frame.tap',
+    'Page.setViewportSize', 'Tracing.tracingGroup', 'Frame.ariaSnapshot', 'Frame.ariaSnapshotJSON', 'Frame.drop',
+    'Frame.expect', 'Frame.tap', 'Frame.webmcpTools',
 ];
 
 /**
@@ -676,6 +677,9 @@ it('records a call of Client::execute() to a frame with its input and its snapsh
     execute($frame, 'tap', ['selector' => '#zone']);
     execute($frame, 'selectOption', ['selector' => '#many', 'options' => [['value' => 'c']]]);
     execute($frame, 'ariaSnapshot', ['selector' => '#zone']);
+    execute($frame, 'ariaSnapshotJSON', ['selector' => '#zone']);
+    execute($frame, 'expect', ['selector' => '#zone', 'expression' => 'to.be.visible', 'isNot' => false]);
+    failure(static fn (): mixed => execute($frame, 'webmcpTools'));
     execute($frame, 'highlight', ['selector' => '#zone']);
     failure(static fn (): mixed => execute($frame, 'fill', ['selector' => '#name']));
     $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
@@ -698,8 +702,8 @@ it('records a call of Client::execute() to a frame with its input and its snapsh
     $action = ['before', 'action', 'after'];
 
     expect(traceFormatErrors($events))->toBe([])
-        ->and($phases)->toBe(['Frame.setInputFiles' => $action, 'Frame.drop' => $action, 'Frame.tap' => $action, 'Frame.selectOption' => $action, 'Frame.ariaSnapshot' => []])
-        ->and(count($methods))->toBe(5)
+        ->and($phases)->toBe(['Frame.setInputFiles' => $action, 'Frame.drop' => $action, 'Frame.tap' => $action, 'Frame.selectOption' => $action, 'Frame.ariaSnapshot' => [], 'Frame.ariaSnapshotJSON' => [], 'Frame.expect' => ['before', 'after'], 'Frame.webmcpTools' => []])
+        ->and(count($methods))->toBe(8)
         ->and(data_get($params, ['Frame.setInputFiles', 'payloads']))->toBe($redacted)
         ->and(data_get($params, ['Frame.drop', 'payloads']))->toBe($redacted);
 });

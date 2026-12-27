@@ -38,6 +38,7 @@
         const list = ['x', 1, null];
         document.getElementById('name').data = {
             list,
+            bare: Object.create(null),
             values: {
                 date: new Date('2030-01-02T03:04:05.000Z'), pattern: /a+/gi, big: 12n, address: new URL('https://example.com/a'), none: undefined, nan: NaN,
                 bytes: new Uint8Array([1, 2]), error: Object.assign(new Error('no'), { name: 'Late' }), again: [true, -0, Infinity, -Infinity],

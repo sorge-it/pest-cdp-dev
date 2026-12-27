@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
@@ -80,7 +81,7 @@ final readonly class FrameCalls
             'isHidden' => $this->value($this->locator()->isHidden(...)),
             'isVisible' => $this->value($this->locator()->isVisible(...)),
             'press' => $this->write('key', $this->press(...), 'delay', 'noWaitAfter'),
-            'queryCount' => $this->value($this->locator()->count(...)),
+            'queryCount' => $this->value($this->locatorWithoutStrict()->count(...)),
             'resolveSelector' => $this->resolveSelector(),
             'selectOption' => $this->selectOption(),
             'setContent' => $this->setContent(),
@@ -92,7 +93,8 @@ final readonly class FrameCalls
             'uncheck' => $this->act(static fn (Locator $locator, array $options) => $locator->uncheck($options), 'force', 'scroll', 'position', 'trial'),
             'waitForSelector' => $this->waitForSelector(),
             'waitForTimeout' => $this->waitForTimeout(),
-            'webmcpCallTool', 'webmcpTools' => $this->webmcp(),
+            'webmcpCallTool' => $this->webmcpCallTool(),
+            'webmcpTools' => ['tools' => $this->run($this->webmcpTools(...))],
             default => null,
         };
     }
@@ -153,11 +155,11 @@ final readonly class FrameCalls
     private function dragAndDrop(): array
     {
         [$source, $target] = [$this->required('source'), $this->required('target')];
-        $options = $this->options('force', 'scroll', 'trial', 'strict', 'steps');
+        $options = $this->options('force', 'scroll', 'trial');
         Validator::optional($this->params, 'sourcePosition', '', Validator::point(...));
         Validator::optional($this->params, 'targetPosition', '', Validator::point(...));
-        $options += array_intersect_key($this->params, ['sourcePosition' => true, 'targetPosition' => true]);
         $strict = $this->strict();
+        $options += [...$this->options('steps'), ...array_intersect_key($this->params, ['sourcePosition' => true, 'targetPosition' => true])];
 
         return $this->done(fn () => new Locator($this->page, $source, $strict)->dragTo(new Locator($this->page, $target, $strict), $options));
     }
@@ -242,7 +244,7 @@ final readonly class FrameCalls
      */
     private function highlight(Closure $call): array
     {
-        $call($this->locator(), $this->method === 'highlight' ? $this->string('style') ?? '' : '');
+        $call($this->locatorWithoutStrict(), $this->method === 'highlight' ? $this->string('style') ?? '' : '');
 
         return [];
     }
@@ -264,7 +266,7 @@ final readonly class FrameCalls
      */
     private function resolveSelector(): array
     {
-        $locator = $this->locator();
+        $locator = $this->locatorWithoutStrict();
 
         if ($this->string('sdkLanguage') !== null) {
             throw NotImplementedException::outOfScope('`sdkLanguage` of `resolveSelector` of `Playwright\Client::execute()`');
@@ -326,13 +328,9 @@ final readonly class FrameCalls
         $state = Validator::optional($this->params, 'state', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['attached', 'detached', 'visible', 'hidden'])) ?? 'visible';
         $omit = $this->boolean('omitReturnValue');
 
-        $element = $this->run(static function () use ($locator, $state, $omit): ?Element {
-            $locator->waitFor(['state' => $state]);
+        $element = $this->run(static fn (): ?Element => $locator->waitForElement($state));
 
-            return $omit || in_array($state, ['detached', 'hidden'], true) ? null : $locator->elementHandle();
-        });
-
-        return $element instanceof Element ? ['element' => ['guid' => $element->guid()]] : [];
+        return $element instanceof Element && ! $omit ? ['element' => ['guid' => $element->guid()]] : [];
     }
 
     /** @return array<string, mixed> */
@@ -351,14 +349,32 @@ final readonly class FrameCalls
     }
 
     /** @return array<string, mixed> */
-    private function webmcp(): array
+    private function webmcpCallTool(): array
     {
-        if ($this->method === 'webmcpCallTool') {
-            $this->required('name');
-            Validator::required($this->params, 'input', '', 'object', $this->argument(...));
+        $name = $this->required('name');
+        $input = Validator::required($this->params, 'input', '', 'object', $this->argument(...));
+
+        return ['result' => $this->run(function () use ($name, $input): mixed {
+            $names = array_filter(array_column($this->webmcpTools(), 'name'), is_string(...));
+
+            if (! in_array($name, $names, true)) {
+                throw new BrowserException(sprintf('No WebMCP tool named "%s".%s', $name, $names === [] ? ' The frame does not register any WebMCP tools.' : sprintf(' Available tools: %s.', implode(', ', $names))));
+            }
+
+            return new Locator($this->page, ':root')->callWebMcpTool($name, $input);
+        })];
+    }
+
+    /** @return list<array<array-key, mixed>> */
+    private function webmcpTools(): array
+    {
+        $features = array_merge(...array_map(static fn (string $argument): array => str_starts_with($argument, '--enable-features=') ? explode(',', substr($argument, strlen('--enable-features='))) : [], Chromium::arguments()));
+
+        if (! in_array('WebMCP', $features, true)) {
+            throw new BrowserException(self::WEBMCP);
         }
 
-        return $this->done(static fn (): never => throw new BrowserException(self::WEBMCP));
+        return new Locator($this->page, ':root')->webMcpTools();
     }
 
     /** The locator of the parameters `selector` and `strict`. */
@@ -367,10 +383,21 @@ final readonly class FrameCalls
         return new Locator($this->page, $this->required('selector'), $this->strict());
     }
 
-    /** The parameter `strict`, or the option `strictSelectors` of the context without it. */
+    /** The locator of a method that has no parameter `strict`. */
+    private function locatorWithoutStrict(): Locator
+    {
+        return new Locator($this->page, $this->required('selector'), $this->strictSelectors());
+    }
+
     private function strict(): bool
     {
-        return Validator::optional($this->params, 'strict', '', Validator::boolean(...)) ?? ($this->page->context()->options()['strictSelectors'] ?? false) === true;
+        return Validator::optional($this->params, 'strict', '', Validator::boolean(...)) ?? $this->strictSelectors();
+    }
+
+    /** The option of the context, which holds without the parameter `strict`. */
+    private function strictSelectors(): bool
+    {
+        return ($this->page->context()->options()['strictSelectors'] ?? false) === true;
     }
 
     private function required(string $key): string

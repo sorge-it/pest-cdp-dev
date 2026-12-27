@@ -48,7 +48,7 @@ final class Locator
         JS;
 
     /** The operations of `inspect.js`, which the engine gets for them only. */
-    private const array INSPECT = ['aria snapshot', 'aria yaml', 'expect', 'selector'];
+    private const array INSPECT = ['aria snapshot', 'aria yaml', 'expect', 'selector', 'webmcp call', 'webmcp tools'];
 
     /**
      * The functions of the engine by their world and with `inspect.js` or not, made once for the
@@ -342,28 +342,46 @@ final class Locator
         $strict = Validator::optional($options, 'strict', '', Validator::boolean(...));
         $state = Validator::optional($options, 'state', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['attached', 'detached', 'visible', 'hidden'])) ?? 'visible';
         $locator = $this->with($selector, $strict);
-        $what = sprintf('The state `%s` of', $state);
 
-        $locator->read('waitForSelector', ['state' => $state], fn () => $locator->within(Validator::timeout($options), $what, fn () => $locator->until($what, function () use ($locator, $state): bool {
-            $answer = $locator->attempt('first visible');
+        $locator->read('waitForSelector', ['state' => $state], fn (): mixed => $locator->within(Validator::timeout($options), sprintf('The state `%s` of', $state), fn (): ?Element => $locator->waitForElement($state)));
+    }
+
+    /**
+     * Waits for the state as `waitFor()`, without an action of the trace, and gives the element that
+     * ended the wait.
+     *
+     * @return Element|null null for a state without a visible or attached element
+     */
+    public function waitForElement(string $state): ?Element
+    {
+        $element = null;
+
+        $this->until(sprintf('The state `%s` of', $state), function () use ($state, &$element): bool {
+            $answer = $this->attempt('first visible');
 
             if ($answer === null) {
                 return false;
             }
 
-            if (! $locator->matched($answer['count'])) {
+            if (! $this->matched($answer['count'])) {
                 return in_array($state, ['detached', 'hidden'], true);
             }
 
             $visible = ($answer['visible'] ?? false) === true;
-            $locator->reason = match ($state) {
+            $this->reason = match ($state) {
                 'detached' => 'the element is attached',
                 'hidden' => 'the element is visible',
                 default => 'the element is not visible',
             };
 
-            return $state === 'attached' || ($state !== 'detached' && $visible === ($state === 'visible'));
-        }, null)));
+            if ($state === 'attached' || ($state === 'visible' && $visible)) {
+                $element = $this->handles(1)[0];
+            }
+
+            return $element instanceof Element || ($state === 'hidden' && ! $visible);
+        }, null);
+
+        return $element;
     }
 
     /**
@@ -1019,6 +1037,30 @@ final class Locator
     }
 
     /**
+     * The tools that the document registered for WebMCP, as `Frame.webmcpTools` of Playwright.
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    public function webMcpTools(): array
+    {
+        $tools = $this->engine($this->page->frame(), [[], 'webmcp tools', null, false, true], true)['value'] ?? null;
+
+        return array_values(array_filter(is_array($tools) ? $tools : [], is_array(...)));
+    }
+
+    /**
+     * Runs the tool of WebMCP with the input, a `SerializedValue`, and gives its result as one.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public function callWebMcpTool(string $name, array $input): mixed
+    {
+        $result = $this->engine($this->page->frame(), [[], 'webmcp call', ['name' => $name, 'input' => $input], false, true], true)['value'] ?? null;
+
+        return json_decode(is_string($result) ? $result : 'null', true);
+    }
+
+    /**
      * Waits as `Frame.expect` of Playwright until the matcher holds, or does not hold with
      * `$isNot`. A matcher for a list needs a locator that is not strict.
      *
@@ -1312,7 +1354,7 @@ final class Locator
 
         return self::$sources[$key] ??= match (true) {
             ! $isolated => sprintf(self::MAIN_WORLD, $this->source(true, $inspect)),
-            $inspect => sprintf("Object.assign(%s, { inspect: %s\n})", rtrim($this->source(true)), rtrim((string) file_get_contents(__DIR__.'/inspect.js'))),
+            $inspect => sprintf("Object.assign(%s, { inspect: %s\n, serialize: %s\n})", rtrim($this->source(true)), rtrim((string) file_get_contents(__DIR__.'/inspect.js')), JavaScriptSerializer::SERIALIZE),
             default => (string) file_get_contents(__DIR__.'/locator.js'),
         };
     }

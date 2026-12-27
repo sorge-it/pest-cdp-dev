@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\ExpectationFailedException;
+use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
@@ -53,7 +54,8 @@ it('runs the actions of Playwright in a frame of the page and in one of another 
     $results = [
         execute($guid, 'click', ['selector' => '#button', 'modifiers' => ['Shift']]),
         execute($guid, 'dblclick', ['selector' => '#button']),
-        execute($guid, 'hover', ['selector' => '#button', 'position' => ['x' => 3, 'y' => 3]]),
+        execute($guid, 'hover', ['selector' => '#source', 'position' => ['x' => 3, 'y' => 3]]),
+        $inside->evaluate('[...document.querySelectorAll("#button:hover, #source:hover")].map((element) => element.id).filter((id) => id !== "source")'),
         execute($guid, 'fill', ['selector' => '#field', 'value' => 'a']),
         execute($guid, 'type', ['selector' => '#field', 'text' => 'b']),
         execute($guid, 'press', ['selector' => '#field', 'key' => 'c']),
@@ -68,6 +70,26 @@ it('runs the actions of Playwright in a frame of the page and in one of another 
         ->and(called($guid, 'textContent', ['selector' => '#button']))->toBe('Press')
         ->and(called($guid, 'title'))->toBe('Frame');
 })->with(['same site' => false, 'another site' => true]);
+
+it('runs an action with the options of the call', function (): void {
+    $page = opened(site().'/matchers.html')->page();
+    $frame = mainFrame($page);
+    $page->evaluate("document.getElementById('zone').addEventListener('dblclick', (event) => window.events.push(event.detail))");
+    $lasted = static function (string $method, array $params) use ($frame): float {
+        $start = hrtime(true);
+        execute($frame, $method, $params);
+
+        return (hrtime(true) - $start) / 1e6;
+    };
+
+    expect(execute($frame, 'click', ['selector' => '#zone', 'clickCount' => 2]))->toBe([])
+        ->and($page->evaluate('window.events'))->toBe([2])
+        ->and($lasted('click', ['selector' => '#zone', 'delay' => 300]))->toBeGreaterThanOrEqual(300.0)
+        ->and($lasted('press', ['selector' => '#name', 'key' => 'a', 'delay' => 300]))->toBeGreaterThanOrEqual(300.0)
+        ->and($lasted('type', ['selector' => '#name', 'text' => 'ab', 'delay' => 150]))->toBeGreaterThanOrEqual(300.0)
+        ->and(failure(static fn (): mixed => execute($frame, 'click', ['selector' => '#low', 'scroll' => 'none', 'timeout' => 200])))->toContain('The click on `#low`')
+        ->and(execute($frame, 'click', ['selector' => '#low', 'timeout' => 5_000]))->toBe([]);
+});
 
 it('gives the texts and the states of an element as Playwright does', function (): void {
     $page = opened(site().'/states.html')->page();
@@ -210,7 +232,7 @@ it('gives a field the bytes of files, or files and a directory that the browser 
 
     try {
         $upload('#one', ['payloads' => [$payload('one.csv', '1', ['mimeType' => 'text/x-own'])]]);
-        $upload('#several', ['payloads' => [$payload('c.txt', 'C'), $payload('d.unknown', 'D')]]);
+        $upload('#several', ['payloads' => [$payload('c.txt', 'C'), $payload('d.unknown', 'D'), $payload('e.MP4', 'E')]]);
         $bytes = [filesIn($page, '#one'), filesIn($page, '#several')];
         $upload('#several', ['localPaths' => [$directory.'/a.txt', $directory.'/b.txt']]);
         $upload('#folder', ['localDirectory' => $directory]);
@@ -219,7 +241,7 @@ it('gives a field the bytes of files, or files and a directory that the browser 
         sort($folder);
         $name = basename($directory);
 
-        expect($bytes)->toBe([[['one.csv', 'text/x-own', '1']], [['c.txt', 'text/plain', 'C'], ['d.unknown', 'application/octet-stream', 'D']]])
+        expect($bytes)->toBe([[['one.csv', 'text/x-own', '1']], [['c.txt', 'text/plain', 'C'], ['d.unknown', 'application/octet-stream', 'D'], ['e.MP4', 'video/mp4', 'E']]])
             ->and(filesIn($page, '#several'))->toBe([['a.txt', 'text/plain', 'A'], ['b.txt', 'text/plain', 'B']])
             ->and($folder)->toBe([[$name.'/a.txt', 'text/plain', 'A'], [$name.'/b.txt', 'text/plain', 'B']])
             ->and(failure(static fn (): mixed => $upload('#one', ['localPaths' => [$directory.'/a.txt', $directory.'/b.txt']])))->toContain('Non-multiple file input can only accept single file')
@@ -230,6 +252,22 @@ it('gives a field the bytes of files, or files and a directory that the browser 
             ->and(failure(static fn (): mixed => $upload('#one', ['localPaths' => [$directory.'/../a.txt']])))->toBe('Paths provided to localPaths must be absolute and fully resolved.')
             ->and(failure(static fn (): mixed => $upload('#one', [])))->toBe('Exactly one of payloads, localPaths and streams must be provided')
             ->and(failure(static fn (): mixed => $upload('#one', ['payloads' => [], 'localPaths' => []])))->toBe('Exactly one of payloads, localPaths and streams must be provided');
+    } finally {
+        removeTree($directory);
+    }
+});
+
+it('gives a field a directory also when its event ends the document', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $frame = mainFrame($page);
+    $directory = sys_get_temp_dir().'/'.uniqid('upload-', true);
+    mkdir($directory);
+    file_put_contents($directory.'/a.txt', 'A');
+    execute($frame, 'setContent', ['html' => '<iframe srcdoc="<input type=file webkitdirectory oninput=parent.taken=this.files.length;frameElement.remove()>"></iframe>']);
+
+    try {
+        expect(execute($frame, 'setInputFiles', ['selector' => 'iframe >> internal:control=enter-frame >> input', 'localDirectory' => $directory, 'timeout' => 5_000]))->toBe([])
+            ->and($page->evaluate('window.taken'))->toBe(1);
     } finally {
         removeTree($directory);
     }
@@ -266,12 +304,18 @@ it('shows and hides the highlight of a selector, with a style of the call', func
     $panes = static fn (): mixed => $page->evaluate("document.querySelectorAll('x-pw-glass').length");
     $counts = [];
 
-    foreach ([['highlight', ['selector' => 'li', 'style' => 'outline: 1px solid red']], ['highlight', ['selector' => 'li']], ['highlight', ['selector' => '#name']], ['hideHighlight', ['selector' => 'li']], ['hideHighlight', ['selector' => '#none']]] as [$method, $params]) {
+    foreach ([['highlight', ['selector' => 'li', 'style' => 'background-color: rgb(0, 0, 255)']], ['highlight', ['selector' => 'li']], ['highlight', ['selector' => '#name']], ['hideHighlight', ['selector' => 'li']], ['hideHighlight', ['selector' => '#none']]] as [$method, $params]) {
         execute($frame, $method, $params);
         $counts[] = $panes();
     }
 
-    expect($counts)->toBe([1, 1, 2, 1, 1]);
+    $page->evaluate("document.getElementById('zone').scrollIntoView()");
+    execute($frame, 'highlight', ['selector' => '#zone', 'style' => 'background-color: rgb(0, 0, 255)']);
+    $picture = imagecreatefromstring((string) base64_decode($page->picture(false), true));
+    assert($picture instanceof GdImage);
+
+    expect($counts)->toBe([1, 1, 2, 1, 1])
+        ->and(pixel($picture, 150, 80))->toBe('#0000ff');
 });
 
 it('writes the selector that Playwright writes for an element, through the frames around it', function (): void {
@@ -279,8 +323,10 @@ it('writes the selector that Playwright writes for an element, through the frame
     $resolve = static fn (string $frame, string $selector): mixed => execute($frame, 'resolveSelector', ['selector' => $selector]);
     $main = mainFrame($page);
     $button = 'internal:role=button[name="Press"i]';
+    $other = mainFrame(opened(site().'/options.html', ['testIdAttributeName' => 'data-qa'])->page());
 
-    expect($resolve(frameGuid($page, false), '#button'))->toBe(['resolvedSelector' => '#same >> internal:control=enter-frame >> '.$button])
+    expect($resolve($other, '[data-qa=two]'))->toBe(['resolvedSelector' => 'internal:testid=[data-qa="two"s]'])
+        ->and($resolve(frameGuid($page, false), '#button'))->toBe(['resolvedSelector' => '#same >> internal:control=enter-frame >> '.$button])
         ->and($resolve(frameGuid($page, true), 'button'))->toBe(['resolvedSelector' => 'iframe[title="cross"] >> internal:control=enter-frame >> '.$button])
         ->and($resolve($main, 'iframe#same >> internal:control=enter-frame >> iframe >> internal:control=enter-frame >> button'))
         ->toBe(['resolvedSelector' => '#same >> internal:control=enter-frame >> #inner >> internal:control=enter-frame >> '.$button])
@@ -394,6 +440,10 @@ it('leaves a frame without a snapshot, or below the depth, empty in the ARIA sna
         ->and($roles(['depth' => 3]))->toBe("- generic:\n  - iframe\n  - iframe:\n    - generic:\n      - paragraph: In\n      - list")
         ->and($roles(['selector' => 'div']))->toContain('paragraph: In')
         ->and(failure(static fn (): mixed => $roles(['selector' => '#gone'])))->toBe('Selector "#gone" does not match any element');
+
+    execute($frame, 'setContent', ['html' => '<p>Read <a href="/x">more</a></p><iframe srcdoc="<p>In</p>"></iframe>']);
+
+    expect($roles([]))->toContain("- paragraph:\n    - text: Read\n    - link \"more\":\n      - /url: /x");
 });
 
 /** The part of a `SerializedArgument` that names no handle. */
@@ -485,7 +535,40 @@ it('waits until a matcher of expect() holds, and fails one that cannot hold at o
         ->and(failure(static fn (): mixed => $expect(['selector' => 'li', 'expression' => 'to.have.text.array'])))->toContain('Expected text is not provided for to.have.text.array')
         ->and(failure(static fn (): mixed => $expect(['selector' => 'li', 'expression' => 'to.have.nothing.array', ...$text])))->toContain('Unknown expect matcher: to.have.nothing.array')
         ->and(failure(static fn (): mixed => $expect(['expression' => 'to.be.nothing'])))->toContain('Unknown expect matcher: to.be.nothing')
+        // An object without a prototype has no text of its own.
+        ->and(failure(static fn (): mixed => $expect(['expression' => 'to.have.property', 'expressionArg' => 'data.bare', 'expectedValue' => ['value' => ['n' => 1], ...HANDLES], 'timeout' => 100])))->toContain('received "[object Object]"')
         ->and(static fn (): mixed => $expect(['expression' => 'to.match.aria']))->toThrow(NotImplementedException::class, '`to.match.aria` of `expect`');
+});
+
+it('gives the tools of WebMCP that a page registers, and runs one', function (): void {
+    Chromium::addArguments('--enable-features=WebMCP');
+    $page = opened(site().'/index.html')->page();
+    $frame = mainFrame($page);
+    $none = [execute($frame, 'webmcpTools'), failure(static fn (): mixed => execute($frame, 'webmcpCallTool', ['name' => 'add', 'input' => ['value' => ['v' => 'undefined'], ...HANDLES]]))];
+    $page->evaluate(<<<'JS'
+        () => {
+            document.modelContext.registerTool({
+                name: 'add',
+                description: 'Adds two numbers',
+                inputSchema: { type: 'object', properties: { a: { type: 'number' } } },
+                annotations: { readOnlyHint: true },
+                execute: async (input) => ({ sum: input.a + 1 }),
+            });
+            document.modelContext.registerTool({ name: 'note', description: 'Gives a text', execute: async () => 'Two words' });
+        }
+        JS);
+    $tools = data_get(execute($frame, 'webmcpTools'), 'tools');
+    assert(is_array($tools));
+    $run = static fn (string $name, array $value): mixed => data_get(execute($frame, 'webmcpCallTool', ['name' => $name, 'input' => ['value' => $value, ...HANDLES]]), 'result');
+
+    expect($none)->toBe([['tools' => []], 'No WebMCP tool named "add". The frame does not register any WebMCP tools.'])
+        ->and($tools)->toEqualCanonicalizing([
+            ['name' => 'add', 'description' => 'Adds two numbers', 'inputSchema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'number']]], 'annotations' => ['readOnly' => true]],
+            ['name' => 'note', 'description' => 'Gives a text'],
+        ])
+        ->and($run('add', ['o' => [['k' => 'a', 'v' => ['n' => 41]]], 'id' => 1]))->toEqual(['o' => [['k' => 'sum', 'v' => ['n' => 42]]], 'id' => 1])
+        ->and($run('note', ['v' => 'undefined']))->toBe(['s' => 'Two words'])
+        ->and(failure(static fn (): mixed => $run('gone', ['v' => 'undefined'])))->toStartWith('No WebMCP tool named "gone". Available tools: ');
 });
 
 it('has no tools of WebMCP, as Playwright without the feature of the browser', function (): void {
@@ -524,5 +607,6 @@ it('names a wrong parameter of a call to a frame as the validator of Playwright 
     ['expect', ['expression' => 'to.have.text', 'expectedText' => [['string' => 1]], 'isNot' => false], 'expectedText[0].string: expected string, got number'],
     ['expect', ['expression' => 'to.have.property', 'expectedValue' => ['value' => ['ta' => ['b' => 'AQ==']], ...HANDLES], 'isNot' => false], 'expectedValue.value.ta.k: expected one of (i8|ui8|ui8c|i16|ui16|i32|ui32|f32|f64|bi64|bui64)'],
     ['expect', ['expression' => 'to.have.property', 'expectedValue' => ['value' => ['h' => 0], 'handles' => [['guid' => 'handle@1']]], 'isNot' => false], 'expectedValue.handles[0]: no object with guid handle@1'],
+    ['dragAndDrop', ['source' => 'a', 'target' => 'b', 'targetPosition' => ['x' => 1], 'strict' => 1, 'steps' => 'a'], 'targetPosition.y: expected float, got undefined'],
     ['webmcpCallTool', ['name' => 'a'], 'input: expected object, got undefined'],
 ]);

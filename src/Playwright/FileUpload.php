@@ -11,7 +11,6 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
-use Symfony\Component\Mime\MimeTypes;
 
 /**
  * The files of `Frame.setInputFiles` and `Frame.drop`, as `prepareFilesForUpload()` of Playwright on
@@ -87,15 +86,7 @@ final readonly class FileUpload
         $mimeType = Validator::optional($payload, 'mimeType', $path, Validator::string(...)) ?? '';
         $buffer = Validator::required($payload, 'buffer', $path, 'base64-encoded buffer', Validator::binary(...));
 
-        return ['name' => $name, 'mimeType' => $mimeType === '' ? self::mimeType($name) : $mimeType, 'buffer' => $buffer];
-    }
-
-    /** The type that the extension of the name gives. */
-    private static function mimeType(string $name): string
-    {
-        $types = class_exists(MimeTypes::class) ? new MimeTypes()->getMimeTypes(strtolower(pathinfo($name, PATHINFO_EXTENSION))) : [];
-
-        return $types[0] ?? 'application/octet-stream';
+        return ['name' => $name, 'mimeType' => $mimeType === '' ? MimeType::ofPath($name) : $mimeType, 'buffer' => $buffer];
     }
 
     /** @return Payload */
@@ -107,6 +98,6 @@ final readonly class FileUpload
             throw new BrowserException(sprintf("ENOENT: no such file or directory, open '%s'", $path));
         }
 
-        return ['name' => basename($path), 'mimeType' => self::mimeType($path), 'buffer' => base64_encode($contents), 'lastModifiedMs' => (float) filemtime($path) * 1_000];
+        return ['name' => basename($path), 'mimeType' => MimeType::ofPath($path), 'buffer' => base64_encode($contents), 'lastModifiedMs' => (float) filemtime($path) * 1_000];
     }
 }

@@ -74,9 +74,9 @@ final class Call
     }
 
     /** @param  array<string, mixed>  $params */
-    public static function notify(Session $session, string $method, array $params): void
+    public static function notify(ChromePhpConnection|Session $channel, string $method, array $params): void
     {
-        self::abandon(self::post($session, $method, $params));
+        self::abandon(self::post($channel, $method, $params));
     }
 
     /**

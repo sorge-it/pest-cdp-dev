@@ -272,12 +272,12 @@ final class Chrome
      */
     public function stayDuring(Closure $callback): mixed
     {
-        $this->stays = true;
+        [$before, $this->stays] = [$this->stays, true];
 
         try {
             return $callback();
         } finally {
-            $this->stays = false;
+            $this->stays = $before;
         }
     }
 

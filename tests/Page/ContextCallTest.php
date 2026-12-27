@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Pest\Browser\Playwright\Playwright;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
+use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Playwright\CookieUrl;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 
@@ -97,7 +98,7 @@ it('gives the cookies of a context, those of a URL, and clears those that match'
         ['name' => 'nobody'],
         // Each filter counts.
         ['name' => 'plain', 'path' => '/'],
-        ['nameRegexSource' => '^S', 'nameRegexFlags' => 'i', 'domain' => '.example.test'],
+        ['nameRegexSource' => '^S', 'nameRegexFlags' => 'gi', 'domain' => '.example.test'],
         ['domainRegexSource' => '^parts', 'domainRegexFlags' => '', 'pathRegexSource' => '/', 'pathRegexFlags' => ''],
         [],
     ] as $filters) {
@@ -105,7 +106,8 @@ it('gives the cookies of a context, those of a URL, and clears those that match'
         $left[] = $names();
     }
 
-    expect($left)->toBe([['part', 'plain', 'secure', 'session'], ['part', 'plain', 'secure', 'session'], ['part', 'plain', 'secure'], ['plain', 'secure'], []]);
+    expect($left)->toBe([['part', 'plain', 'secure', 'session'], ['part', 'plain', 'secure', 'session'], ['part', 'plain', 'secure'], ['plain', 'secure'], []])
+        ->and(failure(static fn (): mixed => execute($context, 'clearCookies', ['pathRegexSource' => '(', 'pathRegexFlags' => ''])))->toContain('Invalid regular expression');
 });
 
 it('tells as Playwright whether a URL takes a cookie', function (string $url, array $cookie, bool $expected): void {
@@ -119,6 +121,8 @@ it('tells as Playwright whether a URL takes a cookie', function (string $url, ar
     'a host with the same end' => ['http://myexample.test', ['domain' => '.example.test'], false],
     'a path below' => ['http://example.test/shop/list', ['path' => '/shop'], true],
     'a path with the same start' => ['http://example.test/shopping', ['path' => '/shop'], false],
+    'a URL without a host' => ['about:blank', ['path' => 'blank'], false],
+    'a file' => ['file:///shop/list', [], false],
     'a secure cookie without TLS' => ['http://example.test', ['secure' => true], false],
     'a secure cookie with TLS' => ['https://example.test', ['secure' => true], true],
     'a secure cookie on localhost' => ['http://localhost', ['domain' => 'localhost', 'secure' => true], true],
@@ -156,6 +160,20 @@ it('opens a page of a context, and closes the context', function (): void {
         ->and($closed)->toBeFalse()
         ->and($page->isClosed())->toBeTrue()
         ->and(static fn (): mixed => execute($next, 'bringToFront'))->toThrow(ExpectationFailedException::class, GONE);
+});
+
+it('leaves no page open that it could not set up', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $targets = static function () use ($page): int {
+        $all = array_column((array) data_get(workerChrome()->send('Target.getTargets'), 'targetInfos'), null, 'targetId');
+        $context = data_get($all, $page->frame()->id().'.browserContextId');
+
+        return count(array_filter($all, static fn (mixed $target): bool => data_get($target, 'type') === 'page' && data_get($target, 'browserContextId') === $context));
+    };
+    $message = refused('Log.enable', static fn (): mixed => execute($page->context(), 'newPage'));
+
+    expect($message)->toContain('Refused')
+        ->and(within(5, static fn (): bool => $targets() === 1))->toBeTrue();
 });
 
 it('takes back the permissions of a context', function (): void {
@@ -201,12 +219,17 @@ it('sets the credentials of HTTP authentication of a context', function (): void
     $set = static fn (mixed ...$credentials): array => sentDuring(['Fetch.enable', 'Fetch.disable'], static fn () => ran($context, 'setHTTPCredentials', ['httpCredentials' => array_values($credentials)]));
     $ada = ['username' => 'ada', 'password' => 'secret'];
     $before = requestHeaders($page, '/headers.php?auth');
+    // The browser pauses the requests already when the call fails, so it lets them go again.
+    $message = refused('Fetch.enable', static fn (): mixed => execute($context, 'setHTTPCredentials', ['httpCredentials' => [$ada]]));
+    $after = requestHeaders($page, '/headers.php?auth');
     $wrong = $set([...$ada, 'password' => 'wrong']);
     $denied = requestHeaders($page, '/headers.php?auth');
     // The requests pause already.
     $right = $set($ada);
 
     expect($before)->toBe(['denied' => true])
+        ->and($message)->toContain('Refused')
+        ->and($after)->toBe(['denied' => true])
         ->and($wrong)->toHaveCount(2)
         ->and($denied)->toBe(['denied' => true])
         ->and($right)->toBe([])
@@ -274,6 +297,15 @@ it('stops the clock of a context, moves it and lets it go on', function (): void
         ->and(within(5, static fn (): bool => $page->evaluate('Date.now()') > $start + 100))->toBeTrue();
 });
 
+it('reads a time in the time zone of the machine, not of the page', function (): void {
+    $page = opened(site().'/index.html', ['timezoneId' => 'Pacific/Apia'])->page();
+    ran($page->context()->guid(), 'clockSetFixedTime', ['timeString' => '2030-01-01T00:00:00']);
+    $time = "Date.parse('2030-01-01T00:00:00')";
+
+    expect($page->evaluate('Date.now()'))->toBe(opened(site().'/index.html')->page()->evaluate($time))
+        ->not->toBe($page->evaluate($time));
+});
+
 it('names a time or a number of ticks that no clock takes as Playwright does', function (string $method, array $params, string $message): void {
     $context = opened(site().'/index.html')->page()->context();
     ran($context->guid(), 'clockInstall', ['timeNumber' => 1_893_456_000_000]);
@@ -292,7 +324,9 @@ it('makes a credential of WebAuthn, gives it to the page and deletes it', functi
     $page = opened(str_replace('127.0.0.1', 'localhost', site()).'/index.html')->page();
     $context = $page->context()->guid();
     $credential = data_get(execute($context, 'credentialsCreate', ['rpId' => 'localhost', 'signCount' => 4]), 'credential');
-    ran($context, 'credentialsInstall');
+    $message = refused('Runtime.addBinding', static fn (): mixed => execute($context, 'credentialsInstall'));
+    // A call after a failed one does all of it.
+    $sent = sentDuring(['Runtime.addBinding'], static fn () => ran($context, 'credentialsInstall'));
     $id = data_get($credential, 'id');
     assert(is_string($id));
     $kept = execute($context, 'credentialsGet', ['id' => $id]);
@@ -301,6 +335,8 @@ it('makes a credential of WebAuthn, gives it to the page and deletes it', functi
 
     expect($credential)->toHaveKeys(['id', 'rpId', 'userHandle', 'privateKey', 'publicKey', 'signCount'])
         ->and($credential)->toMatchArray(['rpId' => 'localhost', 'signCount' => 4])
+        ->and($message)->toContain('Refused')
+        ->and($sent)->toHaveCount(1)
         ->and($kept)->toBe(['credentials' => [$credential]])
         ->and($signed)->toBe($id)
         ->and(execute($context, 'credentialsGet'))->toBe(['credentials' => []]);
@@ -350,6 +386,17 @@ it('gives the storage state of a context, which another context takes', function
         ->and($byOrigin($plain)[$other])->toBe(['origin' => $other, 'localStorage' => [['name' => 'theme', 'value' => 'dark']]]);
 });
 
+it('gives the storage of a frame of another site too', function (): void {
+    // Chrome gives such a frame a storage for each site around it, unless this is off.
+    Chromium::addArguments('--site-per-process', '--disable-features=ThirdPartyStoragePartitioning');
+    $page = opened(site().'/frames.html')->page();
+    pageInFrame($page, frameGuid($page, true))->evaluate("localStorage.setItem('theme', 'dark')");
+
+    expect(within(5, static fn (): bool => data_get(execute($page->context(), 'storageState'), 'origins') === [
+        ['origin' => str_replace('127.0.0.1', 'localhost', site()), 'localStorage' => [['name' => 'theme', 'value' => 'dark']]],
+    ]))->toBeTrue();
+});
+
 it('names a storage that it cannot read as Playwright does', function (): void {
     $page = opened(site().'/index.html')->page();
     $page->evaluate("new Promise((resolve) => { const open = indexedDB.open(''); open.onsuccess = () => { open.result.close(); resolve(true); }; })");
@@ -375,33 +422,55 @@ it('sets the storage state of a context in place of what it has', function (): v
     ];
     ran($guid, 'setStorageState', ['storageState' => $state]);
 
-    expect($page->evaluate('Object.keys(localStorage)'))->toBe([])
+    // An open page learns of the change a moment later.
+    expect(within(5, static fn (): bool => $page->evaluate('localStorage.length') === 0))->toBeTrue()
         ->and($context->newPage()->goto($other.'/index.html')->evaluate('({ ...localStorage })'))->toBe(['new' => '2'])
         ->and(data_get(execute($guid, 'cookies', ['urls' => []]), 'cookies.*.name'))->toBe(['new'])
         ->and(execute($guid, 'credentialsGet'))->toBe(['credentials' => [$credential]]);
 
     $message = refused('Network.clearBrowserCache', static fn (): mixed => execute($guid, 'setStorageState', ['storageState' => $state]));
+    $installed = 'window.__pwWebAuthnInstalled !== undefined';
+    $before = $page->evaluate($installed);
     // Without a state, the context has nothing after it.
     ran($guid, 'setStorageState');
+    $page->reload();
 
     expect($message)->toContain("Error setting storage state:\n")->toContain('Refused')
+        ->and([$before, $page->evaluate($installed)])->toBe([true, false])
         ->and(execute($guid, 'storageState', ['credentials' => true]))->toBe(['cookies' => [], 'origins' => [], 'credentials' => []]);
+});
+
+it('keeps the cache off while the credentials of a context pause its requests', function (): void {
+    $context = opened(site().'/index.html', ['httpCredentials' => ['username' => 'ada', 'password' => 'secret']])->page()->context()->guid();
+    $sent = sentDuring(['Network.setCacheDisabled'], static fn () => ran($context, 'setStorageState'));
+
+    expect(array_unique(array_column($sent, 1), SORT_REGULAR))->toBe([['cacheDisabled' => true]]);
 });
 
 it('keeps the browser when a call to a context runs out of its own time', function (): void {
     $page = opened(site().'/index.html')->page();
-    Playwright::setTimeout(300);
-    $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $call): ?array => ($call['method'] ?? null) === 'Storage.getCookies' ? null : $message);
+    $context = $page->context();
+    $unanswered = static function (string $method, Closure $call): string {
+        Playwright::setTimeout(300);
+        $restore = forgeMessages(workerChrome()->connection(), static fn (array $message, ?array $sent): ?array => ($sent['method'] ?? null) === $method ? null : $message);
 
-    try {
-        $message = failure(static fn (): mixed => execute($page->context(), 'cookies', ['urls' => []]));
-    } finally {
-        $restore();
-        Playwright::setTimeout(5_000);
-    }
+        try {
+            return failure($call);
+        } finally {
+            $restore();
+            Playwright::setTimeout(5_000);
+        }
+    };
+    $message = $unanswered('Storage.getCookies', static fn (): mixed => execute($context, 'cookies', ['urls' => []]));
+    $title = $page->evaluate('document.title');
+    $downloads = $context->downloads();
+    assert(is_string($downloads));
 
     expect($message)->toContain('Storage.getCookies')
-        ->and($page->evaluate('document.title'))->toBe($page->title());
+        ->and($title)->not->toBe('')
+        ->and($unanswered('Target.disposeBrowserContext', static fn (): mixed => execute($context, 'close')))->toContain('Target.disposeBrowserContext')
+        ->and(workerChrome()->isRunning())->toBeTrue()
+        ->and(is_dir($downloads))->toBeFalse();
 });
 
 it('names a wrong parameter of a call to a context as the validator of Playwright does', function (string $method, array $params, string $message): void {

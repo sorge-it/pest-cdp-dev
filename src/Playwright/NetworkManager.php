@@ -183,6 +183,12 @@ final class NetworkManager
         return [self::NETWORK, ['Network.setExtraHTTPHeaders', ['headers' => $this->headerObject($headers !== null, $headers ?? [])]]];
     }
 
+    /** @return list<array{username: string, password: string, origin: ?string, send: ?string}> */
+    public function credentials(): array
+    {
+        return $this->credentials;
+    }
+
     /**
      * Takes the credentials of HTTP authentication, as `authenticate()`, and gives the calls for
      * each session: none while the requests pause already, or do not need to.

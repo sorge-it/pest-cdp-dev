@@ -28,13 +28,13 @@ final readonly class CookieUrl
     {
         $parts = parse_url($url);
 
-        // As `new URL()`.
-        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+        // As `new URL()`: a URL such as `about:blank` has no host, and takes no cookie.
+        if (! is_array($parts) || ! isset($parts['scheme'])) {
             throw new BrowserException('Invalid URL');
         }
 
         $this->scheme = strtolower($parts['scheme']);
-        $this->host = strtolower($parts['host']);
+        $this->host = strtolower($parts['host'] ?? '');
         $this->path = $parts['path'] ?? '/';
     }
 

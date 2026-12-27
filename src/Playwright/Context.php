@@ -160,6 +160,82 @@ final class Context
         $workers->add($id, $this);
     }
 
+    /** The page of the new target, with all that `newPage()` gives it. */
+    private function setUp(string $targetId, ?string $host, bool $forStorageState): Page
+    {
+        try {
+            $cdpPage = $this->chrome->browser()->getPage($targetId);
+        } catch (OperationTimedOut|NoResponseAvailable) {
+            throw new TimeoutException(sprintf('The browser did not set up the page %s within %d ms.', $targetId, Defaults::callTimeout()));
+        } catch (CommunicationException $communicationException) {
+            throw new BrowserException(sprintf('The page %s could not be set up: %s', $targetId, $communicationException->getMessage()), previous: $communicationException);
+        }
+
+        if (! $cdpPage instanceof CdpPage) {
+            throw new BrowserException(sprintf('The target %s is not a page.', $targetId));
+        }
+
+        $session = $cdpPage->getSession();
+        $connection = $this->chrome->connection();
+        // As Playwright without a handler: each dialog is dismissed, a `beforeunload` accepted.
+        $session->on('method:Page.javascriptDialogOpening', static function (array $params) use ($connection, $session): void {
+            $connection->sendWithoutAnswer($session, new Message('Page.handleJavaScriptDialog', ['accept' => ($params['type'] ?? null) === 'beforeunload']));
+        });
+
+        $page = new Page($cdpPage, $this, $host);
+        // chrome-php enables the network, and each event of a request then carries its whole body:
+        // a form post of 25 MB took more than 128 MB of memory to read. A trace turns it on again
+        // without the bodies; `networkidle` comes from `Page.lifecycleEvent`.
+        $page->send('Network.disable');
+        // For `Inspector.targetCrashed`: a crashed page then fails at once, not at the timeout.
+        $page->send('Inspector.enable');
+
+        $this->network->listen($session, $forStorageState);
+        $this->tracing->listenNetwork($session, $page);
+
+        foreach ($this->network->setup(blank: $forStorageState) as [$method, $params]) {
+            $page->send($method, $params);
+        }
+
+        if ($forStorageState) {
+            $page->send('Network.setBypassServiceWorker', ['bypass' => true]);
+
+            return $page;
+        }
+
+        // As Playwright, for the messages of the browser itself in the console.
+        $page->send('Log.enable');
+
+        // As 5.3.0: the reports of `InitScript` come to PHP, so a navigation or page code cannot
+        // take them away.
+        foreach ($this->bindings() as [$method, $params]) {
+            $page->send($method, $params);
+        }
+
+        // As Playwright: each page has the focus, also behind another tab, so a field keeps its
+        // caret between two calls and fires no extra `blur` or `focus`.
+        $page->send('Emulation.setFocusEmulationEnabled', ['enabled' => true]);
+        $this->emulate($page);
+
+        $page->frames()->on('Page.frameNavigated', $this->visited(...));
+
+        foreach ($this->scripts($session) as [$method, $params, $keep]) {
+            $answer = $page->send($method, $params);
+
+            if ($keep instanceof Closure) {
+                $keep($answer);
+            }
+        }
+
+        // As `crPage.ts`: a frame of another site and a dedicated worker run in a process or a
+        // thread of their own, each a target, which `FrameManager` sets up and lets run.
+        $page->send('Target.setAutoAttach', FrameManager::AUTO_ATTACH);
+        $this->pages[] = $page;
+        $this->tracing->onPageOpen($page);
+
+        return $page;
+    }
+
     /**
      * Checks the options as Playwright checks those of a new context, with its messages, before the
      * context exists.
@@ -290,9 +366,11 @@ final class Context
         $cookies = $this->cookies();
         // JavaScript itself reads its patterns.
         $matches = $this->onBlankPage(static fn (Page $page): mixed => $page->call(<<<'JS'
-            (cookies, filters) => cookies.map((cookie) => Object.entries(filters).every(([field, filter]) => typeof filter === 'string'
-                ? cookie[field] === filter
-                : new RegExp(filter.source, filter.flags).test(cookie[field])))
+            (cookies, filters) => {
+                const matchers = Object.entries(filters).map(([field, filter]) => [field, typeof filter === 'string' ? filter : new RegExp(filter.source, filter.flags)]);
+
+                return cookies.map((cookie) => matchers.every(([field, matcher]) => typeof matcher === 'string' ? cookie[field] === matcher : cookie[field].search(matcher) !== -1));
+            }
             JS, [$cookies, $filters]));
         assert(is_array($matches));
         $expired = array_map(static fn (array $cookie): array => [...$cookie, 'expires' => 0], array_values(array_intersect_key($cookies, array_filter($matches))));
@@ -410,14 +488,27 @@ final class Context
     public function setHttpCredentials(array $credentials): void
     {
         $this->ensureOpen();
+        $before = $this->network->credentials();
         $calls = $this->network->setCredentials($credentials);
 
-        foreach ($this->openPages() as $page) {
-            $this->emulateNetwork($page, $calls);
-        }
+        try {
+            foreach ($this->openPages() as $page) {
+                $this->emulateNetwork($page, $calls);
+            }
 
-        foreach ($this->workers->sessions($this->id) as $session) {
-            $this->sendAll($session, $calls);
+            foreach ($this->workers->sessions($this->id) as $session) {
+                $this->sendAll($session, $calls);
+            }
+        } catch (Throwable $throwable) {
+            $back = $this->network->setCredentials($before);
+
+            foreach ($this->openPages() as $page) {
+                $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $back);
+            }
+
+            $this->notifyAll($this->workers->sessions($this->id), $back);
+
+            throw $throwable;
         }
     }
 
@@ -571,10 +662,18 @@ final class Context
             return;
         }
 
+        // First, so a frame of another site that attaches during the calls gets it with its setup.
         $this->answered[] = $name;
 
-        foreach ($this->openPages() as $page) {
-            $this->sendToFrames($page, [['Runtime.addBinding', ['name' => $name]]]);
+        try {
+            foreach ($this->openPages() as $page) {
+                $this->sendToFrames($page, [['Runtime.addBinding', ['name' => $name]]]);
+            }
+        } catch (Throwable $throwable) {
+            // The next call tries it again.
+            $this->answered = array_values(array_diff($this->answered, [$name]));
+
+            throw $throwable;
         }
     }
 
@@ -632,77 +731,19 @@ final class Context
         $this->ensureOpen();
         $result = $this->chrome->send('Target.createTarget', ['url' => 'about:blank', 'browserContextId' => $this->id]);
         $targetId = Call::string($result, 'targetId');
+
         try {
-            $cdpPage = $this->chrome->browser()->getPage($targetId);
-        } catch (OperationTimedOut|NoResponseAvailable) {
-            throw new TimeoutException(sprintf('The browser did not set up the page %s within %d ms.', $targetId, Defaults::callTimeout()));
-        } catch (CommunicationException $communicationException) {
-            throw new BrowserException(sprintf('The page %s could not be set up: %s', $targetId, $communicationException->getMessage()), previous: $communicationException);
-        }
-
-        if (! $cdpPage instanceof CdpPage) {
-            throw new BrowserException(sprintf('The target %s is not a page.', $targetId));
-        }
-
-        $session = $cdpPage->getSession();
-        $connection = $this->chrome->connection();
-        // As Playwright without a handler: each dialog is dismissed, a `beforeunload` accepted.
-        $session->on('method:Page.javascriptDialogOpening', static function (array $params) use ($connection, $session): void {
-            $connection->sendWithoutAnswer($session, new Message('Page.handleJavaScriptDialog', ['accept' => ($params['type'] ?? null) === 'beforeunload']));
-        });
-
-        $page = new Page($cdpPage, $this, $host);
-        // chrome-php enables the network, and each event of a request then carries its whole body:
-        // a form post of 25 MB took more than 128 MB of memory to read. A trace turns it on again
-        // without the bodies; `networkidle` comes from `Page.lifecycleEvent`.
-        $page->send('Network.disable');
-        // For `Inspector.targetCrashed`: a crashed page then fails at once, not at the timeout.
-        $page->send('Inspector.enable');
-
-        $this->network->listen($session, $forStorageState);
-        $this->tracing->listenNetwork($session, $page);
-
-        foreach ($this->network->setup(blank: $forStorageState) as [$method, $params]) {
-            $page->send($method, $params);
-        }
-
-        if ($forStorageState) {
-            $page->send('Network.setBypassServiceWorker', ['bypass' => true]);
-
-            return $page;
-        }
-
-        // As Playwright, for the messages of the browser itself in the console.
-        $page->send('Log.enable');
-
-        // As 5.3.0: the reports of `InitScript` come to PHP, so a navigation or page code cannot
-        // take them away.
-        foreach ($this->bindings() as [$method, $params]) {
-            $page->send($method, $params);
-        }
-
-        // As Playwright: each page has the focus, also behind another tab, so a field keeps its
-        // caret between two calls and fires no extra `blur` or `focus`.
-        $page->send('Emulation.setFocusEmulationEnabled', ['enabled' => true]);
-        $this->emulate($page);
-
-        $page->listen('Page.frameNavigated', $this->visited(...));
-
-        foreach ($this->scripts($session) as [$method, $params, $keep]) {
-            $answer = $page->send($method, $params);
-
-            if ($keep instanceof Closure) {
-                $keep($answer);
+            return $this->setUp($targetId, $host, $forStorageState);
+        } catch (Throwable $throwable) {
+            // As Playwright: a page that is not set up does not stay open.
+            try {
+                Call::notify($this->chrome->connection(), 'Target.closeTarget', ['targetId' => $targetId]);
+            } catch (BrowserException|GoneException) {
+                // A browser that has ended has no page.
             }
+
+            throw $throwable;
         }
-
-        // As `crPage.ts`: a frame of another site and a dedicated worker run in a process or a
-        // thread of their own, each a target, which `FrameManager` sets up and lets run.
-        $page->send('Target.setAutoAttach', FrameManager::AUTO_ATTACH);
-        $this->pages[] = $page;
-        $this->tracing->onPageOpen($page);
-
-        return $page;
     }
 
     /** The tracing of the context, which records from its `start()` to the end of the test. */
@@ -891,13 +932,10 @@ final class Context
     /** Closes the context and its pages, once. After the end of the browser, there is nothing to close. */
     public function close(): void
     {
-        if ($this->closed) {
-            return;
-        }
-
+        $isClosed = $this->isClosed();
         $this->closed = true;
 
-        if (! $this->chrome->isRunning()) {
+        if ($isClosed) {
             return;
         }
 
@@ -905,12 +943,16 @@ final class Context
 
         try {
             $this->chrome->send('Target.disposeBrowserContext', ['browserContextId' => $this->id]);
-        } catch (Throwable) {
-            // The browser ends at the end of the run in any case.
-        }
-
-        if ($this->downloads !== null) {
-            UserDataDirectory::remove($this->downloads);
+        } catch (Throwable $throwable) {
+            // The browser ends at the end of the run in any case. It still runs after a timeout that
+            // the test has set itself.
+            if ($throwable instanceof TimeoutException && $this->chrome->isRunning()) {
+                throw $throwable;
+            }
+        } finally {
+            if ($this->downloads !== null) {
+                UserDataDirectory::remove($this->downloads);
+            }
         }
     }
 

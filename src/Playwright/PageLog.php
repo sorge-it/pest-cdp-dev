@@ -191,11 +191,6 @@ final class PageLog
      */
     private function console(array $params): void
     {
-        // Chrome marks a message of a document that is gone with the context 0.
-        if (($params['executionContextId'] ?? null) === 0) {
-            return;
-        }
-
         $args = array_map($this->argument(...), array_values(array_filter(is_array($params['args'] ?? null) ? $params['args'] : [], is_array(...))));
 
         $this->message([

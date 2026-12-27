@@ -10,8 +10,10 @@
         world, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
         checkedRoles, disabledRoles, expandedRoles, levelRoles, pressedRoles, selectedRoles, ariaChecked, ariaPressed, ariaSelected, ariaExpanded, ariaLevel,
         hiddenForAria, notRendered, contentOf, prohibitsName, textAlternative, flat, accessibleName, accessibleDescription, idRefs, labelledByElements, labelsOf,
-        closestCrossShadow, parseSelector, querySelectorAll, serialize,
+        closestCrossShadow, parseSelector, querySelectorAll, serialize, revive,
     } = tools;
+    // The values of the handles in the argument.
+    const handles = world.__cdpObjects;
 
     const invalidRoles = ['application', 'checkbox', 'columnheader', 'combobox', 'gridcell', 'listbox', 'radiogroup', 'rowheader', 'searchbox', 'slider', 'spinbutton', 'switch', 'textbox', 'tree'];
     // As `getAriaInvalid()` of Playwright.
@@ -456,72 +458,6 @@
         return lines.join('\n');
     };
 
-    // As `parseSerializedValue()` of Playwright: the value of the format of the protocol.
-    const revive = (value, refs = new Map()) => {
-        const typedArrays = {
-            i8: Int8Array, ui8: Uint8Array, ui8c: Uint8ClampedArray, i16: Int16Array, ui16: Uint16Array, i32: Int32Array, ui32: Uint32Array,
-            f32: Float32Array, f64: Float64Array, bi64: BigInt64Array, bui64: BigUint64Array,
-        };
-
-        if (value.ref !== undefined) {
-            return refs.get(value.ref);
-        }
-
-        for (const key of ['n', 's', 'b']) {
-            if (value[key] !== undefined) {
-                return value[key];
-            }
-        }
-
-        if (value.v !== undefined) {
-            return { null: null, NaN: Number.NaN, Infinity: Number.POSITIVE_INFINITY, '-Infinity': Number.NEGATIVE_INFINITY, '-0': -0 }[value.v];
-        }
-
-        if (value.d !== undefined) {
-            return new Date(value.d);
-        }
-
-        if (value.u !== undefined) {
-            return new URL(value.u);
-        }
-
-        if (value.bi !== undefined) {
-            return BigInt(value.bi);
-        }
-
-        if (value.e !== undefined) {
-            return Object.assign(new Error(value.e.m), { name: value.e.n, stack: value.e.s });
-        }
-
-        if (value.r !== undefined) {
-            return new RegExp(value.r.p, value.r.f);
-        }
-
-        if (value.ta !== undefined) {
-            return new typedArrays[value.ta.k](Uint8Array.from(atob(value.ta.b), (character) => character.charCodeAt(0)).buffer);
-        }
-
-        if (value.a !== undefined) {
-            const list = [];
-            refs.set(value.id, list);
-            value.a.forEach((item) => list.push(revive(item, refs)));
-
-            return list;
-        }
-
-        if (value.o !== undefined) {
-            const object = {};
-            refs.set(value.id, object);
-            value.o.filter(({ k }) => k !== '__proto__').forEach(({ k, v }) => {
-                object[k] = revive(v, refs);
-            });
-
-            return object;
-        }
-
-        return undefined;
-    };
-
     // A value for the message: the answer goes through JSON, which cannot carry each value of the page.
     const printed = (value) => {
         if (!['object', 'function', 'symbol', 'bigint'].includes(typeof value) || value === null) {
@@ -555,7 +491,7 @@
     };
     const callTool = async ({ name, input }) => {
         const tool = (await registeredTools()).find((one) => one.name === name);
-        const given = revive(input) ?? {};
+        const given = revive(input, handles) ?? {};
         const result = await modelContext.executeTool(tool, given).catch((error) => {
             // Chrome before 155 takes the input as a text of JSON.
             if (!String(error?.message).includes('Failed to parse input')) {
@@ -716,7 +652,7 @@
             return { received: has ? 'attribute present' : 'attribute not present', matches: has };
         },
         'to.be.checked': ({ expectedValue }) => {
-            const { checked: wanted, indeterminate } = revive(expectedValue);
+            const { checked: wanted, indeterminate } = revive(expectedValue, handles);
 
             if (indeterminate && wanted !== undefined) {
                 throw new MatcherError("Can't assert indeterminate and checked at the same time");
@@ -769,7 +705,7 @@
 
             const received = target[last];
 
-            return { received: printed(received), matches: equals(received, revive(expectedValue)) };
+            return { received: printed(received), matches: equals(received, revive(expectedValue, handles)) };
         },
         'to.be.in.viewport': async ({ expectedNumber }) => {
             const ratio = await new Promise((resolve) => {
@@ -1156,7 +1092,42 @@
         return { value: joined(tokensFor(target) ?? cssPath(target)) };
     };
 
+    // As `_eventTypes` of Playwright, by the class of the event.
+    const eventTypes = {
+        MouseEvent: ['auxclick', 'click', 'dblclick', 'mousedown', 'mouseleave', 'mousemove', 'mouseout', 'mouseover', 'mouseup', 'mousewheel'],
+        KeyboardEvent: ['keydown', 'keyup', 'keypress', 'textInput'],
+        TouchEvent: ['touchstart', 'touchmove', 'touchend', 'touchcancel'],
+        PointerEvent: [
+            'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'gotpointercapture', 'lostpointercapture',
+        ],
+        FocusEvent: ['focus', 'blur'],
+        DragEvent: ['drag', 'dragstart', 'dragend', 'dragover', 'dragenter', 'dragleave', 'dragexit', 'drop'],
+        WheelEvent: ['wheel'],
+        DeviceOrientationEvent: ['deviceorientation', 'deviceorientationabsolute'],
+        DeviceMotionEvent: ['devicemotion'],
+    };
+
+    // As `dispatchEvent()` of Playwright.
+    const dispatchEvent = ({ type, init }) => {
+        const name = Object.keys(eventTypes).find((each) => eventTypes[each].includes(type)) ?? 'Event';
+        const options = { bubbles: true, cancelable: true, composed: true, ...revive(init, handles) };
+
+        if (name === 'TouchEvent') {
+            options.target ??= element;
+
+            for (const list of ['touches', 'targetTouches', 'changedTouches']) {
+                options[list] = options[list]?.map((touch) => (touch instanceof Touch ? touch : new Touch({ ...touch, target: touch.target ?? element })));
+            }
+        }
+
+        element.dispatchEvent(new globalThis[name](type, options));
+
+        return {};
+    };
+
     switch (operation) {
+        case 'dispatch event':
+            return dispatchEvent(argument);
         case 'aria snapshot':
             return ariaSnapshot(argument);
         case 'aria yaml':

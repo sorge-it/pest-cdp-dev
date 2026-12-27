@@ -722,7 +722,7 @@ it('names the method and the section Scope for any other method of Client::execu
 
     expect(static fn (): mixed => execute($page, 'keyboardDown'))->toThrow(NotImplementedException::class, '`Page.keyboardDown`'.$scope)
         ->and(static fn (): mixed => execute($context, 'clockPauseAt'))->toThrow(NotImplementedException::class, '`BrowserContext.clockPauseAt`'.$scope)
-        ->and(static fn (): mixed => execute('frame@'.$page->frame()->id(), 'dispatchEvent'))->toThrow(NotImplementedException::class, '`Frame.dispatchEvent`'.$scope)
+        ->and(static fn (): mixed => execute('frame@'.$page->frame()->id(), 'mouseMove'))->toThrow(NotImplementedException::class, '`Frame.mouseMove`'.$scope)
         ->and(static fn (): mixed => execute($session, 'mouseMove'))->toThrow(NotImplementedException::class, '`CDPSession.mouseMove`'.$scope);
 });
 

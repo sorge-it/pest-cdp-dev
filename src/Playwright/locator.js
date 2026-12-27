@@ -8,8 +8,8 @@
 // The selector engines and action checks of Playwright for `Locator`, in an isolated world, or
 // where the page runs for an engine of the context without `contentScript`. The chain lists levels,
 // the outermost first; in each, the first selector with a match counts. `world` keeps the state
-// between calls; where the page runs, it is not a global of the page. An `Element` calls it with
-// an empty chain and itself as `handle`, and a highlight calls it again by its name.
+// between calls; where the page runs, it is not a global of the page. An `Element` is the `handle`:
+// the match of an empty chain, or the scope of any other. A highlight calls it again by its name.
 (async function engine(chain, operation, argument, strict, frameVisible = true, custom = [], isolated = true, world = globalThis, handle = null) {
     // An error of a selector, with the message of Playwright. The locator reports it as a selector
     // that is not valid; any other error of the page fails the script.
@@ -2431,7 +2431,10 @@
         }
     }
 
-    const element = elements[0];
+    // As `retarget()` of Playwright: for an action or a state, the element around a text node stands
+    // for it; null for a node without one, such as the document.
+    const forElement = ['checked', 'drop', 'editable', 'enabled', 'file input', 'files', 'fill', 'first visible', 'input value', 'point', 'screenshot', 'scrollable', 'select', 'select text', 'state', 'target'];
+    const element = elements[0]?.nodeType !== Node.ELEMENT_NODE && forElement.includes(operation) ? elements[0]?.parentElement : elements[0];
 
     const frame = () => new Promise((resolve) => world.requestAnimationFrame(resolve));
 
@@ -2897,7 +2900,8 @@
 
         for (const [index, option] of [...field.options].entries()) {
             const labelled = (label) => label === option.label || normalize(label) === normalize(option.label);
-            const wanted = ({ valueOrLabel, value, label, index: position }) => (valueOrLabel === undefined || valueOrLabel === option.value || labelled(valueOrLabel))
+            const wanted = ({ element: chosenElement, valueOrLabel, value, label, index: position }) => (chosenElement === undefined || world.__cdpObjects?.[chosenElement] === option)
+                && (valueOrLabel === undefined || valueOrLabel === option.value || labelled(valueOrLabel))
                 && (value === undefined || value === option.value) && (label === undefined || labelled(label)) && (position === undefined || position === index);
 
             if (!remaining.some(wanted)) {
@@ -2952,6 +2956,10 @@
     // have the focus gets the caret at its start; `keepSelection` leaves it. The focus of its
     // document or shadow root decides, as the page emulates the focus of the window.
     const focus = (keepSelection) => {
+        if (element.nodeType !== Node.ELEMENT_NODE) {
+            return { error: 'Node is not an element' };
+        }
+
         const root = element.getRootNode();
         const focused = root.activeElement === element;
 
@@ -3048,9 +3056,9 @@
 
     // As `inputValue()` of Playwright: the value of the field, or of the field of its label.
     const inputValue = () => {
-        const field = retarget();
+        const field = element && retarget();
 
-        return ['INPUT', 'TEXTAREA', 'SELECT'].includes(field.nodeName) ? { value: field.value } : { error: 'Node is not an <input>, <textarea> or <select> element' };
+        return ['INPUT', 'TEXTAREA', 'SELECT'].includes(field?.nodeName) ? { value: field.value } : { error: 'Node is not an <input>, <textarea> or <select> element' };
     };
 
     // As `isChecked()` of each match in turn, as pest-plugin-browser asks them: the first that is
@@ -3176,7 +3184,7 @@
         world, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
         checkedRoles, disabledRoles, expandedRoles, levelRoles, pressedRoles, selectedRoles, ariaChecked, ariaPressed, ariaSelected, ariaExpanded, ariaLevel,
         hiddenForAria, notRendered, contentOf, prohibitsName, textAlternative, flat, accessibleName, accessibleDescription, idRefs, labelledByElements, labelsOf,
-        closestCrossShadow, parseSelector, querySelectorAll, serialize: engine.serialize,
+        closestCrossShadow, parseSelector, querySelectorAll, serialize: engine.serialize, revive: engine.revive,
     });
 
     // These take each match, or none.
@@ -3193,7 +3201,12 @@
             return answer;
         case 'evaluate':
             // An empty chain stands for no element.
-            return { ...answer, value: await globalThis.eval(`(${argument})`)(chain.length === 0 ? [] : elements) };
+            return { ...answer, value: await globalThis.eval(`(${argument})`)(chain.length === 0 ? [] : elements, world.__cdpObjects) };
+    }
+
+    // As `waitForSelector()` of Playwright, a wait inside a handle fails once its element left the page.
+    if (operation === 'first visible' && handle?.isConnected === false) {
+        return { ...answer, error: 'Element is not attached to the DOM' };
     }
 
     // A strict locator with more than one match fails at once, as in Playwright: no action, such
@@ -3203,12 +3216,24 @@
     }
 
     // As `assertDone()` of Playwright: an action on a handle fails once its element left the page.
-    // Such an element is hidden and stable, and its text stays readable.
-    if (!element.isConnected && ['point', 'screenshot', 'scrollable', 'select text', 'state'].includes(operation)) {
+    // Such an element is hidden and stable, its text stays readable, and its field takes files.
+    const attached = ['blur', 'checked', 'drop', 'editable', 'enabled', 'fill', 'focus', 'point', 'screenshot', 'scrollable', 'select', 'select text', 'state', 'target'];
+
+    if (element === null && operation === 'first visible') {
+        return { ...answer, visible: false };
+    }
+
+    if (element === null && operation === 'input value') {
+        return { ...answer, ...inputValue() };
+    }
+
+    if (element === null || (!element.isConnected && attached.includes(operation))) {
         return ['hidden', 'stable'].includes(argument) ? answer : { ...answer, error: 'Element is not attached to the DOM' };
     }
 
     switch (operation) {
+        case 'evaluate until true':
+            return globalThis.eval(`(${argument})`)(element, world.__cdpObjects) ? answer : { ...answer, wait: 'the function gives no value that is true' };
         case 'visible':
             return { ...answer, visible: elements.some(shown) };
         case 'first visible':
@@ -3274,9 +3299,9 @@
         case 'drop':
             return { ...answer, ...drop(argument) };
         case 'blur':
-            element.blur();
+            element.blur?.();
 
-            return answer;
+            return element.nodeType === Node.ELEMENT_NODE ? answer : { ...answer, error: 'Node is not an element' };
         case 'input value':
             return { ...answer, ...inputValue() };
         default:

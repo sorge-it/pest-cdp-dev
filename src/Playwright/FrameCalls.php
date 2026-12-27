@@ -19,97 +19,100 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 
 /**
- * One call of a method of `Frame` in the protocol of Playwright 1.65.1, for `Client::execute()`. The
- * parameters go through the validator in the order of the scheme, before the call goes into the
- * trace.
+ * The methods of `Frame`.
  *
  * @internal
- *
- * @phpstan-import-type Payload from FileUpload
  */
-final readonly class FrameCalls
+final readonly class FrameCalls extends Calls
 {
-    /** The methods with `slowMo` in `protocolMetainfo.ts`. */
-    private const array SLOW = [
-        'blur', 'check', 'click', 'dblclick', 'dragAndDrop', 'drop', 'fill', 'focus', 'goto', 'hover', 'press', 'selectOption', 'setInputFiles', 'tap', 'type',
-        'uncheck',
+    protected const array SLOW = [
+        'blur', 'check', 'click', 'dblclick', 'dispatchEvent', 'dragAndDrop', 'drop', 'fill', 'focus', 'goto', 'hover', 'press', 'selectOption', 'setInputFiles',
+        'tap', 'type', 'uncheck',
     ];
-
-    private const string TAP = 'The page does not support tap. Use hasTouch context option to enable touch support.';
 
     private const string WEBMCP = 'WebMCP is not enabled. Launch the browser with the "--enable-features=WebMCP" argument.';
 
     /**
-     * @param  Page  $page  with the frame of the call
-     * @param  array<string, mixed>  $params
-     * @param  Closure(mixed, string, string): object  $reference  the object that a value names, by the path of the value and the type
+     * As `addScriptTag()` and `addStyleTag()` of Playwright. The policy of the page stops a style in
+     * the document without an event of the style, so that of the policy ends the wait, unless the
+     * policy only reports.
      */
-    public function __construct(
-        private Page $page,
-        private string $method,
-        private array $params,
-        private Closure $reference,
-    ) {}
+    private const string ADD_TAG = <<<'JS'
+        async ({ method, url, content, type }) => {
+            const node = document.createElement(method === 'addScriptTag' ? 'script' : url === null ? 'style' : 'link');
+            const isInline = method === 'addScriptTag' && url === null;
+            const end = new AbortController();
+            const loaded = isInline ? null : new Promise((resolve, reject) => {
+                node.onload = resolve;
+                node.onerror = () => reject(new Error(`Failed to load ${method === 'addScriptTag' ? 'script' : 'style'} at ${node.src ?? node.href}`));
+                document.addEventListener('securitypolicyviolation', (event) => event.disposition === 'enforce' && reject(event), { signal: end.signal });
+            });
+
+            if (isInline) {
+                Object.assign(node, { type: type || 'text/javascript', text: content });
+            } else if (method === 'addScriptTag') {
+                Object.assign(node, { src: url, ...(type ? { type } : {}) });
+            } else {
+                Object.assign(node, url === null ? { type: 'text/css', textContent: content } : { rel: 'stylesheet', href: url });
+            }
+
+            document.head.append(node);
+
+            try {
+                await loaded;
+            } finally {
+                end.abort();
+            }
+
+            return node;
+        }
+        JS;
 
     /** @return array<string, mixed>|null the result of the protocol; null for a method that is not one of them */
     public function result(): ?array
     {
         return match ($this->method) {
+            'addScriptTag', 'addStyleTag' => $this->addTag(),
             'ariaSnapshot', 'ariaSnapshotJSON' => $this->ariaSnapshot(),
             'blur' => $this->done($this->locator()->blur(...)),
-            'check' => $this->act(static fn (Locator $locator, array $options) => $locator->check($options), 'force', 'scroll', 'position', 'trial'),
-            'click' => $this->act(static fn (Locator $locator, array $options) => $locator->click($options), 'force', 'scroll', 'noWaitAfter', 'modifiers', 'position', 'delay', 'button', 'clickCount', 'trial', 'steps'),
             'content' => $this->content(),
-            'dblclick' => $this->act(static fn (Locator $locator, array $options) => $locator->dblclick($options), 'force', 'scroll', 'modifiers', 'position', 'delay', 'button', 'trial', 'steps'),
             'dragAndDrop' => $this->dragAndDrop(),
             'drop' => $this->drop(),
             'expect' => $this->expect(),
-            'fill' => $this->write('value', static fn (Locator $locator, string $value, array $options) => $locator->fill($value, $options), 'force'),
-            'focus' => $this->done($this->locator()->focus(...)),
-            'getAttribute' => $this->getAttribute(),
+            'frameElement' => $this->frameElement(),
             'goto' => $this->goto(),
             'hideHighlight' => $this->highlight(static fn (Locator $locator) => $locator->hideHighlight()),
             'highlight' => $this->highlight(static fn (Locator $locator, string $style) => $locator->highlight($style)),
-            'hover' => $this->act(static fn (Locator $locator, array $options) => $locator->hover($options), 'force', 'scroll', 'modifiers', 'position', 'trial'),
-            'innerHTML' => $this->value($this->locator()->innerHTML(...)),
-            'innerText' => $this->value($this->locator()->innerText(...)),
-            'inputValue' => $this->value($this->locator()->inputValue(...)),
-            'isChecked' => $this->value($this->locator()->isChecked(...)),
-            'isDisabled' => $this->value($this->locator()->isDisabled(...)),
-            'isEditable' => $this->value($this->locator()->canBeEdited(...)),
-            'isEnabled' => $this->value($this->locator()->isEnabled(...)),
-            'isHidden' => $this->value($this->locator()->isHidden(...)),
-            'isVisible' => $this->value($this->locator()->isVisible(...)),
-            'press' => $this->write('key', $this->press(...), 'delay', 'noWaitAfter'),
             'queryCount' => $this->value($this->locatorWithoutStrict()->count(...)),
             'resolveSelector' => $this->resolveSelector(),
-            'selectOption' => $this->selectOption(),
             'setContent' => $this->setContent(),
-            'setInputFiles' => $this->setInputFiles(),
-            'tap' => $this->act($this->tap(...), 'force', 'scroll', 'modifiers', 'position', 'trial'),
-            'textContent' => $this->value($this->locator()->textContent(...)),
             'title' => $this->value($this->page->title(...)),
-            'type' => $this->write('text', static fn (Locator $locator, string $text, array $options) => $locator->type($text, $options), 'delay'),
-            'uncheck' => $this->act(static fn (Locator $locator, array $options) => $locator->uncheck($options), 'force', 'scroll', 'position', 'trial'),
-            'waitForSelector' => $this->waitForSelector(),
+            'waitForFunction' => $this->waitForFunction(),
             'waitForTimeout' => $this->waitForTimeout(),
             'webmcpCallTool' => $this->webmcpCallTool(),
             'webmcpTools' => ['tools' => $this->run($this->webmcpTools(...))],
-            default => null,
+            default => $this->evaluation() ?? $this->onElement(),
         };
     }
 
-    /** @return array{valueOrLabel?: string, value?: string, label?: string, index?: int} */
-    private static function choice(mixed $value, string $path): array
+    protected function type(): string
     {
-        $choice = Validator::object($value, $path);
+        return 'Frame';
+    }
 
-        return array_filter([
-            'valueOrLabel' => Validator::optional($choice, 'valueOrLabel', $path, Validator::string(...)),
-            'value' => Validator::optional($choice, 'value', $path, Validator::string(...)),
-            'label' => Validator::optional($choice, 'label', $path, Validator::string(...)),
-            'index' => Validator::optional($choice, 'index', $path, Validator::integer(...)),
-        ], static fn (string|int|null $key): bool => $key !== null);
+    protected function locator(): Locator
+    {
+        return $this->search();
+    }
+
+    protected function search(bool $all = false): Locator
+    {
+        return new Locator($this->page, $this->required('selector'), ! $all && $this->strict());
+    }
+
+    protected function subject(): ?Handle
+    {
+        return null;
     }
 
     /** @return array<string, mixed> an `ExpectedTextValue` */
@@ -125,6 +128,55 @@ final readonly class FrameCalls
             'ignoreCase' => Validator::optional($text, 'ignoreCase', $path, Validator::boolean(...)),
             'normalizeWhiteSpace' => Validator::optional($text, 'normalizeWhiteSpace', $path, Validator::boolean(...)),
         ], static fn (string|bool|null $key): bool => $key !== null);
+    }
+
+    /** @return array<string, mixed> */
+    private function addTag(): array
+    {
+        $tag = ['method' => $this->method, 'url' => $this->string('url'), 'content' => $this->string('content'), 'type' => $this->method === 'addScriptTag' ? $this->string('type') : null];
+
+        return ['element' => $this->run(function () use ($tag): array {
+            if (in_array($tag['url'], [null, ''], true) && in_array($tag['content'], [null, ''], true)) {
+                throw new BrowserException('Provide an object with a `url`, `path` or `content` property');
+            }
+
+            return self::handle($this->withPolicyError(fn (): Handle => new Evaluation(self::ADD_TAG, $tag, true)->handle($this->page)));
+        })];
+    }
+
+    /**
+     * As `_raceWithCSPError()` of Playwright: an error of the content security policy in the console
+     * during the call fails it with its text.
+     *
+     * @param  Closure(): Handle  $call
+     */
+    private function withPolicyError(Closure $call): Handle
+    {
+        // An error from before the call has nothing to do with it.
+        $this->page->readReports();
+        $error = null;
+        $entry = static function (array $params) use (&$error): void {
+            $entry = is_array($params['entry'] ?? null) ? $params['entry'] : [];
+            $text = $entry['text'] ?? null;
+
+            if (($entry['level'] ?? null) === 'error' && is_string($text) && preg_match('/Content[ -]Security[ -]Policy/', $text) === 1) {
+                $error ??= $text;
+            }
+        };
+        $this->page->frames()->on('Log.entryAdded', $entry);
+
+        try {
+            $handle = $call();
+            $this->page->readReports();
+        } catch (BrowserException $browserException) {
+            $this->page->readReports();
+
+            throw $error === null ? $browserException : new BrowserException($error, previous: $browserException);
+        } finally {
+            $this->page->frames()->off('Log.entryAdded', $entry);
+        }
+
+        return $error === null ? $handle : throw new BrowserException($error);
     }
 
     /** @return array<string, mixed> */
@@ -198,10 +250,11 @@ final readonly class FrameCalls
             'pseudo' => Validator::optional($this->params, 'pseudo', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['before', 'after'])),
             'expectedText' => Validator::optional($this->params, 'expectedText', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, self::expectedText(...))),
             'expectedNumber' => Validator::optional($this->params, 'expectedNumber', '', Validator::float(...)),
-            'expectedValue' => Validator::optional($this->params, 'expectedValue', '', $this->argument(...)) ?? ['v' => 'undefined'],
+            'expectedValue' => Validator::optional($this->params, 'expectedValue', '', $this->argument(...)) ?? [['v' => 'undefined'], []],
             'useInnerText' => Validator::optional($this->params, 'useInnerText', '', Validator::boolean(...)),
         ];
         $isNot = Validator::required($this->params, 'isNot', '', 'boolean', Validator::boolean(...));
+        [$matcher['expectedValue'], $handles] = $matcher['expectedValue'];
 
         if ($matcher['expression'] === 'to.match.aria') {
             throw NotImplementedException::outOfScope('`to.match.aria` of `expect` of `Playwright\Client::execute()`');
@@ -209,9 +262,9 @@ final readonly class FrameCalls
 
         $list = $matcher['expression'] === 'to.have.count' || str_ends_with($matcher['expression'], '.array');
 
-        return $this->done(function () use ($selector, $matcher, $isNot, $list): void {
+        return $this->done(function () use ($selector, $matcher, $handles, $isNot, $list): void {
             try {
-                new Locator($this->page, $selector ?? ':root', ! $list)->expect($matcher, $isNot);
+                new Locator($this->page, $selector ?? ':root', ! $list)->withObjects($handles)->expect($matcher, $isNot);
             } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
                 throw new BrowserException('Expect failed: '.$exception->getMessage(), previous: $exception);
             }
@@ -219,12 +272,13 @@ final readonly class FrameCalls
     }
 
     /** @return array<string, mixed> */
-    private function getAttribute(): array
+    private function frameElement(): array
     {
-        $locator = $this->locator();
-        $name = $this->required('name');
+        return ['element' => $this->run(function (): array {
+            [$parent, $object] = $this->page->frame()->owner();
 
-        return $this->value(static fn (): ?string => $locator->getAttribute($name));
+            return self::handle(new Element($this->page->inFrame($parent), $object));
+        })];
     }
 
     /** @return array<string, mixed> */
@@ -249,16 +303,6 @@ final readonly class FrameCalls
         return [];
     }
 
-    /** @param  array<string, mixed>  $options */
-    private function press(Locator $locator, string $key, array $options): void
-    {
-        if (! Keyboard::knows($key)) {
-            throw new BrowserException(sprintf('Unknown key: "%s"', $key));
-        }
-
-        $locator->press($key, $options);
-    }
-
     /**
      * As Playwright, not an action of the trace.
      *
@@ -278,17 +322,6 @@ final readonly class FrameCalls
     }
 
     /** @return array<string, mixed> */
-    private function selectOption(): array
-    {
-        $locator = $this->locator();
-        Validator::optional($this->params, 'elements', '', fn (mixed $value, string $path): array => Validator::array($value, $path, fn (mixed $element, string $at): object => ($this->reference)($element, $at, 'ElementHandle')));
-        $choices = Validator::optional($this->params, 'options', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, self::choice(...))) ?? [];
-        $force = $this->boolean('force');
-
-        return ['values' => $this->run(static fn (): array => $locator->select($choices, $force))];
-    }
-
-    /** @return array<string, mixed> */
     private function setContent(): array
     {
         $html = $this->required('html');
@@ -298,39 +331,19 @@ final readonly class FrameCalls
     }
 
     /** @return array<string, mixed> */
-    private function setInputFiles(): array
+    private function waitForFunction(): array
     {
-        $locator = $this->locator();
-        $files = FileUpload::from($this->params, $this->reference);
+        $code = Evaluation::from($this->params, $this->reference);
+        $interval = Validator::optional($this->params, 'pollingInterval', '', Validator::float(...));
+        $locator = $this->string('selector') === null ? null : $this->locator();
 
-        return $this->done(static function () use ($locator, $files): void {
-            $files->assertOneSource();
-            $files->payloads === null
-                ? $locator->uploadPaths($files->paths ?? [(string) $files->directory], $files->paths === null)
-                : $locator->upload($files->payloads);
-        });
-    }
-
-    /** @param  array<string, mixed>  $options */
-    private function tap(Locator $locator, array $options): void
-    {
-        if (($this->page->context()->options()['hasTouch'] ?? false) !== true) {
-            throw new BrowserException(self::TAP);
+        if ($locator instanceof Locator) {
+            return $this->done(static fn () => $locator->withObjects($code->handles())->callUntilTrue($code->source(asJson: false)));
         }
 
-        $locator->touch(ClickOptions::from($options));
-    }
+        $this->strict();
 
-    /** @return array<string, mixed> */
-    private function waitForSelector(): array
-    {
-        $locator = $this->locator();
-        $state = Validator::optional($this->params, 'state', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['attached', 'detached', 'visible', 'hidden'])) ?? 'visible';
-        $omit = $this->boolean('omitReturnValue');
-
-        $element = $this->run(static fn (): ?Element => $locator->waitForElement($state));
-
-        return $element instanceof Element && ! $omit ? ['element' => ['guid' => $element->guid()]] : [];
+        return ['handle' => $this->run(fn (): array => self::handle($code->wait($this->page, $interval)))];
     }
 
     /** @return array<string, mixed> */
@@ -352,16 +365,16 @@ final readonly class FrameCalls
     private function webmcpCallTool(): array
     {
         $name = $this->required('name');
-        $input = Validator::required($this->params, 'input', '', 'object', $this->argument(...));
+        [$input, $handles] = Validator::required($this->params, 'input', '', 'object', $this->argument(...));
 
-        return ['result' => $this->run(function () use ($name, $input): mixed {
+        return ['result' => $this->run(function () use ($name, $input, $handles): array {
             $names = array_filter(array_column($this->webmcpTools(), 'name'), is_string(...));
 
             if (! in_array($name, $names, true)) {
                 throw new BrowserException(sprintf('No WebMCP tool named "%s".%s', $name, $names === [] ? ' The frame does not register any WebMCP tools.' : sprintf(' Available tools: %s.', implode(', ', $names))));
             }
 
-            return new Locator($this->page, ':root')->callWebMcpTool($name, $input);
+            return SerializedValue::fromPage(new Locator($this->page, ':root')->withObjects($handles)->callWebMcpTool($name, $input));
         })];
     }
 
@@ -377,134 +390,8 @@ final readonly class FrameCalls
         return new Locator($this->page, ':root')->webMcpTools();
     }
 
-    /** The locator of the parameters `selector` and `strict`. */
-    private function locator(): Locator
-    {
-        return new Locator($this->page, $this->required('selector'), $this->strict());
-    }
-
     private function locatorWithoutStrict(): Locator
     {
         return new Locator($this->page, $this->required('selector'), $this->strictSelectors());
-    }
-
-    private function strict(): bool
-    {
-        return Validator::optional($this->params, 'strict', '', Validator::boolean(...)) ?? $this->strictSelectors();
-    }
-
-    /** The option of the context, which holds without the parameter `strict`. */
-    private function strictSelectors(): bool
-    {
-        return ($this->page->context()->options()['strictSelectors'] ?? false) === true;
-    }
-
-    private function required(string $key): string
-    {
-        return Validator::required($this->params, $key, '', 'string', Validator::string(...));
-    }
-
-    private function string(string $key): ?string
-    {
-        return Validator::optional($this->params, $key, '', Validator::string(...));
-    }
-
-    private function boolean(string $key): bool
-    {
-        return Validator::optional($this->params, $key, '', Validator::boolean(...)) ?? false;
-    }
-
-    /**
-     * The parameters of these keys, checked as the options of a click.
-     *
-     * @return array<string, mixed>
-     */
-    private function options(string ...$keys): array
-    {
-        $options = array_intersect_key($this->params, array_flip($keys));
-        ClickOptions::from($options);
-
-        return $options;
-    }
-
-    /**
-     * Runs the action on the locator with the options of these keys.
-     *
-     * @param  Closure(Locator, array<string, mixed>): void  $action
-     * @return array<string, mixed>
-     */
-    private function act(Closure $action, string ...$keys): array
-    {
-        $locator = $this->locator();
-        $options = $this->options(...$keys);
-
-        return $this->done(static fn () => $action($locator, $options));
-    }
-
-    /**
-     * Runs the action on the locator with the text of the parameter and the options of these keys.
-     *
-     * @param  Closure(Locator, string, array<string, mixed>): void  $action
-     * @return array<string, mixed>
-     */
-    private function write(string $key, Closure $action, string ...$keys): array
-    {
-        $locator = $this->locator();
-        $text = $this->required($key);
-        $options = $this->options(...$keys);
-
-        return $this->done(static fn () => $action($locator, $text, $options));
-    }
-
-    /** @return array<string, mixed> without the value for null, which JSON leaves out as `undefined` */
-    private function value(Closure $read): array
-    {
-        $value = $this->run(static fn (): mixed => $read());
-
-        return $value === null ? [] : ['value' => $value];
-    }
-
-    /** @return array<string, mixed> */
-    private function done(Closure $call): array
-    {
-        $this->run(static fn (): mixed => $call());
-
-        return [];
-    }
-
-    /**
-     * Runs the call as the method in the trace, and an action with the wait for slowMo after it.
-     *
-     * @template T
-     *
-     * @param  Closure(): T  $call
-     * @return T
-     */
-    private function run(Closure $call): mixed
-    {
-        $params = $this->params;
-
-        // As Playwright, the trace does not keep the bytes of a file.
-        if (is_array($params['payloads'] ?? null)) {
-            $params['payloads'] = array_map(static fn (mixed $payload): array => [...Validator::object($payload, ''), 'buffer' => '<Buffer>'], $params['payloads']);
-        }
-
-        return in_array($this->method, self::SLOW, true)
-            ? $this->page->action('Frame', $this->method, $params, $call)
-            : $this->page->trace('Frame', $this->method, $params, $call);
-    }
-
-    /**
-     * A `SerializedArgument`, whose value may name a handle.
-     *
-     * @return array<string, mixed> its value
-     */
-    private function argument(mixed $value, string $path): array
-    {
-        $argument = Validator::object($value, $path);
-        $serialized = Validator::required($argument, 'value', $path, 'object', SerializedValue::check(...));
-        Validator::required($argument, 'handles', $path, 'array', fn (mixed $handles, string $at): array => Validator::array($handles, $at, fn (mixed $handle, string $here): object => ($this->reference)($handle, $here, '*')));
-
-        return $serialized;
     }
 }

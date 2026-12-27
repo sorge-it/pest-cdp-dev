@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
+use ArrayObject;
 use Closure;
 use Deprecated;
 use HeadlessChromium\Communication\Connection;
@@ -94,44 +95,6 @@ final class Page
         })
         JS;
 
-    /**
-     * As `waitForFunctionExpression()` of Playwright, with the `requestAnimationFrame` of the page at
-     * the first use in its document. As there, a promise counts as true: the wait ends with it. After
-     * the milliseconds, it gives false and stops.
-     */
-    private const string WAIT_FOR_FUNCTION = <<<'JS'
-        (() => {
-            const frame = globalThis.requestAnimationFrame.bind(globalThis);
-
-            return async (code, argument, milliseconds) => {
-                const end = Date.now() + milliseconds;
-                const arg = globalThis.eval(argument);
-                let predicate;
-
-                while (true) {
-                    let value = predicate ?? globalThis.eval(code);
-
-                    if (typeof value === 'function') {
-                        predicate = value;
-                        value = value(arg);
-                    }
-
-                    if (value) {
-                        await value;
-
-                        return true;
-                    }
-
-                    if (Date.now() >= end) {
-                        return false;
-                    }
-
-                    await new Promise((resolve) => frame(resolve));
-                }
-            };
-        })()
-        JS;
-
     /** As `addStyleContent()` of Playwright: the style in the head, once it has loaded. */
     private const string ADD_STYLE = <<<'JS'
         async (content) => {
@@ -206,6 +169,13 @@ final class Page
     private readonly PageLog $pageLog;
 
     /**
+     * The handles of the tab, by the guid that a caller has read.
+     *
+     * @var ArrayObject<string, Handle>
+     */
+    private readonly ArrayObject $handles;
+
+    /**
      * The media that `emulateMedia()` set, which go before the options of the context.
      *
      * @var array<string, string>
@@ -247,7 +217,20 @@ final class Page
         $this->page->getSession()->on('method:Inspector.targetCrashed', function (): void {
             $this->frame->markCrashed();
         });
-        $this->pageLog = new PageLog($this->frames);
+        $this->pageLog = new PageLog($this->frames, function (string $id, array $remote): ?Handle {
+            $frame = $this->frames->frame($id);
+
+            $handle = $frame instanceof Frame ? $this->inFrame($frame)->handle($remote) : null;
+
+            if ($handle instanceof Element) {
+                $handle->askPreview();
+            }
+
+            return $handle;
+        });
+        /** @var ArrayObject<string, Handle> $handles */
+        $handles = new ArrayObject;
+        $this->handles = $handles;
         $this->frames->on('Runtime.bindingCalled', function (array $params): void {
             ($params['name'] ?? null) === Credentials::BINDING_NAME ? $this->answerCredentials($params) : $this->report($params);
         });
@@ -795,8 +778,7 @@ final class Page
      */
     public function waitForFunction(string $content, mixed $arg = null): self
     {
-        $arguments = [Script::code($content), '('.JavaScriptSerializer::literal($arg).')'];
-        $this->trace('Frame', 'waitForFunction', ['expression' => $content], fn () => $this->poll('The wait for the function', fn (int $left): mixed => $this->frame->call(self::WAIT_FOR_FUNCTION, [...$arguments, $left], isolated: false)));
+        $this->trace('Frame', 'waitForFunction', ['expression' => $content], fn (): Handle => new Evaluation($content, $arg)->wait($this));
 
         return $this;
     }
@@ -876,12 +858,7 @@ final class Page
     /** As `evaluate()` with an argument for the function, but the value stays in the page. */
     public function evaluateHandle(string $pageFunction, mixed $arg = null): JSHandle
     {
-        return $this->trace('Frame', 'evaluateExpressionHandle', ['expression' => $pageFunction], function () use ($pageFunction, $arg): JSHandle {
-            $guid = $this->frame->handle(Script::evaluation($pageFunction, JavaScriptSerializer::literal($arg), '{ value }'));
-            $primitive = $this->frame->callOn($guid, sprintf('function () { return Object(this.value) === this.value ? null : %s; }', sprintf(Script::SERIALIZE, 'this.value')));
-
-            return new JSHandle($this, $guid, is_string($primitive) ? $primitive : null);
-        });
+        return $this->trace('Frame', 'evaluateExpressionHandle', ['expression' => $pageFunction], fn (): JSHandle => new JSHandle($this, new Evaluation($pageFunction, $arg)->remote($this)));
     }
 
     public function setViewportSize(int $width, int $height): self
@@ -1039,6 +1016,39 @@ final class Page
         $this->frame->send('Runtime.evaluate', ['expression' => '0']);
     }
 
+    /**
+     * The handle of a value in the frame, as `createHandle()` of Playwright: an `Element` for a node.
+     *
+     * @param  array<array-key, mixed>  $remote  the `RemoteObject` of the value
+     */
+    public function handle(array $remote): Handle
+    {
+        return ($remote['subtype'] ?? null) === 'node' ? new Element($this, Call::string($remote, 'objectId'), isolated: false) : new JSHandle($this, $remote);
+    }
+
+    /**
+     * Keeps the handle for `keptHandle()`, unless the tab has one with the guid.
+     *
+     * @param  Closure(): Handle  $handle
+     * @return string the guid
+     */
+    public function keepHandle(string $guid, Closure $handle): string
+    {
+        $this->handles[$guid] ??= $handle();
+
+        return $guid;
+    }
+
+    public function keptHandle(string $guid): ?Handle
+    {
+        return $this->handles[$guid] ?? null;
+    }
+
+    public function dropHandle(string $guid): void
+    {
+        unset($this->handles[$guid]);
+    }
+
     /** Adds the line to the log of the action of the trace that runs. */
     public function log(string $message): void
     {
@@ -1078,6 +1088,27 @@ final class Page
         $connection = $session->getConnection();
         assert($connection instanceof CdpConnection);
         $connection->sendWithoutAnswer($session, new Message($method, $params));
+    }
+
+    /**
+     * Repeats the check, which waits in the page, until it gives true. A navigation starts it again
+     * in the new document, as in Playwright.
+     *
+     * @param  Closure(int): mixed  $check  gets the milliseconds left, so the wait ends at the timeout that it names
+     */
+    public function poll(string $what, Closure $check): void
+    {
+        $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
+
+        $this->waitFor($what, static function () use ($check, $deadline): bool {
+            $left = max(1, (int) ceil(($deadline - hrtime(true)) / 1_000_000));
+
+            try {
+                return Playwright::usingTimeout($left, static fn (): mixed => $check($left)) === true;
+            } catch (BrowserException $browserException) {
+                return preg_match(Frame::DOCUMENT_LEFT, $browserException->getMessage()) === 1 ? false : throw $browserException;
+            }
+        }, $deadline);
     }
 
     /** The loop of `matchScreenshot()`. */
@@ -1172,27 +1203,6 @@ final class Page
     private function evaluateInPage(string $pageFunction, mixed $arg): mixed
     {
         return Script::value($this->frame->evaluateRaw(Script::evaluation($pageFunction, JavaScriptSerializer::literal($arg), sprintf(Script::SERIALIZE, 'value'))), $this->frame->url());
-    }
-
-    /**
-     * Repeats the check, which waits in the page, until it gives true. A navigation starts it again
-     * in the new document, as in Playwright.
-     *
-     * @param  Closure(int): mixed  $check  gets the milliseconds left, so the wait ends at the timeout that it names
-     */
-    private function poll(string $what, Closure $check): void
-    {
-        $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
-
-        $this->waitFor($what, static function () use ($check, $deadline): bool {
-            $left = max(1, (int) ceil(($deadline - hrtime(true)) / 1_000_000));
-
-            try {
-                return Playwright::usingTimeout($left, static fn (): mixed => $check($left)) === true;
-            } catch (BrowserException $browserException) {
-                return preg_match(Frame::DOCUMENT_LEFT, $browserException->getMessage()) === 1 ? false : throw $browserException;
-            }
-        }, $deadline);
     }
 
     /**

@@ -60,7 +60,9 @@ final class Tracing
      * for the element (`isAutoWaiting`) and so have a snapshot before the call too.
      */
     private const array INPUT = [
-        'ElementHandle.tap' => true, 'Frame.dblclick' => true,
+        'ElementHandle.check' => true, 'ElementHandle.click' => true, 'ElementHandle.dblclick' => true, 'ElementHandle.fill' => true,
+        'ElementHandle.hover' => true, 'ElementHandle.press' => true, 'ElementHandle.selectOption' => true, 'ElementHandle.setInputFiles' => true,
+        'ElementHandle.tap' => true, 'ElementHandle.type' => true, 'ElementHandle.uncheck' => true, 'Frame.dblclick' => true,
         'Frame.check' => true, 'Frame.click' => true, 'Frame.dragAndDrop' => true, 'Frame.drop' => true, 'Frame.fill' => true,
         'Frame.hover' => true, 'Frame.press' => true, 'Frame.selectOption' => true, 'Frame.setInputFiles' => true,
         'Frame.tap' => true, 'Frame.type' => true, 'Frame.uncheck' => true, 'Page.keyboardDown' => false, 'Page.keyboardUp' => false,
@@ -69,7 +71,11 @@ final class Tracing
     ];
 
     /** The methods without the flag `snapshot` in `protocolMetainfo.ts`. */
-    private const array WITHOUT_SNAPSHOT = ['ElementHandle.contentFrame', 'ElementHandle.ownerFrame', 'Frame.ariaSnapshot', 'Frame.ariaSnapshotJSON', 'Frame.title', 'Frame.webmcpCallTool', 'Frame.webmcpTools', 'JSHandle.jsonValue', 'Page.close', 'Page.consoleMessages', 'Page.pageErrors', 'Tracing.tracingGroup'];
+    private const array WITHOUT_SNAPSHOT = [
+        'ElementHandle.contentFrame', 'ElementHandle.getProperty', 'ElementHandle.getPropertyList', 'ElementHandle.jsonValue', 'ElementHandle.ownerFrame',
+        'Frame.ariaSnapshot', 'Frame.ariaSnapshotJSON', 'Frame.frameElement', 'Frame.title', 'Frame.webmcpCallTool', 'Frame.webmcpTools',
+        'JSHandle.getProperty', 'JSHandle.getPropertyList', 'JSHandle.jsonValue', 'Page.close', 'Page.consoleMessages', 'Page.pageErrors', 'Tracing.tracingGroup',
+    ];
 
     /**
      * As `_captureFrameSnapshot()`: the streamer of `snapshotter.js` in the frame, from its first

@@ -43,12 +43,19 @@ final class Locator
             const world = { requestAnimationFrame: globalThis.requestAnimationFrame.bind(globalThis) };
             const engine = %s;
 
-            return Object.assign((...args) => engine(...args, world), { world });
+            return Object.assign((chain, operation, argument, strict, visible, custom, isolated, handle = null, ...objects) => {
+                world.__cdpObjects = objects;
+
+                return engine(chain, operation, argument, strict, visible, custom, isolated, world, handle);
+            }, { world });
         })()
         JS;
 
     /** The operations of `inspect.js`, which the engine gets for them only. */
-    private const array INSPECT = ['aria snapshot', 'aria yaml', 'expect', 'selector', 'webmcp call', 'webmcp tools'];
+    private const array INSPECT = ['aria snapshot', 'aria yaml', 'dispatch event', 'expect', 'selector', 'webmcp call', 'webmcp tools'];
+
+    /** The operations that need the world where the page runs. */
+    private const array IN_PAGE = ['dispatch event', 'evaluate', 'evaluate until true'];
 
     /**
      * The functions of the engine by their world and with `inspect.js` or not, made once for the
@@ -85,10 +92,18 @@ final class Locator
     private string $source = '';
 
     /**
+     * The handles that the argument of the operation names by their index.
+     *
+     * @var list<Handle>
+     */
+    private array $objects = [];
+
+    /**
      * @param  string  $selector  a selector of Playwright, with its engines and `>>`
      * @param  self|null  $scope  the locator whose elements hold the elements of this one
      * @param  list<string>  $guesses  the selectors that each call tries before the selector
-     * @param  string|null  $object  the handle of an `Element`, which each call uses in place of a match; the selector only names it
+     * @param  Element|null  $element  the element that each call uses in place of a match; the selector only names it
+     * @param  Element|null  $within  the element that holds the elements of the selector, as the scope of a handle
      */
     public function __construct(
         private readonly Page $page,
@@ -96,7 +111,8 @@ final class Locator
         private readonly bool $strict = true,
         private readonly ?self $scope = null,
         private readonly array $guesses = [],
-        private readonly ?string $object = null,
+        private readonly ?Element $element = null,
+        private readonly ?Element $within = null,
     ) {}
 
     /** The elements of the selector inside the elements of this locator: a strict locator. */
@@ -247,8 +263,21 @@ final class Locator
         $strict ??= $this->strict;
 
         return $selector === null
-            ? new self($this->page, $this->selector, $strict, $this->scope, $this->guesses)
+            ? new self($this->page, $this->selector, $strict, $this->scope, $this->guesses, $this->element, $this->within)
             : new self($this->page, $selector, $strict);
+    }
+
+    /**
+     * This locator with the handles that the argument of the operation names by their index.
+     *
+     * @param  list<Handle>  $objects
+     */
+    public function withObjects(array $objects): self
+    {
+        $locator = $this->with(null, null);
+        $locator->objects = $objects;
+
+        return $locator;
     }
 
     /**
@@ -312,11 +341,15 @@ final class Locator
     /** The element at once, without a wait; null without a match. */
     public function elementHandle(): ?Element
     {
-        return $this->read('querySelector', [], function (): ?Element {
-            $count = $this->query('owners')['count'];
+        return $this->read('querySelector', [], $this->find(...));
+    }
 
-            return $count > 0 && $this->matched($count) ? $this->handles(1)[0] : null;
-        });
+    /** As `elementHandle()`, without an action of the trace. */
+    public function find(): ?Element
+    {
+        $count = $this->query('owners')['count'];
+
+        return $count > 0 && $this->matched($count) ? $this->handles(1)[0] : null;
     }
 
     /**
@@ -326,7 +359,17 @@ final class Locator
      */
     public function elementHandles(): array
     {
-        return $this->page->trace('Frame', 'querySelectorAll', ['selector' => $this->name()], fn (): array => $this->handles($this->query('owners', strict: false)['count']));
+        return $this->page->trace('Frame', 'querySelectorAll', ['selector' => $this->name()], $this->findAll(...));
+    }
+
+    /**
+     * As `elementHandles()`, without an action of the trace.
+     *
+     * @return list<Element>
+     */
+    public function findAll(): array
+    {
+        return $this->handles($this->query('owners', strict: false)['count']);
     }
 
     /**
@@ -361,6 +404,10 @@ final class Locator
 
             if ($answer === null) {
                 return false;
+            }
+
+            if (is_string($answer['error'] ?? null)) {
+                throw $this->failed(sprintf('The state `%s` of', $state), $answer['error']);
             }
 
             if (! $this->matched($answer['count'])) {
@@ -595,11 +642,38 @@ final class Locator
 
         return $this->read('evalOnSelectorAll', ['expression' => $pageFunction, 'arg' => $literal], function () use ($pageFunction, $literal): mixed {
             $function = '(elements) => '.Script::evaluation($pageFunction, 'elements, '.$literal, sprintf(Script::SERIALIZE, 'value'));
-            $answer = $this->query('evaluate', $function, strict: false);
 
-            // As Playwright: without the frame of the selector, the function gets no elements.
-            return Script::value($answer['value'] ?? $this->engine($this->page->frame(), [[], 'evaluate', $function, false, true], false)['value'] ?? null, $this->page->url());
+            return JavaScriptSerializer::parse($this->callOnAll($function));
         }, strict: false);
+    }
+
+    /**
+     * Calls the function where the page runs with the list of the elements and that of the handles,
+     * at once, and gives the `SerializedValue` that it makes.
+     */
+    public function callOnAll(string $function): mixed
+    {
+        $answer = $this->query('evaluate', $function, strict: false);
+
+        // As Playwright: without the frame of the selector, the function gets no elements.
+        return Script::decode($answer['value'] ?? $this->engine($this->page->frame(), [[], 'evaluate', $function, false, true], false)['value'] ?? null, $this->page->url());
+    }
+
+    /** Calls the function as `callOnAll()`, but with the element, until it gives a value that is true. */
+    public function callUntilTrue(string $function): void
+    {
+        $this->act('The wait for the function on', 'evaluate until true', $function);
+    }
+
+    /**
+     * As `locator.dispatchEvent()` of Playwright: the event of the type goes to the element where the
+     * page runs, once the element is in the page, also when it is hidden.
+     *
+     * @param  array<string, mixed>  $init  a `SerializedValue`
+     */
+    public function dispatchEvent(string $type, array $init): void
+    {
+        $this->act(sprintf('The event `%s` on', $type), 'dispatch event', ['type' => $type, 'init' => $init]);
     }
 
     /**
@@ -731,14 +805,16 @@ final class Locator
      *
      * @param  list<array{valueOrLabel?: string, value?: string, label?: string, index?: int}>  $options
      * @param  bool  $force  skips the checks
+     * @param  list<Element>  $elements  options of the select, which go before the others
      * @return list<string> the values of the selected options
      */
-    public function select(array $options, bool $force = false): array
+    public function select(array $options, bool $force = false, array $elements = []): array
     {
-        return $this->page->action('Frame', 'selectOption', $this->params(['options' => $options]), function () use ($options, $force): array {
+        return $this->page->action('Frame', 'selectOption', $this->params(['options' => $options]), function () use ($options, $force, $elements): array {
             $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
             $waited = $this->input('The select of', $deadline);
-            $values = $this->act('The select of', 'select', ['options' => $options, 'force' => $force], deadline: $deadline, log: ! $waited)['value'] ?? null;
+            $choices = [...array_map(static fn (int $index): array => ['element' => $index], array_keys($elements)), ...$options];
+            $values = $this->withObjects($elements)->act('The select of', 'select', ['options' => $choices, 'force' => $force], deadline: $deadline, log: ! $waited)['value'] ?? null;
 
             return array_values(array_filter(is_array($values) ? $values : [], is_string(...)));
         });
@@ -841,7 +917,7 @@ final class Locator
     {
         $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
         $this->act('The upload into', 'file input', ['multiple' => count($payloads) > 1], deadline: $deadline);
-        $this->page->input('Frame');
+        $this->page->input($this->class());
         $this->act('The upload into', 'files', $payloads, deadline: $deadline, log: false);
     }
 
@@ -853,7 +929,7 @@ final class Locator
     public function uploadPaths(array $paths, bool $directory): void
     {
         $this->act('The upload into', 'file input', ['multiple' => count($paths) > 1, 'directory' => $directory]);
-        $this->page->input('Frame');
+        $this->page->input($this->class());
 
         foreach ($paths as $path) {
             if (! file_exists($path)) {
@@ -1234,7 +1310,7 @@ final class Locator
                 return false;
             }
 
-            $this->page->input($this->object === null ? 'Frame' : 'ElementHandle', point: ['x' => $onPage[0], 'y' => $onPage[1]]);
+            $this->page->input($this->class(), point: ['x' => $onPage[0], 'y' => $onPage[1]]);
 
             try {
                 $blocked = $this->page->frames()->waitForSignalsCreatedBy($waitAfter === true, $this->navigation($what), $deadline, $timeout, fn (): mixed => $this->sendAt($onPage[0], $onPage[1], $send, $waitAfter !== false));
@@ -1358,7 +1434,7 @@ final class Locator
 
         return self::$sources[$key] ??= match (true) {
             ! $isolated => sprintf(self::MAIN_WORLD, $this->source(true, $inspect)),
-            $inspect => sprintf("Object.assign(%s, { inspect: %s\n, serialize: %s\n})", rtrim($this->source(true)), rtrim((string) file_get_contents(__DIR__.'/inspect.js')), JavaScriptSerializer::SERIALIZE),
+            $inspect => sprintf("Object.assign(%s, { inspect: %s\n, serialize: %s\n, revive: %s\n})", rtrim($this->source(true)), rtrim((string) file_get_contents(__DIR__.'/inspect.js')), JavaScriptSerializer::SERIALIZE, JavaScriptSerializer::REVIVE),
             default => (string) file_get_contents(__DIR__.'/locator.js'),
         };
     }
@@ -1445,7 +1521,7 @@ final class Locator
             $this->act($what, 'target', deadline: $deadline);
         }
 
-        $this->page->input('Frame');
+        $this->page->input($this->class());
 
         return $waited;
     }
@@ -1523,6 +1599,12 @@ final class Locator
 
         /** @var Answer $answer the closure sets it */
         return $answer;
+    }
+
+    /** The class of the protocol whose call runs. */
+    private function class(): string
+    {
+        return $this->element instanceof Element ? 'ElementHandle' : 'Frame';
     }
 
     private function failed(string $what, string $reason): BrowserException
@@ -1637,7 +1719,7 @@ final class Locator
      */
     private function until(string $what, callable $done, ?int $deadline, bool $log = true): void
     {
-        if ($log && $this->object === null) {
+        if ($log && ! $this->element instanceof Element) {
             $this->page->log(sprintf('waiting for locator(%s)', $this->name()));
         }
 
@@ -1670,7 +1752,7 @@ final class Locator
      */
     private function query(string $operation, mixed $argument = null, bool $strict = true): array
     {
-        return $this->ask($this->page->frame(), $this->object === null ? $this->chain() : [], true, $operation, $argument, $strict && $this->strict);
+        return $this->ask($this->page->frame(), $this->element instanceof Element ? [] : $this->chain(), true, $operation, $argument, $strict && $this->strict);
     }
 
     /**
@@ -1684,7 +1766,7 @@ final class Locator
         try {
             return $this->query($operation, $argument, $strict);
         } catch (BrowserException $browserException) {
-            if ($this->object !== null) {
+            if ($this->element instanceof Element || $this->within instanceof Element) {
                 throw $browserException;
             }
 
@@ -1717,9 +1799,17 @@ final class Locator
      */
     private function ask(Frame $frame, array $chain, bool $visible, string $operation, mixed $argument, bool $strict): array
     {
-        // A function of the test runs where the page runs, and a property is read there.
-        $inPage = $operation === 'evaluate' || (is_array($argument) && ($argument['expression'] ?? null) === 'to.have.property');
-        $answer = $this->engine($frame, [$chain, $operation, $argument instanceof Closure ? $argument($frame) : $argument, $strict, $visible], $inPage ? false : null);
+        // A property is read where the page runs too.
+        $inPage = in_array($operation, self::IN_PAGE, true) || (is_array($argument) && ($argument['expression'] ?? null) === 'to.have.property');
+        // The handles of the argument go only to the frame where the operation runs, which the count
+        // without them finds. Only `evaluate` runs without a match too.
+        $answer = $this->objects === [] ? null : $this->engine($frame, [$chain, 'count', null, $strict, $visible], objects: []);
+        $isElsewhere = $answer !== null && array_intersect_key($answer, ['enter' => true, 'any' => true, 'jump' => true]) !== [];
+
+        if ($answer === null || (! $isElsewhere && $operation !== 'count' && ($answer['count'] > 0 || $operation === 'evaluate'))) {
+            $answer = $this->engine($frame, [$chain, $operation, $argument instanceof Closure ? $argument($frame) : $argument, $strict, $visible], $inPage ? false : null);
+        }
+
         $this->frame = $frame;
         $shown = static fn (int $index): bool => $visible && (is_array($answer['visible'] ?? null) ? $answer['visible'][$index] ?? null : null) === true;
 
@@ -1756,7 +1846,7 @@ final class Locator
                 if ($child instanceof Frame) {
                     $candidates[] = [$child, $rest, $shown($index)];
                     $this->inChild(function () use ($collect, $child, $shown, $index): array {
-                        $owners = $this->engine($child, [[['css=frame,iframe']], 'owners', null, false, $shown($index)]);
+                        $owners = $this->engine($child, [[['css=frame,iframe']], 'owners', null, false, $shown($index)], objects: []);
                         $collect($child, $owners['count'], static fn (int $inner): bool => $shown($index) && (is_array($owners['visible'] ?? null) ? $owners['visible'][$inner] ?? null : null) === true);
 
                         return $owners;
@@ -1829,22 +1919,21 @@ final class Locator
      *
      * @param  list<mixed>  $arguments
      * @param  bool|null  $isolated  false where the page runs, for a selector engine without `contentScript`; null for the world that the chain needs
+     * @param  list<Handle>|null  $objects  null for those of the argument of the operation
      * @return Answer
      */
-    private function engine(Frame $frame, array $arguments, ?bool $isolated = null): array
+    private function engine(Frame $frame, array $arguments, ?bool $isolated = null, ?array $objects = null): array
     {
         $engines = $this->page->context()->options()['selectorEngines'] ?? [];
         $chain = json_encode([$arguments[0] ?? null, $engines], JSON_THROW_ON_ERROR);
         $isolated ??= ! isset(self::$mainWorld[$chain]);
         $this->source = $this->source($isolated, in_array($arguments[1] ?? null, self::INSPECT, true));
-        $answer = $this->object === null
-            ? $frame->call($this->source, [...$arguments, $engines, $isolated], $isolated)
-            : $frame->callWithElement($this->object, $this->source, [...$arguments, $engines, true]);
+        $answer = $this->answer($frame, [...$arguments, $engines, $isolated], $isolated, $objects ?? $this->objects);
 
         if (is_array($answer) && ($answer['main'] ?? null) === true) {
             self::$mainWorld[$chain] = true;
 
-            return $this->engine($frame, $arguments, false);
+            return $this->engine($frame, $arguments, false, $objects);
         }
 
         $this->isolated = $isolated;
@@ -1867,6 +1956,38 @@ final class Locator
 
         /** @var Answer $answer */
         return $answer;
+    }
+
+    /**
+     * The answer of the engine with the element of this locator, if it has one, and the objects of
+     * the argument, each in the world of the call.
+     *
+     * @param  list<mixed>  $arguments
+     * @param  list<Handle>  $objects
+     */
+    private function answer(Frame $frame, array $arguments, bool $isolated, array $objects): mixed
+    {
+        // Under an `iframe` in the element, the search starts at the document.
+        $handle = $this->element ?? ($frame === $this->page->frame() ? $this->within : null);
+        $objects = array_map(static fn (Handle $object): array => $object->argument($frame, $isolated), $objects);
+
+        if (! $isolated) {
+            $handle?->assertAlive();
+
+            return $frame->callWithObjects($this->source, [
+                ...array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
+                $handle?->argument($frame, false) ?? ['value' => null],
+                ...$objects,
+            ])['value'] ?? null;
+        }
+
+        if ($objects !== []) {
+            $frame->keepObjects($objects);
+        }
+
+        return $handle instanceof Element
+            ? $frame->callWithElement($handle->object(), $this->source, $arguments)
+            : $frame->call($this->source, $arguments);
     }
 
     /**

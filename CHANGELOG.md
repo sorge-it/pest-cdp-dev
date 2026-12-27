@@ -12,6 +12,8 @@
   - on the session of `newCDPSession`: `send` and `detach`
   - on a frame: the methods that the README names under Scope, such as `click`, `goto`, `expect` and
     `ariaSnapshot`
+  - on an element and on any other value in the page, by the id in a result: the methods that the
+    README names under Scope, such as `click`, `evaluateExpression` and `dispose`
 
 ### Changed
 

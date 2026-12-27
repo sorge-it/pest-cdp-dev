@@ -103,6 +103,85 @@ final class JavaScriptSerializer
     JS_WRAP;
 
     /**
+     * A function of the page that makes the value of a `SerializedValue` of the protocol, as
+     * `parseSerializedValue()` of Playwright, with the objects that its handles name.
+     */
+    public const string REVIVE = <<<'JS_WRAP'
+    (() => {
+        const revive = (value, handles = [], refs = new Map()) => {
+            const typedArrays = {
+                i8: Int8Array, ui8: Uint8Array, ui8c: Uint8ClampedArray, i16: Int16Array, ui16: Uint16Array, i32: Int32Array, ui32: Uint32Array,
+                f32: Float32Array, f64: Float64Array, bi64: BigInt64Array, bui64: BigUint64Array,
+            };
+
+            if (value.ref !== undefined) {
+                return refs.get(value.ref);
+            }
+
+            for (const key of ['n', 's', 'b']) {
+                if (value[key] !== undefined) {
+                    return value[key];
+                }
+            }
+
+            if (value.h !== undefined) {
+                return handles[value.h];
+            }
+
+            if (value.v !== undefined) {
+                return { null: null, NaN: Number.NaN, Infinity: Number.POSITIVE_INFINITY, '-Infinity': Number.NEGATIVE_INFINITY, '-0': -0 }[value.v];
+            }
+
+            if (value.d !== undefined) {
+                return new Date(value.d);
+            }
+
+            if (value.u !== undefined) {
+                return new URL(value.u);
+            }
+
+            if (value.bi !== undefined) {
+                return BigInt(value.bi);
+            }
+
+            if (value.e !== undefined) {
+                return Object.assign(new Error(value.e.m), { name: value.e.n, stack: value.e.s });
+            }
+
+            if (value.r !== undefined) {
+                return new RegExp(value.r.p, value.r.f);
+            }
+
+            if (value.ta !== undefined) {
+                return new typedArrays[value.ta.k](Uint8Array.from(atob(value.ta.b), (character) => character.charCodeAt(0)).buffer);
+            }
+
+            if (value.a !== undefined) {
+                const list = [];
+                refs.set(value.id, list);
+                value.a.forEach((item) => list.push(revive(item, handles, refs)));
+
+                return list;
+            }
+
+            if (value.o !== undefined) {
+                const object = {};
+                refs.set(value.id, object);
+                value.o.filter(({ k }) => k !== '__proto__').forEach(({ k, v }) => {
+                    object[k] = revive(v, handles, refs);
+                });
+
+                return object;
+            }
+
+            return undefined;
+        };
+
+        return revive;
+    })()
+    JS_WRAP;
+
+    /**
      * The argument of a script as an expression of JavaScript, with the types of `serializeValue()`
      * of 5.3.0: an integer beyond 2^53 is a `BigInt`, an object its public properties, and an empty
      * array an empty object.

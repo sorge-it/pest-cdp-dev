@@ -7,6 +7,7 @@ use HeadlessChromium\Page as CdpPage;
 use Pest\Support\Container;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
+use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
@@ -90,7 +91,8 @@ const TRACE_METHODS = [
     'BrowserContext.newCDPSession', 'BrowserContext.setOffline', 'Page.emulateMedia', 'Page.pageErrors',
     'Page.mouseClick', 'Page.mouseDown', 'Page.mouseMove', 'Page.mouseUp', 'Page.reload', 'Page.screenshot',
     'Page.setViewportSize', 'Tracing.tracingGroup', 'Frame.ariaSnapshot', 'Frame.ariaSnapshotJSON', 'Frame.drop',
-    'Frame.expect', 'Frame.tap', 'Frame.webmcpTools',
+    'Frame.expect', 'Frame.tap', 'Frame.webmcpTools', 'Frame.frameElement', 'ElementHandle.click', 'ElementHandle.setInputFiles',
+    'ElementHandle.selectOption', 'ElementHandle.getProperty', 'ElementHandle.jsonValue', 'JSHandle.getPropertyList',
 ];
 
 /**
@@ -155,6 +157,21 @@ function traceTypeErrors(string $where, mixed $value, array $keys): array
 function traceText(mixed $value): string
 {
     return is_string($value) || is_int($value) ? (string) $value : '';
+}
+
+/**
+ * Changes the page until the trace has a frame of its screencast, and tells whether it got one.
+ */
+function filmed(PendingAwaitablePage $page, Tracing $tracing): bool
+{
+    $directory = traceText(new ReflectionProperty(Tracing::class, 'directory')->getValue($tracing));
+
+    // Each change of the page is a frame for Chrome; the answer of the call brings those before it.
+    return within(5, static function () use ($page, $directory): bool {
+        $page->script("document.body.append('.')");
+
+        return glob($directory.'/*.jpeg') !== [];
+    });
 }
 
 /**
@@ -708,6 +725,38 @@ it('records a call of Client::execute() to a frame with its input and its snapsh
         ->and(data_get($params, ['Frame.drop', 'payloads']))->toBe($redacted);
 });
 
+it('records a call of Client::execute() to a handle with its input and its snapshots, but not its end, as Playwright does', function (): void {
+    $page = opened(site().'/matchers.html')->page();
+    $frame = $page->frameGuid();
+    [$zone, $file, $many] = array_map(static fn (string $selector): string => elementIn($frame, $selector), ['#zone', '#one', '#many']);
+    $object = handleOf($frame, '({ one: 1 })');
+    $page->context()->tracing()->start('handle calls');
+    execute($zone, 'click');
+    execute($file, 'setInputFiles', ['localPaths' => [__FILE__]]);
+    execute($many, 'selectOption', ['options' => [['value' => 'c']]]);
+    execute($zone, 'getProperty', ['name' => 'id']);
+    execute($zone, 'jsonValue');
+    execute($object, 'getPropertyList');
+    evaluated($object, '(object) => object.one');
+    failure(static fn (): mixed => execute($frame, 'frameElement'));
+    execute($object, 'dispose');
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $phases = [];
+
+    foreach (eventsOf($events, 'before') as $before) {
+        $phases[traceText($before['class'] ?? null).'.'.traceText($before['method'] ?? null)] = array_values(array_map(static fn (array $snapshot): string => $snapshot['phase'], array_filter(snapshotsOf($events), static fn (array $snapshot): bool => $snapshot['callId'] === $before['callId'])));
+    }
+
+    $action = ['before', 'action', 'after'];
+
+    expect(traceFormatErrors($events))->toBe([])
+        ->and($phases)->toBe([
+            'ElementHandle.click' => $action, 'ElementHandle.setInputFiles' => $action, 'ElementHandle.selectOption' => $action,
+            'ElementHandle.getProperty' => [], 'ElementHandle.jsonValue' => [], 'JSHandle.getPropertyList' => [],
+            'JSHandle.evaluateExpression' => ['before', 'after'], 'Frame.frameElement' => [],
+        ]);
+});
+
 it('names the trace in the failure, lists it on the summary of GitHub Actions, and opens the trace viewer without Node', function (): void {
     $trace = 'tests/Browser/Traces/it_fails_with_a_trace.zip';
     $sentence = ' A trace of the test has been saved to ['.$trace.'], view it on https://trace.playwright.dev';
@@ -874,6 +923,8 @@ it('records an open page with its frames and its workers from tracing()->start()
     $page->script("navigator.serviceWorker.ready.then((registration) => new Promise((resolve) => { navigator.serviceWorker.addEventListener('message', () => resolve(true), { once: true }); registration.active.postMessage('/network.php?text&service'); }))");
     $page->script("console.log('recorded')");
 
+    $filmed = filmed($page, $tracing);
+
     $saved = Tracing::stopAll(true);
     $entries = zipEntries($saved[0]);
     $events = traceEvents($entries['trace.trace']);
@@ -889,6 +940,7 @@ it('records an open page with its frames and its workers from tracing()->start()
         ->and(eventsOf($events, 'context-options')[0]['title'] ?? null)->toBe('my trace')
         ->and(array_column(eventsOf($events, 'event', 'method', 'page'), 'params'))->toBe([['pageId' => $tab->guid()]])
         ->and(array_column(eventsOf($events, 'console'), 'text'))->toBe(['recorded'])
+        ->and($filmed)->toBeTrue()
         ->and(eventsOf($events, 'screencast-frame'))->not->toBeEmpty()
         // Only the requests after the start, each in its frame or its worker.
         ->and($byUrl)->toHaveCount(4)
@@ -913,13 +965,7 @@ it('fails tracing()->start() while the trace records, and starts another one aft
     $page->script("fetch('/network.php?text').then((response) => response.text())");
     $page->script("console.log('once')");
 
-    $directory = traceText(new ReflectionProperty(Tracing::class, 'directory')->getValue($tracing));
-    // Each change of the page is a frame for Chrome; the answer of the call brings those before it.
-    $filmed = within(5, static function () use ($page, $directory): bool {
-        $page->script("document.body.append('.')");
-
-        return glob($directory.'/*.jpeg') !== [];
-    });
+    $filmed = filmed($page, $tracing);
     $entries = zipEntries(Tracing::stopAll(true)[0]);
     $events = traceEvents($entries['trace.trace']);
 

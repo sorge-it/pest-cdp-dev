@@ -41,10 +41,10 @@ final class Client
     }
 
     /**
-     * Runs the method on the page, the frame, the context or the CDP session of the id. As in 5.3.0,
-     * it runs once the generator is read.
+     * Runs the method on the page, the frame, the element, the value, the context or the CDP session
+     * of the id. As in 5.3.0, it runs once the generator is read.
      *
-     * @param  string  $guid  the private `$guid` of a `Page` or a `Context`, the private `$frameGuid` of a `Page`, or the one in a result
+     * @param  string  $guid  the private `$guid` of a `Page`, a `Context`, an `Element` or a `JSHandle`, the private `$frameGuid` of a `Page`, or the one in a result
      * @param  array<string, mixed>  $params  as the validator of Playwright takes them; `timeout` holds for each message to the browser
      * @param  array<string, mixed>  $meta  `timeout`, which goes before that of `$params`; any other key has no effect
      * @return Generator<int, array<string, mixed>>
@@ -73,8 +73,10 @@ final class Client
         // As the server of Playwright answers a call to an object that it does not have.
         [$object, $context, $page] = $this->find($guid) ?? throw new GoneException('Target page, context or browser has been closed');
 
-        if ($page instanceof Page) {
-            return new FrameCalls($page, $method, $params, $this->reference(...))->result() ?? throw $this->outOfScope($object, $method);
+        if ($page instanceof Page || $object instanceof Handle) {
+            $calls = $object instanceof Handle ? new HandleCalls($object, $method, $params, $this->reference(...)) : new FrameCalls($page, $method, $params, $this->reference(...));
+
+            return $calls->result() ?? throw $this->outOfScope($object, $method);
         }
 
         // The arguments of `$run` are checked before the call goes into the trace.
@@ -111,7 +113,7 @@ final class Client
                 ...[...$this->button($params), Validator::optional($params, 'delay', '', Validator::float(...)) ?? 0.0],
             ),
             'emulateMedia' => $run($page->emulateMedia(...), ContextOptions::media($params)),
-            'consoleMessages' => $result = ['messages' => $run(fn (bool $all): array => array_map($this->message(...), $this->log($page)->messages($all)), $this->all($params))],
+            'consoleMessages' => $result = ['messages' => $run(fn (bool $all): array => $this->messages($page, $all), $this->all($params))],
             'pageErrors' => $result = ['errors' => $run(fn (bool $all): array => array_map(static fn (array $error): array => ['error' => $error['error']], $this->log($page)->errors($all)), $this->all($params))],
             default => throw $this->outOfScope($page, $method),
         };
@@ -163,7 +165,7 @@ final class Client
         return $result;
     }
 
-    private function outOfScope(Page|Context|CdpSession|Frame $object, string $method): NotImplementedException
+    private function outOfScope(Page|Context|CdpSession|Frame|Handle $object, string $method): NotImplementedException
     {
         return NotImplementedException::outOfScope(sprintf('`%s.%s` of `Playwright\Client::execute()`', $this->type($object), $method));
     }
@@ -186,15 +188,36 @@ final class Client
         return Validator::optional($params, 'filter', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['all', 'since-navigation'])) === 'all';
     }
 
+    /** @return list<array<string, mixed>> */
+    private function messages(Page $page, bool $all): array
+    {
+        $log = $this->log($page);
+
+        // Each frame answers after its messages, and once more after the text of an element in them.
+        for ($round = 0; $round < 2; $round++) {
+            Frame::callEach($page->frames()->all(), '() => 0', [], false);
+        }
+
+        return array_map($this->message(...), $log->messages($all));
+    }
+
     /**
-     * As `serializeConsoleMessage()`: an argument is the id of its handle.
+     * As `serializeConsoleMessage()`: an argument is the guid of its handle, and the text shows an
+     * element with its tag. The server of Playwright reads that of `debug` before the tag is there.
      *
      * @param  Message  $message
      * @return array<string, mixed>
      */
     private function message(array $message): array
     {
-        return [...$message, 'args' => array_map(static fn (array $argument): array => ['guid' => 'handle@'.($argument['objectId'] ?? $argument['preview'])], $message['args'])];
+        $previews = array_map(fn (array $argument): string => $argument['handle'] instanceof Element ? $argument['handle']->preview() : $argument['preview'], $message['args']);
+
+        return [
+            ...$message,
+            'text' => $previews === [] || $message['type'] === 'debug' ? $message['text'] : implode(' ', $previews),
+            // The value of a worker has no page to name it.
+            'args' => array_map(static fn (array $argument): array => ['guid' => $argument['handle']?->guid() ?? 'handle@'.($argument['objectId'] ?? $argument['preview'])], $message['args']),
+        ];
     }
 
     private function newCdpSession(Context $context, ?Page $page, ?Frame $frame): CdpSession
@@ -229,7 +252,7 @@ final class Client
      *
      * @param  string  $type  the class in the protocol; `*` for any
      */
-    private function reference(mixed $value, string $path, string $type): Page|Context|CdpSession|Frame
+    private function reference(mixed $value, string $path, string $type): Page|Context|CdpSession|Frame|Handle
     {
         $guid = is_array($value) || $value instanceof stdClass ? Validator::object($value, $path)['guid'] ?? null : null;
 
@@ -285,13 +308,13 @@ final class Client
     /**
      * The open object of the id, with its context, and for a frame the page with its calls in it.
      *
-     * @return array{Page|Context|CdpSession|Frame, Context, ?Page}|null
+     * @return array{Page|Context|CdpSession|Frame|Handle, Context, ?Page}|null
      */
     private function find(string $guid): ?array
     {
         foreach (array_filter(Worker::contexts(), static fn (Context $context): bool => ! $context->isClosed()) as $context) {
             $page = $context->pageInFrame($guid);
-            $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $page?->frame();
+            $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $page?->frame() ?? $context->handle($guid);
 
             if ($object !== null) {
                 return [$object, $context, $page];
@@ -302,13 +325,15 @@ final class Client
     }
 
     /** The name of the class in the protocol. */
-    private function type(Page|Context|CdpSession|Frame $object): string
+    private function type(Page|Context|CdpSession|Frame|Handle $object): string
     {
         return match (true) {
             $object instanceof Page => 'Page',
             $object instanceof Context => 'BrowserContext',
             $object instanceof CdpSession => 'CDPSession',
             $object instanceof Frame => 'Frame',
+            $object instanceof Element => 'ElementHandle',
+            $object instanceof Handle => 'JSHandle',
         };
     }
 }

@@ -9,10 +9,13 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
+use Closure;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+
 /**
  * The type `SerializedValue` of the protocol of Playwright: a value of JavaScript that JSON cannot
- * carry as it is, such as `undefined`, a date or an object that holds itself. `inspect.js` makes the
- * value of it.
+ * carry as it is, such as `undefined`, a date or an object that holds itself. `REVIVE` of
+ * `JavaScriptSerializer` makes the value of it.
  *
  * @internal
  */
@@ -58,6 +61,47 @@ final class SerializedValue
         }
 
         return $checked;
+    }
+
+    /**
+     * The `SerializedArgument` that the value holds, whose value may name a handle by its index.
+     *
+     * @param  Closure(mixed, string, string): object  $reference  finds the object that a value names
+     * @return array{array<string, mixed>, list<Handle>} its value and its handles
+     */
+    public static function argument(mixed $value, string $path, Closure $reference): array
+    {
+        $argument = Validator::object($value, $path);
+
+        return [
+            Validator::required($argument, 'value', $path, 'object', self::check(...)),
+            Validator::required($argument, 'handles', $path, 'array', static fn (mixed $handles, string $at): array => Validator::array($handles, $at, static function (mixed $handle, string $here) use ($reference): Handle {
+                $handle = $reference($handle, $here, '*');
+
+                return $handle instanceof Handle ? $handle : throw new BrowserException(sprintf('%s: expected JSHandle', $here));
+            })),
+        ];
+    }
+
+    /**
+     * The value that `JavaScriptSerializer::SERIALIZE` gave: a node, a document or a window comes as
+     * a text, as `serializeValue()` of Playwright writes it.
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function fromPage(mixed $value): array
+    {
+        $value = is_array($value) ? $value : ['s' => $value];
+
+        if (is_array($value['a'] ?? null)) {
+            $value['a'] = array_map(self::fromPage(...), $value['a']);
+        }
+
+        if (is_array($value['o'] ?? null)) {
+            $value['o'] = array_map(static fn (mixed $entry): array => is_array($entry) ? [...$entry, 'v' => self::fromPage($entry['v'] ?? null)] : [], $value['o']);
+        }
+
+        return $value;
     }
 
     /**

@@ -96,6 +96,17 @@ final class FrameManager
     /** @var array<string, Frame> */
     private array $frames = [];
 
+    /**
+     * The number of each frame inside the page, from 1 in the order they came, as `seq` of Playwright,
+     * by the id of the frame.
+     *
+     * @var array<string, int>
+     */
+    private array $numbers = [];
+
+    /** The number of the frame that came last. */
+    private int $last = 0;
+
     /** @var array<string, list<Closure(array<array-key, mixed>): void>> */
     private array $listeners = [];
 
@@ -155,6 +166,20 @@ final class FrameManager
         }
 
         return $this->frames[$id] ??= new Frame($this->page, $this, $id, $parent, $this->urls[$id] ?? 'about:blank');
+    }
+
+    /** The number of the frame inside the page; 0 for one that the page does not hold. */
+    public function number(string $id): int
+    {
+        return $this->numbers[$id] ?? 0;
+    }
+
+    /** The frame of the number, or null for one that the page does not hold; 0 is the main frame. */
+    public function numbered(int $number): ?Frame
+    {
+        $id = $number === 0 ? $this->mainId : array_search($number, $this->numbers, true);
+
+        return is_string($id) ? $this->frame($id) : null;
     }
 
     /**
@@ -342,7 +367,9 @@ final class FrameManager
         $id = $session->getSessionId();
         $target = $session->getTargetId();
         $session->on('method:Page.frameAttached', function (array $params): void {
-            $this->parents[Call::string($params, 'frameId')] = Call::string($params, 'parentFrameId');
+            $frame = Call::string($params, 'frameId');
+            $this->parents[$frame] = Call::string($params, 'parentFrameId');
+            $this->numbers[$frame] ??= ++$this->last;
         });
         // As Playwright: a frame that moves to a process of its own is swapped, not gone.
         $session->on('method:Page.frameDetached', function (array $params): void {
@@ -444,7 +471,7 @@ final class FrameManager
     private function remove(string $frame): void
     {
         $this->removeChildren($frame);
-        unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->pending[$frame], $this->worlds[$frame], $this->frames[$frame]);
+        unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->pending[$frame], $this->worlds[$frame], $this->frames[$frame], $this->numbers[$frame]);
     }
 
     private function removeChildren(string $frame): void

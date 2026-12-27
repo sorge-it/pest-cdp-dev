@@ -460,14 +460,22 @@ final class Context
         return array_find($this->openPages(), static fn (Page $page): bool => $page->guid() === $guid);
     }
 
-    /** The frame of the id in an open page. */
-    public function frame(string $guid): ?Frame
+    /** The frame of the id in an open page: the page with the calls of a frame in it. */
+    public function pageInFrame(string $guid): ?Page
     {
         if (! str_starts_with($guid, 'frame@')) {
             return null;
         }
 
-        return array_find(array_map(static fn (Page $page): ?Frame => $page->frames()->frame(substr($guid, strlen('frame@'))), $this->openPages()), static fn (?Frame $frame): bool => $frame instanceof Frame);
+        foreach ($this->openPages() as $page) {
+            $frame = $page->frames()->frame(substr($guid, strlen('frame@')));
+
+            if ($frame instanceof Frame) {
+                return $page->inFrame($frame);
+            }
+        }
+
+        return null;
     }
 
     /**

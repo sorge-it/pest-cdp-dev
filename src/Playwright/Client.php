@@ -41,10 +41,10 @@ final class Client
     }
 
     /**
-     * Runs the method on the page, the context or the CDP session of the id. As in 5.3.0, it runs once the generator
-     * is read.
+     * Runs the method on the page, the frame, the context or the CDP session of the id. As in 5.3.0,
+     * it runs once the generator is read.
      *
-     * @param  string  $guid  the private `$guid` of a `Page` or a `Context`, or the one in a result
+     * @param  string  $guid  the private `$guid` of a `Page` or a `Context`, the private `$frameGuid` of a `Page`, or the one in a result
      * @param  array<string, mixed>  $params  as the validator of Playwright takes them; `timeout` holds for each message to the browser
      * @param  array<string, mixed>  $meta  `timeout`, which goes before that of `$params`; any other key has no effect
      * @return Generator<int, array<string, mixed>>
@@ -71,7 +71,11 @@ final class Client
     private function run(string $guid, string $method, array $params): array
     {
         // As the server of Playwright answers a call to an object that it does not have.
-        [$object, $context] = $this->find($guid) ?? throw new GoneException('Target page, context or browser has been closed');
+        [$object, $context, $page] = $this->find($guid) ?? throw new GoneException('Target page, context or browser has been closed');
+
+        if ($page instanceof Page) {
+            return new FrameCalls($page, $method, $params, $this->reference(...))->result() ?? throw $this->outOfScope($object, $method);
+        }
 
         // The arguments of `$run` are checked before the call goes into the trace.
         $run = fn (Closure $call, mixed ...$arguments): mixed => $context->tracing()->call($object instanceof Page ? $object : null, $this->type($object), $method, $params, static fn (): mixed => $call(...$arguments));
@@ -213,16 +217,29 @@ final class Client
         $type = $class === Page::class ? 'Page' : 'Frame';
 
         return Validator::optional($params, $key, '', function (mixed $value, string $path) use ($class, $type): Page|Frame {
-            $guid = is_array($value) || $value instanceof stdClass ? Validator::object($value, $path)['guid'] ?? null : null;
+            $object = $this->reference($value, $path, $type);
+            assert($object instanceof $class);
 
-            if (! is_string($guid)) {
-                throw new BrowserException(sprintf('%s: expected guid for %s', $path, $type));
-            }
-
-            [$object] = $this->find($guid) ?? throw new BrowserException(sprintf('%s: no object with guid %s', $path, $guid));
-
-            return $object instanceof $class ? $object : throw new BrowserException(sprintf('%s: object with guid %s has type %s, expected %s', $path, $guid, $this->type($object), $type));
+            return $object;
         });
+    }
+
+    /**
+     * The object of the type that the value names.
+     *
+     * @param  string  $type  the class in the protocol; `*` for any
+     */
+    private function reference(mixed $value, string $path, string $type): Page|Context|CdpSession|Frame
+    {
+        $guid = is_array($value) || $value instanceof stdClass ? Validator::object($value, $path)['guid'] ?? null : null;
+
+        if (! is_string($guid)) {
+            throw new BrowserException(sprintf('%s: expected guid for %s', $path, $type));
+        }
+
+        [$object] = $this->find($guid) ?? throw new BrowserException(sprintf('%s: no object with guid %s', $path, $guid));
+
+        return in_array($type, ['*', $this->type($object)], true) ? $object : throw new BrowserException(sprintf('%s: object with guid %s has type %s, expected %s', $path, $guid, $this->type($object), $type));
     }
 
     /**
@@ -266,17 +283,18 @@ final class Client
     }
 
     /**
-     * The open object of the id, with its context.
+     * The open object of the id, with its context, and for a frame the page with its calls in it.
      *
-     * @return array{Page|Context|CdpSession|Frame, Context}|null
+     * @return array{Page|Context|CdpSession|Frame, Context, ?Page}|null
      */
     private function find(string $guid): ?array
     {
         foreach (array_filter(Worker::contexts(), static fn (Context $context): bool => ! $context->isClosed()) as $context) {
-            $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $context->frame($guid);
+            $page = $context->pageInFrame($guid);
+            $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $page?->frame();
 
             if ($object !== null) {
-                return [$object, $context];
+                return [$object, $context, $page];
             }
         }
 

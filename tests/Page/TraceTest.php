@@ -89,7 +89,7 @@ const TRACE_METHODS = [
     'Page.keyboardDown', 'Page.keyboardInsertText', 'Page.keyboardPress', 'Page.keyboardType', 'Page.keyboardUp',
     'BrowserContext.newCDPSession', 'BrowserContext.setOffline', 'Page.emulateMedia', 'Page.pageErrors',
     'Page.mouseClick', 'Page.mouseDown', 'Page.mouseMove', 'Page.mouseUp', 'Page.reload', 'Page.screenshot',
-    'Page.setViewportSize', 'Tracing.tracingGroup',
+    'Page.setViewportSize', 'Tracing.tracingGroup', 'Frame.ariaSnapshot', 'Frame.drop', 'Frame.tap',
 ];
 
 /**
@@ -664,6 +664,44 @@ it('records a call of Client::execute() to a context or a page, but not one to a
 
     expect($actions)->toBe(['BrowserContext.setOffline', 'BrowserContext.newCDPSession', 'Page.pageErrors', 'Page.emulateMedia'])
         ->and(traceFormatErrors($events))->toBe([]);
+});
+
+it('records a call of Client::execute() to a frame with its input and its snapshots, and a file without its bytes, as Playwright does', function (): void {
+    $page = opened(site().'/matchers.html', ['hasTouch' => true])->page();
+    $frame = $page->frameGuid();
+    $file = ['name' => 'a.txt', 'buffer' => base64_encode('secret')];
+    $page->context()->tracing()->start('frame calls');
+    execute($frame, 'setInputFiles', ['selector' => '#one', 'payloads' => [$file]]);
+    execute($frame, 'drop', ['selector' => '#zone', 'payloads' => [$file]]);
+    execute($frame, 'tap', ['selector' => '#zone']);
+    execute($frame, 'selectOption', ['selector' => '#many', 'options' => [['value' => 'c']]]);
+    execute($frame, 'ariaSnapshot', ['selector' => '#zone']);
+    execute($frame, 'highlight', ['selector' => '#zone']);
+    failure(static fn (): mixed => execute($frame, 'fill', ['selector' => '#name']));
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $methods = [];
+    $params = [];
+
+    foreach (eventsOf($events, 'before') as $before) {
+        $method = traceText($before['class'] ?? null).'.'.traceText($before['method'] ?? null);
+        $methods[traceText($before['callId'] ?? null)] = $method;
+        $params[$method] = json_decode((string) json_encode($before['params'] ?? null), true);
+    }
+
+    $phases = array_fill_keys(array_values($methods), []);
+
+    foreach (snapshotsOf($events) as $snapshot) {
+        $phases[$methods[$snapshot['callId']]][] = $snapshot['phase'];
+    }
+
+    $redacted = [['name' => 'a.txt', 'buffer' => '<Buffer>']];
+    $action = ['before', 'action', 'after'];
+
+    expect(traceFormatErrors($events))->toBe([])
+        ->and($phases)->toBe(['Frame.setInputFiles' => $action, 'Frame.drop' => $action, 'Frame.tap' => $action, 'Frame.selectOption' => $action, 'Frame.ariaSnapshot' => []])
+        ->and(count($methods))->toBe(5)
+        ->and(data_get($params, ['Frame.setInputFiles', 'payloads']))->toBe($redacted)
+        ->and(data_get($params, ['Frame.drop', 'payloads']))->toBe($redacted);
 });
 
 it('names the trace in the failure, lists it on the summary of GitHub Actions, and opens the trace viewer without Node', function (): void {

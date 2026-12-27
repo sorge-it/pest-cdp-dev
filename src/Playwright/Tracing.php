@@ -61,15 +61,15 @@ final class Tracing
      */
     private const array INPUT = [
         'ElementHandle.tap' => true, 'Frame.dblclick' => true,
-        'Frame.check' => true, 'Frame.click' => true, 'Frame.dragAndDrop' => true, 'Frame.fill' => true,
+        'Frame.check' => true, 'Frame.click' => true, 'Frame.dragAndDrop' => true, 'Frame.drop' => true, 'Frame.fill' => true,
         'Frame.hover' => true, 'Frame.press' => true, 'Frame.selectOption' => true, 'Frame.setInputFiles' => true,
-        'Frame.type' => true, 'Frame.uncheck' => true, 'Page.keyboardDown' => false, 'Page.keyboardUp' => false,
+        'Frame.tap' => true, 'Frame.type' => true, 'Frame.uncheck' => true, 'Page.keyboardDown' => false, 'Page.keyboardUp' => false,
         'Page.keyboardInsertText' => false, 'Page.keyboardType' => false, 'Page.keyboardPress' => false,
         'Page.mouseMove' => false, 'Page.mouseDown' => false, 'Page.mouseUp' => false, 'Page.mouseClick' => false,
     ];
 
     /** The methods without the flag `snapshot` in `protocolMetainfo.ts`. */
-    private const array WITHOUT_SNAPSHOT = ['ElementHandle.contentFrame', 'ElementHandle.ownerFrame', 'Frame.title', 'JSHandle.jsonValue', 'Page.close', 'Page.consoleMessages', 'Page.pageErrors', 'Tracing.tracingGroup'];
+    private const array WITHOUT_SNAPSHOT = ['ElementHandle.contentFrame', 'ElementHandle.ownerFrame', 'Frame.ariaSnapshot', 'Frame.ariaSnapshotJSON', 'Frame.title', 'Frame.webmcpCallTool', 'Frame.webmcpTools', 'JSHandle.jsonValue', 'Page.close', 'Page.consoleMessages', 'Page.pageErrors', 'Tracing.tracingGroup'];
 
     /**
      * As `_captureFrameSnapshot()`: the streamer of `snapshotter.js` in the frame, from its first

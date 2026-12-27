@@ -10,6 +10,8 @@
   - on a context: `setOffline`, `grantPermissions`, `setGeolocation`, `credentialsInstall`,
     `credentialsGet` and `newCDPSession`
   - on the session of `newCDPSession`: `send` and `detach`
+  - on a frame: the actions, the reads, the waits, `expect`, `ariaSnapshot`, `setInputFiles`, `drop`,
+    `highlight` and `resolveSelector`, among those that the README names under Scope
 
 ### Changed
 

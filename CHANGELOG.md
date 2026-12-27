@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `Playwright\Client::instance()->execute()` runs more of the methods that a test calls for what the
+  API of pest-plugin-browser does not have, and gives their results:
+  - on a page: `mouseClick`, `emulateMedia`, `consoleMessages` and `pageErrors`
+  - on a context: `setOffline`, `grantPermissions`, `setGeolocation`, `credentialsInstall`,
+    `credentialsGet` and `newCDPSession`
+  - on the session of `newCDPSession`: `send` and `detach`
+
+### Changed
+
+- The package requires `ext-openssl`. The WebAuthn credentials of `storageState` answer as in
+  Playwright: PHP signs, so they also work in an iframe without
+  `allow="publickey-credentials-get"` and with any `rpId`.
+- A trace also has the messages of the browser itself, such as a request that failed, and the console
+  and the errors of a dedicated worker.
+
+### Fixed
+
+- A trace shows an array in the console with its items, such as `[1, 2]`, and the error of a class
+  with a `name` of its own under that name.
+
 ## 1.1.1 - 2026-12-27
 
 ### Fixed

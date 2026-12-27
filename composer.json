@@ -19,6 +19,7 @@
     "require": {
         "php": "^8.4",
         "ext-fileinfo": "*",
+        "ext-openssl": "*",
         "ext-posix": "*",
         "ext-zlib": "*",
         "chrome-php/chrome": "~1.17.1",

@@ -85,6 +85,21 @@ final class NetworkManager
         return $calls;
     }
 
+    /** The `origin` of `new URL()`; null for a URL without a scheme or a host. */
+    public static function origin(string $url): ?string
+    {
+        $parts = parse_url($url);
+
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return null;
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        $port = $parts['port'] ?? null;
+
+        return $scheme.'://'.strtolower($parts['host']).($port === null || $port === (['http' => 80, 'https' => 443][$scheme] ?? null) ? '' : ':'.$port);
+    }
+
     /**
      * A trace records the requests of each session, as `tracing.ts` of Playwright does with the
      * events of the domain `Network`: the calls that turn it on in each session, unless the context
@@ -221,12 +236,7 @@ final class NetworkManager
      */
     private function matching(string $url): ?array
     {
-        $parts = parse_url($url);
-        $parts = is_array($parts) ? $parts : [];
-
-        $scheme = strtolower($parts['scheme'] ?? '');
-        $port = $parts['port'] ?? null;
-        $origin = $scheme.'://'.strtolower($parts['host'] ?? '').($port === null || $port === (['http' => 80, 'https' => 443][$scheme] ?? null) ? '' : ':'.$port);
+        $origin = self::origin($url);
 
         foreach ($this->credentials as $credentials) {
             if (($credentials['origin'] ?? '') === '' || strtolower((string) $credentials['origin']) === $origin) {

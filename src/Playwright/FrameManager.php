@@ -38,10 +38,13 @@ final class FrameManager
     private const array WORKER_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'worker', 'exclude' => false]]];
 
     /**
-     * The events of a navigation that a wait of `Frame` or of an action reads, and the console and
-     * errors that the trace records, from every session of the tab.
+     * The events of a navigation that a wait of `Frame` or of an action reads, and those that
+     * `PageLog` keeps, from every session of the tab.
      */
-    private const array RELAYED = ['Page.lifecycleEvent', 'Page.frameRequestedNavigation', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument', 'Page.frameStoppedLoading', 'Network.loadingFailed', 'Runtime.consoleAPICalled', 'Runtime.exceptionThrown'];
+    private const array RELAYED = ['Page.lifecycleEvent', 'Page.frameRequestedNavigation', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument', 'Page.frameStoppedLoading', 'Network.loadingFailed', 'Log.entryAdded', ...self::LOGGED];
+
+    /** The console and the errors, which a dedicated worker has too. */
+    private const array LOGGED = ['Runtime.consoleAPICalled', 'Runtime.exceptionThrown'];
 
     private readonly Frame $main;
 
@@ -412,7 +415,17 @@ final class FrameManager
             $this->detached(Call::string($params, 'sessionId'));
         });
 
-        foreach (self::RELAYED as $method) {
+        $this->relay($session, self::RELAYED);
+    }
+
+    /**
+     * Calls the listeners of `on()` with each event of the methods in the session.
+     *
+     * @param  list<string>  $methods
+     */
+    private function relay(Session $session, array $methods): void
+    {
+        foreach ($methods as $method) {
             $session->on('method:'.$method, function (array $params) use ($method): void {
                 foreach ($this->listeners[$method] ?? [] as $listener) {
                     $listener($params);
@@ -464,6 +477,7 @@ final class FrameManager
             ['Page.enable', []],
             ['Page.setLifecycleEventsEnabled', ['enabled' => true]],
             ['Runtime.enable', []],
+            ['Log.enable', []],
             ['Target.setAutoAttach', self::AUTO_ATTACH],
             ...($this->setup)($session),
             ['Runtime.runIfWaitingForDebugger', []],
@@ -475,8 +489,8 @@ final class FrameManager
     }
 
     /**
-     * A dedicated worker that waits after its attach, as `_initializeWorker()`: it gets the network
-     * of the page, runs, and attaches its own workers.
+     * A dedicated worker that waits after its attach, as `_initializeWorker()`: it tells its console
+     * and its errors, gets the network of the page, runs, and attaches its own workers.
      */
     private function worker(Connection $connection, Session $session): void
     {
@@ -488,7 +502,9 @@ final class FrameManager
             $this->detached(Call::string($params, 'sessionId'));
         });
 
-        foreach ([...($this->workerSetup)($session), ['Runtime.runIfWaitingForDebugger', []], ['Target.setAutoAttach', self::WORKER_ATTACH]] as [$method, $arguments]) {
+        $this->relay($session, self::LOGGED);
+
+        foreach ([['Runtime.enable', []], ...($this->workerSetup)($session), ['Runtime.runIfWaitingForDebugger', []], ['Target.setAutoAttach', self::WORKER_ATTACH]] as [$method, $arguments]) {
             $connection->sendWithoutAnswer($session, new Message($method, $arguments));
         }
     }

@@ -283,10 +283,10 @@ it('opens the page with the cookies, the storage and the credentials of storageS
         ['cookies' => [['name' => 'session', 'value' => 'ada']]],
         ['credentials' => [['id' => '', 'rpId' => 'localhost', 'userHandle' => '', 'privateKey' => '', 'publicKey' => '', 'signCount' => -1]]],
     ]);
-    // Chrome checks a credential as the authenticator takes it, so a broken key fails the state.
-    $broken = failure(fn (): mixed => visit(site().'/index.html', ['storageState' => ['credentials' => [
+    // As in Playwright, a broken key fails once the page signs with it.
+    $broken = visit($origin.'/index.html', ['storageState' => ['credentials' => [
         ['id' => 'YQ', 'rpId' => 'localhost', 'userHandle' => 'YQ', 'privateKey' => 'YnJva2Vu', 'publicKey' => 'YnJva2Vu'],
-    ]]])->url());
+    ]]])->script('navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16) } }).then((credential) => credential.id, (error) => [error.name, error.message])');
 
     // As in Playwright, a file of OPFS without `base64` fails.
     $fileless = failure(fn (): mixed => visit(site().'/index.html', ['storageState' => ['origins' => [['origin' => site(), 'localStorage' => [], 'opfs' => [['path' => 'notes.txt', 'type' => 'file']]]]]])->url());
@@ -335,6 +335,6 @@ it('opens the page with the cookies, the storage and the credentials of storageS
     ])
         ->and($keyless)->toStartWith("Error setting storage state:\nUnable to restore IndexedDB: ")
         ->and($unanswered)->toStartWith("Error setting storage state:\nThe browser did not respond to Target.closeTarget within 1000 ms")
-        ->and($broken)->toStartWith("Error setting storage state:\nWebAuthn.addCredential failed")
+        ->and($broken)->toBe(['NotAllowedError', 'The private key of the credential is not a key in PKCS #8.'])
         ->and($fileless)->toStartWith("Error setting storage state:\nUnable to restore OPFS: ");
 });

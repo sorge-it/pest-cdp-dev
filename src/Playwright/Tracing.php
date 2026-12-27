@@ -30,6 +30,8 @@ use Throwable;
  * the DOM of each frame around each call, and the requests.
  *
  * Public API are the methods that `Tracing` of pest-plugin-browser 5.3.0 has.
+ *
+ * @phpstan-import-type Message from PageLog
  */
 final class Tracing
 {
@@ -466,14 +468,13 @@ final class Tracing
         if (! isset($this->heard[$page->guid()])) {
             $this->heard[$page->guid()] = true;
             // An event after the end of the trace counts for nothing, and a frame gets no answer.
-            $page->frames()->on('Runtime.consoleAPICalled', function (array $params) use ($page): void {
+            $page->pageLog()->listen(function (array $message) use ($page): void {
                 if ($this->path !== null) {
-                    $this->console($page, $params);
+                    $this->console($page, $message);
                 }
-            });
-            $page->frames()->on('Runtime.exceptionThrown', function (array $params) use ($page): void {
+            }, function (array $error) use ($page): void {
                 if ($this->path !== null) {
-                    $this->pageError($page, $params);
+                    $this->event('pageError', ['error' => ['error' => $error['error']], 'location' => $error['location']], $page);
                 }
             });
             $page->listen('Page.screencastFrame', function (array $params) use ($page): void {
@@ -501,7 +502,7 @@ final class Tracing
      *
      * @param  array<array-key, mixed>  $values
      */
-    private static function text(array $values, string $key): ?string
+    private function text(array $values, string $key): ?string
     {
         return is_string($values[$key] ?? null) ? $values[$key] : null;
     }
@@ -574,82 +575,21 @@ final class Tracing
     }
 
     /**
-     * A message of the console, as `_onConsoleMessage()`: each argument with its preview as
-     * `renderPreview()` of Playwright writes it, and with its value if it is a primitive.
+     * A message of the console, as `_onConsoleMessage()`.
      *
-     * @param  array<array-key, mixed>  $params  of `Runtime.consoleAPICalled`
+     * @param  Message  $message
      */
-    private function console(Page $page, array $params): void
+    private function console(Page $page, array $message): void
     {
-        $args = [];
-
-        foreach (is_array($params['args'] ?? null) ? $params['args'] : [] as $arg) {
-            $arg = is_array($arg) ? $arg : [];
-            $value = $arg['value'] ?? null;
-            $properties = is_array($arg['preview'] ?? null) && is_array($arg['preview']['properties'] ?? null) ? $arg['preview']['properties'] : null;
-            $preview = match (true) {
-                is_string($value) => $value,
-                array_key_exists('value', $arg) => (string) json_encode($value),
-                self::text($arg, 'description') === 'Object' && $properties !== null => '{'.implode(', ', array_map(static fn (mixed $property): string => is_array($property) ? self::text($property, 'name').': '.(self::text($property, 'value') ?? 'undefined') : '', $properties)).'}',
-                default => self::text($arg, 'description') ?? self::text($arg, 'type') ?? '',
-            };
-            $args[] = ['preview' => $preview, 'value' => $value];
-        }
-
-        $trace = is_array($params['stackTrace'] ?? null) ? $params['stackTrace'] : [];
-        $frames = is_array($trace['callFrames'] ?? null) ? $trace['callFrames'] : [];
-        $frame = is_array($frames[0] ?? null) ? $frames[0] : [];
-
         $this->append([
             'type' => 'console',
             'time' => $this->now(),
             'pageId' => $page->guid(),
-            'messageType' => self::text($params, 'type') ?? 'log',
-            'text' => implode(' ', array_column($args, 'preview')),
-            'args' => $args,
-            'location' => [
-                'url' => self::text($frame, 'url') ?? '',
-                'lineNumber' => is_int($frame['lineNumber'] ?? null) ? $frame['lineNumber'] : 0,
-                'columnNumber' => is_int($frame['columnNumber'] ?? null) ? $frame['columnNumber'] : 0,
-            ],
+            'messageType' => $message['type'],
+            'text' => $message['text'],
+            'args' => array_map(static fn (array $argument): array => ['preview' => $argument['preview'], 'value' => $argument['value']], $message['args']),
+            'location' => $message['location'],
         ]);
-    }
-
-    /**
-     * An error that reached the page, as `_onPageError()`.
-     *
-     * @param  array<array-key, mixed>  $params  of `Runtime.exceptionThrown`
-     */
-    private function pageError(Page $page, array $params): void
-    {
-        $details = is_array($params['exceptionDetails'] ?? null) ? $params['exceptionDetails'] : [];
-        $exception = is_array($details['exception'] ?? null) ? $details['exception'] : null;
-        $value = $exception['value'] ?? null;
-        // As `getExceptionMessage()`: a thrown value without a description, such as `throw 'boom'`,
-        // is its value, as `String()` of JavaScript writes it.
-        $text = $exception === null ? self::text($details, 'text') ?? '' : self::text($exception, 'description') ?? match (true) {
-            is_string($value) => $value,
-            array_key_exists('value', $exception) => (string) json_encode($value),
-            default => self::text($exception, 'unserializableValue') ?? 'undefined',
-        };
-        // As `exceptionToError()`: the lines before the stack are the name and the message.
-        $lines = explode("\n", $text);
-        $stackStart = array_find_key($lines, static fn (string $line): bool => str_starts_with($line, '    at'));
-        $named = implode("\n", array_slice($lines, 0, $stackStart));
-        $colon = strpos($named, ':');
-
-        $this->event('pageError', [
-            'error' => ['error' => [
-                'message' => $colon === false || $colon + 2 > strlen($named) ? $named : substr($named, $colon + 2),
-                'name' => $colon === false ? '' : substr($named, 0, $colon),
-                'stack' => $stackStart === null ? '' : $text,
-            ]],
-            'location' => [
-                'url' => self::text($details, 'url') ?? '',
-                'line' => is_int($details['lineNumber'] ?? null) ? $details['lineNumber'] : 0,
-                'column' => is_int($details['columnNumber'] ?? null) ? $details['columnNumber'] : 0,
-            ],
-        ], $page);
     }
 
     /**
@@ -678,7 +618,7 @@ final class Tracing
 
         // As `_appendResource()`: a second frame in the same millisecond keeps the first file. The
         // frame goes to disk at once, so a long test does not hold its screencast in memory.
-        if (! isset($this->resources[$file]) && Quietly::run(fn (): int|false => file_put_contents($this->directory.'/'.basename($file), (string) base64_decode(self::text($params, 'data') ?? '', true))) !== false) {
+        if (! isset($this->resources[$file]) && Quietly::run(fn (): int|false => file_put_contents($this->directory.'/'.basename($file), (string) base64_decode($this->text($params, 'data') ?? '', true))) !== false) {
             $this->resources[$file] = $this->directory.'/'.basename($file);
         }
 
@@ -756,18 +696,18 @@ final class Tracing
         foreach (is_array($data['resourceOverrides'] ?? null) ? $data['resourceOverrides'] : [] as $override) {
             $override = is_array($override) ? $override : [];
             $content = $override['content'] ?? null;
-            $overrides[] = ['url' => self::text($override, 'url') ?? '', ...(is_string($content) ? ['file' => $this->resource(sha1($content).'.css', $content)] : (is_int($content) ? ['ref' => $content] : []))];
+            $overrides[] = ['url' => $this->text($override, 'url') ?? '', ...(is_string($content) ? ['file' => $this->resource(sha1($content).'.css', $content)] : (is_int($content) ? ['ref' => $content] : []))];
         }
 
         $number = static fn (string $key): mixed => is_int($data[$key] ?? null) || is_float($data[$key] ?? null) ? $data[$key] : 0;
         $viewport = is_array($data['viewport'] ?? null) ? $data['viewport'] : [];
-        $doctype = self::text($data, 'doctype');
+        $doctype = $this->text($data, 'doctype');
         $this->append(['type' => 'frame-snapshot', 'snapshot' => [
             'callId' => $callId,
             'phase' => $phase,
             'pageId' => $page->guid(),
             'frameId' => 'frame@'.$frame->id(),
-            'frameUrl' => self::text($data, 'url') ?? '',
+            'frameUrl' => $this->text($data, 'url') ?? '',
             ...($doctype === null ? [] : ['doctype' => $doctype]),
             'viewport' => ['width' => $viewport['width'] ?? 0, 'height' => $viewport['height'] ?? 0],
             'timestamp' => $this->now(),
@@ -775,7 +715,7 @@ final class Tracing
             'collectionTime' => $number('collectionTime'),
             'resourceOverrides' => $overrides,
             'isMainFrame' => $frame === $page->frames()->main(),
-        ]], self::text($data, 'html'));
+        ]], $this->text($data, 'html'));
     }
 
     /**

@@ -25,6 +25,15 @@ final class ContextOptions
     /** As Playwright, before the scripts of each document of a context with `serviceWorkers: 'block'`. */
     public const string BLOCK_SERVICE_WORKERS = "\nif (self.ServiceWorkerContainer) ServiceWorkerContainer.prototype.register = async () => { console.warn('Service Worker registration blocked by Playwright'); };\n";
 
+    /** The media that a context and `emulateMedia()` take, and the values of each. */
+    private const array MEDIA = [
+        'media' => ['screen', 'print', 'no-override'],
+        'colorScheme' => ['dark', 'light', 'no-preference', 'no-override'],
+        'reducedMotion' => ['reduce', 'no-preference', 'no-override'],
+        'forcedColors' => ['active', 'none', 'no-override'],
+        'contrast' => ['no-preference', 'more', 'no-override'],
+    ];
+
     /** The engines that `Selectors` of Playwright keeps for itself. */
     private const array PREDEFINED_ENGINES = [
         'css', 'css:light', 'xpath', 'xpath:light', '_react', '_vue', 'text', 'text:light', 'id', 'id:light', 'data-testid', 'data-testid:light',
@@ -172,6 +181,52 @@ final class ContextOptions
     }
 
     /**
+     * The scheme of `PageEmulateMediaParams`.
+     *
+     * @param  array<array-key, mixed>  $options
+     * @return array<string, string>
+     */
+    public static function media(array $options): array
+    {
+        $media = [];
+
+        foreach (self::MEDIA as $key => $values) {
+            $media[$key] = Validator::optional($options, $key, '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, $values));
+        }
+
+        return array_filter($media, is_string(...));
+    }
+
+    /**
+     * As the type of `geolocation` in the protocol, with the `accuracy` of `verifyGeolocation()`: 0
+     * unless set.
+     *
+     * @return array{longitude: float, latitude: float, accuracy: float}
+     */
+    public static function geolocation(mixed $value, string $path): array
+    {
+        $position = Validator::object($value, $path);
+
+        return [
+            'longitude' => Validator::required($position, 'longitude', $path, 'float', Validator::float(...)),
+            'latitude' => Validator::required($position, 'latitude', $path, 'float', Validator::float(...)),
+            'accuracy' => Validator::optional($position, 'accuracy', $path, Validator::float(...)) ?? 0.0,
+        ];
+    }
+
+    /** @param  array{longitude: float, latitude: float, accuracy: float}|null  $geolocation */
+    public static function verifyGeolocation(?array $geolocation): void
+    {
+        match (true) {
+            $geolocation === null => null,
+            $geolocation['longitude'] < -180 || $geolocation['longitude'] > 180 => throw new BrowserException('geolocation.longitude: precondition -180 <= LONGITUDE <= 180 failed.'),
+            $geolocation['latitude'] < -90 || $geolocation['latitude'] > 90 => throw new BrowserException('geolocation.latitude: precondition -90 <= LATITUDE <= 90 failed.'),
+            $geolocation['accuracy'] < 0 => throw new BrowserException('geolocation.accuracy: precondition 0 <= ACCURACY failed.'),
+            default => null,
+        };
+    }
+
+    /**
      * The scheme of `BrowserNewContextParams`, in its order.
      *
      * @return array<string, Closure(mixed, string): mixed>
@@ -202,11 +257,11 @@ final class ContextOptions
             'deviceScaleFactor' => Validator::float(...),
             'isMobile' => $boolean,
             'hasTouch' => $boolean,
-            'colorScheme' => $enum('dark', 'light', 'no-preference', 'no-override'),
-            'reducedMotion' => $enum('reduce', 'no-preference', 'no-override'),
-            'forcedColors' => $enum('active', 'none', 'no-override'),
+            'colorScheme' => $enum(...self::MEDIA['colorScheme']),
+            'reducedMotion' => $enum(...self::MEDIA['reducedMotion']),
+            'forcedColors' => $enum(...self::MEDIA['forcedColors']),
             'acceptDownloads' => $enum('accept', 'deny', 'internal-browser-default'),
-            'contrast' => $enum('no-preference', 'more', 'no-override'),
+            'contrast' => $enum(...self::MEDIA['contrast']),
             'baseURL' => $string,
             'recordVideo' => self::recordVideo(...),
             'strictSelectors' => $boolean,
@@ -227,35 +282,6 @@ final class ContextOptions
             'width' => Validator::required($size, 'width', $path, 'integer', Validator::integer(...)),
             'height' => Validator::required($size, 'height', $path, 'integer', Validator::integer(...)),
         ];
-    }
-
-    /**
-     * As the type of `geolocation` in the protocol, with the `accuracy` of `verifyGeolocation()`: 0
-     * unless set.
-     *
-     * @return array{longitude: float, latitude: float, accuracy: float}
-     */
-    private static function geolocation(mixed $value, string $path): array
-    {
-        $position = Validator::object($value, $path);
-
-        return [
-            'longitude' => Validator::required($position, 'longitude', $path, 'float', Validator::float(...)),
-            'latitude' => Validator::required($position, 'latitude', $path, 'float', Validator::float(...)),
-            'accuracy' => Validator::optional($position, 'accuracy', $path, Validator::float(...)) ?? 0.0,
-        ];
-    }
-
-    /** @param  array{longitude: float, latitude: float, accuracy: float}|null  $geolocation */
-    private static function verifyGeolocation(?array $geolocation): void
-    {
-        match (true) {
-            $geolocation === null => null,
-            $geolocation['longitude'] < -180 || $geolocation['longitude'] > 180 => throw new BrowserException('geolocation.longitude: precondition -180 <= LONGITUDE <= 180 failed.'),
-            $geolocation['latitude'] < -90 || $geolocation['latitude'] > 90 => throw new BrowserException('geolocation.latitude: precondition -90 <= LATITUDE <= 90 failed.'),
-            $geolocation['accuracy'] < 0 => throw new BrowserException('geolocation.accuracy: precondition 0 <= ACCURACY failed.'),
-            default => null,
-        };
     }
 
     /** @return array<string, string> */

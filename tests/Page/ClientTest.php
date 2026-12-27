@@ -9,24 +9,8 @@ use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
-use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
-
-/**
- * Runs the method on the page or the context as a test written for pest-plugin-browser does: with
- * the private `$guid` of the object.
- *
- * @param  Page|Context|string  $target  a string is the id itself, such as one of a result
- * @param  array<string, mixed>  $params
- * @return mixed the `result` of the answer
- */
-function execute(Page|Context|string $target, string $method, array $params = []): mixed
-{
-    $guid = is_string($target) ? $target : (fn (): string => $this->guid)->call($target);
-
-    return iterator_to_array(Client::instance()->execute($guid, $method, $params))[0]['result'];
-}
 
 /**
  * The id of a frame of the page for the protocol, of another site or of the site of the page.

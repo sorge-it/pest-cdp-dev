@@ -13,7 +13,6 @@ use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
-use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Element;
 use SorgeIt\PestPluginBrowserCdp\Playwright\FrameManager;
@@ -653,15 +652,13 @@ it('writes ZIP64 past 65 535 entries or 4 GB, and fails when the archive cannot 
 it('records a call of Client::execute() to a context or a page, but not one to a session or with a wrong parameter, as Playwright does', function (): void {
     $page = opened(site().'/index.html')->page();
     $context = $page->context();
-    /** @param  array<string, mixed>  $params */
-    $execute = static fn (string $guid, string $method, array $params = []): mixed => iterator_to_array(Client::instance()->execute($guid, $method, $params))[0]['result'];
     $context->tracing()->start('client');
-    $execute($context->guid(), 'setOffline', ['offline' => false]);
-    $session = data_get($execute($context->guid(), 'newCDPSession', ['page' => ['guid' => $page->guid()]]), 'session.guid');
-    $execute(traceText($session), 'send', ['method' => 'Page.enable']);
-    failure(static fn (): mixed => $execute($page->guid(), 'mouseMove', ['x' => 1]));
-    $execute($page->guid(), 'pageErrors');
-    $execute($page->guid(), 'emulateMedia', ['media' => 'print']);
+    execute($context, 'setOffline', ['offline' => false]);
+    $session = data_get(execute($context, 'newCDPSession', ['page' => ['guid' => $page->guid()]]), 'session.guid');
+    execute(traceText($session), 'send', ['method' => 'Page.enable']);
+    failure(static fn (): mixed => execute($page, 'mouseMove', ['x' => 1]));
+    execute($page, 'pageErrors');
+    execute($page, 'emulateMedia', ['media' => 'print']);
     $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
     $actions = array_map(static fn (array $event): string => traceText($event['class'] ?? null).'.'.traceText($event['method'] ?? null), eventsOf($events, 'before'));
 

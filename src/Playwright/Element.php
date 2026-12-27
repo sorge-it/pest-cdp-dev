@@ -170,7 +170,7 @@ final class Element implements Handle
      */
     public function screenshot(?array $options = null): string
     {
-        $picture = ScreenshotOptions::from($options ?? []);
+        $picture = ScreenshotOptions::from($options ?? [])->validated();
 
         return $this->page->trace('ElementHandle', 'screenshot', ['type' => $picture->type], fn (): string => $this->locator->within($picture->timeout, 'The screenshot of', fn (): string => $this->page->elementPicture($this->locator, $picture)));
     }

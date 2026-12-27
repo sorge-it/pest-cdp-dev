@@ -334,9 +334,10 @@ final class Frame
         $this->navigation(sprintf('The event `%s`', $waitUntil), $waitUntil === 'commit' ? null : self::LOAD_STATES[$waitUntil], $timeout, fn (int $timeout): ?string => $this->navigate($url, $referer, $timeout));
     }
 
-    public function reload(): void
+    /** @param  string  $waitUntil  a load state of Playwright */
+    public function reload(string $waitUntil = 'load'): void
     {
-        $this->navigation('The event `load` after the reload', 'load', Defaults::callTimeout(), function (int $timeout): false {
+        $this->navigation(sprintf('The event `%s` after the reload', $waitUntil), $this->lifecycleEvent($waitUntil), Defaults::callTimeout(), function (int $timeout): false {
             $this->send('Page.reload', [], $timeout);
 
             // The answer of a reload has no loader: the next new document is its own.
@@ -360,15 +361,15 @@ final class Frame
     }
 
     /** Goes to the entry before the current one in the history; see `go()`. */
-    public function back(): void
+    public function back(string $waitUntil = 'load'): void
     {
-        $this->go(-1, 'back()');
+        $this->go(-1, 'back()', $waitUntil);
     }
 
     /** Goes to the entry after the current one in the history; see `go()`. */
-    public function forward(): void
+    public function forward(string $waitUntil = 'load'): void
     {
-        $this->go(1, 'forward()');
+        $this->go(1, 'forward()', $waitUntil);
     }
 
     /**
@@ -1124,6 +1125,15 @@ final class Frame
     }
 
     /**
+     * The event of Chrome for the load state. A reload and a step in the history give their answer
+     * before the commit of the document, which `init` marks.
+     */
+    private function lifecycleEvent(string $waitUntil): string
+    {
+        return self::LOAD_STATES[$waitUntil] ?? 'init';
+    }
+
+    /**
      * The arguments as CDP takes them, where `undefined` is an empty object.
      *
      * @param  list<array<string, mixed>>  $arguments
@@ -1158,9 +1168,9 @@ final class Frame
      * it returns at once. One timeout covers the read of the history, the step and the wait. After
      * a failure, the messages name the URL that the events of the page last gave.
      */
-    private function go(int $delta, string $call): void
+    private function go(int $delta, string $call, string $waitUntil): void
     {
-        $what = sprintf('The event `load` after %s', $call);
+        $what = sprintf('The event `%s` after %s', $waitUntil, $call);
         $timeout = Defaults::callTimeout();
         $deadline = hrtime(true) + $timeout * 1_000_000;
         $history = $this->sendWithin($what, 'Page.getNavigationHistory', [], $timeout, $deadline);
@@ -1178,7 +1188,7 @@ final class Frame
         $this->url = $entry['url'];
 
         try {
-            $this->navigation($what, 'load', $timeout, function () use ($what, $id, $timeout, $deadline): false {
+            $this->navigation($what, $this->lifecycleEvent($waitUntil), $timeout, function () use ($what, $id, $timeout, $deadline): false {
                 $this->steps++;
                 $this->sendWithin($what, 'Page.navigateToHistoryEntry', ['entryId' => $id], $timeout, $deadline);
 

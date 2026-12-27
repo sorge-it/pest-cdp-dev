@@ -17,6 +17,7 @@ use Deprecated;
 use HeadlessChromium\Communication\Connection;
 use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
+use HeadlessChromium\Exception\CommunicationException;
 use HeadlessChromium\Exception\OperationTimedOut;
 use HeadlessChromium\Exception\TargetDestroyed;
 use HeadlessChromium\Page as CdpPage;
@@ -30,6 +31,7 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\ScreenshotMismatchException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Support\ImageComparator;
 use SorgeIt\PestPluginBrowserCdp\Support\ImageDiffView;
@@ -169,6 +171,24 @@ final class Page
     private readonly PageLog $pageLog;
 
     /**
+     * The headers of `setExtraHttpHeaders()`, which go before those of the context.
+     *
+     * @var list<array{name: string, value: string}>
+     */
+    private array $headers = [];
+
+    /**
+     * The scripts of `addInitScript()` by their guid.
+     *
+     * @var array<string, PageScript>
+     */
+    private array $initScripts = [];
+
+    private ?JsCoverage $jsCoverage = null;
+
+    private ?CssCoverage $cssCoverage = null;
+
+    /**
      * The handles of the tab, by the guid that a caller has read.
      *
      * @var ArrayObject<string, Handle>
@@ -207,7 +227,7 @@ final class Page
         $this->guid = 'page@'.$this->page->getSession()->getTargetId();
         $this->frames = new FrameManager(
             $this->page,
-            fn (Session $session): array => $this->context->frameSetup($session, $this),
+            fn (Session $session): array => [...$this->context->frameSetup($session, $this), ...array_map(static fn (PageScript $script): array => $script->setup($session), array_values($this->initScripts))],
             fn (Session $session): array => $this->context->workerSetup($session, $this),
         );
         $this->frame = $this->frames->main();
@@ -434,7 +454,23 @@ final class Page
      */
     public function picture(bool $fullPage): string
     {
-        return $this->trace('Page', 'screenshot', [...self::SCREENSHOT, 'fullPage' => $fullPage], fn (): string => $this->screenshotter->capture($fullPage, $this->viewport()));
+        return $this->trace('Page', 'screenshot', [...self::SCREENSHOT, 'fullPage' => $fullPage], fn (): string => $this->capture(new ScreenshotOptions(disableAnimations: true, css: true, fullPage: $fullPage)));
+    }
+
+    /**
+     * A picture of the page with the options.
+     *
+     * @return string in base64
+     */
+    public function capture(ScreenshotOptions $options): string
+    {
+        return $this->screenshotter->page($options, $this->viewport(), $this->masks($options));
+    }
+
+    /** Removes each highlight and each mask of the page, as `hideHighlights()` of Playwright. */
+    public function hideHighlights(): void
+    {
+        $this->screenshotter->hideHighlights();
     }
 
     /**
@@ -468,16 +504,7 @@ final class Page
      */
     public function elementPicture(Locator $locator, ScreenshotOptions $options = new ScreenshotOptions): string
     {
-        $masks = [];
-
-        foreach ($options->masks as $index => ['frame' => $guid, 'selector' => $selector]) {
-            $frame = str_starts_with($guid, 'frame@') ? $this->frames->frame(substr($guid, strlen('frame@'))) : null;
-            $masks[] = $frame instanceof Frame
-                ? new Locator($this->inFrame($frame), $selector, false)
-                : throw new BrowserException(sprintf('mask[%d].frame: no object with guid %s', $index, $guid));
-        }
-
-        return $this->screenshotter->element($locator->box(...), $this->viewport(), $locator->frame(...), $options, $masks);
+        return $this->screenshotter->element($locator->box(...), $this->viewport(), $locator->frame(...), $options, $this->masks($options));
     }
 
     /**
@@ -592,6 +619,32 @@ final class Page
         return $this->mouse;
     }
 
+    /** A touch at the point with the modifiers that are down, as `touchscreen.tap()` of Playwright. */
+    public function tap(float $x, float $y): void
+    {
+        $modifiers = $this->keyboard->mask();
+        $this->sendAll([
+            ['Input.dispatchTouchEvent', ['type' => 'touchStart', 'touchPoints' => [['x' => $x, 'y' => $y]], 'modifiers' => $modifiers]],
+            ['Input.dispatchTouchEvent', ['type' => 'touchEnd', 'touchPoints' => [], 'modifiers' => $modifiers]],
+        ]);
+    }
+
+    /** The coverage of the scripts, as `page.coverage` of Playwright. */
+    public function jsCoverage(): JsCoverage
+    {
+        $tab = $this->tab();
+
+        return $tab->jsCoverage ??= new JsCoverage($tab);
+    }
+
+    /** The coverage of the styles, as `page.coverage` of Playwright. */
+    public function cssCoverage(): CssCoverage
+    {
+        $tab = $this->tab();
+
+        return $tab->cssCoverage ??= new CssCoverage($tab);
+    }
+
     /**
      * Waits for a block of text on STDIN, such as a key and Enter on a terminal, as `waitForKey()` of
      * pest-plugin-browser. Meanwhile the app server answers the page. STDIN at its end goes on at
@@ -652,14 +705,15 @@ final class Page
     public function goto(string $url, array $options = []): self
     {
         $params = ['url' => $url, 'waitUntil' => 'load', ...array_intersect_key($options, ['waitUntil' => true, 'referer' => true])];
-        $this->action('Frame', 'goto', $params, fn () => $this->frame->goto(UrlGlob::absolute($url, $this->baseUrl() ?? ''), $options));
+        $this->action('Frame', 'goto', $params, fn () => $this->frame->goto(UrlGlob::absolute($url, $this->baseUrl() ?? ''), $this->withReferer($options)));
 
         return $this;
     }
 
-    public function reload(): self
+    /** @param  string  $waitUntil  a load state of Playwright */
+    public function reload(string $waitUntil = 'load'): self
     {
-        $this->action('Page', 'reload', ['waitUntil' => 'load'], fn () => $this->tab()->frame->reload());
+        $this->action('Page', 'reload', ['waitUntil' => $waitUntil], fn () => $this->tab()->frame->reload($waitUntil));
 
         return $this;
     }
@@ -667,10 +721,12 @@ final class Page
     /**
      * Goes back in the history and waits as `goBack()` of Playwright; at the start of the history
      * it stays.
+     *
+     * @param  string  $waitUntil  a load state of Playwright
      */
-    public function back(): self
+    public function back(string $waitUntil = 'load'): self
     {
-        $this->action('Page', 'goBack', [], fn () => $this->tab()->frame->back());
+        $this->action('Page', 'goBack', [], fn () => $this->tab()->frame->back($waitUntil));
 
         return $this;
     }
@@ -678,10 +734,12 @@ final class Page
     /**
      * Goes forward in the history and waits as `goForward()` of Playwright; at the end of the
      * history it stays.
+     *
+     * @param  string  $waitUntil  a load state of Playwright
      */
-    public function forward(): self
+    public function forward(string $waitUntil = 'load'): self
     {
-        $this->action('Page', 'goForward', [], fn () => $this->tab()->frame->forward());
+        $this->action('Page', 'goForward', [], fn () => $this->tab()->frame->forward($waitUntil));
 
         return $this;
     }
@@ -935,6 +993,76 @@ final class Page
         }
     }
 
+    /**
+     * The headers of each request of the page, before those of the context with the same name, as
+     * `setExtraHTTPHeaders()` of Playwright on a page.
+     *
+     * @param  list<array{name: string, value: string}>  $headers
+     */
+    public function setExtraHttpHeaders(array $headers): void
+    {
+        $tab = $this->tab();
+        $before = $tab->headers;
+        // First, so a frame of another site that attaches during the calls gets the new headers.
+        $tab->headers = $headers;
+
+        try {
+            $this->context->updateHeaders($tab);
+        } catch (Throwable $throwable) {
+            $tab->headers = $before;
+            $this->context->restoreHeaders($tab);
+
+            throw $throwable;
+        }
+    }
+
+    /** @return list<array{name: string, value: string}> the headers of `setExtraHttpHeaders()` */
+    public function extraHttpHeaders(): array
+    {
+        return $this->tab()->headers;
+    }
+
+    /**
+     * Runs the script in each new document of the page and of its frames from here on, as
+     * `addInitScript()` of Playwright on a page.
+     */
+    public function addInitScript(string $source): PageScript
+    {
+        $tab = $this->tab();
+        $script = new PageScript($tab, $source);
+        // First, so a frame of another site that attaches during the calls gets it with its setup.
+        $tab->initScripts[$script->guid()] = $script;
+
+        try {
+            $script->keep($tab->page->getSession(), $tab->send(...$script->call()));
+        } catch (Throwable $throwable) {
+            $script->dispose();
+
+            throw $throwable;
+        }
+
+        $sessions = array_values(array_filter($tab->frames->sessions(), static fn (Session $session): bool => ! $script->isIn($session)));
+        $timeout = Defaults::callTimeout();
+        $calls = array_map(static fn (Session $session): array => [$session, ...$script->call(), null, null], $sessions);
+
+        foreach (Call::settleAll($calls, hrtime(true) + $timeout * 1_000_000, $timeout) as $index => $answer) {
+            $script->keep($sessions[$index], is_array($answer) ? $answer : null);
+        }
+
+        return $script;
+    }
+
+    public function initScript(string $guid): ?PageScript
+    {
+        return $this->initScripts[$guid] ?? null;
+    }
+
+    /** For `PageScript::dispose()`: a frame that attaches later does not get the script. */
+    public function dropInitScript(string $guid): void
+    {
+        unset($this->initScripts[$guid]);
+    }
+
     /** @return array<string, string> the media that `emulateMedia()` set */
     public function media(): array
     {
@@ -969,10 +1097,11 @@ final class Page
      * of a click.
      *
      * @param  non-empty-list<array{string, array<string, mixed>}>  $calls  method and params of each call
+     * @return non-empty-list<array<array-key, mixed>> the `result` of each answer
      */
-    public function sendAll(array $calls): void
+    public function sendAll(array $calls): array
     {
-        $this->tab()->frame->sendAll($calls);
+        return $this->tab()->frame->sendAll($calls);
     }
 
     /**
@@ -1078,16 +1207,25 @@ final class Page
     }
 
     /**
-     * Sends the call to the tab without a wait for its answer.
+     * Sends the call to the tab without a wait for its answer. A tab or a browser that has gone takes
+     * none.
      *
      * @param  array<string, mixed>  $params
      */
     public function notify(string $method, array $params): void
     {
-        $session = $this->tab()->page->getSession();
-        $connection = $session->getConnection();
-        assert($connection instanceof CdpConnection);
-        $connection->sendWithoutAnswer($session, new Message($method, $params));
+        $this->post(static fn (CdpConnection $connection, Session $session) => $connection->sendWithoutAnswer($session, new Message($method, $params)));
+    }
+
+    /**
+     * Sends the call to the tab from inside a listener, and gives its answer to the callback.
+     *
+     * @param  array<string, mixed>  $params
+     * @param  Closure(array<array-key, mixed>|null): void  $callback  gets null for an error, but no call from a tab or a browser that has gone
+     */
+    public function ask(string $method, array $params, Closure $callback): void
+    {
+        $this->post(static fn (CdpConnection $connection, Session $session): int => $connection->sendWithCallback($session, new Message($method, $params), $callback));
     }
 
     /**
@@ -1111,34 +1249,36 @@ final class Page
         }, $deadline);
     }
 
-    /** The loop of `matchScreenshot()`. */
+    /**
+     * Waits for two frames of the page and the milliseconds, as `rafrafTimeout()` of Playwright: both
+     * at once, and no wait for 0.
+     *
+     * @param  int  $deadline  of `hrtime(true)`, which ends the wait
+     */
+    public function waitForFrames(int $milliseconds, int $deadline): void
+    {
+        if ($milliseconds > 0) {
+            $end = min(hrtime(true) + $milliseconds * 1_000_000, $deadline);
+            $this->tab()->frame->evaluateRaw(self::RAFRAF, isolated: true);
+            $this->wait(max(0, $end - hrtime(true)) / 1e9);
+        }
+    }
+
+    /** The comparison of `matchScreenshot()`, with the diff view of a failure. */
     private function compareScreenshot(bool $fullPage, string $expected, string $name, bool $openDiff, int $timeout): void
     {
-        $comparator = new ImageComparator;
-        $deadline = hrtime(true) + $timeout * 1_000_000;
-        $intervals = [0, 100, 250, 500];
-        $actual = null;
+        $capture = function (int $milliseconds, int $deadline) use ($fullPage): string {
+            $this->waitForFrames($milliseconds, $deadline);
+
+            return (string) base64_decode($this->picture($fullPage), true);
+        };
 
         try {
-            do {
-                $previous = $actual;
-                $actual = $this->rafrafPicture($fullPage, array_shift($intervals) ?? 1_000, $deadline);
-                $failure = $comparator->compare($actual, $previous ?? $expected);
-
-                if ($failure !== null && hrtime(true) >= $deadline) {
-                    throw $previous === null
-                        ? TimeoutException::waiting('A match with the snapshot', $this->url(), $timeout)
-                        : $this->mismatch('Failed to take two consecutive stable screenshots.', $previous, $actual, $failure, $name, $openDiff);
-                }
-            } while ($failure !== null);
-
-            $failure = $previous === null ? null : $comparator->compare($actual, $expected);
+            new ScreenshotExpectation($capture, new ImageComparator, $expected)->settle($timeout, $this->url());
         } catch (UnexpectedValueException $unexpectedValueException) {
             throw new ExpectationFailedException($unexpectedValueException->getMessage(), null, $unexpectedValueException);
-        }
-
-        if ($failure !== null) {
-            throw $this->mismatch($failure['message'], $expected, $actual, $failure, $name, $openDiff);
+        } catch (ScreenshotMismatchException $screenshotMismatchException) {
+            throw $this->mismatch($screenshotMismatchException, $name, $openDiff);
         }
     }
 
@@ -1177,16 +1317,16 @@ final class Page
      * The failure of a comparison, once its diff view is written and, with `$openDiff`, opened:
      * the two pictures that were compared and their diff. A view that cannot be written leaves
      * the failure of the comparison, with the reason.
-     *
-     * @param  array{width: int, height: int, diff: string}  $failure
      */
-    private function mismatch(string $message, string $expected, string $actual, array $failure, string $name, bool $openDiff): ExpectationFailedException
+    private function mismatch(ScreenshotMismatchException $mismatch, string $name, bool $openDiff): ExpectationFailedException
     {
-        $diff = Png::write(['width' => $failure['width'], 'height' => $failure['height'], 'data' => $failure['diff']]);
+        $message = $mismatch->getMessage();
+        assert($mismatch->difference !== null);
+        $diff = Png::write(['width' => $mismatch->difference['width'], 'height' => $mismatch->difference['height'], 'data' => $mismatch->difference['diff']]);
         $named = sprintf('[Tests/Browser/Screenshots/ImageDiffView/%s.html]', $name);
 
         try {
-            $view = ImageDiffView::save($name, ImageDiffView::generate(base64_encode($expected), base64_encode($actual), base64_encode($diff), Screenshot::name()));
+            $view = ImageDiffView::save($name, ImageDiffView::generate(base64_encode($mismatch->expected), base64_encode($mismatch->actual), base64_encode($diff), Screenshot::name()));
         } catch (BrowserException $browserException) {
             // The message carries the reason; a cause would show it twice.
             return new ExpectationFailedException(sprintf('%s The diff view %s could not be written: %s', $message, $named, $browserException->getMessage()));
@@ -1205,22 +1345,52 @@ final class Page
         return Script::value($this->frame->evaluateRaw(Script::evaluation($pageFunction, JavaScriptSerializer::literal($arg), sprintf(Script::SERIALIZE, 'value'))), $this->frame->url());
     }
 
-    /**
-     * A picture of the page after two frames and the milliseconds, as `rafrafTimeout()` of
-     * Playwright: both at once, and no wait for 0.
-     *
-     * @param  int  $deadline  of `hrtime(true)`, which ends the wait
-     * @return string the PNG
-     */
-    private function rafrafPicture(bool $fullPage, int $milliseconds, int $deadline): string
+    /** @param  Closure(CdpConnection, Session): mixed  $send */
+    private function post(Closure $send): void
     {
-        if ($milliseconds > 0) {
-            $end = min(hrtime(true) + $milliseconds * 1_000_000, $deadline);
-            $this->tab()->frame->evaluateRaw(self::RAFRAF, isolated: true);
-            $this->wait(max(0, $end - hrtime(true)) / 1e9);
+        try {
+            $session = $this->tab()->page->getSession();
+            $connection = $session->getConnection();
+            assert($connection instanceof CdpConnection);
+            $send($connection, $session);
+        } catch (CommunicationException|TargetDestroyed) {
+            // The listener of an event reads the last ones of a browser that has ended.
+        }
+    }
+
+    /**
+     * The locators of the masks: each names a frame of the page, whose elements of the selector are
+     * covered.
+     *
+     * @return list<Locator>
+     */
+    private function masks(ScreenshotOptions $options): array
+    {
+        return array_map(function (int $index, array $mask): Locator {
+            $guid = $mask['frame'];
+            $frame = str_starts_with($guid, 'frame@') ? $this->frames->frame(substr($guid, strlen('frame@'))) : null;
+
+            return $frame instanceof Frame
+                ? new Locator($this->inFrame($frame), $mask['selector'], false)
+                : throw new BrowserException(sprintf('mask[%d].frame: no object with guid %s', $index, $guid));
+        }, array_keys($options->masks), $options->masks);
+    }
+
+    /**
+     * As `gotoImpl()` of Playwright: the header `referer` of the page is that of the navigation.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    private function withReferer(array $options): array
+    {
+        $referer = array_find($this->tab()->headers, static fn (array $header): bool => strtolower($header['name']) === 'referer')['value'] ?? null;
+
+        if ($referer !== null && ($options['referer'] ?? $referer) !== $referer) {
+            throw new BrowserException('"referer" is already specified as extra HTTP header');
         }
 
-        return (string) base64_decode($this->picture($fullPage), true);
+        return $referer === null ? $options : [...$options, 'referer' => $referer];
     }
 
     /** Loads axe-core into the frame unless it has `window.axe`. */

@@ -134,7 +134,7 @@ final class FrameManager
     private array $parentSessions = [];
 
     /**
-     * @param  Closure(Session): list<array{string, array<string, mixed>}>  $setup  sets up the session of a frame of another site, and gives the calls of its network and emulation
+     * @param  Closure(Session): list<array{0: string, 1: array<string, mixed>, 2?: Closure(array<array-key, mixed>|null): void}>  $setup  sets up the session of a frame of another site, and gives the calls of its network and emulation, each with what takes its answer, if any
      * @param  Closure(Session): list<array{string, array<string, mixed>}>  $workerSetup  the same for a dedicated worker
      */
     public function __construct(private readonly CdpPage $page, private readonly Closure $setup, private readonly Closure $workerSetup)
@@ -548,8 +548,9 @@ final class FrameManager
             ['Runtime.runIfWaitingForDebugger', []],
         ];
 
-        foreach ($calls as [$method, $arguments]) {
-            $connection->sendWithoutAnswer($session, new Message($method, $arguments));
+        foreach ($calls as $call) {
+            $message = new Message($call[0], $call[1]);
+            isset($call[2]) ? $connection->sendWithCallback($session, $message, $call[2]) : $connection->sendWithoutAnswer($session, $message);
         }
     }
 

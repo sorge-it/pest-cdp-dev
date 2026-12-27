@@ -68,13 +68,18 @@ final class Tracing
         'Frame.tap' => true, 'Frame.type' => true, 'Frame.uncheck' => true, 'Page.keyboardDown' => false, 'Page.keyboardUp' => false,
         'Page.keyboardInsertText' => false, 'Page.keyboardType' => false, 'Page.keyboardPress' => false,
         'Page.mouseMove' => false, 'Page.mouseDown' => false, 'Page.mouseUp' => false, 'Page.mouseClick' => false,
+        'Page.mouseWheel' => false, 'Page.touchscreenTap' => false,
     ];
 
     /** The methods without the flag `snapshot` in `protocolMetainfo.ts`. */
     private const array WITHOUT_SNAPSHOT = [
         'ElementHandle.contentFrame', 'ElementHandle.getProperty', 'ElementHandle.getPropertyList', 'ElementHandle.jsonValue', 'ElementHandle.ownerFrame',
         'Frame.ariaSnapshot', 'Frame.ariaSnapshotJSON', 'Frame.frameElement', 'Frame.title', 'Frame.webmcpCallTool', 'Frame.webmcpTools',
-        'JSHandle.getProperty', 'JSHandle.getPropertyList', 'JSHandle.jsonValue', 'Page.close', 'Page.consoleMessages', 'Page.pageErrors', 'Tracing.tracingGroup',
+        'JSHandle.getProperty', 'JSHandle.getPropertyList', 'JSHandle.jsonValue', 'Page.addInitScript', 'Page.bringToFront',
+        'Page.clearConsoleMessages', 'Page.clearPageErrors', 'Page.close', 'Page.consoleMessages', 'Page.hideHighlight', 'Page.pageErrors', 'Page.pdf',
+        'Page.requestGC', 'Page.runBeforeUnload', 'Page.setExtraHTTPHeaders', 'Page.startCSSCoverage', 'Page.startJSCoverage', 'Page.stopCSSCoverage',
+        'Page.stopJSCoverage', 'Page.webStorageClear', 'Page.webStorageGetItem', 'Page.webStorageItems', 'Page.webStorageRemoveItem',
+        'Page.webStorageSetItem', 'Tracing.tracingGroup',
     ];
 
     /**

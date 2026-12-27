@@ -318,6 +318,18 @@ final class Context
         $this->notifyAll($this->sessions($page), [$this->media($page)]);
     }
 
+    /** Sends the headers of the context and of the page to it, as `updateExtraHTTPHeaders()` of Playwright. */
+    public function updateHeaders(Page $page): void
+    {
+        $this->emulateNetwork($page, $this->network->setPageHeaders($page->extraHttpHeaders()));
+    }
+
+    /** Sends the headers to the page after a failed call, without a wait, as Playwright. */
+    public function restoreHeaders(Page $page): void
+    {
+        $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $this->network->setPageHeaders($page->extraHttpHeaders()));
+    }
+
     /** Gives each document of each page, also the open ones, a binding of CDP that `Page` answers. */
     public function addBinding(string $name): void
     {
@@ -468,6 +480,20 @@ final class Context
 
             if ($handle instanceof Handle) {
                 return $handle;
+            }
+        }
+
+        return null;
+    }
+
+    /** The init script of the guid in an open page. */
+    public function pageScript(string $guid): ?PageScript
+    {
+        foreach ($this->openPages() as $page) {
+            $script = $page->initScript($guid);
+
+            if ($script instanceof PageScript) {
+                return $script;
             }
         }
 
@@ -643,7 +669,7 @@ final class Context
         $this->tracing->listenNetwork($session, $page);
 
         return [
-            ...$this->network->setup(),
+            ...$this->network->setup(headers: $page->extraHttpHeaders()),
             ...$this->emulation($page),
             ...$this->bindings(),
             ...$this->scripts(),
@@ -662,7 +688,7 @@ final class Context
         $this->network->listen($session);
         $this->tracing->listenNetwork($session, $page, $page->frames()->main()->id());
 
-        return [...(isset($this->options['userAgent']) || isset($this->options['locale']) ? [$this->userAgent()] : []), ...$this->network->setup()];
+        return [...(isset($this->options['userAgent']) || isset($this->options['locale']) ? [$this->userAgent()] : []), ...$this->network->setup(headers: $page->extraHttpHeaders())];
     }
 
     /**
@@ -994,9 +1020,7 @@ final class Context
     private function notifyAll(array $sessions, array $calls): void
     {
         foreach ($sessions as $session) {
-            foreach ($calls as [$method, $params]) {
-                Call::notify($session, $method, $params);
-            }
+            $this->notifySession($session, $calls);
         }
     }
 

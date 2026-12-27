@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Coverage</title>
+    <style>
+h1{color:red}h2{color:blue}
+.unused { color: green; }
+@media print { p { color: black; } }
+    </style>
+</head>
+<body>
+    <h1>One</h1>
+    <h2>Two</h2>
+    <p>Three</p>
+    <script>
+        function used() { return 1; }
+        function unused() { return 2; }
+        used();
+        debugger;
+        document.title = 'Covered';
+    </script>
+</body>
+</html>

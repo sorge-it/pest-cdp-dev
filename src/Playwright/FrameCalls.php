@@ -23,7 +23,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
  *
  * @internal
  */
-final readonly class FrameCalls extends Calls
+final readonly class FrameCalls extends ElementCalls
 {
     protected const array SLOW = [
         'blur', 'check', 'click', 'dblclick', 'dispatchEvent', 'dragAndDrop', 'drop', 'fill', 'focus', 'goto', 'hover', 'press', 'selectOption', 'setInputFiles',
@@ -325,7 +325,7 @@ final readonly class FrameCalls extends Calls
     private function setContent(): array
     {
         $html = $this->required('html');
-        $waitUntil = ContextOptions::goto(array_intersect_key($this->params, ['waitUntil' => true]))['waitUntil'] ?? 'load';
+        $waitUntil = $this->waitUntil();
 
         return $this->done(fn (): Page => $this->page->setContent($html, $waitUntil));
     }

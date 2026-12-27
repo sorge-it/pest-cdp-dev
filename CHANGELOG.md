@@ -6,7 +6,8 @@
 
 - `Playwright\Client::instance()->execute()` runs more of the methods that a test calls for what the
   API of pest-plugin-browser does not have, and gives their results:
-  - on a page: `mouseClick`, `emulateMedia`, `consoleMessages` and `pageErrors`
+  - on a page: the methods that the README names under Scope, such as `mouseClick`, `screenshot`,
+    `pdf`, `addInitScript` and `startJSCoverage`
   - on a context: `setOffline`, `grantPermissions`, `setGeolocation`, `credentialsInstall`,
     `credentialsGet` and `newCDPSession`
   - on the session of `newCDPSession`: `send` and `detach`

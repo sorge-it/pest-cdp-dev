@@ -1068,11 +1068,7 @@ final class Locator
     {
         $this->pointAt('The tap on', ['action' => 'tap', ...$tap->point()], function (float $x, float $y) use ($tap): void {
             $this->page->keyboard()->withModifiers($tap->modifiers, function () use ($x, $y): void {
-                $modifiers = $this->page->keyboard()->mask();
-                $this->page->sendAll([
-                    ['Input.dispatchTouchEvent', ['type' => 'touchStart', 'modifiers' => $modifiers, 'touchPoints' => [['x' => $x, 'y' => $y]]]],
-                    ['Input.dispatchTouchEvent', ['type' => 'touchEnd', 'modifiers' => $modifiers, 'touchPoints' => []]],
-                ]);
+                $this->page->tap($x, $y);
             });
         });
     }

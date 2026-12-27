@@ -91,6 +91,16 @@ final class PageLog
         return array_slice($this->errors, $all ? 0 : $this->oldErrors);
     }
 
+    public function clearMessages(): void
+    {
+        [$this->messages, $this->oldMessages] = [[], 0];
+    }
+
+    public function clearErrors(): void
+    {
+        [$this->errors, $this->oldErrors] = [[], 0];
+    }
+
     /**
      * The value of the key if it is a string.
      *

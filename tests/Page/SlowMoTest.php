@@ -102,6 +102,8 @@ it('waits the time of slowMo after each action that Playwright slows down, set b
             'Frame.dispatchEvent' => took(fn (): mixed => execute($raw->frameGuid(), 'dispatchEvent', ['selector' => '#plain', 'type' => 'click', 'eventInit' => ['value' => ['o' => [], 'id' => 1], ...HANDLES]])),
             'ElementHandle.click' => took(fn (): mixed => execute(elementIn($raw->frameGuid(), '#plain'), 'click')),
             'Frame.tap' => took(fn (): string => failure(static fn (): mixed => execute($raw->frameGuid(), 'tap', ['selector' => '#plain']))),
+            'Page.mouseWheel' => took(fn (): mixed => execute($raw, 'mouseWheel', ['deltaX' => 0, 'deltaY' => 1])),
+            'Page.touchscreenTap' => took(fn (): string => failure(static fn (): mixed => execute($raw, 'touchscreenTap', ['x' => 1, 'y' => 1]))),
             'keyboard down' => took(fn () => $raw->keyboard()->down('Shift')),
             'keyboard up' => took(fn () => $raw->keyboard()->up('Shift')),
             'goto' => took(fn (): Page => $raw->goto(site().'/second.html')),
@@ -160,7 +162,7 @@ it('waits the time of slowMo after each action that Playwright slows down, set b
         ->and($failed)->toBeGreaterThanOrEqual(300 + $slow)
         ->and($slowFailure)->toBe($plainFailure)
         ->and($plainFailure)->toContain('#nothing')
-        ->and($each)->toHaveCount(22)
+        ->and($each)->toHaveCount(24)
         ->and(array_filter($each, static fn (float $ms): bool => $ms < $short))->toBe([])
         ->and($closed)->toBe(['nothing', false])
         ->and(array_slice($ended, 0, 2))->toBe(['RuntimeException: The action failed.', 'nothing'])

@@ -226,6 +226,17 @@ final class ContextOptions
         };
     }
 
+    /** @return array{name: string, value: string} */
+    public static function nameValue(mixed $value, string $path): array
+    {
+        $pair = Validator::object($value, $path);
+
+        return [
+            'name' => Validator::required($pair, 'name', $path, 'string', Validator::string(...)),
+            'value' => Validator::required($pair, 'value', $path, 'string', Validator::string(...)),
+        ];
+    }
+
     /**
      * The scheme of `BrowserNewContextParams`, in its order.
      *
@@ -343,17 +354,6 @@ final class ContextOptions
             'name' => Validator::required($engine, 'name', $path, 'string', Validator::string(...)),
             'source' => Validator::required($engine, 'source', $path, 'string', Validator::string(...)),
             'contentScript' => Validator::optional($engine, 'contentScript', $path, Validator::boolean(...)) ?? false,
-        ];
-    }
-
-    /** @return array{name: string, value: string} */
-    private static function nameValue(mixed $value, string $path): array
-    {
-        $pair = Validator::object($value, $path);
-
-        return [
-            'name' => Validator::required($pair, 'name', $path, 'string', Validator::string(...)),
-            'value' => Validator::required($pair, 'value', $path, 'string', Validator::string(...)),
         ];
     }
 

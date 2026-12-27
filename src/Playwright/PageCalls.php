@@ -278,9 +278,9 @@ final readonly class PageCalls extends Calls
     /** @return array<string, mixed> */
     private function pdf(): array
     {
-        $options = Pdf::options($this->params);
+        $params = Pdf::params($this->params);
 
-        return ['pdf' => $this->run(fn (): string => Call::string($this->page->send('Page.printToPDF', $options), 'data'))];
+        return ['pdf' => $this->run(fn (): string => Call::string($this->page->send('Page.printToPDF', Pdf::options($params)), 'data'))];
     }
 
     /** @return array<string, mixed> */
@@ -318,7 +318,7 @@ final readonly class PageCalls extends Calls
     {
         $options = $this->screenshotOptions(true);
 
-        return ['binary' => $this->run(fn (): string => $this->page->capture($options))];
+        return ['binary' => $this->run(fn (): string => $this->page->capture($options->validated()))];
     }
 
     /** @return array<string, mixed> */
@@ -331,6 +331,9 @@ final readonly class PageCalls extends Calls
         $maxDiffPixels = Validator::optional($this->params, 'maxDiffPixels', '', Validator::integer(...));
         $maxDiffPixelRatio = Validator::optional($this->params, 'maxDiffPixelRatio', '', Validator::float(...));
         $threshold = Validator::optional($this->params, 'threshold', '', Validator::float(...)) ?? 0.2;
+        // Again with the options of a picture below: the scheme has them before `type`.
+        Validator::optional($this->params, 'fullPage', '', Validator::boolean(...));
+        Validator::optional($this->params, 'clip', '', Validator::rect(...));
         $type = Validator::optional($this->params, 'type', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['png', 'webp'])) ?? 'png';
 
         // Before the options of a picture, whose `type` has no `webp`.
@@ -340,8 +343,7 @@ final readonly class PageCalls extends Calls
             }
         }
 
-        $options = $this->screenshotOptions(true);
-
+        $options = $this->screenshotOptions(true, ['type', 'quality']);
         $capture = function (int $milliseconds, int $deadline) use ($locator, $options): string {
             $this->page->waitForFrames($milliseconds, $deadline);
 
@@ -349,8 +351,9 @@ final readonly class PageCalls extends Calls
         };
         $expectation = new ScreenshotExpectation($capture, new ImageComparator($threshold, $maxDiffPixels, $maxDiffPixelRatio), $expected === null ? null : (string) base64_decode($expected, true), $isNot);
 
-        return $this->run(function () use ($expectation): array {
+        return $this->run(function () use ($expectation, $options): array {
             try {
+                $options->validated();
                 $actual = $expectation->settle(Defaults::callTimeout(), $this->page->url());
             } catch (BrowserException|GoneException|LimitException|ScreenshotMismatchException|TimeoutException|UnexpectedValueException $exception) {
                 throw new BrowserException('Expect failed: '.$exception->getMessage(), previous: $exception);
@@ -370,12 +373,19 @@ final readonly class PageCalls extends Calls
         return new Locator($this->page->inFrame($frame), Validator::required($locator, 'selector', $path, 'string', Validator::string(...)));
     }
 
-    /** What the page has logged until now. */
+    /** What the page and each of its frames have logged until now. */
     private function log(): PageLog
     {
         $this->page->readReports();
+        $this->readFrames();
 
         return $this->page->pageLog();
+    }
+
+    /** Reads the events of each frame up to the answer of a call to it. */
+    private function readFrames(): void
+    {
+        Frame::callEach($this->page->frames()->all(), '() => 0', [], false);
     }
 
     /** Whether the parameter `filter` asks also for what came before the current document. */
@@ -399,11 +409,8 @@ final readonly class PageCalls extends Calls
 
         return ['messages' => $this->run(function () use ($all): array {
             $log = $this->log();
-
-            // Each frame answers after its messages, and once more after the text of an element in them.
-            for ($round = 0; $round < 2; $round++) {
-                Frame::callEach($this->page->frames()->all(), '() => 0', [], false);
-            }
+            // The text of an element comes after the first answer of its frame, which had the message.
+            $this->readFrames();
 
             return array_map($this->message(...), $log->messages($all));
         })];

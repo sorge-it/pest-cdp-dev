@@ -12,6 +12,9 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
 use HeadlessChromium\Communication\Session;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 
 /**
  * A script that runs in each new document of one page, as `InitScript` of Playwright, until
@@ -26,11 +29,13 @@ final class PageScript
     private readonly string $guid;
 
     /**
-     * The id of the script in each session of the page that has it; null until its answer.
+     * Each session of the page that has the script, with the id there; null until its answer.
      *
-     * @var array<string, string|null>
+     * @var array<string, array{Session, string|null}>
      */
-    private array $identifiers = [];
+    private array $sessions = [];
+
+    private bool $disposed = false;
 
     /** @param  Page  $page  the tab */
     public function __construct(private readonly Page $page, private readonly string $source)
@@ -76,23 +81,40 @@ final class PageScript
     public function keep(Session $session, ?array $answer): void
     {
         $identifier = $answer['identifier'] ?? null;
-        $this->identifiers[$session->getSessionId()] = is_string($identifier) ? $identifier : null;
+        $this->sessions[$session->getSessionId()] = [$session, is_string($identifier) ? $identifier : null];
+
+        // The answer of a frame that attached can come after `dispose()`.
+        if ($this->disposed) {
+            $this->remove($session, is_string($identifier) ? $identifier : null);
+        }
     }
 
     public function isIn(Session $session): bool
     {
-        return array_key_exists($session->getSessionId(), $this->identifiers);
+        return array_key_exists($session->getSessionId(), $this->sessions);
     }
 
-    /** The id of the script in the session, or null. */
-    public function identifier(Session $session): ?string
-    {
-        return $this->identifiers[$session->getSessionId()] ?? null;
-    }
-
-    /** The next document of the page does not get the script. */
+    /** The next document of the page does not get the script. It waits for no answer. */
     public function dispose(): void
     {
-        $this->page->removeInitScript($this);
+        $this->disposed = true;
+        $this->page->dropInitScript($this->guid);
+
+        foreach ($this->sessions as [$session, $identifier]) {
+            $this->remove($session, $identifier);
+        }
+    }
+
+    private function remove(Session $session, ?string $identifier): void
+    {
+        if ($identifier === null) {
+            return;
+        }
+
+        try {
+            Call::notify($session, 'Page.removeScriptToEvaluateOnNewDocument', ['identifier' => $identifier]);
+        } catch (BrowserException|GoneException) {
+            // A frame, a page or a browser that has gone runs no script.
+        }
     }
 }

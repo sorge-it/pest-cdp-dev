@@ -35,6 +35,7 @@ final class CssCoverage extends Coverage
     /** @param  bool  $resetOnNavigation  whether a navigation of the page drops what came before it */
     public function start(bool $resetOnNavigation = true): void
     {
+        $this->assertOff();
         $this->begin($resetOnNavigation);
     }
 

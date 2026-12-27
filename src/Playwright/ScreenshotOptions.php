@@ -46,6 +46,8 @@ final readonly class ScreenshotOptions
     ) {}
 
     /**
+     * The options that match the scheme; `validated()` checks their values.
+     *
      * @param  array<array-key, mixed>  $options
      * @param  bool  $ofPage  whether `fullPage` and `clip` are options too
      */
@@ -65,20 +67,6 @@ final readonly class ScreenshotOptions
         $maskColor = Validator::optional($options, 'maskColor', '', Validator::string(...));
         $style = Validator::optional($options, 'style', '', Validator::string(...));
 
-        if ($quality !== null && $type === 'png') {
-            throw new BrowserException('options.quality is unsupported for the png screenshots');
-        }
-
-        if ($quality !== null && ($quality < 0 || $quality > 100)) {
-            throw new BrowserException(sprintf('Expected options.quality to be between 0 and 100 (inclusive), got %d', $quality));
-        }
-
-        foreach (['width', 'height'] as $side) {
-            if ($clip !== null && $clip[$side] <= 0) {
-                throw new BrowserException(sprintf('Expected options.clip.%s to be greater than 0.', $side));
-            }
-        }
-
         return new self(
             type: $type,
             quality: $quality,
@@ -93,6 +81,26 @@ final readonly class ScreenshotOptions
             fullPage: $fullPage ?? false,
             clip: $clip,
         );
+    }
+
+    /** As `validateScreenshotOptions()` of Playwright. */
+    public function validated(): self
+    {
+        if ($this->quality !== null && $this->type === 'png') {
+            throw new BrowserException('options.quality is unsupported for the png screenshots');
+        }
+
+        if ($this->quality !== null && ($this->quality < 0 || $this->quality > 100)) {
+            throw new BrowserException(sprintf('Expected options.quality to be between 0 and 100 (inclusive), got %d', $this->quality));
+        }
+
+        foreach (['width', 'height'] as $side) {
+            if ($this->clip !== null && $this->clip[$side] <= 0) {
+                throw new BrowserException(sprintf('Expected options.clip.%s to be greater than 0.', $side));
+            }
+        }
+
+        return $this;
     }
 
     /**

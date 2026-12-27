@@ -13,9 +13,11 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 
 /**
- * The options of `page.pdf()` of Playwright as those of `Page.printToPDF`.
+ * The options of `page.pdf()` of Playwright as those of `Page.printToPDF`. A text is empty for an option that is not there.
  *
  * @internal
+ *
+ * @phpstan-type PdfOptions array{scale: float, displayHeaderFooter: bool, headerTemplate: string, footerTemplate: string, printBackground: bool, landscape: bool, pageRanges: string, format: string, width: string, height: string, preferCSSPageSize: bool, margin: array<string, string>, tagged: bool, outline: bool}
  */
 final readonly class Pdf
 {
@@ -39,58 +41,65 @@ final readonly class Pdf
 
     /**
      * @param  array<string, mixed>  $params  of `Page.pdf`, checked in the order of the scheme
-     * @return array<string, mixed>
+     * @return PdfOptions
+     */
+    public static function params(array $params): array
+    {
+        $string = static fn (array $values, string $key, string $path = ''): string => Validator::optional($values, $key, $path, Validator::string(...)) ?? '';
+        $boolean = static fn (string $key): bool => Validator::optional($params, $key, '', Validator::boolean(...)) ?? false;
+
+        return [
+            'scale' => Validator::optional($params, 'scale', '', Validator::float(...)) ?? 1.0,
+            'displayHeaderFooter' => $boolean('displayHeaderFooter'),
+            'headerTemplate' => $string($params, 'headerTemplate'),
+            'footerTemplate' => $string($params, 'footerTemplate'),
+            'printBackground' => $boolean('printBackground'),
+            'landscape' => $boolean('landscape'),
+            'pageRanges' => $string($params, 'pageRanges'),
+            'format' => $string($params, 'format'),
+            'width' => $string($params, 'width'),
+            'height' => $string($params, 'height'),
+            'preferCSSPageSize' => $boolean('preferCSSPageSize'),
+            'margin' => Validator::optional($params, 'margin', '', static function (mixed $value, string $path) use ($string): array {
+                $margin = Validator::object($value, $path);
+
+                return array_map(static fn (string $side): string => $string($margin, $side, $path), ['Top' => 'top', 'Bottom' => 'bottom', 'Left' => 'left', 'Right' => 'right']);
+            }) ?? [],
+            'tagged' => $boolean('tagged'),
+            'outline' => $boolean('outline'),
+        ];
+    }
+
+    /**
+     * @param  PdfOptions  $params  of `params()`
+     * @return array<string, mixed> of `Page.printToPDF`
      */
     public static function options(array $params): array
     {
-        $string = static fn (array $values, string $key, string $path = ''): ?string => Validator::optional($values, $key, $path, Validator::string(...));
-        $boolean = static fn (string $key): bool => Validator::optional($params, $key, '', Validator::boolean(...)) ?? false;
-        $scale = Validator::optional($params, 'scale', '', Validator::float(...)) ?? 1.0;
-        $displayHeaderFooter = $boolean('displayHeaderFooter');
-        $headerTemplate = $string($params, 'headerTemplate') ?? '';
-        $footerTemplate = $string($params, 'footerTemplate') ?? '';
-        $printBackground = $boolean('printBackground');
-        $landscape = $boolean('landscape');
-        $pageRanges = $string($params, 'pageRanges') ?? '';
-        $format = $string($params, 'format') ?? '';
-        $width = $string($params, 'width');
-        $height = $string($params, 'height');
-        $preferCssPageSize = $boolean('preferCSSPageSize');
-        $margin = Validator::optional($params, 'margin', '', static fn (mixed $value, string $path): array => array_map(
-            static fn (string $side): ?string => $string(Validator::object($value, $path), $side, $path),
-            ['top' => 'top', 'bottom' => 'bottom', 'left' => 'left', 'right' => 'right'],
-        )) ?? [];
-        [$tagged, $outline] = [$boolean('tagged'), $boolean('outline')];
+        [$width, $height] = $params['format'] === ''
+            ? [self::inches($params['width']) ?: 8.5, self::inches($params['height']) ?: 11.0]
+            : self::FORMATS[strtolower($params['format'])] ?? throw new BrowserException('Unknown paper format: '.$params['format']);
+        $margins = [];
 
-        [$paperWidth, $paperHeight] = $format === ''
-            ? [self::inches($width) ?: 8.5, self::inches($height) ?: 11.0]
-            : self::FORMATS[strtolower($format)] ?? throw new BrowserException('Unknown paper format: '.$format);
+        foreach (['Top', 'Bottom', 'Left', 'Right'] as $side) {
+            $margins['margin'.$side] = self::inches($params['margin'][$side] ?? '');
+        }
 
         return [
-            'landscape' => $landscape,
-            'displayHeaderFooter' => $displayHeaderFooter,
-            'headerTemplate' => $headerTemplate,
-            'footerTemplate' => $footerTemplate,
-            'printBackground' => $printBackground,
-            'scale' => $scale,
-            'paperWidth' => $paperWidth,
-            'paperHeight' => $paperHeight,
-            'marginTop' => self::inches($margin['top'] ?? null),
-            'marginBottom' => self::inches($margin['bottom'] ?? null),
-            'marginLeft' => self::inches($margin['left'] ?? null),
-            'marginRight' => self::inches($margin['right'] ?? null),
-            'pageRanges' => $pageRanges,
-            'preferCSSPageSize' => $preferCssPageSize,
-            'generateTaggedPDF' => $tagged,
-            'generateDocumentOutline' => $outline,
+            ...array_diff_key($params, array_fill_keys(['format', 'width', 'height', 'margin', 'tagged', 'outline'], true)),
+            'paperWidth' => $width,
+            'paperHeight' => $height,
+            ...$margins,
+            'generateTaggedPDF' => $params['tagged'],
+            'generateDocumentOutline' => $params['outline'],
         ];
     }
 
     /** As `convertPrintParameterToInches()`: a number without a unit is one of pixels, and none is 0. */
-    private static function inches(?string $text): float
+    private static function inches(string $text): float
     {
-        $unit = strtolower(substr($text ?? '', -2));
-        $value = trim(isset(self::UNITS[$unit]) ? substr((string) $text, 0, -2) : (string) $text);
+        $unit = strtolower(substr($text, -2));
+        $value = trim(isset(self::UNITS[$unit]) ? substr($text, 0, -2) : $text);
 
         if ($value !== '' && ! is_numeric($value)) {
             throw new BrowserException('Failed to parse parameter value: '.$text);

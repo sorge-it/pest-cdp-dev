@@ -1020,9 +1020,7 @@ final class Context
     private function notifyAll(array $sessions, array $calls): void
     {
         foreach ($sessions as $session) {
-            foreach ($calls as [$method, $params]) {
-                Call::notify($session, $method, $params);
-            }
+            $this->notifySession($session, $calls);
         }
     }
 

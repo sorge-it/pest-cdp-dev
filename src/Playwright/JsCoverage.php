@@ -38,8 +38,10 @@ final class JsCoverage extends Coverage
      */
     public function start(bool $resetOnNavigation = true, bool $reportAnonymousScripts = false): void
     {
-        $this->begin($resetOnNavigation);
+        $this->assertOff();
+        // The start gives the scripts that the page has already.
         $this->isAnonymousToo = $reportAnonymousScripts;
+        $this->begin($resetOnNavigation);
     }
 
     protected function name(): string

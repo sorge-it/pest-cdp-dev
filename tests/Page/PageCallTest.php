@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\ExpectationFailedException;
+use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Pdf;
 
 /**
@@ -21,6 +23,43 @@ function refused(string $method, Closure $call): string
     } finally {
         $restore();
     }
+}
+
+/**
+ * Runs the method, whose answer is empty.
+ *
+ * @param  array<string, mixed>  $params
+ */
+function ran(Page|string $target, string $method, array $params = []): void
+{
+    expect(execute($target, $method, $params))->toBe([], $method);
+}
+
+/**
+ * The calls of the methods of CDP that go out during the call, each with its parameters.
+ *
+ * @param  list<string>  $methods
+ * @return list<mixed>
+ */
+function sentDuring(array $methods, Closure $call): array
+{
+    /** @var ArrayObject<int, mixed> $sent */
+    $sent = new ArrayObject;
+    $restore = interceptSocket(workerChrome()->connection(), static function (string $data) use ($sent, $methods): void {
+        $message = json_decode($data, true);
+
+        if (in_array(data_get($message, 'method'), $methods, true)) {
+            $sent[] = [data_get($message, 'method'), data_get($message, 'params')];
+        }
+    }, static fn (array $received): array => $received);
+
+    try {
+        $call();
+    } finally {
+        $restore();
+    }
+
+    return array_values($sent->getArrayCopy());
 }
 
 /**
@@ -41,13 +80,13 @@ it('types, presses and inserts with the keyboard of a page', function (): void {
     $visit = opened(site().'/keyboard.html');
     $page = $visit->page();
     $page->evaluate("document.querySelector('#second').focus()");
-    execute($page, 'keyboardDown', ['key' => 'Shift']);
-    execute($page, 'keyboardPress', ['key' => 'a']);
-    execute($page, 'keyboardUp', ['key' => 'Shift']);
+    ran($page, 'keyboardDown', ['key' => 'Shift']);
+    ran($page, 'keyboardPress', ['key' => 'KeyA']);
+    ran($page, 'keyboardUp', ['key' => 'Shift']);
     $events = keyEvents($visit);
-    execute($page, 'keyboardType', ['text' => 'bc', 'delay' => 1]);
-    execute($page, 'keyboardInsertText', ['text' => ' é']);
-    execute($page, 'keyboardPress', ['key' => 'Backspace', 'delay' => 1]);
+    ran($page, 'keyboardType', ['text' => 'bc', 'delay' => 1]);
+    ran($page, 'keyboardInsertText', ['text' => ' é']);
+    ran($page, 'keyboardPress', ['key' => 'Backspace', 'delay' => 1]);
 
     expect($events)->toBe(['keydown Shift at 1 with Shift', 'keydown A with Shift', 'keyup A with Shift', 'keyup Shift at 1'])
         ->and($page->evaluate("document.querySelector('#second').value"))->toBe('Abc ')
@@ -59,9 +98,9 @@ it('turns the wheel, and touches a point only with touch in the options', functi
     $touch = opened(site().'/index.html', ['hasTouch' => true])->page();
     $plain = opened(site().'/index.html')->page();
     $touch->evaluate("(() => { document.body.style.height = '5000px'; document.addEventListener('touchstart', (event) => { window.touched = [event.touches[0].clientX, event.touches[0].clientY]; }); })()");
-    execute($touch, 'touchscreenTap', ['x' => 30, 'y' => 40]);
+    ran($touch, 'touchscreenTap', ['x' => 30, 'y' => 40]);
     execute($touch, 'mouseMove', ['x' => 50, 'y' => 50]);
-    execute($touch, 'mouseWheel', ['deltaX' => 0, 'deltaY' => 200]);
+    ran($touch, 'mouseWheel', ['deltaX' => 0, 'deltaY' => 200]);
     execute(mainFrame($touch), 'waitForFunction', ['expression' => '() => window.scrollY === 200', 'arg' => NO_ARGUMENT]);
 
     expect($touch->evaluate('window.touched'))->toBe([30, 40])
@@ -75,7 +114,7 @@ it('reloads a page and goes through its history until the load state', function 
     $urls = [];
 
     foreach ([['goBack', ['waitUntil' => 'commit']], ['goForward', ['waitUntil' => 'domcontentloaded']], ['goForward', []], ['goBack', []]] as [$method, $params]) {
-        execute($page, $method, $params);
+        ran($page, $method, $params);
         $urls[] = basename($page->url());
     }
 
@@ -83,7 +122,7 @@ it('reloads a page and goes through its history until the load state', function 
 
     foreach (['commit', 'networkidle', 'load'] as $state) {
         $page->evaluate('window.mark = 1');
-        execute($page, 'reload', ['waitUntil' => $state]);
+        ran($page, 'reload', ['waitUntil' => $state]);
         $marks[] = $page->evaluate('window.mark === undefined');
     }
 
@@ -92,10 +131,10 @@ it('reloads a page and goes through its history until the load state', function 
 });
 
 it('sends the headers of a page after those of its context, also from a frame of another site', function (): void {
-    $visit = opened(site().'/frames.html', ['extraHTTPHeaders' => ['X-Context' => 'context', 'X-Both' => 'context']]);
-    $page = $visit->page();
+    Chromium::addArguments('--site-per-process');
+    $page = opened(site().'/frames.html', ['extraHTTPHeaders' => [['name' => 'X-Context', 'value' => 'context'], ['name' => 'X-Both', 'value' => 'context']]])->page();
     $read = "fetch('/headers.php').then((response) => response.json()).then((headers) => [headers['x-context'], headers['x-both'], headers['x-page']])";
-    execute($page, 'setExtraHTTPHeaders', ['headers' => [['name' => 'x-both', 'value' => 'page'], ['name' => 'X-Page', 'value' => 'page']]]);
+    ran($page, 'setExtraHTTPHeaders', ['headers' => [['name' => 'x-both', 'value' => 'page'], ['name' => 'X-Page', 'value' => 'page']]]);
     $own = $page->evaluate($read);
     $framed = pageInFrame($page, frameGuid($page, true))->evaluate($read);
     // The headers of the page stay when the context is offline and online again.
@@ -117,7 +156,7 @@ it('sends the headers of a page after those of its context, also from a frame of
 it('sends the header referer of a page with its navigation, and no other one', function (): void {
     $page = opened(site().'/index.html')->page();
     $from = site().'/from.html';
-    execute($page, 'setExtraHTTPHeaders', ['headers' => [['name' => 'Referer', 'value' => $from]]]);
+    ran($page, 'setExtraHTTPHeaders', ['headers' => [['name' => 'Referer', 'value' => $from]]]);
     $page->goto(site().'/headers.php');
 
     expect(json_decode((string) $page->locator('body')->textContent(), true))->toMatchArray(['referer' => $from])
@@ -139,7 +178,7 @@ it('runs a script in each new document of a page and of its frames until the scr
     $counts[] = $runs();
     $page->reload();
     $counts[] = $runs();
-    execute($script, 'dispose');
+    ran($script, 'dispose');
     $page->reload();
     $counts[] = $runs();
 
@@ -150,6 +189,29 @@ it('runs a script in each new document of a page and of its frames until the scr
     $script = guidIn(execute($page, 'addInitScript', ['source' => '1']), 'disposable');
 
     expect(static fn (): mixed => execute($script, 'click'))->toThrow(NotImplementedException::class, '`Disposable.click`');
+});
+
+it('takes a script from a frame whose answer comes after the end of the script, and from none that is gone', function (): void {
+    $page = framesPage()->page();
+    [$session] = $page->frames()->sessions();
+    $script = $page->addInitScript('1');
+    $script->dispose();
+
+    $sent = sentDuring(['Page.removeScriptToEvaluateOnNewDocument'], static function () use ($script, $session): void {
+        $script->keep($session, null);
+        $script->keep($session, ['identifier' => '99']);
+    });
+    $gone = $page->addInitScript('1');
+    $answers = [];
+    $page->close();
+    $gone->dispose();
+    $page->notify('Page.enable', []);
+    $page->ask('Page.enable', [], static function (?array $answer) use (&$answers): void {
+        $answers[] = $answer;
+    });
+
+    expect($sent)->toBe([['Page.removeScriptToEvaluateOnNewDocument', ['identifier' => '99']]])
+        ->and($answers)->toBe([]);
 });
 
 it('takes a picture of a page with its options', function (): void {
@@ -180,7 +242,7 @@ it('takes a picture of a page with its options', function (): void {
 
 it('expects a picture of a page or of an element, or another one', function (): void {
     $page = smallPage('plain')->page();
-    $expect = static fn (array $params, bool $isNot = false): mixed => execute($page, 'expectScreenshot', ['isNot' => $isNot, ...$params]);
+    $expect = static fn (array $params, bool $isNot = false): mixed => execute($page, 'expectScreenshot', ['isNot' => $isNot, 'scale' => 'css', ...$params]);
     $whole = data_get($expect([]), 'actual');
     $box = data_get($expect(['locator' => ['frame' => ['guid' => mainFrame($page)], 'selector' => '#box']]), 'actual');
     assert(is_string($whole) && is_string($box));
@@ -196,6 +258,7 @@ it('expects a picture of a page or of an element, or another one', function (): 
         ->and($expect(['expected' => $whole, 'maxDiffPixels' => 20_000]))->toBe([])
         ->and(failure(static fn (): mixed => $expect(['expected' => $whole])))->toContain('Expect failed: 20000 pixels (ratio 0.17 of all image pixels) are different.')
         ->and(failure(static fn (): mixed => $expect(['expected' => base64_encode('text')])))->toContain('Expect failed: ')
+        ->and(failure(static fn (): mixed => $expect(['clip' => ['x' => 0, 'y' => 0, 'width' => 0, 'height' => 1]])))->toContain('Expect failed: Expected options.clip.width to be greater than 0.')
         ->and(failure(static fn (): mixed => $expect([], true)))->toContain('Expect failed: "not" matcher requires expected result')
         ->and(static fn (): mixed => $expect(['type' => 'webp']))->toThrow(NotImplementedException::class, '`type: webp` of `expectScreenshot`')
         ->and(static fn (): mixed => $expect(['comparator' => 'ssim-cie94']))->toThrow(NotImplementedException::class, '`comparator: ssim-cie94` of `expectScreenshot`');
@@ -223,7 +286,7 @@ it('prints a page as a PDF of the size', function (): void {
 
 it('reads the options of a PDF as Playwright does', function (array $params, array $expected): void {
     /** @var array<string, mixed> $params */
-    expect(Pdf::options($params))->toMatchArray($expected);
+    expect(Pdf::options(Pdf::params($params)))->toMatchArray($expected);
 })->with([
     'none' => [[], ['landscape' => false, 'scale' => 1.0, 'paperWidth' => 8.5, 'paperHeight' => 11.0, 'marginTop' => 0.0, 'pageRanges' => '', 'generateTaggedPDF' => false]],
     'a size of zero' => [['width' => '0'], ['paperWidth' => 8.5]],
@@ -236,29 +299,30 @@ it('reads the options of a PDF as Playwright does', function (array $params, arr
 ]);
 
 it('refuses a size of a PDF that is no number', function (): void {
-    expect(static fn (): array => Pdf::options(['width' => 'widecm']))->toThrow(BrowserException::class, 'Failed to parse parameter value: widecm');
+    expect(static fn (): array => Pdf::options(Pdf::params(['width' => 'widecm'])))->toThrow(BrowserException::class, 'Failed to parse parameter value: widecm');
 });
 
 it('reads and writes the storage of a page', function (string $kind): void {
     $page = opened(site().'/index.html')->page();
     $storage = static fn (string $method, array $params = []): mixed => execute($page, 'webStorage'.$method, ['kind' => $kind, ...$params]);
-    $storage('SetItem', ['name' => 'a', 'value' => '1']);
+    $answers = [$storage('SetItem', ['name' => 'a', 'value' => '1'])];
     $storage('SetItem', ['name' => 'b', 'value' => '2']);
     $items = $storage('Items');
     $a = [$storage('GetItem', ['name' => 'a']), $page->evaluate(sprintf("%sStorage.getItem('a')", $kind))];
-    $storage('RemoveItem', ['name' => 'a']);
+    $answers[] = $storage('RemoveItem', ['name' => 'a']);
     $a[] = $storage('GetItem', ['name' => 'a']);
-    $storage('Clear');
+    $answers[] = $storage('Clear');
 
     expect($items)->toEqualCanonicalizing(['items' => [['name' => 'a', 'value' => '1'], ['name' => 'b', 'value' => '2']]])
         ->and($a)->toBe([['value' => '1'], '1', []])
+        ->and($answers)->toBe([[], [], []])
         ->and($storage('Items'))->toBe(['items' => []]);
 })->with(['local', 'session']);
 
 it('gives the functions that a page runs, with the source of each script', function (): void {
     $page = opened(site().'/index.html')->page();
     $before = execute($page, 'stopJSCoverage');
-    execute($page, 'startJSCoverage');
+    ran($page, 'startJSCoverage');
     $twice = failure(static fn (): mixed => execute($page, 'startJSCoverage'));
     $page->goto(site().'/log.html');
     // The page has a `debugger` statement, which does not stop it.
@@ -267,10 +331,9 @@ it('gives the functions that a page runs, with the source of each script', funct
 
     $title = $page->title();
     $entries = coverageOf(execute($page, 'stopJSCoverage'));
-    execute($page, 'startJSCoverage', ['resetOnNavigation' => false, 'reportAnonymousScripts' => true]);
-    $page->goto(site().'/log.html');
-    $page->goto(site().'/coverage.html');
-    $page->evaluate('1 + 1');
+    ran($page, 'startJSCoverage', ['resetOnNavigation' => false, 'reportAnonymousScripts' => true]);
+    $page->goto(site().'/coverage.html?again');
+    $page->evaluate("(() => { window.made = new Function('return 3'); window.made(); })()");
 
     $all = coverageOf(execute($page, 'stopJSCoverage'));
     $counts = [];
@@ -282,6 +345,8 @@ it('gives the functions that a page runs, with the source of each script', funct
     }
 
     $message = refused('Debugger.enable', static fn (): mixed => execute($page, 'startJSCoverage'));
+    ran($page, 'startJSCoverage');
+    $failed = refused('Profiler.takePreciseCoverage', static fn (): mixed => execute($page, 'stopJSCoverage'));
 
     expect($before)->toBe(['entries' => []])
         ->and($twice)->toContain('JSCoverage is already enabled')
@@ -289,22 +354,24 @@ it('gives the functions that a page runs, with the source of each script', funct
         ->and(array_column($entries, 'url'))->toBe([site().'/coverage.html'])
         ->and(data_get($entries, '0.source'))->toContain('function unused() { return 2; }')
         ->and($counts)->toMatchArray(['used' => 1, 'unused' => 0])
-        ->and(array_values(array_filter(array_column($all, 'url'))))->toBe([site().'/log.html', site().'/coverage.html'])
-        ->and(count($all))->toBeGreaterThan(2)
+        // Chrome itself drops the scripts of a document that has gone.
+        ->and(array_values(array_filter(array_column($all, 'url'))))->toBe([site().'/coverage.html?again'])
+        ->and(implode(' ', array_filter(array_column($all, 'source'), is_string(...))))->toContain('return 3')
         ->and($message)->toContain('Refused')
+        ->and($failed)->toContain('Refused')
         ->and(execute($page, 'startJSCoverage'))->toBe([]);
 });
 
 it('gives the parts of the style sheets that a page uses', function (): void {
     $page = opened(site().'/index.html')->page();
-    execute($page, 'startCSSCoverage');
+    ran($page, 'startCSSCoverage');
     $twice = failure(static fn (): mixed => execute($page, 'startCSSCoverage'));
     $page->goto(site().'/coverage.html');
     // A sheet without a URL does not count.
     $page->evaluate("(() => { document.head.append(Object.assign(document.createElement('style'), { textContent: 'p { color: red; }' })); })()");
 
     $entries = coverageOf(execute($page, 'stopCSSCoverage'));
-    execute($page, 'startCSSCoverage', ['resetOnNavigation' => false]);
+    ran($page, 'startCSSCoverage', ['resetOnNavigation' => false]);
     $page->goto(site().'/screenshot.html');
     $page->goto(site().'/coverage.html');
 
@@ -317,20 +384,22 @@ it('gives the parts of the style sheets that a page uses', function (): void {
         ->and(array_column($entries, 'url'))->toBe([site().'/coverage.html'])
         ->and(data_get($entries, '0.ranges'))->toHaveCount(1)
         ->and(substr($text, $start, $end - $start))->toBe('h1{color:red}h2{color:blue}')
-        ->and(array_column($all, 'url'))->toBe([site().'/screenshot.html', site().'/coverage.html'])
+        ->and(array_column($all, 'url'))->toBe([site().'/coverage.html', site().'/screenshot.html', site().'/coverage.html'])
         ->and(execute($page, 'stopCSSCoverage'))->toBe(['entries' => []]);
 });
 
 it('clears the messages and the errors of a page', function (): void {
     $page = opened(site().'/index.html')->page();
     $page->evaluate("(() => { console.log('Before'); setTimeout(() => { throw new Error('Before'); }, 0); })()");
-    $page->wait(0.1);
-    execute($page, 'clearConsoleMessages');
-    execute($page, 'clearPageErrors');
+
+    $before = within(5, static fn (): bool => data_get(execute($page, 'pageErrors'), 'errors') !== []);
+    ran($page, 'clearConsoleMessages');
+    ran($page, 'clearPageErrors');
     $cleared = [execute($page, 'consoleMessages', ['filter' => 'all']), execute($page, 'pageErrors', ['filter' => 'all'])];
     $page->evaluate("console.log('After')");
 
-    expect($cleared)->toBe([['messages' => []], ['errors' => []]])
+    expect($before)->toBeTrue()
+        ->and($cleared)->toBe([['messages' => []], ['errors' => []]])
         ->and(data_get(execute($page, 'consoleMessages'), 'messages.*.text'))->toBe(['After']);
 });
 
@@ -338,11 +407,11 @@ it('sets the size, removes the highlights, collects the garbage and comes to the
     $page = opened(site().'/matchers.html')->page();
     execute(mainFrame($page), 'highlight', ['selector' => 'li']);
     $page->evaluate('(() => { window.garbage = new WeakRef(new Array(1000)); })()');
-    execute($page, 'hideHighlight');
-    execute($page, 'requestGC');
-    execute($page, 'setViewportSize', ['viewportSize' => ['width' => 320, 'height' => 240]]);
+    ran($page, 'hideHighlight');
+    ran($page, 'requestGC');
+    ran($page, 'setViewportSize', ['viewportSize' => ['width' => 320, 'height' => 240]]);
 
-    expect(execute($page, 'bringToFront'))->toBe([])
+    expect(sentDuring(['Page.bringToFront'], static fn () => ran($page, 'bringToFront')))->toBe([['Page.bringToFront', []]])
         ->and($page->evaluate("document.querySelectorAll('x-pw-glass').length"))->toBe(0)
         ->and($page->evaluate('window.garbage.deref() === undefined'))->toBeTrue()
         ->and($page->evaluate('[innerWidth, innerHeight]'))->toBe([320, 240]);
@@ -350,17 +419,19 @@ it('sets the size, removes the highlights, collects the garbage and comes to the
 
 it('closes a page, at once or after its beforeunload', function (): void {
     $context = opened(site().'/index.html')->page()->context();
-    [$first, $second] = [$context->newPage()->goto(site().'/index.html'), $context->newPage()->goto(site().'/index.html')];
-    execute($first, 'close', ['reason' => 'Done']);
-    execute($second, 'runBeforeUnload');
-    $deadline = hrtime(true) + 5_000_000_000;
+    [$first, $second, $third] = array_map(static fn (string $name): Page => $context->newPage()->goto(site().'/index.html?'.$name), ['first', 'second', 'third']);
 
-    while (! $second->isClosed() && hrtime(true) < $deadline) {
-        usleep(10_000);
+    foreach ([$first, $second] as $page) {
+        $page->evaluate("(() => { window.addEventListener('beforeunload', () => localStorage.setItem(location.search, 'left')); })()");
     }
 
+    ran($first, 'close', ['reason' => 'Done']);
+    ran($second, 'runBeforeUnload');
+
     expect($first->isClosed())->toBeTrue()
-        ->and($second->isClosed())->toBeTrue()
+        ->and(within(5, $second->isClosed(...)))->toBeTrue()
+        ->and(within(5, static fn (): bool => $third->evaluate("localStorage.getItem('?second')") === 'left'))->toBeTrue()
+        ->and($third->evaluate("localStorage.getItem('?first')"))->toBeNull()
         ->and(failure(static fn (): mixed => execute($first, 'bringToFront')))->toContain('Target page, context or browser has been closed');
 });
 
@@ -378,6 +449,7 @@ it('names a wrong parameter of a call to a page as the validator of Playwright d
     'a clip without a width' => ['screenshot', ['clip' => ['x' => 0, 'y' => 0]], 'clip.width: expected float, got undefined'],
     'no isNot' => ['expectScreenshot', [], 'isNot: expected boolean, got undefined'],
     'a locator without a frame' => ['expectScreenshot', ['isNot' => false, 'locator' => ['selector' => 'p']], 'locator.frame: expected guid for Frame'],
+    'a clip before a type' => ['expectScreenshot', ['isNot' => false, 'clip' => [], 'type' => 'gif'], 'clip.x: expected float, got undefined'],
     'an unknown storage' => ['webStorageItems', ['kind' => 'cookie'], 'kind: expected one of (local|session)'],
     'a margin that is a number' => ['pdf', ['margin' => ['top' => 1]], 'margin.top: expected string, got number'],
 ]);

@@ -65,19 +65,25 @@ abstract class Coverage
 
         // It reads the events until now, so each source is asked for before the domains go off.
         $this->page->send('Runtime.evaluate', ['expression' => '0']);
-        $answers = $this->page->sendAll($this->stopCalls());
-        $this->isOn = false;
 
-        return $this->entries($answers[0]);
+        try {
+            return $this->entries($this->page->sendAll($this->stopCalls())[0]);
+        } finally {
+            // Chrome turns the domains off also after a call that fails.
+            $this->isOn = false;
+        }
+    }
+
+    protected function assertOff(): void
+    {
+        if ($this->isOn) {
+            throw new BrowserException($this->name().' is already enabled');
+        }
     }
 
     /** @param  bool  $resets  whether a navigation of the page drops what came before it */
     protected function begin(bool $resets): void
     {
-        if ($this->isOn) {
-            throw new BrowserException($this->name().' is already enabled');
-        }
-
         $this->clear();
         $this->resets = $resets;
         $this->isOn = true;

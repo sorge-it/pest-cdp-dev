@@ -17,6 +17,7 @@ use Deprecated;
 use HeadlessChromium\Communication\Connection;
 use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
+use HeadlessChromium\Exception\CommunicationException;
 use HeadlessChromium\Exception\OperationTimedOut;
 use HeadlessChromium\Exception\TargetDestroyed;
 use HeadlessChromium\Page as CdpPage;
@@ -1035,7 +1036,7 @@ final class Page
         try {
             $script->keep($tab->page->getSession(), $tab->send(...$script->call()));
         } catch (Throwable $throwable) {
-            unset($tab->initScripts[$script->guid()]);
+            $script->dispose();
 
             throw $throwable;
         }
@@ -1056,19 +1057,10 @@ final class Page
         return $this->initScripts[$guid] ?? null;
     }
 
-    /** Takes the script from each session of the page, without a wait for the answers. */
-    public function removeInitScript(PageScript $script): void
+    /** For `PageScript::dispose()`: a frame that attaches later does not get the script. */
+    public function dropInitScript(string $guid): void
     {
-        $tab = $this->tab();
-        unset($tab->initScripts[$script->guid()]);
-
-        foreach ([$tab->page->getSession(), ...$tab->frames->sessions()] as $session) {
-            $identifier = $script->identifier($session);
-
-            if ($identifier !== null) {
-                Call::notify($session, 'Page.removeScriptToEvaluateOnNewDocument', ['identifier' => $identifier]);
-            }
-        }
+        unset($this->initScripts[$guid]);
     }
 
     /** @return array<string, string> the media that `emulateMedia()` set */
@@ -1215,30 +1207,25 @@ final class Page
     }
 
     /**
-     * Sends the call to the tab without a wait for its answer.
+     * Sends the call to the tab without a wait for its answer. A tab or a browser that has gone takes
+     * none.
      *
      * @param  array<string, mixed>  $params
      */
     public function notify(string $method, array $params): void
     {
-        $session = $this->tab()->page->getSession();
-        $connection = $session->getConnection();
-        assert($connection instanceof CdpConnection);
-        $connection->sendWithoutAnswer($session, new Message($method, $params));
+        $this->post(static fn (CdpConnection $connection, Session $session) => $connection->sendWithoutAnswer($session, new Message($method, $params)));
     }
 
     /**
      * Sends the call to the tab from inside a listener, and gives its answer to the callback.
      *
      * @param  array<string, mixed>  $params
-     * @param  Closure(array<array-key, mixed>|null): void  $callback  gets null for an error
+     * @param  Closure(array<array-key, mixed>|null): void  $callback  gets null for an error, but no call from a tab or a browser that has gone
      */
     public function ask(string $method, array $params, Closure $callback): void
     {
-        $session = $this->tab()->page->getSession();
-        $connection = $session->getConnection();
-        assert($connection instanceof CdpConnection);
-        $connection->sendWithCallback($session, new Message($method, $params), $callback);
+        $this->post(static fn (CdpConnection $connection, Session $session): int => $connection->sendWithCallback($session, new Message($method, $params), $callback));
     }
 
     /**
@@ -1356,6 +1343,19 @@ final class Page
     private function evaluateInPage(string $pageFunction, mixed $arg): mixed
     {
         return Script::value($this->frame->evaluateRaw(Script::evaluation($pageFunction, JavaScriptSerializer::literal($arg), sprintf(Script::SERIALIZE, 'value'))), $this->frame->url());
+    }
+
+    /** @param  Closure(CdpConnection, Session): mixed  $send */
+    private function post(Closure $send): void
+    {
+        try {
+            $session = $this->tab()->page->getSession();
+            $connection = $session->getConnection();
+            assert($connection instanceof CdpConnection);
+            $send($connection, $session);
+        } catch (CommunicationException|TargetDestroyed) {
+            // The listener of an event reads the last ones of a browser that has ended.
+        }
     }
 
     /**

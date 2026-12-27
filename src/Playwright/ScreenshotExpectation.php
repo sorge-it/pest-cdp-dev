@@ -72,9 +72,13 @@ final readonly class ScreenshotExpectation
             return $actual;
         }
 
+        if ($previous === null) {
+            return null;
+        }
+
         $difference = $this->comparator->compare($actual, $this->expected);
 
-        return $previous === null || ($difference !== null) === $this->isNot
+        return ($difference !== null) === $this->isNot
             ? null
             : throw new ScreenshotMismatchException($difference['message'] ?? 'The pictures are equal.', $this->expected, $actual, $difference);
     }

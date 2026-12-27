@@ -60,10 +60,11 @@ abstract readonly class Calls
      * The options of a picture, whose masks name frames of the page.
      *
      * @param  bool  $ofPage  whether `fullPage` and `clip` are options too
+     * @param  list<string>  $others  the parameters that are none of these options
      */
-    protected function screenshotOptions(bool $ofPage = false): ScreenshotOptions
+    protected function screenshotOptions(bool $ofPage = false, array $others = []): ScreenshotOptions
     {
-        $options = ScreenshotOptions::from(array_diff_key($this->params, ['timeout' => true]), $ofPage);
+        $options = ScreenshotOptions::from(array_diff_key($this->params, array_fill_keys(['timeout', ...$others], true)), $ofPage);
 
         foreach ($options->masks as $index => $mask) {
             ($this->reference)(['guid' => $mask['frame']], sprintf('mask[%d].frame', $index), 'Frame');

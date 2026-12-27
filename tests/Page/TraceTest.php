@@ -13,6 +13,7 @@ use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Filters\UsesBrowserTestCaseMethodFilter;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Element;
 use SorgeIt\PestPluginBrowserCdp\Playwright\FrameManager;
@@ -87,6 +88,7 @@ const TRACE_METHODS = [
     'Frame.textContent', 'Frame.title', 'Frame.type', 'Frame.uncheck', 'Frame.waitForFunction', 'Frame.waitForSelector',
     'JSHandle.evaluateExpression', 'JSHandle.jsonValue', 'Page.expectScreenshot', 'Page.goBack', 'Page.goForward',
     'Page.keyboardDown', 'Page.keyboardInsertText', 'Page.keyboardPress', 'Page.keyboardType', 'Page.keyboardUp',
+    'BrowserContext.newCDPSession', 'BrowserContext.setOffline', 'Page.emulateMedia', 'Page.pageErrors',
     'Page.mouseClick', 'Page.mouseDown', 'Page.mouseMove', 'Page.mouseUp', 'Page.reload', 'Page.screenshot',
     'Page.setViewportSize', 'Tracing.tracingGroup',
 ];
@@ -646,6 +648,25 @@ it('writes ZIP64 past 65 535 entries or 4 GB, and fails when the archive cannot 
         ->and($read)->toBe([65_536, $text])
         ->and($unwritable)->toMatch('/^\d+ bytes could not be written to '.preg_quote($file, '/').'-read-only\.$/')
         ->and($unreadable)->toBe($file.'-read-only could not be read.');
+});
+
+it('records a call of Client::execute() to a context or a page, but not one to a session or with a wrong parameter, as Playwright does', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $context = $page->context();
+    /** @param  array<string, mixed>  $params */
+    $execute = static fn (string $guid, string $method, array $params = []): mixed => iterator_to_array(Client::instance()->execute($guid, $method, $params))[0]['result'];
+    $context->tracing()->start('client');
+    $execute($context->guid(), 'setOffline', ['offline' => false]);
+    $session = data_get($execute($context->guid(), 'newCDPSession', ['page' => ['guid' => $page->guid()]]), 'session.guid');
+    $execute(traceText($session), 'send', ['method' => 'Page.enable']);
+    failure(static fn (): mixed => $execute($page->guid(), 'mouseMove', ['x' => 1]));
+    $execute($page->guid(), 'pageErrors');
+    $execute($page->guid(), 'emulateMedia', ['media' => 'print']);
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $actions = array_map(static fn (array $event): string => traceText($event['class'] ?? null).'.'.traceText($event['method'] ?? null), eventsOf($events, 'before'));
+
+    expect($actions)->toBe(['BrowserContext.setOffline', 'BrowserContext.newCDPSession', 'Page.pageErrors', 'Page.emulateMedia'])
+        ->and(traceFormatErrors($events))->toBe([]);
 });
 
 it('names the trace in the failure, lists it on the summary of GitHub Actions, and opens the trace viewer without Node', function (): void {

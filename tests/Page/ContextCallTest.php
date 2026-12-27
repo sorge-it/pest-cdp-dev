@@ -219,18 +219,16 @@ it('sets the credentials of HTTP authentication of a context', function (): void
     $page->evaluate("navigator.serviceWorker.register('/worker.js').then(() => navigator.serviceWorker.ready).then(() => true)");
     $set = static fn (mixed ...$credentials): array => sentDuring(['Fetch.enable', 'Fetch.disable'], static fn () => ran($context, 'setHTTPCredentials', ['httpCredentials' => array_values($credentials)]));
     $ada = ['username' => 'ada', 'password' => 'secret'];
-    $before = requestHeaders($page, '/headers.php?auth');
     // The browser pauses the requests already when the call fails, so it lets them go again.
-    $message = refused('Fetch.enable', static fn (): mixed => execute($context, 'setHTTPCredentials', ['httpCredentials' => [$ada]]));
-    $after = requestHeaders($page, '/headers.php?auth');
+    $back = sentDuring(['Fetch.enable', 'Fetch.disable'], static function () use ($context, $ada): void {
+        expect(refused('Fetch.enable', static fn (): mixed => execute($context, 'setHTTPCredentials', ['httpCredentials' => [$ada]])))->toContain('Refused');
+    });
     $wrong = $set([...$ada, 'password' => 'wrong']);
     $denied = requestHeaders($page, '/headers.php?auth');
     // The requests pause already.
     $right = $set($ada);
 
-    expect($before)->toBe(['denied' => true])
-        ->and($message)->toContain('Refused')
-        ->and($after)->toBe(['denied' => true])
+    expect(array_column($back, 0))->toBe(['Fetch.enable', 'Fetch.disable', 'Fetch.disable'])
         ->and($wrong)->toHaveCount(2)
         ->and($denied)->toBe(['denied' => true])
         ->and($right)->toBe([])
@@ -442,7 +440,7 @@ it('sets the storage state of a context in place of what it has', function (): v
 });
 
 it('keeps the cache off while the credentials of a context pause its requests', function (): void {
-    $context = opened(site().'/index.html', ['httpCredentials' => ['username' => 'ada', 'password' => 'secret']])->page()->context()->guid();
+    $context = opened(site().'/index.html', ['httpCredentials' => [['username' => 'ada', 'password' => 'secret']]])->page()->context()->guid();
     $sent = sentDuring(['Network.setCacheDisabled'], static fn () => ran($context, 'setStorageState'));
 
     expect(array_unique(array_column($sent, 1), SORT_REGULAR))->toBe([['cacheDisabled' => true]]);

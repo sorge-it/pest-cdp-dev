@@ -32,6 +32,9 @@ use Throwable;
  * page, frame of another site and worker gets the state of the options of `ContextOptions`.
  *
  * Public API are the methods that `Context` of pest-plugin-browser 5.3.0 has.
+ *
+ * @phpstan-type Cookie array{name: string, value: string, domain: string, path: string, expires: int|float, httpOnly: bool, secure: bool, sameSite: string, partitionKey?: string, _crHasCrossSiteAncestor?: bool}
+ * @phpstan-type StorageState array{cookies?: list<array<string, string|float|bool>>, origins?: list<array{origin: string}>, credentials?: list<array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: ?int}>}
  */
 final class Context
 {
@@ -78,8 +81,19 @@ final class Context
         '/linux/i' => 'Linux',
     ];
 
-    /** @var list<string> */
+    /**
+     * The scripts of `addInitScript()` by their guid.
+     *
+     * @var array<string, PageScript>
+     */
     private array $initScripts = [];
+
+    /**
+     * The origins of the documents that the frames of the context have shown, for its storage state.
+     *
+     * @var list<string>
+     */
+    private array $origins = [];
 
     /** @var list<Page> */
     private array $pages = [];
@@ -146,241 +160,9 @@ final class Context
         $workers->add($id, $this);
     }
 
-    /**
-     * Checks the options as Playwright checks those of a new context, with its messages, before the
-     * context exists.
-     *
-     * @param  array<array-key, mixed>  $options  the context options of Playwright
-     */
-    public static function create(Chrome $chrome, array $options): self
+    /** The page of the new target, with all that `newPage()` gives it. */
+    private function setUp(string $targetId, ?string $host, bool $forStorageState): Page
     {
-        $options = ContextOptions::context($options);
-
-        // Playwright names an unknown permission when it grants the permissions, after the context
-        // exists; here no context is left behind for it.
-        self::checkPermissions(self::permissions($options));
-
-        /** @var array{server: string, bypass: ?string}|null $proxy */
-        $proxy = $options['proxy'] ?? null;
-        $workers = ServiceWorkers::of($chrome);
-        $result = $chrome->send('Target.createBrowserContext', ['disposeOnDetach' => false, ...($proxy === null ? [] : self::proxy($proxy))]);
-
-        return new self($chrome, Call::string($result, 'browserContextId'), $options, $workers);
-    }
-
-    /**
-     * As `initialize()` of Playwright: the downloads, the block of service workers, the permissions
-     * for every origin, then the storage state.
-     */
-    public function initialize(): void
-    {
-        $downloads = $this->options['acceptDownloads'] ?? 'accept';
-
-        if ($downloads !== 'internal-browser-default') {
-            $this->downloads = $downloads === 'accept' ? $this->chrome->profile().'/downloads/'.$this->id : null;
-            $this->chrome->send('Browser.setDownloadBehavior', [
-                'behavior' => $downloads === 'accept' ? 'allowAndName' : 'deny',
-                'browserContextId' => $this->id,
-                ...($this->downloads === null ? [] : ['downloadPath' => $this->downloads]),
-                'eventsEnabled' => true,
-            ]);
-        }
-
-        if (($this->options['serviceWorkers'] ?? 'allow') === 'block') {
-            $this->initScripts[] = ContextOptions::BLOCK_SERVICE_WORKERS;
-        }
-
-        if (isset($this->options['permissions'])) {
-            $this->grantPermissions(self::permissions($this->options), new: true);
-        }
-
-        /** @var array{cookies?: list<array<string, string|float|bool>>, origins?: list<array{origin: string}>, credentials?: list<array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: ?int}>}|null $state */
-        $state = $this->options['storageState'] ?? null;
-
-        if ($state !== null) {
-            $this->setStorageState($state);
-        }
-    }
-
-    /**
-     * The directory where a download of the context goes, as a file named by its id; null while
-     * the context denies downloads. It goes with the context.
-     */
-    public function downloads(): ?string
-    {
-        return $this->downloads;
-    }
-
-    /**
-     * Sets the cookies in the context, as `addCookies()` of Playwright: the first wrong value fails
-     * with the message of the validator, a wrong combination of fields with the message of
-     * `rewriteCookies()`.
-     *
-     * @param  array<array-key, mixed>  $cookies
-     */
-    public function addCookies(array $cookies): self
-    {
-        $this->ensureOpen();
-        $cookies = Validator::array(ContextOptions::json($cookies), 'cookies', ContextOptions::cookie(...));
-
-        $this->chrome->send('Storage.setCookies', [
-            'cookies' => array_map($this->chromeCookie(...), array_map($this->rewriteCookie(...), $cookies)),
-            'browserContextId' => $this->id,
-        ]);
-
-        return $this;
-    }
-
-    /**
-     * Takes each page of the context off the network, or puts it back, as `setOffline()` of
-     * Playwright; a later page follows.
-     */
-    public function setOffline(bool $offline): self
-    {
-        $this->ensureOpen();
-
-        if ($offline === $this->network->isOffline()) {
-            return $this;
-        }
-
-        // First, so a frame of another site that attaches during the calls gets the new state.
-        $calls = $this->network->setOffline($offline);
-
-        try {
-            foreach ($this->openPages() as $page) {
-                $this->emulateNetwork($page, $calls);
-            }
-
-            foreach ($this->workers->sessions($this->id) as $session) {
-                $this->sendAll($session, $calls);
-            }
-        } catch (Throwable $throwable) {
-            $calls = $this->network->setOffline(! $offline);
-
-            foreach ($this->openPages() as $page) {
-                $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $calls);
-            }
-
-            $this->notifyAll($this->workers->sessions($this->id), $calls);
-
-            throw $throwable;
-        }
-
-        return $this;
-    }
-
-    /**
-     * As `grantPermissions()` of Playwright: the origin, or every origin, keeps those that it has.
-     *
-     * @param  list<string>  $permissions
-     * @param  bool  $new  whether the context starts: then a browser that does not answer ends
-     */
-    public function grantPermissions(array $permissions, ?string $origin = null, bool $new = false): void
-    {
-        $this->ensureOpen();
-        self::checkPermissions($permissions);
-        $origin = in_array($origin, [null, ''], true) ? '*' : NetworkManager::origin($origin) ?? throw new BrowserException('Invalid URL');
-        $permissions = $this->permissions[$origin] = array_values(array_unique([...$this->permissions[$origin] ?? [], ...$permissions]));
-
-        try {
-            $this->grant($permissions, $origin, $new, self::PERMISSIONS);
-        } catch (BrowserException) {
-            // An older Chrome refuses `localNetwork`.
-            $this->grant($permissions, $origin, $new, ['local-network-access' => ['localNetworkAccess']] + self::PERMISSIONS);
-        }
-    }
-
-    /**
-     * Sets the position that each page of the context reads, as `setGeolocation()` of Playwright.
-     *
-     * @param  array{longitude: float, latitude: float, accuracy: float}|null  $geolocation  null for no position
-     */
-    public function setGeolocation(?array $geolocation): void
-    {
-        $this->ensureOpen();
-        ContextOptions::verifyGeolocation($geolocation);
-        $this->options['geolocation'] = $geolocation;
-
-        foreach ($this->openPages() as $page) {
-            $this->sendToFrames($page, [['Emulation.setGeolocationOverride', $geolocation ?? []]]);
-        }
-    }
-
-    /** Sends the media of the page to it, as `updateEmulateMedia()` of Playwright. */
-    public function updateMedia(Page $page): void
-    {
-        $this->sendToFrames($page, [$this->media($page)]);
-    }
-
-    /** Sends the media of the page to it after a failed call, without a wait, as Playwright. */
-    public function restoreMedia(Page $page): void
-    {
-        $this->notifyAll($this->sessions($page), [$this->media($page)]);
-    }
-
-    /** Sends the headers of the context and of the page to it, as `updateExtraHTTPHeaders()` of Playwright. */
-    public function updateHeaders(Page $page): void
-    {
-        $this->emulateNetwork($page, $this->network->setPageHeaders($page->extraHttpHeaders()));
-    }
-
-    /** Sends the headers to the page after a failed call, without a wait, as Playwright. */
-    public function restoreHeaders(Page $page): void
-    {
-        $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $this->network->setPageHeaders($page->extraHttpHeaders()));
-    }
-
-    /** Gives each document of each page, also the open ones, a binding of CDP that `Page` answers. */
-    public function addBinding(string $name): void
-    {
-        $this->answered[] = $name;
-
-        foreach ($this->openPages() as $page) {
-            $this->sendToFrames($page, [['Runtime.addBinding', ['name' => $name]]]);
-        }
-    }
-
-    /** The WebAuthn credentials of the context, as `context.credentials` of Playwright. */
-    public function credentials(): Credentials
-    {
-        return $this->credentials;
-    }
-
-    /** Attaches a CDP session to the frame, as `newCDPSession()` of Playwright. */
-    public function newCdpSession(Frame $frame): CdpSession
-    {
-        if (! $frame->ownsSession()) {
-            throw new BrowserException("This frame does not have a separate CDP session, it is a part of the parent frame's session");
-        }
-
-        $session = new CdpSession($this->chrome, $frame->id());
-
-        return $this->cdpSessions[$session->guid()] = $session;
-    }
-
-    /** The CDP session of the id, unless it is detached. */
-    public function cdpSession(string $guid): ?CdpSession
-    {
-        $session = $this->cdpSessions[$guid] ?? null;
-
-        return $session?->isOpen() === true ? $session : null;
-    }
-
-    /** @return array{list<array{string, array<string, mixed>}>, list<array{string, array<string, mixed>}>} as `NetworkManager::watch()` */
-    public function watchNetwork(): array
-    {
-        return $this->network->watch();
-    }
-
-    /**
-     * @param  string|null  $host  the host of `withHost()`, which a path of `navigate()` keeps
-     * @param  bool  $forStorageState  a page that sets the storage state: each request gets an empty page, and it has no emulation
-     */
-    public function newPage(?string $host = null, bool $forStorageState = false): Page
-    {
-        $this->ensureOpen();
-        $result = $this->chrome->send('Target.createTarget', ['url' => 'about:blank', 'browserContextId' => $this->id]);
-        $targetId = Call::string($result, 'targetId');
         try {
             $cdpPage = $this->chrome->browser()->getPage($targetId);
         } catch (OperationTimedOut|NoResponseAvailable) {
@@ -435,17 +217,533 @@ final class Context
         $page->send('Emulation.setFocusEmulationEnabled', ['enabled' => true]);
         $this->emulate($page);
 
-        foreach ($this->scripts() as [$method, $params]) {
-            $page->send($method, $params);
+        $page->frames()->on('Page.frameNavigated', $this->visited(...));
+
+        foreach ($this->scripts($session) as [$method, $params, $keep]) {
+            $answer = $page->send($method, $params);
+
+            if ($keep instanceof Closure) {
+                $keep($answer);
+            }
         }
 
         // As `crPage.ts`: a frame of another site and a dedicated worker run in a process or a
         // thread of their own, each a target, which `FrameManager` sets up and lets run.
         $page->send('Target.setAutoAttach', FrameManager::AUTO_ATTACH);
-        $this->pages[] = $page;
         $this->tracing->onPageOpen($page);
+        // Last, so no later call reaches a page whose set-up failed and that closes.
+        $this->pages[] = $page;
 
         return $page;
+    }
+
+    /**
+     * Checks the options as Playwright checks those of a new context, with its messages, before the
+     * context exists.
+     *
+     * @param  array<array-key, mixed>  $options  the context options of Playwright
+     */
+    public static function create(Chrome $chrome, array $options): self
+    {
+        $options = ContextOptions::context($options);
+
+        // Playwright names an unknown permission when it grants the permissions, after the context
+        // exists; here no context is left behind for it.
+        self::checkPermissions(self::permissions($options));
+
+        /** @var array{server: string, bypass: ?string}|null $proxy */
+        $proxy = $options['proxy'] ?? null;
+        $workers = ServiceWorkers::of($chrome);
+        $result = $chrome->send('Target.createBrowserContext', ['disposeOnDetach' => false, ...($proxy === null ? [] : self::proxy($proxy))]);
+
+        return new self($chrome, Call::string($result, 'browserContextId'), $options, $workers);
+    }
+
+    /**
+     * As `initialize()` of Playwright: the downloads, the block of service workers, the permissions
+     * for every origin, then the storage state.
+     */
+    public function initialize(): void
+    {
+        $downloads = $this->options['acceptDownloads'] ?? 'accept';
+
+        if ($downloads !== 'internal-browser-default') {
+            $this->downloads = $downloads === 'accept' ? $this->chrome->profile().'/downloads/'.$this->id : null;
+            $this->chrome->send('Browser.setDownloadBehavior', [
+                'behavior' => $downloads === 'accept' ? 'allowAndName' : 'deny',
+                'browserContextId' => $this->id,
+                ...($this->downloads === null ? [] : ['downloadPath' => $this->downloads]),
+                'eventsEnabled' => true,
+            ]);
+        }
+
+        if (($this->options['serviceWorkers'] ?? 'allow') === 'block') {
+            $this->addPageScript(ContextOptions::BLOCK_SERVICE_WORKERS);
+        }
+
+        if (isset($this->options['permissions'])) {
+            $this->grantPermissions(self::permissions($this->options));
+        }
+
+        /** @var StorageState|null $state */
+        $state = $this->options['storageState'] ?? null;
+
+        if ($state !== null) {
+            $this->setStorageState($state);
+        }
+    }
+
+    /**
+     * The directory where a download of the context goes, as a file named by its id; null while
+     * the context denies downloads. It goes with the context.
+     */
+    public function downloads(): ?string
+    {
+        return $this->downloads;
+    }
+
+    /**
+     * Sets the cookies in the context, as `addCookies()` of Playwright: the first wrong value fails
+     * with the message of the validator, a wrong combination of fields with the message of
+     * `rewriteCookies()`.
+     *
+     * @param  array<array-key, mixed>  $cookies
+     */
+    public function addCookies(array $cookies): self
+    {
+        $this->ensureOpen();
+        $cookies = Validator::array(ContextOptions::json($cookies), 'cookies', ContextOptions::cookie(...));
+
+        $this->chrome->send('Storage.setCookies', [
+            'cookies' => array_map($this->chromeCookie(...), array_map($this->rewriteCookie(...), $cookies)),
+            'browserContextId' => $this->id,
+        ]);
+
+        return $this;
+    }
+
+    /**
+     * The cookies of the context that a request to one of the URLs takes, or each one without a URL,
+     * as `cookies()` of Playwright.
+     *
+     * @param  list<string>  $urls
+     * @return list<Cookie>
+     */
+    public function cookies(array $urls = []): array
+    {
+        $this->ensureOpen();
+        /** @var array{cookies: list<array{name: string, value: string, domain: string, path: string, expires: int|float, httpOnly: bool, secure: bool, sameSite?: string, partitionKey?: array{topLevelSite: string, hasCrossSiteAncestor: bool}}>} $answer */
+        $answer = $this->chrome->send('Storage.getCookies', ['browserContextId' => $this->id]);
+        $urls = array_map(static fn (string $url): CookieUrl => new CookieUrl($url), $urls);
+        $cookies = array_map(static fn (array $cookie): array => [
+            'name' => $cookie['name'],
+            'value' => $cookie['value'],
+            'domain' => $cookie['domain'],
+            'path' => $cookie['path'],
+            'expires' => $cookie['expires'],
+            'httpOnly' => $cookie['httpOnly'],
+            'secure' => $cookie['secure'],
+            'sameSite' => $cookie['sameSite'] ?? 'Lax',
+            ...(isset($cookie['partitionKey']) ? ['_crHasCrossSiteAncestor' => $cookie['partitionKey']['hasCrossSiteAncestor'], 'partitionKey' => $cookie['partitionKey']['topLevelSite']] : []),
+        ], $answer['cookies']);
+
+        return array_values(array_filter($cookies, static fn (array $cookie): bool => $urls === [] || array_any($urls, static fn (CookieUrl $url): bool => $url->takes($cookie))));
+    }
+
+    /**
+     * Removes each cookie, or those that match each filter, as `clearCookies()` of Playwright.
+     *
+     * @param  array<string, string|array{source: string, flags: string}>  $filters  the text or the pattern of JavaScript of a field
+     */
+    public function clearCookies(array $filters = []): void
+    {
+        if ($filters === []) {
+            $this->ensureOpen();
+            $this->chrome->send('Storage.clearCookies', ['browserContextId' => $this->id]);
+
+            return;
+        }
+
+        $cookies = $this->cookies();
+        // JavaScript itself reads its patterns.
+        $matches = $this->onBlankPage(static fn (Page $page): mixed => $page->call(<<<'JS'
+            (cookies, filters) => {
+                const matchers = Object.entries(filters).map(([field, filter]) => [field, typeof filter === 'string' ? filter : new RegExp(filter.source, filter.flags)]);
+
+                return cookies.map((cookie) => matchers.every(([field, matcher]) => typeof matcher === 'string' ? cookie[field] === matcher : cookie[field].search(matcher) !== -1));
+            }
+            JS, [$cookies, $filters]));
+        assert(is_array($matches));
+        $expired = array_map(static fn (array $cookie): array => [...$cookie, 'expires' => 0], array_values(array_intersect_key($cookies, array_filter($matches))));
+
+        if ($expired !== []) {
+            $this->addCookies($expired);
+        }
+    }
+
+    /**
+     * Takes each page of the context off the network, or puts it back, as `setOffline()` of
+     * Playwright; a later page follows.
+     */
+    public function setOffline(bool $offline): self
+    {
+        $this->ensureOpen();
+
+        if ($offline === $this->network->isOffline()) {
+            return $this;
+        }
+
+        // First, so a frame of another site that attaches during the calls gets the new state.
+        $calls = $this->network->setOffline($offline);
+
+        try {
+            foreach ($this->openPages() as $page) {
+                $this->emulateNetwork($page, $calls);
+            }
+
+            foreach ($this->workers->sessions($this->id) as $session) {
+                $this->sendAll($session, $calls);
+            }
+        } catch (Throwable $throwable) {
+            $calls = $this->network->setOffline(! $offline);
+
+            foreach ($this->openPages() as $page) {
+                $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $calls);
+            }
+
+            $this->notifyAll($this->workers->sessions($this->id), $calls);
+
+            throw $throwable;
+        }
+
+        return $this;
+    }
+
+    /**
+     * As `grantPermissions()` of Playwright: the origin, or every origin, keeps those that it has.
+     *
+     * @param  list<string>  $permissions
+     */
+    public function grantPermissions(array $permissions, ?string $origin = null): void
+    {
+        $this->ensureOpen();
+        self::checkPermissions($permissions);
+        $origin = in_array($origin, [null, ''], true) ? '*' : NetworkManager::origin($origin) ?? throw new BrowserException('Invalid URL');
+        $permissions = $this->permissions[$origin] = array_values(array_unique([...$this->permissions[$origin] ?? [], ...$permissions]));
+
+        try {
+            $this->grant($permissions, $origin, self::PERMISSIONS);
+        } catch (BrowserException) {
+            // An older Chrome refuses `localNetwork`.
+            $this->grant($permissions, $origin, ['local-network-access' => ['localNetworkAccess']] + self::PERMISSIONS);
+        }
+    }
+
+    /** Takes back each permission, as `clearPermissions()` of Playwright. */
+    public function clearPermissions(): void
+    {
+        $this->ensureOpen();
+        $this->permissions = [];
+        $this->chrome->send('Browser.resetPermissions', ['browserContextId' => $this->id]);
+    }
+
+    /**
+     * The headers of each request of the context in place of those of its options, as
+     * `setExtraHTTPHeaders()` of Playwright.
+     *
+     * @param  list<array{name: string, value: string}>  $headers
+     */
+    public function setExtraHttpHeaders(array $headers): void
+    {
+        $this->ensureOpen();
+        // First, so a frame of another site that attaches during the calls gets the new headers.
+        $before = $this->network->setHeaders($headers);
+
+        try {
+            foreach ($this->openPages() as $page) {
+                $this->emulateNetwork($page, $this->network->headerCalls($page->extraHttpHeaders()));
+            }
+
+            foreach ($this->workers->sessions($this->id) as $session) {
+                $this->sendAll($session, $this->network->headerCalls(null));
+            }
+        } catch (Throwable $throwable) {
+            $this->network->setHeaders($before);
+
+            foreach ($this->openPages() as $page) {
+                $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $this->network->headerCalls($page->extraHttpHeaders()));
+            }
+
+            $this->notifyAll($this->workers->sessions($this->id), $this->network->headerCalls(null));
+
+            throw $throwable;
+        }
+    }
+
+    /**
+     * The credentials of HTTP authentication in place of those of the options, as
+     * `setHTTPCredentials()` of Playwright.
+     *
+     * @param  list<array{username: string, password: string, origin: ?string, send: ?string}>  $credentials
+     */
+    public function setHttpCredentials(array $credentials): void
+    {
+        $this->ensureOpen();
+        $before = $this->network->credentials();
+        $calls = $this->network->setCredentials($credentials);
+
+        try {
+            foreach ($this->openPages() as $page) {
+                $this->emulateNetwork($page, $calls);
+            }
+
+            foreach ($this->workers->sessions($this->id) as $session) {
+                $this->sendAll($session, $calls);
+            }
+        } catch (Throwable $throwable) {
+            $back = $this->network->setCredentials($before);
+
+            foreach ($this->openPages() as $page) {
+                $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $back);
+            }
+
+            $this->notifyAll($this->workers->sessions($this->id), $back);
+
+            throw $throwable;
+        }
+    }
+
+    /**
+     * Adds an engine to those of the option `selectorEngines`, as `selectors.register()` of
+     * Playwright.
+     *
+     * @param  array{name: string, source: string, contentScript: bool}  $engine
+     */
+    public function registerSelectorEngine(array $engine): void
+    {
+        /** @var list<array{name: string, source: string, contentScript: bool}> $engines */
+        $engines = $this->options['selectorEngines'] ?? [];
+        ContextOptions::verifyEngine($engine['name'], array_column($engines, 'name'));
+        $this->options['selectorEngines'] = [...$engines, $engine];
+    }
+
+    public function setTestIdAttributeName(string $name): void
+    {
+        $this->options['testIdAttributeName'] = $name;
+    }
+
+    /**
+     * The state that `storageState` of a new context takes, as `storageState()` of Playwright: the
+     * cookies and the storage of each origin that has one, on request with more.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public function storageState(bool $indexedDB = false, bool $opfs = false, bool $credentials = false): array
+    {
+        $state = ['cookies' => $this->cookies(), 'origins' => [], ...($credentials ? ['credentials' => $this->credentials->get()] : [])];
+        $left = $this->origins;
+        $collect = static function (Page $page, string $origin) use ($indexedDB, $opfs, &$state): void {
+            $storage = $page->call((string) file_get_contents(__DIR__.'/collectStorage.js'), [$indexedDB, $opfs]);
+
+            if (! is_array($storage)) {
+                throw new BrowserException(is_string($storage) ? $storage : 'The page gave no storage.');
+            }
+
+            if (array_any($storage, static fn (mixed $entries): bool => $entries !== [])) {
+                $state['origins'][] = ['origin' => $origin, ...$storage];
+            }
+        };
+
+        foreach ($this->openPages() as $page) {
+            $origin = $this->origin((string) $page->frames()->url($page->frames()->main()->id()));
+
+            if ($origin === null || ! in_array($origin, $left, true)) {
+                continue;
+            }
+
+            try {
+                $collect($page->inFrame($page->frames()->main()), $origin);
+                $left = array_diff($left, [$origin]);
+            } catch (BrowserException|GoneException|LimitException|TimeoutException) {
+                // The empty page tries again.
+            }
+        }
+
+        if ($left !== []) {
+            $this->onBlankPage(static function (Page $page) use ($left, $collect): void {
+                foreach ($left as $origin) {
+                    $page->frame()->goto($origin);
+                    $collect($page, $origin);
+                }
+            });
+        }
+
+        return $state;
+    }
+
+    /**
+     * Drops the cache, the cookies, the credentials and the storage of the context, and sets the
+     * state, as `setStorageState()` of Playwright.
+     *
+     * @param  StorageState  $state
+     */
+    public function replaceStorageState(array $state): void
+    {
+        $this->ensureOpen();
+
+        try {
+            foreach ($this->openPages() as $page) {
+                $this->emulateNetwork($page, $this->network->clearCache());
+            }
+
+            $this->clearCookies();
+            ($state['credentials'] ?? []) === [] ? $this->credentials->dispose() : $this->credentials->clear();
+        } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
+            throw $this->storageStateFailure($exception);
+        }
+
+        $this->setStorageState($state);
+    }
+
+    /**
+     * The milliseconds from the epoch to the time, as `new Date()` of JavaScript reads it in the time
+     * zone of the machine, not in one that the context emulates.
+     */
+    public function parseTime(string $time): float
+    {
+        $parsed = $this->onBlankPage(static fn (Page $page): mixed => $page->call('(time) => { const parsed = Date.parse(time); return Number.isNaN(parsed) ? null : parsed; }', [$time]));
+
+        return is_int($parsed) || is_float($parsed) ? (float) $parsed : throw new BrowserException('Invalid date: '.$time);
+    }
+
+    /**
+     * Sets the position that each page of the context reads, as `setGeolocation()` of Playwright.
+     *
+     * @param  array{longitude: float, latitude: float, accuracy: float}|null  $geolocation  null for no position
+     */
+    public function setGeolocation(?array $geolocation): void
+    {
+        $this->ensureOpen();
+        ContextOptions::verifyGeolocation($geolocation);
+        $this->options['geolocation'] = $geolocation;
+
+        foreach ($this->openPages() as $page) {
+            $this->sendToFrames($page, [['Emulation.setGeolocationOverride', $geolocation ?? []]]);
+        }
+    }
+
+    /** Sends the media of the page to it, as `updateEmulateMedia()` of Playwright. */
+    public function updateMedia(Page $page): void
+    {
+        $this->sendToFrames($page, [$this->media($page)]);
+    }
+
+    /** Sends the media of the page to it after a failed call, without a wait, as Playwright. */
+    public function restoreMedia(Page $page): void
+    {
+        $this->notifyAll($this->sessions($page), [$this->media($page)]);
+    }
+
+    /** Sends the headers of the context and of the page to it, as `updateExtraHTTPHeaders()` of Playwright. */
+    public function updateHeaders(Page $page): void
+    {
+        $this->emulateNetwork($page, $this->network->setPageHeaders($page->extraHttpHeaders()));
+    }
+
+    /** Sends the headers to the page after a failed call, without a wait, as Playwright. */
+    public function restoreHeaders(Page $page): void
+    {
+        $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $this->network->setPageHeaders($page->extraHttpHeaders()));
+    }
+
+    /** Gives each document of each page, also the open ones, a binding of CDP that `Page` answers. */
+    public function addBinding(string $name): void
+    {
+        if (in_array($name, $this->answered, true)) {
+            return;
+        }
+
+        // First, so a frame of another site that attaches during the calls gets it with its setup.
+        $this->answered[] = $name;
+
+        try {
+            foreach ($this->openPages() as $page) {
+                $this->sendToFrames($page, [['Runtime.addBinding', ['name' => $name]]]);
+            }
+        } catch (Throwable $throwable) {
+            // The next call tries it again.
+            $this->answered = array_values(array_diff($this->answered, [$name]));
+
+            throw $throwable;
+        }
+    }
+
+    /** The WebAuthn credentials of the context, as `context.credentials` of Playwright. */
+    public function credentials(): Credentials
+    {
+        return $this->credentials;
+    }
+
+    /** Attaches a CDP session to the frame, as `newCDPSession()` of Playwright. */
+    public function newCdpSession(Frame $frame): CdpSession
+    {
+        if (! $frame->ownsSession()) {
+            throw new BrowserException("This frame does not have a separate CDP session, it is a part of the parent frame's session");
+        }
+
+        $session = new CdpSession($this->chrome, $frame->id());
+
+        return $this->cdpSessions[$session->guid()] = $session;
+    }
+
+    /**
+     * Runs a call of `Client::execute()`, whose timeout the test sets.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T
+     */
+    public function callOfTest(Closure $call): mixed
+    {
+        return $this->chrome->stayDuring($call);
+    }
+
+    /** The CDP session of the id, unless it is detached. */
+    public function cdpSession(string $guid): ?CdpSession
+    {
+        $session = $this->cdpSessions[$guid] ?? null;
+
+        return $session?->isOpen() === true ? $session : null;
+    }
+
+    /** @return array{list<array{string, array<string, mixed>}>, list<array{string, array<string, mixed>}>} as `NetworkManager::watch()` */
+    public function watchNetwork(): array
+    {
+        return $this->network->watch();
+    }
+
+    /**
+     * @param  string|null  $host  the host of `withHost()`, which a path of `navigate()` keeps
+     * @param  bool  $forStorageState  a page that sets the storage state: each request gets an empty page, and it has no emulation
+     */
+    public function newPage(?string $host = null, bool $forStorageState = false): Page
+    {
+        $this->ensureOpen();
+        $result = $this->chrome->send('Target.createTarget', ['url' => 'about:blank', 'browserContextId' => $this->id]);
+        $targetId = Call::string($result, 'targetId');
+
+        try {
+            return $this->setUp($targetId, $host, $forStorageState);
+        } catch (Throwable $throwable) {
+            // As Playwright: a page that is not set up does not stay open.
+            $connection = $this->chrome->connection();
+            $this->notify(static function (string $method, array $params) use ($connection): void {
+                $connection->sendWithoutAnswer(null, new Message($method, $params));
+            }, [['Target.closeTarget', ['targetId' => $targetId]]]);
+
+            throw $throwable;
+        }
     }
 
     /** The tracing of the context, which records from its `start()` to the end of the test. */
@@ -486,9 +784,13 @@ final class Context
         return null;
     }
 
-    /** The init script of the guid in an open page. */
+    /** The init script of the guid, of the context or of an open page. */
     public function pageScript(string $guid): ?PageScript
     {
+        if (isset($this->initScripts[$guid])) {
+            return $this->initScripts[$guid];
+        }
+
         foreach ($this->openPages() as $page) {
             $script = $page->initScript($guid);
 
@@ -548,22 +850,26 @@ final class Context
      */
     public function addInitScript(string $script): self
     {
-        $this->ensureOpen();
-        $pages = $this->openPages();
-        // A frame of another site that attaches from here on gets the script with its setup.
-        $sessions = array_merge(...array_map(static fn (Page $page): array => $page->frames()->sessions(), array_values($pages)));
-        $this->initScripts[] = $script;
-        $call = ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script]];
-
-        foreach ($pages as $page) {
-            $page->send(...$call);
-        }
-
-        foreach ($sessions as $session) {
-            $this->notifySession($session, [$call]);
-        }
+        $this->addPageScript($script);
 
         return $this;
+    }
+
+    /** As `addInitScript()`, with the script to dispose of. */
+    public function addPageScript(string $source): PageScript
+    {
+        $this->ensureOpen();
+        $script = new PageScript($source, function (string $guid): void {
+            unset($this->initScripts[$guid]);
+        });
+        // First, so a frame of another site that attaches during the calls gets it with its setup.
+        $this->initScripts[$script->guid()] = $script;
+
+        foreach ($this->openPages() as $page) {
+            $page->sendScript($script);
+        }
+
+        return $script;
     }
 
     /**
@@ -626,13 +932,10 @@ final class Context
     /** Closes the context and its pages, once. After the end of the browser, there is nothing to close. */
     public function close(): void
     {
-        if ($this->closed) {
-            return;
-        }
-
+        $isClosed = $this->isClosed();
         $this->closed = true;
 
-        if (! $this->chrome->isRunning()) {
+        if ($isClosed) {
             return;
         }
 
@@ -640,12 +943,16 @@ final class Context
 
         try {
             $this->chrome->send('Target.disposeBrowserContext', ['browserContextId' => $this->id]);
-        } catch (Throwable) {
-            // The browser ends at the end of the run in any case.
-        }
-
-        if ($this->downloads !== null) {
-            UserDataDirectory::remove($this->downloads);
+        } catch (Throwable $throwable) {
+            // The browser ends at the end of the run in any case. It still runs after a timeout that
+            // the test has set itself.
+            if ($throwable instanceof TimeoutException && $this->chrome->isRunning()) {
+                throw $throwable;
+            }
+        } finally {
+            if ($this->downloads !== null) {
+                UserDataDirectory::remove($this->downloads);
+            }
         }
     }
 
@@ -661,7 +968,7 @@ final class Context
      * emulation, the bindings and the init scripts.
      *
      * @param  Page  $page  the tab of the frame
-     * @return list<array{string, array<string, mixed>}>
+     * @return list<array{0: string, 1: array<string, mixed>, 2?: (Closure(array<array-key, mixed>|null): void)|null}>
      */
     public function frameSetup(Session $session, Page $page): array
     {
@@ -672,7 +979,7 @@ final class Context
             ...$this->network->setup(headers: $page->extraHttpHeaders()),
             ...$this->emulation($page),
             ...$this->bindings(),
-            ...$this->scripts(),
+            ...$this->scripts($session),
         ];
     }
 
@@ -758,16 +1065,63 @@ final class Context
 
     /**
      * The scripts of each document, also of the empty one that a page opens with: the bindings
-     * first, as `allInitScripts()` of Playwright.
+     * first, as `allInitScripts()` of Playwright. Each call comes with what takes its answer.
      *
-     * @return list<array{string, array<string, mixed>}>
+     * @return list<array{string, array<string, mixed>, (Closure(array<array-key, mixed>|null): void)|null}>
      */
-    private function scripts(): array
+    private function scripts(Session $session): array
     {
-        return array_map(
-            static fn (string $script): array => ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script, 'runImmediately' => true]],
-            [...array_values(array_filter($this->bindings, is_string(...))), ...$this->initScripts],
-        );
+        return [
+            ...array_map(static fn (string $script): array => ['Page.addScriptToEvaluateOnNewDocument', ['source' => $script, 'runImmediately' => true], null], array_values(array_filter($this->bindings, is_string(...)))),
+            ...array_map(static fn (PageScript $script): array => $script->setup($session), array_values($this->initScripts)),
+        ];
+    }
+
+    /** @param  array<array-key, mixed>  $params  of `Page.frameNavigated` */
+    private function visited(array $params): void
+    {
+        $frame = is_array($params['frame'] ?? null) ? $params['frame'] : [];
+        $origin = $this->origin(Call::string($frame, 'url'));
+
+        if ($origin !== null && ! in_array($origin, $this->origins, true)) {
+            $this->origins[] = $origin;
+        }
+    }
+
+    /** As `Frame.origin()` of Playwright: only a URL of HTTP has one. */
+    private function origin(string $url): ?string
+    {
+        return str_starts_with($url, 'http') ? NetworkManager::origin($url) : null;
+    }
+
+    /**
+     * Runs the function on a page of its own whose requests each get an empty page, and closes it.
+     *
+     * @template T
+     *
+     * @param  Closure(Page): T  $use
+     * @return T
+     */
+    private function onBlankPage(Closure $use): mixed
+    {
+        $page = $this->newPage(forStorageState: true);
+        $close = fn (): array => $this->chrome->send('Target.closeTarget', ['targetId' => $page->frame()->id()]);
+
+        try {
+            $result = $use($page);
+        } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
+            try {
+                $close();
+            } catch (BrowserException|GoneException|LimitException|TimeoutException) {
+                // The page goes with the context in any case; the first failure is the cause.
+            }
+
+            throw $exception;
+        }
+
+        $close();
+
+        return $result;
     }
 
     /**
@@ -873,11 +1227,10 @@ final class Context
     }
 
     /**
-     * As `setStorageState()` of Playwright for a new context: the cookies, the credentials, then the
-     * storage of each origin on a page whose requests each get an empty page. A failure names the
-     * storage state.
+     * The cookies, the credentials, then the storage of each origin of the state and of each one that
+     * the context has shown, which loses what it has. A failure names the storage state.
      *
-     * @param  array{cookies?: list<array<string, string|float|bool>>, origins?: list<array{origin: string}>, credentials?: list<array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: ?int}>}  $state
+     * @param  StorageState  $state
      */
     private function setStorageState(array $state): void
     {
@@ -891,42 +1244,37 @@ final class Context
                 $this->credentials->inject();
             }
 
-            $origins = $state['origins'] ?? [];
+            $origins = array_column($state['origins'] ?? [], null, 'origin');
+            $all = [...array_fill_keys($this->origins, null), ...$origins];
 
-            if ($origins !== []) {
-                $page = $this->newPage(forStorageState: true);
-                $close = fn (): array => $this->chrome->send('Target.closeTarget', ['targetId' => $page->frame()->id()]);
-
-                try {
-                    $this->restore($page, $origins);
-                } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
-                    try {
-                        $close();
-                    } catch (BrowserException|GoneException|LimitException|TimeoutException) {
-                        // The page goes with the context in any case; the first failure is the cause.
-                    }
-
-                    throw $exception;
-                }
-
-                $close();
+            if ($all !== []) {
+                $this->onBlankPage(function (Page $page) use ($all): void {
+                    $this->restore($page, $all);
+                });
             }
+
+            $this->origins = array_map(strval(...), array_keys($origins));
         } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
-            // As Playwright, which rewrites the message of any error there; the type stays.
-            throw new ($exception::class)("Error setting storage state:\n".$exception->getMessage(), previous: $exception);
+            throw $this->storageStateFailure($exception);
         }
+    }
+
+    /** As Playwright, which rewrites the message of any error there; the type stays. */
+    private function storageStateFailure(BrowserException|GoneException|LimitException|TimeoutException $exception): BrowserException|GoneException|LimitException|TimeoutException
+    {
+        return new ($exception::class)("Error setting storage state:\n".$exception->getMessage(), previous: $exception);
     }
 
     /**
      * Runs `storage.js` on each origin. Its navigations are not actions, so slowMo does not wait.
      *
-     * @param  list<array{origin: string}>  $origins
+     * @param  array<array-key, array{origin: string}|null>  $origins  the state of each origin; null for none
      */
     private function restore(Page $page, array $origins): void
     {
-        foreach ($origins as $origin) {
-            $page->frame()->goto($origin['origin']);
-            $error = $page->call((string) file_get_contents(__DIR__.'/storage.js'), [$origin]);
+        foreach ($origins as $origin => $state) {
+            $page->frame()->goto((string) $origin);
+            $error = $page->call((string) file_get_contents(__DIR__.'/storage.js'), [$state]);
 
             if (is_string($error)) {
                 throw new BrowserException($error);
@@ -1108,20 +1456,13 @@ final class Context
      * @param  string  $origin  `*` for every origin
      * @param  array<string, list<string>>  $table
      */
-    private function grant(array $permissions, string $origin, bool $new, array $table): void
+    private function grant(array $permissions, string $origin, array $table): void
     {
-        $params = [
+        $this->chrome->send('Browser.grantPermissions', [
             ...($origin === '*' ? [] : ['origin' => $origin]),
             'browserContextId' => $this->id,
             'permissions' => array_merge(...array_map(static fn (string $permission): array => $table[$permission], $permissions)),
-        ];
-
-        // The call of a test can have a short timeout, which says nothing about the browser.
-        if ($new) {
-            $this->chrome->send('Browser.grantPermissions', $params);
-        } else {
-            Call::send($this->chrome->connection(), 'Browser.grantPermissions', $params);
-        }
+        ]);
     }
 
     /**

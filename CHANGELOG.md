@@ -8,8 +8,8 @@
   API of pest-plugin-browser does not have, and gives their results:
   - on a page: the methods that the README names under Scope, such as `mouseClick`, `screenshot`,
     `pdf`, `addInitScript` and `startJSCoverage`
-  - on a context: `setOffline`, `grantPermissions`, `setGeolocation`, `credentialsInstall`,
-    `credentialsGet` and `newCDPSession`
+  - on a context: the methods that the README names under Scope, such as `cookies`, `storageState`,
+    `setExtraHTTPHeaders`, `clockPauseAt` and `newCDPSession`
   - on the session of `newCDPSession`: `send` and `detach`
   - on a frame: the methods that the README names under Scope, such as `click`, `goto`, `expect` and
     `ariaSnapshot`
@@ -26,6 +26,8 @@
 
 ### Fixed
 
+- A script of `Context::addInitScript()` runs in a function of its own, as in Playwright, so a
+  variable that it declares is no global of the page.
 - A trace shows an array in the console with its items, such as `[1, 2]`, a number as JavaScript
   writes it, such as `1e+21`, and the error of a class with a `name` of its own under that name.
 - A `setOffline()` that fails puts the network of each page back as it was.

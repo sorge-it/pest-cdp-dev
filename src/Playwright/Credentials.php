@@ -41,7 +41,8 @@ final class Credentials
     /** @var array<array-key, array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: int, resident: bool}> */
     private array $registry = [];
 
-    private bool $installed = false;
+    /** Null until `inject()`. */
+    private ?PageScript $script = null;
 
     public function __construct(private readonly Context $context) {}
 
@@ -50,8 +51,9 @@ final class Credentials
      * range, and a new pair of keys unless both are given.
      *
      * @param  array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: ?int}  $credential
+     * @return array{id: string, rpId: string, userHandle: string, privateKey: string, publicKey: string, signCount: int}
      */
-    public function create(array $credential): void
+    public function create(array $credential): array
     {
         $signCount = $credential['signCount'] ?? 0;
 
@@ -62,7 +64,29 @@ final class Credentials
         [$privateKey, $publicKey] = $credential['privateKey'] !== '' && $credential['publicKey'] !== '' ? [$credential['privateKey'], $credential['publicKey']] : $this->keyPair();
         $random = static fn (string $given): string => $given !== '' ? $given : self::encode(random_bytes(16));
         $id = $random($credential['id']);
-        $this->registry[$id] = ['id' => $id, 'rpId' => $credential['rpId'], 'userHandle' => $random($credential['userHandle']), 'privateKey' => $privateKey, 'publicKey' => $publicKey, 'signCount' => $signCount, 'resident' => true];
+        $created = ['id' => $id, 'rpId' => $credential['rpId'], 'userHandle' => $random($credential['userHandle']), 'privateKey' => $privateKey, 'publicKey' => $publicKey, 'signCount' => $signCount];
+        $this->registry[$id] = [...$created, 'resident' => true];
+
+        return $created;
+    }
+
+    public function delete(string $id): void
+    {
+        unset($this->registry[$id]);
+    }
+
+    /** Forgets each credential; the documents that ask for one keep asking. */
+    public function clear(): void
+    {
+        $this->registry = [];
+    }
+
+    /** Forgets each credential, and a later document asks the browser again. */
+    public function dispose(): void
+    {
+        $this->clear();
+        $this->script?->dispose();
+        $this->script = null;
     }
 
     /**
@@ -88,17 +112,17 @@ final class Credentials
     /** From here on, each open document and each later one asks these credentials. */
     public function inject(): void
     {
-        if ($this->installed) {
+        if ($this->script instanceof PageScript) {
             return;
         }
 
         $script = sprintf('(%s)(globalThis);', trim((string) file_get_contents(__DIR__.'/webAuthn.js')));
         $this->context->addBinding(self::BINDING_NAME);
-        $this->context->addInitScript($script);
+        $added = $this->context->addPageScript($script);
         // As Playwright: a page whose own code breaks the script goes on without it.
         $this->context->evaluateInFrames($script, throw: false);
 
-        $this->installed = true;
+        $this->script = $added;
     }
 
     /**

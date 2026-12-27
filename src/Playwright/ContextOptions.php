@@ -105,12 +105,8 @@ final class ContextOptions
         $names = [];
 
         foreach ($engines as ['name' => $name]) {
-            match (true) {
-                preg_match('/^[a-zA-Z_0-9-]+$/D', $name) !== 1 => throw new BrowserException('Selector engine name may only contain [a-zA-Z0-9_] characters'),
-                in_array($name, self::PREDEFINED_ENGINES, true) => throw new BrowserException(sprintf('"%s" is a predefined selector engine', $name)),
-                isset($names[$name]) => throw new BrowserException(sprintf('"%s" selector engine has been already registered', $name)),
-                default => $names[$name] = true,
-            };
+            self::verifyEngine($name, $names);
+            $names[] = $name;
         }
 
         // Playwright records each page with ffmpeg.
@@ -226,6 +222,21 @@ final class ContextOptions
         };
     }
 
+    /**
+     * As `register()` of `Selectors`.
+     *
+     * @param  list<string>  $registered  the names of the engines that the context has
+     */
+    public static function verifyEngine(string $name, array $registered): void
+    {
+        match (true) {
+            preg_match('/^[a-zA-Z_0-9-]+$/D', $name) !== 1 => throw new BrowserException('Selector engine name may only contain [a-zA-Z0-9_] characters'),
+            in_array($name, self::PREDEFINED_ENGINES, true) => throw new BrowserException(sprintf('"%s" is a predefined selector engine', $name)),
+            in_array($name, $registered, true) => throw new BrowserException(sprintf('"%s" selector engine has been already registered', $name)),
+            default => null,
+        };
+    }
+
     /** @return array{name: string, value: string} */
     public static function nameValue(mixed $value, string $path): array
     {
@@ -235,6 +246,49 @@ final class ContextOptions
             'name' => Validator::required($pair, 'name', $path, 'string', Validator::string(...)),
             'value' => Validator::required($pair, 'value', $path, 'string', Validator::string(...)),
         ];
+    }
+
+    /** @return array{name: string, source: string, contentScript: bool} */
+    public static function selectorEngine(mixed $value, string $path): array
+    {
+        $engine = Validator::object($value, $path);
+
+        return [
+            'name' => Validator::required($engine, 'name', $path, 'string', Validator::string(...)),
+            'source' => Validator::required($engine, 'source', $path, 'string', Validator::string(...)),
+            'contentScript' => Validator::optional($engine, 'contentScript', $path, Validator::boolean(...)) ?? false,
+        ];
+    }
+
+    /** @return array{username: string, password: string, origin: ?string, send: ?string} */
+    public static function httpCredentials(mixed $value, string $path): array
+    {
+        $credentials = Validator::object($value, $path);
+
+        return [
+            'username' => Validator::required($credentials, 'username', $path, 'string', Validator::string(...)),
+            'password' => Validator::required($credentials, 'password', $path, 'string', Validator::string(...)),
+            'origin' => Validator::optional($credentials, 'origin', $path, Validator::string(...)),
+            'send' => Validator::optional($credentials, 'send', $path, static fn (mixed $send, string $at): string => Validator::enum($send, $at, ['always', 'unauthorized'])),
+        ];
+    }
+
+    /**
+     * As the type of `storageState` in the protocol: the cookies, the storage of each origin and the
+     * credentials of WebAuthn, each checked as in its order.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function storageState(mixed $value, string $path): array
+    {
+        $state = Validator::object($value, $path);
+        $list = static fn (callable $item): Closure => static fn (mixed $entries, string $at): array => Validator::array($entries, $at, $item);
+
+        return array_filter([
+            'cookies' => Validator::optional($state, 'cookies', $path, $list(self::cookie(...))),
+            'origins' => Validator::optional($state, 'origins', $path, $list(self::originStorage(...))),
+            'credentials' => Validator::optional($state, 'credentials', $path, $list(self::virtualCredential(...))),
+        ], static fn (?array $field): bool => $field !== null);
     }
 
     /**
@@ -345,31 +399,6 @@ final class ContextOptions
         ];
     }
 
-    /** @return array{name: string, source: string, contentScript: bool} */
-    private static function selectorEngine(mixed $value, string $path): array
-    {
-        $engine = Validator::object($value, $path);
-
-        return [
-            'name' => Validator::required($engine, 'name', $path, 'string', Validator::string(...)),
-            'source' => Validator::required($engine, 'source', $path, 'string', Validator::string(...)),
-            'contentScript' => Validator::optional($engine, 'contentScript', $path, Validator::boolean(...)) ?? false,
-        ];
-    }
-
-    /** @return array{username: string, password: string, origin: ?string, send: ?string} */
-    private static function httpCredentials(mixed $value, string $path): array
-    {
-        $credentials = Validator::object($value, $path);
-
-        return [
-            'username' => Validator::required($credentials, 'username', $path, 'string', Validator::string(...)),
-            'password' => Validator::required($credentials, 'password', $path, 'string', Validator::string(...)),
-            'origin' => Validator::optional($credentials, 'origin', $path, Validator::string(...)),
-            'send' => Validator::optional($credentials, 'send', $path, static fn (mixed $send, string $at): string => Validator::enum($send, $at, ['always', 'unauthorized'])),
-        ];
-    }
-
     /** @return array{server: string, bypass: ?string, username: ?string, password: ?string} */
     private static function proxy(mixed $value, string $path): array
     {
@@ -424,24 +453,6 @@ final class ContextOptions
             'server' => $scheme.'://'.$host.$port,
             'bypass' => $bypass === '' ? $proxy['bypass'] : implode(',', array_map(trim(...), explode(',', $bypass))),
         ];
-    }
-
-    /**
-     * As the type of `storageState` in the protocol: the cookies, the storage of each origin and the
-     * credentials of WebAuthn, each checked as in its order.
-     *
-     * @return array<string, list<mixed>>
-     */
-    private static function storageState(mixed $value, string $path): array
-    {
-        $state = Validator::object($value, $path);
-        $list = static fn (callable $item): Closure => static fn (mixed $entries, string $at): array => Validator::array($entries, $at, $item);
-
-        return array_filter([
-            'cookies' => Validator::optional($state, 'cookies', $path, $list(self::cookie(...))),
-            'origins' => Validator::optional($state, 'origins', $path, $list(self::originStorage(...))),
-            'credentials' => Validator::optional($state, 'credentials', $path, $list(self::virtualCredential(...))),
-        ], static fn (?array $field): bool => $field !== null);
     }
 
     /**

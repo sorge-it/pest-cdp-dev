@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Cdp;
 
+use Closure;
 use HeadlessChromium\Browser;
 use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\ResponseReader;
@@ -34,6 +35,8 @@ final class Chrome
     private static array $running = [];
 
     private bool $closed = false;
+
+    private bool $stays = false;
 
     /**
      * @param  resource  $process  of `proc_open()`
@@ -250,9 +253,31 @@ final class Chrome
         try {
             return Call::send($this->connection, $method, $params);
         } catch (TimeoutException $timeoutException) {
-            $this->finish(0);
+            if (! $this->stays) {
+                $this->finish(0);
+            }
 
             throw $timeoutException;
+        }
+    }
+
+    /**
+     * Runs the callback, whose timeout says nothing about the browser: a call that it does not
+     * answer in time only fails.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    public function stayDuring(Closure $callback): mixed
+    {
+        [$before, $this->stays] = [$this->stays, true];
+
+        try {
+            return $callback();
+        } finally {
+            $this->stays = $before;
         }
     }
 

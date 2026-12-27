@@ -32,6 +32,11 @@ final class NetworkManager
      */
     private const array NETWORK = ['Network.enable', ['maxPostDataSize' => 1]];
 
+    private const array INTERCEPTION = [
+        ['Network.setCacheDisabled', ['cacheDisabled' => true]],
+        ['Fetch.enable', ['handleAuthRequests' => true, 'patterns' => [['urlPattern' => '*', 'requestStage' => 'Request']]]],
+    ];
+
     /** The body of each request of the page of the storage state, as Playwright fulfills it. */
     private const string BLANK = '<html></html>';
 
@@ -56,8 +61,8 @@ final class NetworkManager
      * @param  array{username: string, password: string}|null  $proxyCredentials  those of the option `proxy`
      */
     public function __construct(
-        private readonly array $headers,
-        private readonly array $credentials,
+        private array $headers,
+        private array $credentials,
         private readonly ?array $proxyCredentials,
         private bool $offline,
     ) {}
@@ -74,9 +79,8 @@ final class NetworkManager
     {
         $calls = $this->offline || $this->headers !== [] || $headers !== [] || ($this->traced && ! $blank) ? [self::NETWORK] : [];
 
-        if ($blank || $this->credentials !== [] || $this->proxyCredentials !== null) {
-            $calls[] = ['Network.setCacheDisabled', ['cacheDisabled' => true]];
-            $calls[] = ['Fetch.enable', ['handleAuthRequests' => true, 'patterns' => [['urlPattern' => '*', 'requestStage' => 'Request']]]];
+        if ($blank || $this->isIntercepting()) {
+            $calls = [...$calls, ...self::INTERCEPTION];
         }
 
         if ($this->offline) {
@@ -154,7 +158,69 @@ final class NetworkManager
     {
         $this->pageHeaders = true;
 
-        return [self::NETWORK, ['Network.setExtraHTTPHeaders', ['headers' => $this->headerObject(true, $headers)]]];
+        return $this->headerCalls($headers);
+    }
+
+    /**
+     * @param  list<array{name: string, value: string}>  $headers
+     * @return list<array{name: string, value: string}> those before
+     */
+    public function setHeaders(array $headers): array
+    {
+        [$before, $this->headers] = [$this->headers, $headers];
+
+        return $before;
+    }
+
+    /**
+     * The calls that give a session the headers of the context, and after them those of its page.
+     *
+     * @param  list<array{name: string, value: string}>|null  $headers  null for a service worker, which takes those of the context as they are
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function headerCalls(?array $headers): array
+    {
+        return [self::NETWORK, ['Network.setExtraHTTPHeaders', ['headers' => $this->headerObject($headers !== null, $headers ?? [])]]];
+    }
+
+    /** @return list<array{username: string, password: string, origin: ?string, send: ?string}> */
+    public function credentials(): array
+    {
+        return $this->credentials;
+    }
+
+    /**
+     * Takes the credentials of HTTP authentication, as `authenticate()`, and gives the calls for
+     * each session: none while the requests pause already, or do not need to.
+     *
+     * @param  list<array{username: string, password: string, origin: ?string, send: ?string}>  $credentials
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function setCredentials(array $credentials): array
+    {
+        $before = $this->isIntercepting();
+        $this->credentials = $credentials;
+
+        return match (true) {
+            $before === $this->isIntercepting() => [],
+            $before => [['Network.setCacheDisabled', ['cacheDisabled' => false]], ['Fetch.disable', []]],
+            default => self::INTERCEPTION,
+        };
+    }
+
+    /**
+     * The calls that clear the cache for a session, as `clearCache()`: the cache in the memory goes
+     * once it is turned off. A worker refuses the last one.
+     *
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function clearCache(): array
+    {
+        return [
+            ['Network.setCacheDisabled', ['cacheDisabled' => true]],
+            ...($this->isIntercepting() ? [] : [['Network.setCacheDisabled', ['cacheDisabled' => false]]]),
+            ['Network.clearBrowserCache', []],
+        ];
     }
 
     public function isOffline(): bool
@@ -223,6 +289,12 @@ final class NetworkManager
                 'authChallengeResponse' => ['response' => $response, ...($credentials === null ? [] : ['username' => $credentials['username'], 'password' => $credentials['password']])],
             ]));
         });
+    }
+
+    /** Whether each request pauses, for the credentials of the server or of the proxy. */
+    private function isIntercepting(): bool
+    {
+        return $this->credentials !== [] || $this->proxyCredentials !== null;
     }
 
     /**

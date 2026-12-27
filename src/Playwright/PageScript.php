@@ -17,8 +17,8 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 
 /**
- * A script that runs in each new document of one page, as `InitScript` of Playwright, until
- * `dispose()`.
+ * A script that runs in each new document of a page or of each page of a context, as `InitScript`
+ * of Playwright, until `dispose()`.
  *
  * @internal
  */
@@ -29,7 +29,7 @@ final class PageScript
     private readonly string $guid;
 
     /**
-     * Each session of the page that has the script, with the id there; null until its answer.
+     * Each session that has the script, with the id there; null until its answer.
      *
      * @var array<string, array{Session, string|null}>
      */
@@ -37,8 +37,8 @@ final class PageScript
 
     private bool $disposed = false;
 
-    /** @param  Page  $page  the tab */
-    public function __construct(private readonly Page $page, private readonly string $source)
+    /** @param  Closure(string): void  $drop  takes the guid at the end, so no later session gets the script */
+    public function __construct(private readonly string $source, private readonly Closure $drop)
     {
         $this->guid = 'disposable@'.++self::$last;
     }
@@ -98,7 +98,7 @@ final class PageScript
     public function dispose(): void
     {
         $this->disposed = true;
-        $this->page->dropInitScript($this->guid);
+        ($this->drop)($this->guid);
 
         foreach ($this->sessions as [$session, $identifier]) {
             $this->remove($session, $identifier);

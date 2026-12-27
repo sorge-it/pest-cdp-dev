@@ -4,8 +4,8 @@
 // Changed: ported to JavaScript; see THIRD-PARTY-NOTICES.md.
 
 // The storage of one origin of the storage state, as `restore()` of `storageScript.ts`: the
-// service workers go, then IndexedDB, `localStorage` and OPFS take the state. Gives the message of
-// a failure, or null.
+// service workers go, then IndexedDB, `localStorage` and OPFS take the state, or lose what they have
+// when it is null. Gives the message of a failure, or null.
 async (originState) => {
     const typedArrays = {
         i8: Int8Array, ui8: Uint8Array, ui8c: Uint8ClampedArray, i16: Int16Array, ui16: Uint16Array,
@@ -115,13 +115,13 @@ async (originState) => {
             root = await navigator.storage.getDirectory();
         } catch (error) {
             // Without OPFS, there is nothing to clear: only entries to restore fail.
-            if (originState.opfs === undefined) return;
+            if (originState?.opfs === undefined) return;
             throw error;
         }
 
         await Promise.all((await entries(root)).map(([name]) => root.removeEntry(name, { recursive: true })));
 
-        for (const entry of originState.opfs ?? []) {
+        for (const entry of originState?.opfs ?? []) {
             const parts = entry.path.split('/');
             let directory = root;
             for (const part of parts.slice(0, -1)) {
@@ -156,14 +156,14 @@ async (originState) => {
             // Chrome calls back on a timer, which is slow: the delete is not awaited.
             if (db.name) indexedDB.deleteDatabase(db.name);
         }
-        await Promise.all((originState.indexedDB ?? []).map((dbInfo) => restoreDB(dbInfo)));
+        await Promise.all((originState?.indexedDB ?? []).map((dbInfo) => restoreDB(dbInfo)));
     } catch (error) {
         return 'Unable to restore IndexedDB: ' + error.message;
     }
 
     sessionStorage.clear();
     localStorage.clear();
-    for (const { name, value } of originState.localStorage) localStorage.setItem(name, value);
+    for (const { name, value } of originState?.localStorage ?? []) localStorage.setItem(name, value);
 
     try {
         await restoreOPFS();

@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
-use Closure;
 use Generator;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
@@ -28,9 +27,6 @@ use stdClass;
  */
 final class Client
 {
-    /** The milliseconds from the epoch to the first and to the last `Date` of JavaScript. */
-    private const float MAX_TIME = 8.64e15;
-
     private static ?self $instance = null;
 
     public static function instance(): self
@@ -75,47 +71,19 @@ final class Client
             $object instanceof Handle => new HandleCalls($object, $method, $params, $this->reference(...)),
             $object instanceof Page => new PageCalls($object, $method, $params, $this->reference(...)),
             $page instanceof Page => new FrameCalls($page, $method, $params, $this->reference(...)),
+            $object instanceof Context => new ContextCalls($object, $method, $params, $this->reference(...)),
             default => null,
         };
 
-        if ($calls instanceof Calls) {
+        if ($calls !== null) {
             return $calls->result() ?? throw $this->outOfScope($object, $method);
         }
 
         return match (true) {
-            $object instanceof Context => $this->onContext($object, $method, $params),
             $object instanceof CdpSession => $this->onSession($object, $method, $params),
             $object instanceof PageScript => $this->onScript($object, $method),
             default => throw $this->outOfScope($object, $method),
         };
-    }
-
-    /**
-     * @param  array<string, mixed>  $params
-     * @return array<string, mixed>
-     */
-    private function onContext(Context $context, string $method, array $params): array
-    {
-        $result = [];
-        // The arguments are checked before the call goes into the trace.
-        $run = static fn (Closure $call, mixed ...$arguments): mixed => $context->tracing()->call(null, 'BrowserContext', $method, $params, static fn (): mixed => $call(...$arguments));
-
-        match ($method) {
-            'setOffline' => $run($context->setOffline(...), Validator::required($params, 'offline', '', 'boolean', Validator::boolean(...))),
-            'grantPermissions' => $run($context->grantPermissions(...),
-                Validator::required($params, 'permissions', '', 'array', static fn (mixed $value, string $path): array => Validator::array($value, $path, Validator::string(...))),
-                Validator::optional($params, 'origin', '', Validator::string(...)),
-            ),
-            'setGeolocation' => $run($context->setGeolocation(...), Validator::optional($params, 'geolocation', '', ContextOptions::geolocation(...))),
-            'credentialsInstall' => $run($context->credentials()->inject(...)),
-            'credentialsGet' => $result = ['credentials' => $run($context->credentials()->get(...), Validator::optional($params, 'rpId', '', Validator::string(...)), Validator::optional($params, 'id', '', Validator::string(...)))],
-            'newCDPSession' => $result = ['session' => ['guid' => $run(fn (?Page $page, ?Frame $frame): string => $this->newCdpSession($context, $page, $frame)->guid(), $this->channel($params, 'page', Page::class), $this->channel($params, 'frame', Frame::class))]],
-            'clockInstall' => $run($context->clock()->install(...), $this->time($method, $params)),
-            'clockSetSystemTime' => $run($context->clock()->setSystemTime(...), $this->time($method, $params) ?? 0.0),
-            default => throw $this->outOfScope($context, $method),
-        };
-
-        return $result;
     }
 
     /**
@@ -152,33 +120,6 @@ final class Client
         return [];
     }
 
-    private function newCdpSession(Context $context, ?Page $page, ?Frame $frame): CdpSession
-    {
-        return match (true) {
-            $page instanceof Page && ! $frame instanceof Frame => $context->newCdpSession($page->frames()->main()),
-            $frame instanceof Frame && ! $page instanceof Page => $context->newCdpSession($frame),
-            default => throw new BrowserException('CDP session must be initiated with either Page or Frame, not none or both'),
-        };
-    }
-
-    /**
-     * The object that the parameter names, as `tChannelImplFromWire()` reads it.
-     *
-     * @param  array<string, mixed>  $params
-     * @param  class-string<Page|Frame>  $class
-     */
-    private function channel(array $params, string $key, string $class): Page|Frame|null
-    {
-        $type = $class === Page::class ? 'Page' : 'Frame';
-
-        return Validator::optional($params, $key, '', function (mixed $value, string $path) use ($class, $type): Page|Frame {
-            $object = $this->reference($value, $path, $type);
-            assert($object instanceof $class);
-
-            return $object;
-        });
-    }
-
     /**
      * The object of the type that the value names.
      *
@@ -207,22 +148,6 @@ final class Client
         $object = Validator::optional($params, $key, '', Validator::object(...));
 
         return $object;
-    }
-
-    /** @param  array<string, mixed>  $params */
-    private function time(string $method, array $params): ?float
-    {
-        if (isset($params['timeString'])) {
-            throw NotImplementedException::outOfScope(sprintf('`timeString` of `%s` of `Playwright\Client::execute()`', $method));
-        }
-
-        $time = Validator::optional($params, 'timeNumber', '', Validator::float(...));
-
-        if ($time !== null && abs($time) > self::MAX_TIME) {
-            throw new BrowserException(sprintf('Invalid date: %.0F', $time));
-        }
-
-        return $time;
     }
 
     /**

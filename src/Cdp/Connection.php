@@ -124,10 +124,14 @@ final class Connection extends ChromePhpConnection
         return array_keys($this->abandoned);
     }
 
-    /** Sends a message whose answer nobody reads, such as one from inside an event listener. */
-    public function sendWithoutAnswer(Session $session, Message $message): void
+    /**
+     * Sends a message whose answer nobody reads, such as one from inside an event listener.
+     *
+     * @param  Session|null  $session  null for a message to the browser itself
+     */
+    public function sendWithoutAnswer(?Session $session, Message $message): void
     {
-        $this->abandon($session->sendMessage($message)->getMessage()->getId());
+        $this->abandon(($session ?? $this)->sendMessage($message)->getMessage()->getId());
     }
 
     /**

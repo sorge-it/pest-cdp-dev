@@ -7,6 +7,7 @@ use HeadlessChromium\Page as CdpPage;
 use Pest\Support\Container;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Api\AwaitableWebpage;
+use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
@@ -156,6 +157,21 @@ function traceTypeErrors(string $where, mixed $value, array $keys): array
 function traceText(mixed $value): string
 {
     return is_string($value) || is_int($value) ? (string) $value : '';
+}
+
+/**
+ * Changes the page until the trace has a frame of its screencast, and tells whether it got one.
+ */
+function filmed(PendingAwaitablePage $page, Tracing $tracing): bool
+{
+    $directory = traceText(new ReflectionProperty(Tracing::class, 'directory')->getValue($tracing));
+
+    // Each change of the page is a frame for Chrome; the answer of the call brings those before it.
+    return within(5, static function () use ($page, $directory): bool {
+        $page->script("document.body.append('.')");
+
+        return glob($directory.'/*.jpeg') !== [];
+    });
 }
 
 /**
@@ -907,6 +923,8 @@ it('records an open page with its frames and its workers from tracing()->start()
     $page->script("navigator.serviceWorker.ready.then((registration) => new Promise((resolve) => { navigator.serviceWorker.addEventListener('message', () => resolve(true), { once: true }); registration.active.postMessage('/network.php?text&service'); }))");
     $page->script("console.log('recorded')");
 
+    $filmed = filmed($page, $tracing);
+
     $saved = Tracing::stopAll(true);
     $entries = zipEntries($saved[0]);
     $events = traceEvents($entries['trace.trace']);
@@ -922,6 +940,7 @@ it('records an open page with its frames and its workers from tracing()->start()
         ->and(eventsOf($events, 'context-options')[0]['title'] ?? null)->toBe('my trace')
         ->and(array_column(eventsOf($events, 'event', 'method', 'page'), 'params'))->toBe([['pageId' => $tab->guid()]])
         ->and(array_column(eventsOf($events, 'console'), 'text'))->toBe(['recorded'])
+        ->and($filmed)->toBeTrue()
         ->and(eventsOf($events, 'screencast-frame'))->not->toBeEmpty()
         // Only the requests after the start, each in its frame or its worker.
         ->and($byUrl)->toHaveCount(4)
@@ -946,13 +965,7 @@ it('fails tracing()->start() while the trace records, and starts another one aft
     $page->script("fetch('/network.php?text').then((response) => response.text())");
     $page->script("console.log('once')");
 
-    $directory = traceText(new ReflectionProperty(Tracing::class, 'directory')->getValue($tracing));
-    // Each change of the page is a frame for Chrome; the answer of the call brings those before it.
-    $filmed = within(5, static function () use ($page, $directory): bool {
-        $page->script("document.body.append('.')");
-
-        return glob($directory.'/*.jpeg') !== [];
-    });
+    $filmed = filmed($page, $tracing);
     $entries = zipEntries(Tracing::stopAll(true)[0]);
     $events = traceEvents($entries['trace.trace']);
 

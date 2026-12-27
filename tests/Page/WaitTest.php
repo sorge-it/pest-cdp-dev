@@ -130,7 +130,8 @@ it('waits at an anchor of the same page for a state that the page has not reache
     $page = opened(site().'/index.html')->page();
     $page->goto(site().'/hanging.html', ['waitUntil' => 'commit']);
 
-    expect($page->goto(site().'/hanging.html#part')->evaluate('[document.readyState, location.hash]'))->toBe(['complete', '#part']);
+    // The image can wait behind the requests that the tests before have left in the workers of the server.
+    expect($page->goto(site().'/hanging.html#part', ['timeout' => 15_000])->evaluate('[document.readyState, location.hash]'))->toBe(['complete', '#part']);
 });
 
 it('runs out at once with a timeout below 0, as Playwright does', function (): void {

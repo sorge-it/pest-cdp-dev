@@ -336,6 +336,15 @@ it('fails a handle in another document as Playwright does, but a primitive value
         ->and(called($number, 'jsonValue'))->toBe(['n' => 7]);
 });
 
+it('disposes a handle also after its page has closed', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $handle = $page->evaluateHandle('({ count: 1 })');
+    $page->close();
+    $handle->dispose();
+
+    expect(static fn (): mixed => $handle->jsonValue())->toThrow('JSHandle is disposed!');
+});
+
 it('fails code whose document goes during the call', function (): void {
     $page = opened(site().'/index.html')->page();
     $body = elementIn(mainFrame($page), 'body');

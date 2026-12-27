@@ -511,20 +511,13 @@ final class Frame
 
     /**
      * Calls the function in the isolated world, which sees the elements of the page but not its
-     * globals, or where the page runs. It goes there once per document; where the page runs, a
-     * handle holds it and no global of the page does.
+     * globals. It goes there once per document.
      *
      * @param  list<mixed>  $arguments
-     * @param  bool  $isolated  false for the world where the page runs
      */
-    public function call(string $function, array $arguments = [], bool $isolated = true): mixed
+    public function call(string $function, array $arguments = []): mixed
     {
         $name = '__pest_browser_cdp_'.hash('xxh3', $function);
-
-        if (! $isolated) {
-            return $this->callWithObjects($function, array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments))['value'] ?? null;
-        }
-
         $encoded = array_map(static fn (mixed $argument): string => json_encode($argument, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $arguments);
         $invocation = sprintf('%s(%s)', $name, implode(', ', $encoded));
 
@@ -547,8 +540,8 @@ final class Frame
     }
 
     /**
-     * Calls the function where the page runs as `call()` does, with arguments that may be objects of
-     * the page.
+     * Calls the function where the page runs, with arguments that may be objects of the page. It
+     * goes there once per document, in a handle and not in a global of the page.
      *
      * @param  list<array<string, mixed>>  $arguments  each a `CallArgument` of CDP
      * @param  bool  $byValue  false for an object of the page as the answer
@@ -569,11 +562,6 @@ final class Frame
         try {
             return $this->remote($this->send('Runtime.callFunctionOn', $params()));
         } catch (BrowserException $browserException) {
-            // As Playwright, an object goes only to the world that holds it.
-            if (str_contains($browserException->getMessage(), 'same JavaScript world')) {
-                throw new BrowserException(self::OTHER_WORLD, previous: $browserException);
-            }
-
             // A new document came since the handle was made: its world holds nothing yet.
             if (! str_contains($browserException->getMessage(), 'Cannot find context with specified id')) {
                 throw $browserException;

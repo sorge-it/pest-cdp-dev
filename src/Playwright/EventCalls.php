@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: Microsoft Corporation
+// SPDX-FileCopyrightText: 2026 Stefan Sorge
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Changed: ported for CDP; see THIRD-PARTY-NOTICES.md.
+
+namespace SorgeIt\PestPluginBrowserCdp\Playwright;
+
+use Closure;
+
+/**
+ * One call of a method of `Page` or of `BrowserContext` that asks for events, for `Client::execute()`.
+ *
+ * @internal
+ */
+final readonly class EventCalls
+{
+    private const array EVENTS = ['console', 'dialog', 'dialogClosed', 'request', 'response', 'requestFinished', 'requestFailed'];
+
+    /** The events that only a page has, in the order of the scheme. */
+    private const array PAGE_EVENTS = ['console', 'dialog', 'dialogClosed', 'fileChooser', 'request', 'response', 'requestFinished', 'requestFailed'];
+
+    private Context $context;
+
+    /** @param  array<string, mixed>  $params */
+    public function __construct(private Page|Context $target, private string $method, private array $params)
+    {
+        $this->context = $target instanceof Page ? $target->context() : $target;
+    }
+
+    /** @return array<string, mixed>|null the result of the protocol; null for a method that is not one of them */
+    public function result(): ?array
+    {
+        return match ($this->method) {
+            'updateSubscription' => $this->updateSubscription(),
+            'setNetworkInterceptionPatterns' => $this->run($this->setNetworkInterceptionPatterns(...)),
+            'requests' => $this->target instanceof Page ? $this->run($this->requests(...)) : null,
+            default => null,
+        };
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T
+     */
+    private function run(Closure $call): mixed
+    {
+        return $this->context->tracing()->call(null, $this->target instanceof Page ? 'Page' : 'BrowserContext', $this->method, $this->params, fn (): mixed => $this->context->callOfTest($call));
+    }
+
+    /** @return array<string, mixed> */
+    private function setNetworkInterceptionPatterns(): array
+    {
+        $this->context->events()->route($this->target->guid(), $this->patterns(false));
+
+        return [];
+    }
+
+    /** @return list<UrlMatch> */
+    private function patterns(bool $ofWebSocket): array
+    {
+        $base = $this->context->options()['baseURL'] ?? null;
+
+        return Validator::required($this->params, 'patterns', '', 'array', static fn (mixed $value, string $path): array => Validator::array($value, $path, static fn (mixed $value, string $path): UrlMatch => UrlMatch::from($value, $path, is_string($base) ? $base : '', $ofWebSocket)));
+    }
+
+    /** @return array<string, mixed> */
+    private function requests(): array
+    {
+        $events = $this->context->events();
+        // As Playwright: the test gets the end of each of them.
+        $events->subscribe($this->target->guid(), 'request');
+
+        $requests = $this->target instanceof Page ? $events->requests($this->target)?->last() : null;
+
+        return ['requests' => array_map(static fn (Request $request): array => ['guid' => $request->guid()], $requests ?? [])];
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function updateSubscription(): array
+    {
+        $event = Validator::enum($this->params['event'] ?? null, 'event', $this->target instanceof Page ? self::PAGE_EVENTS : self::EVENTS);
+        $enabled = Validator::required($this->params, 'enabled', '', 'boolean', Validator::boolean(...));
+
+        if ($event === 'fileChooser' && $this->target instanceof Page) {
+            $this->target->interceptFileChooser($enabled);
+        }
+
+        $this->context->events()->subscribe($this->target->guid(), $event, $enabled);
+
+        return [];
+    }
+}

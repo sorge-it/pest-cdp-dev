@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use Fiber;
 use HeadlessChromium\Communication\Session;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
@@ -194,6 +195,13 @@ final class Tracing
     private ?array $running = null;
 
     /**
+     * Where the call runs: `Events` suspends it for the test to answer an event.
+     *
+     * @var Fiber<mixed, mixed, mixed, mixed>|null
+     */
+    private ?Fiber $fiber = null;
+
+    /**
      * The frames of PHP of each call and group, by its id.
      *
      * @var array<string, list<array{file: string, line: int, function: string}>>
@@ -355,7 +363,10 @@ final class Tracing
      */
     public function call(?Page $page, string $class, string $method, array $params, Closure $call): mixed
     {
-        if ($this->path === null || $this->call !== null) {
+        // The answer to an event runs outside the call that waits for it, so it is an action too.
+        $outer = [$this->call, $this->running, $this->fiber];
+
+        if ($this->path === null || ($this->call !== null && $this->fiber === Fiber::getCurrent())) {
             return $call();
         }
 
@@ -364,6 +375,7 @@ final class Tracing
         $name = $class.'.'.$method;
         $snapshot = $page instanceof Page && ! in_array($name, self::WITHOUT_SNAPSHOT, true);
         $this->call = $id;
+        $this->fiber = Fiber::getCurrent();
         $this->running = [$page, $name, hrtime(true) + (is_int($timeout) && $timeout > 0 ? $timeout : Defaults::NO_TIMEOUT) * 1_000_000];
         $error = null;
 
@@ -379,7 +391,7 @@ final class Tracing
 
             throw $throwable;
         } finally {
-            [$this->call, $this->running] = [null, null];
+            [$this->call, $this->running, $this->fiber] = $outer;
             $this->unthrottledUntil = $this->now() + self::UNTHROTTLE_DURATION;
             $this->append(['type' => 'after', 'callId' => $id, 'endTime' => $this->now(), ...($error === null ? [] : ['error' => $error])]);
 

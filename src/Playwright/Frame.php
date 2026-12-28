@@ -1333,12 +1333,23 @@ final class Frame
     /** @return string|null the loader of the navigation; null for one inside the document, which has none */
     private function navigate(string $url, ?string $referer, int $timeout): ?string
     {
+        $deadline = hrtime(true) + $timeout * 1_000_000;
+
         // The session of the page, not that of the frame: Chrome does not answer on the session of
         // a frame of another site that the navigation brings into the process of the page.
         try {
             $result = $this->frames->main()->send('Page.navigate', ['url' => $url, 'referrerPolicy' => 'unsafeUrl', ...($referer === null ? [] : ['referrer' => $referer]), ...($this->id === null ? [] : ['frameId' => $this->id])], $timeout);
         } catch (TimeoutException $timeoutException) {
             throw TimeoutException::waiting('The navigation', $url, $timeout, $timeoutException);
+        }
+
+        $loader = is_string($result['loaderId'] ?? null) ? $result['loaderId'] : '';
+
+        // The test sent the navigation to another URL.
+        while (($result['errorText'] ?? null) === 'net::ERR_ABORTED' && is_string($this->frames->redirected($loader))) {
+            $this->waitUntil('The navigation', fn (): bool => $this->frames->redirectAnswer($loader) !== null, $deadline, $timeout);
+            [$url, $result] = [$this->frames->redirected($loader) ?? $url, $this->frames->redirectAnswer($loader) ?? []];
+            $loader = is_string($result['loaderId'] ?? null) ? $result['loaderId'] : '';
         }
 
         if (($result['isDownload'] ?? null) === true) {

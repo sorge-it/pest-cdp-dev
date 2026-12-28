@@ -124,6 +124,8 @@ final class Page
     /** The options of a picture that 5.3.0 sends with `screenshot` and `expectScreenshot`. */
     private const array SCREENSHOT = ['type' => 'png', 'caret' => 'hide', 'animations' => 'disabled', 'scale' => 'css'];
 
+    private const array FILE_CHOOSER = ['Page.setInterceptFileChooserDialog', ['enabled' => true]];
+
     /** The source of axe-core, read once for the process. */
     private static ?string $axe = null;
 
@@ -202,6 +204,9 @@ final class Page
      */
     private array $media = [];
 
+    /** Whether each file chooser goes to the test in place of the browser. */
+    private bool $interceptsFileChooser = false;
+
     /**
      * The reports of each frame of the tab, by the id of the frame, as 5.3.0 keeps them by frame.
      *
@@ -227,7 +232,7 @@ final class Page
         $this->guid = 'page@'.$this->page->getSession()->getTargetId();
         $this->frames = new FrameManager(
             $this->page,
-            fn (Session $session): array => [...$this->context->frameSetup($session, $this), ...array_map(static fn (PageScript $script): array => $script->setup($session), array_values($this->initScripts))],
+            fn (Session $session): array => [...$this->context->frameSetup($session, $this), ...($this->interceptsFileChooser ? [self::FILE_CHOOSER] : []), ...array_map(static fn (PageScript $script): array => $script->setup($session), array_values($this->initScripts))],
             fn (Session $session): array => $this->context->workerSetup($session, $this),
         );
         $this->frame = $this->frames->main();
@@ -921,8 +926,11 @@ final class Page
 
     public function setViewportSize(int $width, int $height): self
     {
-        $this->trace('Page', 'setViewportSize', ['viewportSize' => ['width' => $width, 'height' => $height]], function () use ($width, $height): void {
+        $size = ['viewportSize' => ['width' => $width, 'height' => $height]];
+
+        $this->trace('Page', 'setViewportSize', $size, function () use ($width, $height, $size): void {
             $this->emulateViewport($width, $height);
+            Events::emit($this->guid, 'viewportSizeChanged', $size);
         });
 
         return $this;
@@ -1062,6 +1070,29 @@ final class Page
     public function initScript(string $guid): ?PageScript
     {
         return $this->initScripts[$guid] ?? null;
+    }
+
+    /**
+     * Gives each file chooser to the test as an event, as `setFileChooserInterceptedBy()` of
+     * Playwright, or leaves it to the browser again.
+     */
+    public function interceptFileChooser(bool $enabled): void
+    {
+        $tab = $this->tab();
+
+        if ($tab->interceptsFileChooser !== $enabled) {
+            // First, so a frame of another site that attaches during the calls gets it with its setup.
+            $tab->interceptsFileChooser = $enabled;
+            $this->context->sendToFrames($tab, [[self::FILE_CHOOSER[0], ['enabled' => $enabled]]]);
+        }
+    }
+
+    /** @return array{width: int, height: int}|null the size of the viewport that is set, null for that of the window */
+    public function emulatedViewport(): ?array
+    {
+        $viewport = $this->tab()->viewport;
+
+        return $viewport === null ? null : ['width' => $viewport[0], 'height' => $viewport[1]];
     }
 
     /** @return array<string, string> the media that `emulateMedia()` set */
@@ -1205,6 +1236,12 @@ final class Page
     public function listen(string $method, Closure $listener): void
     {
         $this->tab()->page->getSession()->on('method:'.$method, $listener);
+    }
+
+    /** Calls the listener once the tab has closed. */
+    public function onClose(Closure $listener): void
+    {
+        $this->page->getSession()->on('destroyed', $listener);
     }
 
     /**

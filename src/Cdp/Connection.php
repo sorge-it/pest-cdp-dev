@@ -12,6 +12,7 @@ use Override;
 use SorgeIt\HttpServer\Server;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Defaults;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Events;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
 
 /**
@@ -78,6 +79,8 @@ final class Connection extends ChromePhpConnection
     #[Override]
     public function waitForData(float $maxSeconds): bool
     {
+        Events::pause();
+
         if ($this->receivedData !== []) {
             return true;
         }

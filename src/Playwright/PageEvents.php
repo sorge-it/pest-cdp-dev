@@ -1,0 +1,237 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2017 Google Inc.
+// SPDX-FileCopyrightText: Microsoft Corporation
+// SPDX-FileCopyrightText: 2026 Stefan Sorge
+// SPDX-License-Identifier: MIT AND Apache-2.0
+// Changed: ported for CDP; see THIRD-PARTY-NOTICES.md.
+
+namespace SorgeIt\PestPluginBrowserCdp\Playwright;
+
+use HeadlessChromium\Communication\Message;
+use HeadlessChromium\Communication\Session;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
+
+/**
+ * Tells the events of a page to `Events`, with the objects in them, as `PageDispatcher`,
+ * `FrameDispatcher` and `BrowserContextDispatcher` of Playwright 1.65.1 do.
+ *
+ * @internal
+ *
+ * @phpstan-import-type Message from PageLog as LogMessage
+ */
+final class PageEvents
+{
+    /** The load states by the names of `Page.lifecycleEvent`. */
+    private const array LOAD_STATES = ['load' => 'load', 'DOMContentLoaded' => 'domcontentloaded', 'networkIdle' => 'networkidle'];
+
+    /** @var list<Dialog> */
+    private array $dialogs = [];
+
+    /** @var array<string, string> the name of each frame by its id */
+    private array $names = [];
+
+    /**
+     * The load states of each frame by its id, as `_firedLifecycleEvents`.
+     *
+     * @var array<string, array<string, true>>
+     */
+    private array $loadStates = [];
+
+    private readonly Requests $requests;
+
+    public function __construct(private readonly Page $page, private readonly ContextEvents $events)
+    {
+        $this->requests = new Requests($page, $events);
+        $page->listen('Page.javascriptDialogOpening', $this->dialog(...));
+        $page->listen('Page.javascriptDialogClosed', function (): void {
+            foreach ($this->dialogs as $dialog) {
+                $dialog->close();
+            }
+        });
+        $page->listen('Inspector.targetCrashed', fn () => $this->emit('crash'));
+        $page->onClose(fn () => $this->emit('close'));
+
+        $page->pageLog()->listen(function (array $message): void {
+            if ($this->events->isSubscribed($this->page, 'console')) {
+                $message = PageLog::serialize($message);
+                $this->events->emit('console', ['page' => $this->reference(), ...$message]);
+            }
+        }, function (array $error): void {
+            $this->events->emit('pageError', ['error' => $error['error'], 'page' => $this->reference(), 'location' => $error['location']]);
+        });
+
+        foreach ([
+            'Page.frameAttached' => $this->attached(...),
+            'Page.frameDetached' => $this->detached(...),
+            'Page.frameNavigated' => $this->navigated(...),
+            'Page.navigatedWithinDocument' => $this->navigatedWithin(...),
+            'Page.lifecycleEvent' => $this->lifecycle(...),
+            'Page.fileChooserOpened' => $this->fileChooser(...),
+        ] as $method => $listener) {
+            $page->frames()->on($method, $listener);
+        }
+    }
+
+    public function requests(): Requests
+    {
+        return $this->requests;
+    }
+
+    /** The page has opened: it is told with its main frame, then its event. */
+    public function opened(): void
+    {
+        $main = $this->page->frames()->main();
+        // Its empty document came before the listeners.
+        $this->loadStates[$main->id()] ??= ['commit' => true, 'domcontentloaded' => true, 'load' => true];
+        $viewport = $this->page->emulatedViewport();
+        $this->createFrame($this->page->context()->guid(), $main->id());
+        Events::create($this->page->context()->guid(), 'Page', $this->page->guid(), [
+            'mainFrame' => ['guid' => 'frame@'.$main->id()],
+            ...($viewport === null ? [] : ['viewportSize' => $viewport]),
+            'isClosed' => false,
+        ]);
+        $this->events->emit('page', ['page' => $this->reference()]);
+    }
+
+    /** @return array{guid: string} */
+    private function reference(): array
+    {
+        return ['guid' => $this->page->guid()];
+    }
+
+    /** @param  array<string, mixed>  $params */
+    private function emit(string $event, array $params = []): void
+    {
+        Events::emit($this->page->guid(), $event, $params);
+    }
+
+    /** @param  array<array-key, mixed>  $params  of `Page.javascriptDialogOpening` */
+    private function dialog(array $params): void
+    {
+        $dialog = new Dialog($this->page, Call::string($params, 'type'), Call::string($params, 'message'), is_string($params['defaultPrompt'] ?? null) ? $params['defaultPrompt'] : '', function (Dialog $dialog): void {
+            $this->dialogs = array_values(array_filter($this->dialogs, static fn (Dialog $other): bool => $other !== $dialog));
+
+            if ($this->events->isSubscribed($this->page, 'dialogClosed')) {
+                $this->tell($dialog, 'dialogClosed');
+            }
+        });
+        $this->dialogs[] = $dialog;
+        $this->events->isSubscribed($this->page, 'dialog') ? $this->tell($dialog, 'dialog') : $dialog->answerLater();
+    }
+
+    private function tell(Dialog $dialog, string $event): void
+    {
+        if (! $this->events->object($dialog->guid()) instanceof ProtocolObject) {
+            $this->events->add($dialog, $this->page->guid(), $dialog->initializer());
+        }
+
+        $this->events->emit($event, ['dialog' => ['guid' => $dialog->guid()]]);
+    }
+
+    /** @param  array<array-key, mixed>  $params  of `Page.frameAttached` */
+    private function attached(array $params): void
+    {
+        $id = Call::string($params, 'frameId');
+        $this->createFrame($this->page->guid(), $id, Call::string($params, 'parentFrameId'));
+        $this->emit('frameAttached', ['frame' => ['guid' => 'frame@'.$id]]);
+    }
+
+    private function createFrame(string $owner, string $id, ?string $parent = null): void
+    {
+        Events::create($owner, 'Frame', 'frame@'.$id, [
+            'url' => $this->page->frames()->url($id) ?? ($parent === null ? 'about:blank' : ''),
+            'name' => $this->names[$id] ?? '',
+            ...($parent === null ? [] : ['parentFrame' => ['guid' => 'frame@'.$parent]]),
+            'loadStates' => array_keys($this->loadStates[$id] ?? []),
+        ]);
+    }
+
+    /** @param  array<array-key, mixed>  $params  of `Page.frameDetached` */
+    private function detached(array $params): void
+    {
+        $id = Call::string($params, 'frameId');
+        unset($this->names[$id], $this->loadStates[$id]);
+        $this->emit('frameDetached', ['frame' => ['guid' => 'frame@'.$id]]);
+    }
+
+    /** @param  array<array-key, mixed>  $params  of `Page.frameNavigated` */
+    private function navigated(array $params): void
+    {
+        $frame = is_array($params['frame'] ?? null) ? $params['frame'] : [];
+        $id = Call::string($frame, 'id');
+        $this->names[$id] = is_string($frame['name'] ?? null) ? $frame['name'] : '';
+        $this->clearLoadStates($id);
+        $request = $this->requests->navigation(Call::string($frame, 'loaderId'));
+        Events::emit('frame@'.$id, 'navigated', [
+            'url' => (string) $this->page->frames()->url($id),
+            'name' => $this->names[$id],
+            'newDocument' => $request instanceof Request ? ['request' => ['guid' => $request->guid()]] : [],
+        ]);
+        $this->reach($id, 'commit');
+    }
+
+    /** @param  array<array-key, mixed>  $params  of `Page.navigatedWithinDocument` */
+    private function navigatedWithin(array $params): void
+    {
+        $id = Call::string($params, 'frameId');
+        Events::emit('frame@'.$id, 'navigated', ['url' => Call::string($params, 'url'), 'name' => $this->names[$id] ?? '']);
+    }
+
+    /** @param  array<array-key, mixed>  $params  of `Page.lifecycleEvent` */
+    private function lifecycle(array $params): void
+    {
+        $id = Call::string($params, 'frameId');
+        $name = Call::string($params, 'name');
+
+        if ($name === 'init') {
+            // The commit of the document can come before or after it.
+            $this->clearLoadStates($id, ['commit' => true]);
+        } elseif (isset(self::LOAD_STATES[$name])) {
+            $this->reach($id, self::LOAD_STATES[$name]);
+        }
+    }
+
+    /** @param  array<string, true>  $keep */
+    private function clearLoadStates(string $id, array $keep = []): void
+    {
+        $states = $this->loadStates[$id] ?? [];
+
+        foreach (array_keys(array_diff_key($states, $keep)) as $state) {
+            Events::emit('frame@'.$id, 'loadstate', ['remove' => $state]);
+        }
+
+        $this->loadStates[$id] = array_intersect_key($states, $keep);
+    }
+
+    private function reach(string $id, string $state): void
+    {
+        if (! isset($this->loadStates[$id][$state])) {
+            $this->loadStates[$id][$state] = true;
+            Events::emit('frame@'.$id, 'loadstate', ['add' => $state]);
+        }
+    }
+
+    /** @param  array<array-key, mixed>  $params  of `Page.fileChooserOpened` */
+    private function fileChooser(array $params): void
+    {
+        $frames = $this->page->frames();
+        $id = Call::string($params, 'frameId');
+        [$frame, $session] = [$frames->frame($id), $frames->session($id)];
+
+        if (! isset($params['backendNodeId']) || ! $frame instanceof Frame || ! $session instanceof Session) {
+            return;
+        }
+
+        $connection = $session->getConnection();
+        assert($connection instanceof Connection);
+        $connection->sendWithCallback($session, new Message('DOM.resolveNode', ['backendNodeId' => $params['backendNodeId'], 'executionContextId' => $frames->world($id)]), function (?array $answer) use ($params, $frame): void {
+            if (is_array($answer['object'] ?? null)) {
+                $this->emit('fileChooser', ['element' => ['guid' => $this->page->inFrame($frame)->handle($answer['object'])->guid()], 'isMultiple' => ($params['mode'] ?? null) === 'selectMultiple']);
+            }
+        });
+    }
+}

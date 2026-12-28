@@ -27,6 +27,9 @@ use stdClass;
  */
 final class Client
 {
+    /** The methods of a page that answer an event, as those of the objects in an event do. */
+    private const array ANSWERS = ['resolveLocatorHandlerNoReply', 'screencastFrameAck'];
+
     private static ?self $instance = null;
 
     public static function instance(): self
@@ -41,21 +44,32 @@ final class Client
      * @param  string  $guid  the private `$guid` of a `Page`, a `Context`, an `Element` or a `JSHandle`, the private `$frameGuid` of a `Page`, or the one in a result
      * @param  array<string, mixed>  $params  as the validator of Playwright takes them; `timeout` holds for each message to the browser
      * @param  array<string, mixed>  $meta  `timeout`, which goes before that of `$params`; any other key has no effect
-     * @return Generator<int, array<string, mixed>>
+     * @return Generator<int, array<string, mixed>> each event until the answer, then the answer
      */
     public function execute(string $guid, string $method, array $params = [], array $meta = []): Generator
     {
-        // As the client of 5.3.0 sends them.
-        $params = array_map(ContextOptions::json(...), $params);
+        $call = function () use ($guid, $method, $params, $meta): array {
+            // As the client of 5.3.0 sends them.
+            $params = array_map(ContextOptions::json(...), $params);
 
-        try {
-            $timeout = Validator::timeout($meta) ?? Validator::timeout($params) ?? Defaults::callTimeout();
-            $result = Playwright::usingTimeout($timeout, fn (): array => $this->run($guid, $method, $params));
-        } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
-            throw Failure::from($exception);
-        }
+            try {
+                $timeout = Validator::timeout($meta) ?? Validator::timeout($params) ?? Defaults::callTimeout();
+                $result = Playwright::usingTimeout($timeout, fn (): array => $this->run($guid, $method, $params));
+            } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
+                throw Failure::from($exception);
+            }
 
-        yield ['id' => uniqid(), 'result' => $result];
+            return ['id' => uniqid(), 'result' => $result];
+        };
+
+        // The answer to an event leaves the next ones to the call that waits for it.
+        yield from Events::areRead() && $this->isAnswer($guid, $method) ? [$call()] : Events::read($call);
+    }
+
+    /** Whether the call answers an event. */
+    private function isAnswer(string $guid, string $method): bool
+    {
+        return in_array($method, self::ANSWERS, true) || preg_match('/^(?:binding-call|dialog|route|web-socket-route)@/', $guid) === 1;
     }
 
     /**
@@ -66,6 +80,14 @@ final class Client
     {
         // As the server of Playwright answers a call to an object that it does not have.
         [$object, $context, $page] = $this->find($guid) ?? throw new GoneException('Target page, context or browser has been closed');
+
+        if ($object instanceof Page || $object instanceof Context) {
+            $result = new EventCalls($object, $method, $params)->result();
+
+            if ($result !== null) {
+                return $result;
+            }
+        }
 
         $calls = match (true) {
             $object instanceof Handle => new HandleCalls($object, $method, $params, $this->reference(...)),
@@ -82,6 +104,7 @@ final class Client
         return match (true) {
             $object instanceof CdpSession => $this->onSession($object, $method, $params),
             $object instanceof PageScript => $this->onScript($object, $method),
+            $object instanceof ProtocolObject => $object->call($method, $params, $this->reference(...)) ?? throw $this->outOfScope($object, $method),
             default => throw $this->outOfScope($object, $method),
         };
     }
@@ -103,7 +126,7 @@ final class Client
         return $result;
     }
 
-    private function outOfScope(Page|Context|CdpSession|Frame|Handle|PageScript $object, string $method): NotImplementedException
+    private function outOfScope(Page|Context|CdpSession|Frame|Handle|PageScript|ProtocolObject $object, string $method): NotImplementedException
     {
         return NotImplementedException::outOfScope(sprintf('`%s.%s` of `Playwright\Client::execute()`', $this->type($object), $method));
     }
@@ -125,7 +148,7 @@ final class Client
      *
      * @param  string  $type  the class in the protocol; `*` for any
      */
-    private function reference(mixed $value, string $path, string $type): Page|Context|CdpSession|Frame|Handle|PageScript
+    private function reference(mixed $value, string $path, string $type): Page|Context|CdpSession|Frame|Handle|PageScript|ProtocolObject
     {
         $guid = is_array($value) || $value instanceof stdClass ? Validator::object($value, $path)['guid'] ?? null : null;
 
@@ -153,13 +176,13 @@ final class Client
     /**
      * The open object of the id, with its context, and for a frame the page with its calls in it.
      *
-     * @return array{Page|Context|CdpSession|Frame|Handle|PageScript, Context, ?Page}|null
+     * @return array{Page|Context|CdpSession|Frame|Handle|PageScript|ProtocolObject, Context, ?Page}|null
      */
     private function find(string $guid): ?array
     {
         foreach (array_filter(Worker::contexts(), static fn (Context $context): bool => ! $context->isClosed()) as $context) {
             $page = $context->pageInFrame($guid);
-            $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $page?->frame() ?? $context->handle($guid) ?? $context->pageScript($guid);
+            $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $page?->frame() ?? $context->handle($guid) ?? $context->pageScript($guid) ?? $context->events()->object($guid);
 
             if ($object !== null) {
                 return [$object, $context, $page];
@@ -170,7 +193,7 @@ final class Client
     }
 
     /** The name of the class in the protocol. */
-    private function type(Page|Context|CdpSession|Frame|Handle|PageScript $object): string
+    private function type(Page|Context|CdpSession|Frame|Handle|PageScript|ProtocolObject $object): string
     {
         return match (true) {
             $object instanceof Page => 'Page',
@@ -180,6 +203,7 @@ final class Client
             $object instanceof Element => 'ElementHandle',
             $object instanceof Handle => 'JSHandle',
             $object instanceof PageScript => 'Disposable',
+            $object instanceof ProtocolObject => $object->type(),
         };
     }
 }

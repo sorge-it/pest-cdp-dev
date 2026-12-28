@@ -138,6 +138,8 @@ final class Context
 
     private readonly Clock $clock;
 
+    private readonly ContextEvents $events;
+
     /** @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them */
     private function __construct(
         private readonly Chrome $chrome,
@@ -156,6 +158,13 @@ final class Context
         /** @var list<array{username: string, password: string, origin: ?string, send: ?string}> $credentials */
         $credentials = $options['httpCredentials'] ?? [];
         $this->network = new NetworkManager($headers, $credentials, $username === '' ? null : ['username' => $username, 'password' => $proxy['password'] ?? ''], ($options['offline'] ?? false) === true);
+        $this->events = new ContextEvents($this->guid, function (bool $listening, bool $routing): void {
+            $calls = $this->network->read($listening, $routing);
+
+            foreach ($calls === [] ? [] : $this->openPages() as $page) {
+                $this->emulateNetwork($page, $calls);
+            }
+        });
         $this->tracing = new Tracing($options, $this->trace(...), $this->untrace(...));
         $workers->add($id, $this);
     }
@@ -176,13 +185,8 @@ final class Context
         }
 
         $session = $cdpPage->getSession();
-        $connection = $this->chrome->connection();
-        // As Playwright without a handler: each dialog is dismissed, a `beforeunload` accepted.
-        $session->on('method:Page.javascriptDialogOpening', static function (array $params) use ($connection, $session): void {
-            $connection->sendWithoutAnswer($session, new Message('Page.handleJavaScriptDialog', ['accept' => ($params['type'] ?? null) === 'beforeunload']));
-        });
-
         $page = new Page($cdpPage, $this, $host);
+        $events = $forStorageState ? null : $this->events->listen($page);
         // chrome-php enables the network, and each event of a request then carries its whole body:
         // a form post of 25 MB took more than 128 MB of memory to read. A trace turns it on again
         // without the bodies; `networkidle` comes from `Page.lifecycleEvent`.
@@ -190,7 +194,8 @@ final class Context
         // For `Inspector.targetCrashed`: a crashed page then fails at once, not at the timeout.
         $page->send('Inspector.enable');
 
-        $this->network->listen($session, $forStorageState);
+        $this->network->listen($session, $forStorageState, $events?->requests());
+        $events?->requests()->listen($session);
         $this->tracing->listenNetwork($session, $page);
 
         foreach ($this->network->setup(blank: $forStorageState) as [$method, $params]) {
@@ -233,6 +238,7 @@ final class Context
         $this->tracing->onPageOpen($page);
         // Last, so no later call reaches a page whose set-up failed and that closes.
         $this->pages[] = $page;
+        $events?->opened();
 
         return $page;
     }
@@ -758,6 +764,12 @@ final class Context
         return $this->guid;
     }
 
+    /** The events that the test asked for, and their objects. */
+    public function events(): ContextEvents
+    {
+        return $this->events;
+    }
+
     /** The clock of each page of the context, as `context.clock` of Playwright. */
     public function clock(): Clock
     {
@@ -953,6 +965,8 @@ final class Context
             if ($this->downloads !== null) {
                 UserDataDirectory::remove($this->downloads);
             }
+
+            $this->events->emit('close');
         }
     }
 
@@ -972,7 +986,9 @@ final class Context
      */
     public function frameSetup(Session $session, Page $page): array
     {
-        $this->network->listen($session);
+        $requests = $this->events->requests($page);
+        $this->network->listen($session, requests: $requests);
+        $requests?->listen($session);
         $this->tracing->listenNetwork($session, $page);
 
         return [
@@ -992,7 +1008,9 @@ final class Context
      */
     public function workerSetup(Session $session, Page $page): array
     {
+        // Its requests pause in the session of the page.
         $this->network->listen($session);
+        $this->events->requests($page)?->listen($session, $page->frames()->main()->id());
         $this->tracing->listenNetwork($session, $page, $page->frames()->main()->id());
 
         return [...(isset($this->options['userAgent']) || isset($this->options['locale']) ? [$this->userAgent()] : []), ...$this->network->setup(headers: $page->extraHttpHeaders())];
@@ -1010,6 +1028,22 @@ final class Context
         $this->tracing->listenNetwork($session, null, serviceWorker: 'worker@'.$session->getTargetId());
 
         return [$this->userAgent(), ...$this->network->setup(merged: false)];
+    }
+
+    /**
+     * The calls for the tab and for each frame of another site in its own session.
+     *
+     * @param  list<array{string, array<string, mixed>}>  $calls
+     */
+    public function sendToFrames(Page $page, array $calls): void
+    {
+        foreach ($calls as [$method, $params]) {
+            $page->send($method, $params);
+        }
+
+        foreach ($page->frames()->sessions() as $session) {
+            $this->sendAll($session, $calls);
+        }
     }
 
     /**
@@ -1333,22 +1367,6 @@ final class Context
         $this->sendToFrames($page, $calls);
 
         foreach ($page->frames()->workers() as $session) {
-            $this->sendAll($session, $calls);
-        }
-    }
-
-    /**
-     * The calls for the tab and for each frame of another site in its own session.
-     *
-     * @param  list<array{string, array<string, mixed>}>  $calls
-     */
-    private function sendToFrames(Page $page, array $calls): void
-    {
-        foreach ($calls as [$method, $params]) {
-            $page->send($method, $params);
-        }
-
-        foreach ($page->frames()->sessions() as $session) {
             $this->sendAll($session, $calls);
         }
     }

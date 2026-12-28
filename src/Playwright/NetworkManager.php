@@ -27,8 +27,8 @@ use stdClass;
 final class NetworkManager
 {
     /**
-     * The domain `Network` without the bodies of the requests in its events: nothing reads them,
-     * and a form post would take its size twice in each event. 0 would mean no limit.
+     * The domain `Network` without the bodies of the requests in its events, unless the test reads
+     * them: a form post would take its size twice in each event. 0 would mean no limit.
      */
     private const array NETWORK = ['Network.enable', ['maxPostDataSize' => 1]];
 
@@ -51,6 +51,12 @@ final class NetworkManager
     private array $attempts = [];
 
     private bool $traced = false;
+
+    /** Whether the test reads the requests, or answers some. */
+    private bool $listening = false;
+
+    /** Whether each request pauses, for the test to answer it. */
+    private bool $routing = false;
 
     /** Whether a page has got headers of its own, which end with the domain `Network`. */
     private bool $pageHeaders = false;
@@ -77,9 +83,11 @@ final class NetworkManager
      */
     public function setup(bool $merged = true, bool $blank = false, array $headers = []): array
     {
-        $calls = $this->offline || $this->headers !== [] || $headers !== [] || ($this->traced && ! $blank) ? [self::NETWORK] : [];
+        // The test does not get the requests of a service worker.
+        $isRead = $this->traced || ($this->listening && $merged);
+        $calls = $this->offline || $this->headers !== [] || $headers !== [] || ($isRead && ! $blank) ? [$this->domain()] : [];
 
-        if ($blank || $this->isIntercepting()) {
+        if ($blank || $this->isIntercepting($merged)) {
             $calls = [...$calls, ...self::INTERCEPTION];
         }
 
@@ -120,7 +128,7 @@ final class NetworkManager
     {
         $this->traced = true;
 
-        return $this->offline || $this->headers !== [] ? [] : [self::NETWORK];
+        return $this->offline || $this->headers !== [] || $this->listening ? [] : [$this->domain()];
     }
 
     /**
@@ -133,7 +141,29 @@ final class NetworkManager
     {
         $this->traced = false;
 
-        return $this->offline || $this->headers !== [] || $this->pageHeaders ? [] : [['Network.disable', []]];
+        return $this->needsDomain() ? [] : [['Network.disable', []]];
+    }
+
+    /**
+     * The test reads the requests of the pages, or answers some, or does not any more: the calls for
+     * each session of a page.
+     *
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function read(bool $listening, bool $routing): array
+    {
+        [$wasListening, $wasIntercepting] = [$this->listening, $this->isIntercepting()];
+        [$this->listening, $this->routing] = [$listening, $routing];
+
+        return [
+            ...match (true) {
+                $wasListening === $listening => [],
+                // Again, for the bodies of the requests, or without them.
+                $listening, $this->needsDomain() => [$this->domain()],
+                default => [['Network.disable', []]],
+            },
+            ...$this->interceptionCalls($wasIntercepting),
+        ];
     }
 
     /**
@@ -144,7 +174,7 @@ final class NetworkManager
      */
     public function watch(): array
     {
-        return [[self::NETWORK], $this->setup() === [] && ! $this->pageHeaders ? [['Network.disable', []]] : []];
+        return [[$this->domain()], $this->setup() === [] && ! $this->pageHeaders ? [['Network.disable', []]] : []];
     }
 
     /**
@@ -180,7 +210,7 @@ final class NetworkManager
      */
     public function headerCalls(?array $headers): array
     {
-        return [self::NETWORK, ['Network.setExtraHTTPHeaders', ['headers' => $this->headerObject($headers !== null, $headers ?? [])]]];
+        return [$this->domain(), ['Network.setExtraHTTPHeaders', ['headers' => $this->headerObject($headers !== null, $headers ?? [])]]];
     }
 
     /** @return list<array{username: string, password: string, origin: ?string, send: ?string}> */
@@ -201,11 +231,7 @@ final class NetworkManager
         $before = $this->isIntercepting();
         $this->credentials = $credentials;
 
-        return match (true) {
-            $before === $this->isIntercepting() => [],
-            $before => [['Network.setCacheDisabled', ['cacheDisabled' => false]], ['Fetch.disable', []]],
-            default => self::INTERCEPTION,
-        };
+        return $this->interceptionCalls($before);
     }
 
     /**
@@ -238,10 +264,10 @@ final class NetworkManager
     public function setOffline(bool $offline): array
     {
         $this->offline = $offline;
-        $domain = $this->headers === [] && ! $this->traced;
+        $domain = $this->headers === [] && ! $this->traced && ! $this->listening;
 
         return match (true) {
-            $offline && $domain => [self::NETWORK, $this->conditions()],
+            $offline && $domain => [$this->domain(), $this->conditions()],
             $domain && ! $this->pageHeaders => [$this->conditions(), ['Network.disable', []]],
             default => [$this->conditions()],
         };
@@ -251,13 +277,19 @@ final class NetworkManager
      * Lets each paused request go on, or gives it an empty page for the storage state. A request for
      * credentials gets those of its origin or of the proxy, once, as `_onAuthRequired()`; without
      * them, it ends at the answer of the server or the proxy.
+     *
+     * @param  Requests|null  $requests  those of the page, which take the paused ones that the test answers
      */
-    public function listen(Session $session, bool $blank = false): void
+    public function listen(Session $session, bool $blank = false, ?Requests $requests = null): void
     {
         $connection = $session->getConnection();
         assert($connection instanceof Connection);
 
-        $session->on('method:Fetch.requestPaused', static function (array $params) use ($connection, $session, $blank): void {
+        $session->on('method:Fetch.requestPaused', static function (array $params) use ($connection, $session, $blank, $requests): void {
+            if ($requests?->pause($session, $params) === true) {
+                return;
+            }
+
             $connection->sendWithoutAnswer($session, $blank
                 ? new Message('Fetch.fulfillRequest', ['requestId' => $params['requestId'] ?? null, 'responseCode' => 200, 'responsePhrase' => 'OK', 'responseHeaders' => [], 'body' => base64_encode(self::BLANK)])
                 : new Message('Fetch.continueRequest', ['requestId' => $params['requestId'] ?? null]));
@@ -291,10 +323,41 @@ final class NetworkManager
         });
     }
 
-    /** Whether each request pauses, for the credentials of the server or of the proxy. */
-    private function isIntercepting(): bool
+    /**
+     * Whether each request pauses, for the credentials of the server or of the proxy, or for the test.
+     *
+     * @param  bool  $ofPage  false for a service worker, whose requests the test does not get
+     */
+    private function isIntercepting(bool $ofPage = true): bool
     {
-        return $this->credentials !== [] || $this->proxyCredentials !== null;
+        return $this->credentials !== [] || $this->proxyCredentials !== null || ($this->routing && $ofPage);
+    }
+
+    /**
+     * The calls after a change of what `isIntercepting()` reads.
+     *
+     * @param  bool  $before  what it gave before
+     * @return list<array{string, array<string, mixed>}>
+     */
+    private function interceptionCalls(bool $before): array
+    {
+        return match (true) {
+            $before === $this->isIntercepting() => [],
+            $before => [['Network.setCacheDisabled', ['cacheDisabled' => false]], ['Fetch.disable', []]],
+            default => self::INTERCEPTION,
+        };
+    }
+
+    /** Whether something other than a wait needs the domain `Network` in each session of a page. */
+    private function needsDomain(): bool
+    {
+        return $this->offline || $this->headers !== [] || $this->pageHeaders || $this->traced || $this->listening;
+    }
+
+    /** @return array{string, array<string, mixed>} the call that turns the domain `Network` on */
+    private function domain(): array
+    {
+        return $this->listening ? ['Network.enable', []] : self::NETWORK;
     }
 
     /**

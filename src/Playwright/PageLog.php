@@ -62,6 +62,26 @@ final class PageLog
     }
 
     /**
+     * As `serializeConsoleMessage()`: an argument is the guid of its handle, and the text shows an
+     * element with its tag, once the page has told it. The server of Playwright reads that of `debug`
+     * before the tag is there.
+     *
+     * @param  Message  $message
+     * @return array<string, mixed>
+     */
+    public static function serialize(array $message): array
+    {
+        $previews = array_map(static fn (array $argument): string => $argument['handle'] instanceof Element ? $argument['handle']->preview() : $argument['preview'], $message['args']);
+
+        return [
+            ...$message,
+            'text' => $previews === [] || $message['type'] === 'debug' ? $message['text'] : implode(' ', $previews),
+            // The value of a worker has no page to name it.
+            'args' => array_map(static fn (array $argument): array => ['guid' => $argument['handle']?->guid() ?? 'handle@'.($argument['objectId'] ?? $argument['preview'])], $message['args']),
+        ];
+    }
+
+    /**
      * Calls the listeners with each message and each error from here on.
      *
      * @param  Closure(Message): void  $message

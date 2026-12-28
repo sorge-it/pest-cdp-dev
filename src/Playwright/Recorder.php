@@ -44,8 +44,8 @@ final class Recorder
     /** The modifiers of a recorded click by their bit, as `toKeyboardModifiers()`. */
     private const array MODIFIERS = [1 => 'Alt', 2 => 'ControlOrMeta', 4 => 'ControlOrMeta', 8 => 'Shift'];
 
-    /** The milliseconds for the selector of a frame, as `buildFullSelectorForFrame()`. */
-    private const int FRAME_TIMEOUT = 2_000;
+    /** The milliseconds that a page has for an answer, as in `buildFullSelectorForFrame()`. */
+    private const int PAGE_TIMEOUT = 2_000;
 
     private string $mode = 'none';
 
@@ -119,6 +119,7 @@ final class Recorder
     public function start(?string $language): void
     {
         $this->ensureIdle('Recording is already in progress.', 'Recorder is shown, close it before starting a recording.');
+        $this->startsWithUrls = ! $this->isInstalled || $this->startsWithUrls;
         $this->inject(true, false, null);
         $this->tab = $this->open(false, $language, ['browserName' => 'chromium', 'launchOptions' => ['headless' => false], 'contextOptions' => (object) []]);
         $this->setMode('recording');
@@ -154,8 +155,7 @@ final class Recorder
                 'browserName' => 'chromium',
                 'launchOptions' => (object) array_diff_key([...['headless' => false], ...$settings['launchOptions']], ['tracesDir' => true]),
                 'contextOptions' => (object) $settings['contextOptions'],
-                'deviceName' => $settings['device'],
-                'saveStorage' => $settings['saveStorage'],
+                ...array_filter(['deviceName' => $settings['device'], 'saveStorage' => $settings['saveStorage']], is_string(...)),
             ]);
             $this->showUrl();
         }
@@ -287,18 +287,25 @@ final class Recorder
 
         $this->isInstalled = true;
         $this->testId = $testId ?? '';
-        $this->context->addBinding(self::BINDING_NAME);
         $source = sprintf('(%s)(%s, %s, %s);', $this->read('recorder'), Locator::source(false, true), $this->read('locators'), json_encode([
             'binding' => self::BINDING_NAME, 'property' => self::PROPERTY, 'api' => $api, 'hideToolbar' => $hideToolbar,
         ], JSON_THROW_ON_ERROR));
-        $this->context->addPageScript($source);
         $this->connection()->on(Connection::EVENT_TARGET_CREATED, $this->targetCreated);
 
         foreach ($this->context->pages() as $page) {
             $this->listen($page);
         }
 
-        $this->context->evaluateInFrames($source, false);
+        $this->context->injectScript(self::BINDING_NAME, $source);
+
+        foreach ($this->context->pages() as $page) {
+            try {
+                // The next action needs the recorder. Its message comes before this answer.
+                Playwright::usingTimeout(self::PAGE_TIMEOUT, static fn (): mixed => $page->frames()->main()->evaluateRaw('1'));
+            } catch (BrowserException|GoneException|LimitException|TimeoutException) {
+                // The page gets the recorder once it goes on, such as after a dialog.
+            }
+        }
     }
 
     private function listen(Page $page): void
@@ -315,7 +322,7 @@ final class Recorder
         $page->frames()->on('Page.frameNavigated', function (array $params) use ($page, $main): void {
             $frame = is_array($params['frame'] ?? null) ? $params['frame'] : [];
 
-            if (($frame['id'] ?? null) === $main && ! isset($frame['unreachableUrl'])) {
+            if (($frame['id'] ?? null) === $main) {
                 $this->navigated($page, Call::string($frame, 'url').(is_string($frame['urlFragment'] ?? null) ? $frame['urlFragment'] : ''));
             }
         });
@@ -379,12 +386,7 @@ final class Recorder
     /** @param  array<array-key, mixed>  $params  of an event, with the guid of its page */
     private function report(array $params): void
     {
-        $page = Call::string($params, 'page');
-
-        // As Playwright: a page that has closed has no more events.
-        if ($this->context->page($page) instanceof Page) {
-            $this->context->events()->emit('recorderEvent', ['event' => $params['event'] ?? null, 'data' => $params['data'] ?? null, 'page' => ['guid' => $page], 'code' => $params['code'] ?? '']);
-        }
+        $this->context->events()->emit('recorderEvent', ['event' => $params['event'] ?? null, 'data' => $params['data'] ?? null, 'page' => ['guid' => $params['page'] ?? ''], 'code' => $params['code'] ?? '']);
     }
 
     private function write(string $file, string $text): void
@@ -592,25 +594,13 @@ final class Recorder
         }
     }
 
-    /**
-     * The selector from the page on, as `buildFullSelectorForFrame()`: below two frames, the
-     * shortest one that finds the element in this frame alone.
-     */
+    /** The selector from the page on. */
     private function selector(Page $page, Frame $frame, string $selector): string
     {
         $main = $page->inFrame($page->frames()->main());
         $testId = $this->testId();
 
-        try {
-            return Playwright::usingTimeout(self::FRAME_TIMEOUT, static fn (): string => new Locator($main, $selector, false)->throughFrames($frame, $testId));
-        } catch (BrowserException|GoneException|LimitException|TimeoutException) {
-            // The page does not answer, such as with an open dialog.
-            for (; $frame->parent() instanceof Frame; $frame = $frame->parent()) {
-                $selector = sprintf('iframe[src=%s] >> internal:control=enter-frame >> %s', json_encode($frame->url(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $selector);
-            }
-
-            return $selector;
-        }
+        return Playwright::usingTimeout(self::PAGE_TIMEOUT, static fn (): string => new Locator($main, $selector, false)->throughFrames($frame, $testId));
     }
 
     private function connection(): Connection

@@ -191,7 +191,6 @@ x-pw-action-item:last-child { border-bottom-left-radius: 6px; border-bottom-righ
                     targetElement: entry.element,
                     box: toDOMRect(entry.box),
                     color: entry.color,
-                    cssStyle: entry.cssStyle,
                     tooltipElement,
                     highlightElement,
                 });
@@ -216,7 +215,6 @@ x-pw-action-item:last-child { border-bottom-left-radius: 6px; border-bottom-righ
                 entry.highlightElement.style.width = box.width + 'px';
                 entry.highlightElement.style.height = box.height + 'px';
                 entry.highlightElement.style.display = 'block';
-                if (entry.cssStyle) entry.highlightElement.style.cssText += ';' + entry.cssStyle;
             }
         }
         firstBox() {
@@ -262,7 +260,6 @@ x-pw-action-item:last-child { border-bottom-left-radius: 6px; border-bottom-righ
             for (let i = 0; i < this._renderedEntries.length; ++i) {
                 if (entries[i].element !== this._renderedEntries[i].targetElement) return false;
                 if (entries[i].color !== this._renderedEntries[i].color) return false;
-                if (entries[i].cssStyle !== this._renderedEntries[i].cssStyle) return false;
                 const oldBox = this._renderedEntries[i].box;
                 if (!oldBox) return false;
                 const box = entries[i].box ? toDOMRect(entries[i].box) : entries[i].element.getBoundingClientRect();

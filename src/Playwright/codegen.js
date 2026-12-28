@@ -21,7 +21,7 @@
             .toLowerCase();
     }
 
-    function formatObject(value, indent = '  ', mode = 'multiline') {
+    function formatObject(value, indent = '  ') {
         if (value === null) return 'null';
         if (typeof value === 'string') return escapeWithQuotes(value, "'");
         if (Array.isArray(value)) return `[${value.map((o) => formatObject(o)).join(', ')}]`;
@@ -32,8 +32,7 @@
             if (!keys.length) return '{}';
             const tokens = [];
             for (const key of keys) tokens.push(`${key}: ${formatObject(value[key])}`);
-            if (mode === 'multiline') return `{\n${tokens.map((t) => indent + t).join(`,\n`)}\n}`;
-            return `{ ${tokens.join(', ')} }`;
+            return `{\n${tokens.map((t) => indent + t).join(`,\n`)}\n}`;
         }
         return String(value);
     }

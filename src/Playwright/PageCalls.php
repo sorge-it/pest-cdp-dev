@@ -128,13 +128,13 @@ final readonly class PageCalls extends Calls
     }
 
     /**
-     * It waits for the user, so only a timeout of the call ends it.
+     * It waits for the user, so only the timeout of this call ends it, not the one of each call.
      *
      * @return array<string, mixed>
      */
     private function pick(): array
     {
-        return ['selector' => $this->page->context()->recorder()->pick($this->page, Validator::timeout($this->params) ?? Defaults::NO_TIMEOUT)];
+        return ['selector' => $this->page->context()->recorder()->pick($this->page, Validator::timeout($this->params) === null ? Defaults::NO_TIMEOUT : Defaults::callTimeout())];
     }
 
     private function float(string $key): float

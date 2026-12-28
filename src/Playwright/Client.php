@@ -53,8 +53,11 @@ final class Client
             $params = array_map(ContextOptions::json(...), $params);
 
             try {
-                $timeout = Validator::timeout($meta) ?? Validator::timeout($params) ?? Defaults::callTimeout();
-                $result = Playwright::usingTimeout($timeout, fn (): array => $this->run($guid, $method, $params));
+                if (Validator::timeout($meta) !== null) {
+                    $params['timeout'] = $meta['timeout'];
+                }
+
+                $result = Playwright::usingTimeout(Validator::timeout($params) ?? Defaults::callTimeout(), fn (): array => $this->run($guid, $method, $params));
             } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
                 throw Failure::from($exception);
             }

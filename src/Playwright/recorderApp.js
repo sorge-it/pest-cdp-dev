@@ -19,18 +19,29 @@
 
     // As `ProgrammaticRecorderApp`: an event for each action and for each signal.
     const events = () => {
+        const closed = new Set();
         const generator = languages.find(({ id }) => id === language) ?? languages.find(({ id }) => id === 'playwright-test');
         const codeOf = (action) => generator.generateAction(action, options);
         let last;
 
         return {
+            // As Playwright, a page that has closed has no more events, also not of a click that waits.
+            close: (pageGuid) => closed.add(pageGuid),
             addAction: ({ pageGuid, action }) => {
+                if (closed.has(pageGuid)) {
+                    return;
+                }
+
                 const isUpdate = shouldMerge({ pageGuid, action }, last);
                 last = { pageGuid, action, signals: isUpdate ? [...last.signals] : [] };
                 tell('event', { event: isUpdate ? 'actionUpdated' : 'actionAdded', data: action, page: pageGuid, code: codeOf(last) });
             },
             // The signal belongs to the last action, whose code then waits for it.
             addSignal: ({ pageGuid, signal }) => {
+                if (closed.has(pageGuid)) {
+                    return;
+                }
+
                 const isOfLast = last?.pageGuid === pageGuid;
 
                 if (isOfLast) {
@@ -206,6 +217,10 @@
 
     const addAction = (action) => {
         const at = performance.now();
+
+        if (action.action.name === 'closePage') {
+            target.close?.(action.pageGuid);
+        }
 
         if (pending !== null && supersedes(action, pending.action)) {
             Object.assign(pending, { action, at });

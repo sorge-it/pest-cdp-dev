@@ -40,11 +40,7 @@ final class RecorderTab
         $connection = $chrome->connection();
         $this->target = Call::string($chrome->send('Target.createTarget', ['url' => 'about:blank', ...($isWindow ? self::WINDOW : ['hidden' => true])]), 'targetId');
         $this->session = $connection->createSession($this->target, Call::string($chrome->send('Target.attachToTarget', ['targetId' => $this->target, 'flatten' => true]), 'sessionId'));
-        $this->detached = function (array $params): void {
-            if (($params['sessionId'] ?? null) === $this->session->getSessionId()) {
-                $this->end();
-            }
-        };
+        $this->detached = $this->detached(...);
         $connection->on('method:Target.detachedFromTarget', $this->detached);
         $this->session->on('method:Runtime.bindingCalled', static function (array $params) use ($message): void {
             $payload = json_decode(Json::wellFormed(Call::string($params, 'payload')), true);
@@ -115,6 +111,14 @@ final class RecorderTab
     private function connection(): Connection
     {
         return $this->chrome->connection();
+    }
+
+    /** @param  array<array-key, mixed>  $params */
+    private function detached(array $params): void
+    {
+        if (($params['sessionId'] ?? null) === $this->session->getSessionId()) {
+            $this->end();
+        }
     }
 
     private function end(): void

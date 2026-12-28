@@ -78,6 +78,9 @@ final class FrameManager
     /** @var array<string, string> */
     private array $urls = [];
 
+    /** @var array<string, string> the attribute `name` of each frame by its id */
+    private array $names = [];
+
     /**
      * The loader and the URL of the document that each frame waits for until its commit, as
      * `pendingDocument()` of Playwright, by the id of the frame.
@@ -248,6 +251,12 @@ final class FrameManager
     public function url(string $id): ?string
     {
         return $this->urls[$id] ?? null;
+    }
+
+    /** The attribute `name` of the frame at its last commit, or an empty text. */
+    public function name(string $id): string
+    {
+        return $this->names[$id] ?? '';
     }
 
     /** The URL that the frame opens with the loader, or null if it waits for no document of it. */
@@ -458,6 +467,7 @@ final class FrameManager
             // As Playwright: Chrome does not tell the end of each frame of the document before.
             $this->removeChildren($id);
             $this->urls[$id] = Call::string($frame, 'url').(is_string($fragment) ? $fragment : '');
+            $this->names[$id] = is_string($frame['name'] ?? null) ? $frame['name'] : '';
 
             // The error page of an earlier navigation leaves a later one that has started.
             if ($this->pending($id, Call::string($frame, 'loaderId')) !== null) {
@@ -552,7 +562,7 @@ final class FrameManager
             $this->tell('Page.frameDetached', ['frameId' => $frame]);
         }
 
-        unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->pending[$frame], $this->worlds[$frame], $this->documents[$frame], $this->frames[$frame], $this->numbers[$frame]);
+        unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->names[$frame], $this->pending[$frame], $this->worlds[$frame], $this->documents[$frame], $this->frames[$frame], $this->numbers[$frame]);
     }
 
     private function removeChildren(string $frame): void

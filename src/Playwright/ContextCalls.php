@@ -263,17 +263,22 @@ final readonly class ContextCalls
      */
     private function showRecorder(): array
     {
-        array_map($this->boolean(...), ['pauseOnNextStatement', 'handleSIGINT', 'omitCallTracking']);
-        $this->context->recorder()->show([
+        $options = fn (string $key): array => is_array($this->params[$key] ?? null) ? $this->params[$key] : [];
+        // In the order of the validator, which takes any options.
+        $settings = [
             'language' => $this->string('language'),
             'mode' => $this->optional('mode', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['inspecting', 'recording'])),
+            'pauseOnNextStatement' => $this->boolean('pauseOnNextStatement'),
             'testIdAttributeName' => $this->string('testIdAttributeName'),
-            'launchOptions' => $this->optional('launchOptions', Validator::object(...)) ?? [],
-            'contextOptions' => $this->optional('contextOptions', Validator::object(...)) ?? [],
+            'launchOptions' => $options('launchOptions'),
+            'contextOptions' => $options('contextOptions'),
             'device' => $this->string('device'),
             'saveStorage' => $this->string('saveStorage'),
             'outputFile' => $this->string('outputFile'),
-        ]);
+            'handleSIGINT' => $this->boolean('handleSIGINT'),
+            'omitCallTracking' => $this->boolean('omitCallTracking'),
+        ];
+        $this->context->recorder()->show($settings);
 
         return [];
     }

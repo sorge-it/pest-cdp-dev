@@ -730,6 +730,22 @@ final class Context
         }
     }
 
+    /**
+     * Gives each document, also the open ones, the binding and the script. It waits for no page: one
+     * with an open dialog runs the script once the dialog has closed.
+     */
+    public function injectScript(string $binding, string $source): void
+    {
+        $this->ensureOpen();
+        $this->answered[] = $binding;
+        $script = $this->keepPageScript($source);
+
+        foreach ($this->openPages() as $page) {
+            $this->notifyAll($this->sessions($page), [['Runtime.addBinding', ['name' => $binding]]]);
+            $this->sendScript($page, $script, true);
+        }
+    }
+
     /** The WebAuthn credentials of the context, as `context.credentials` of Playwright. */
     public function credentials(): Credentials
     {
@@ -1197,16 +1213,22 @@ final class Context
         $script = $this->keepPageScript('delete globalThis.playwright; '.$this->consoleSource());
         $this->console = $script;
 
+        foreach ($this->openPages() as $page) {
+            $this->sendScript($page, $script, false);
+        }
+    }
+
+    /** Gives the page the script without a wait for the answer. */
+    private function sendScript(Page $page, PageScript $script, bool $runImmediately): void
+    {
         $connection = $this->chrome->connection();
 
-        foreach ($this->openPages() as $page) {
-            foreach ($this->sessions($page) as $session) {
-                $this->notify(static function (string $method, array $params) use ($connection, $session, $script): void {
-                    $connection->sendWithCallback($session, new Message($method, $params), static function (?array $answer) use ($session, $script): void {
-                        $script->keep($session, $answer);
-                    });
-                }, [$script->call()]);
-            }
+        foreach ($this->sessions($page) as $session) {
+            $this->notify(static function (string $method, array $params) use ($connection, $session, $script): void {
+                $connection->sendWithCallback($session, new Message($method, $params), static function (?array $answer) use ($session, $script): void {
+                    $script->keep($session, $answer);
+                });
+            }, [$script->call($runImmediately)]);
         }
     }
 

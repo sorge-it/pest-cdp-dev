@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 
@@ -210,10 +211,13 @@ it('tells a new page and where it goes, and writes the code in the language', fu
     $navigated = $recording->has($page, 'navigate')[0];
     $page->evaluate('history.pushState({}, "", "/pushed")');
     $pushed = $recording->has($page, 'navigate', 2)[1];
+    failure(static fn (): mixed => execute(mainFrame($page), 'goto', ['url' => 'http://'.closedAddress()]));
+    $failed = $recording->has($page, 'navigate', 3)[2];
 
     expect($recording->named('openPage')[0]['page'])->toBe($page->guid())
         ->and($navigated['code'])->toBe(sprintf('page.goto("%s/second.html")', site()))
-        ->and($pushed['data'])->toBe(['name' => 'navigate', 'url' => site().'/pushed']);
+        ->and($pushed['data'])->toBe(['name' => 'navigate', 'url' => site().'/pushed'])
+        ->and($failed['data'])->toBe(['name' => 'navigate', 'url' => 'chrome-error://chromewebdata/']);
 });
 
 it('writes the code of an action again when a page, a dialog or a download is its result', function (string $html, string $event, string $code): void {
@@ -297,6 +301,40 @@ it('names a frame by its URL while an open dialog stops the page', function (): 
         ->toBe(sprintf('iframe[src="%s/index.html"] >> internal:control=enter-frame >> internal:role=button[name="Ask"i]', site()));
 });
 
+it('names a frame that goes with the click by its name', function (): void {
+    [$page, $recording] = recordedPage('<iframe name="payment" srcdoc="<button onclick=\'frameElement.remove()\'>Pay</button>"></iframe>');
+    $recording->run(mainFrame($page), 'click', ['selector' => 'iframe >> internal:control=enter-frame >> button', 'strict' => true]);
+
+    expect(data_get($recording->has($page, 'click')[0], 'data.selector'))->toBe('iframe[name="payment"] >> internal:control=enter-frame >> internal:role=button[name="Pay"i]');
+});
+
+it('tells the last action before the end of a page', function (): void {
+    [$page, $recording] = recordedPage('<input type="text">');
+    $other = $recording->context->newPage();
+    $recording->run(mainFrame($page), 'fill', ['selector' => 'input', 'value' => 'Ada', 'strict' => true]);
+    $recording->run($page, 'close');
+
+    expect($recording->has($other, 'fill')[0]['page'])->toBe($page->guid());
+});
+
+it('records a page whose dialog was open at the start', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $recording = new Recording($page->context());
+    $page->evaluate('setTimeout(() => { document.body.innerHTML = "<button>Submit</button>"; alert(1); }) && 1');
+    $on = static function (array $message) use ($recording): void {
+        $recording->hear($message);
+
+        if (($message['method'] ?? null) === 'dialog') {
+            $recording->run($recording->context, 'startRecording');
+            execute(guidOf($message, 'dialog'), 'accept');
+        }
+    };
+    messagesFor($page, 300, $on);
+    $recording->run(mainFrame($page), 'click', ['selector' => 'button', 'strict' => true]);
+
+    expect($recording->has($page, 'click')[0]['code'])->toBe("await page.getByRole('button', { name: 'Submit' }).click();");
+});
+
 it('ends a recording with its last action, and starts another one', function (): void {
     [$page, $recording] = recordedPage('<button>Submit</button>');
     $click = static fn () => $recording->run(mainFrame($page), 'click', ['selector' => 'button', 'strict' => true]);
@@ -355,6 +393,22 @@ it('gives the selector of the element that the user picks', function (): void {
     ran(mainFrame($page), 'click', ['selector' => 'button', 'strict' => true]);
 
     expect($page->title())->toBe('clicked');
+});
+
+it('takes the timeout of the pick from the call', function (): void {
+    $page = opened(site().'/index.html')->page();
+    execute(mainFrame($page), 'setContent', ['html' => '<script>setInterval(() => console.log("tick"), 100)</script>']);
+    subscribe($page, ['console']);
+    $ticks = 0;
+    $cancel = static function (array $message) use ($page, &$ticks): void {
+        if (($message['method'] ?? null) === 'console' && ++$ticks === 5) {
+            execute($page, 'cancelPickLocator');
+        }
+    };
+
+    // As everywhere, 0 is no timeout.
+    expect(failure(static fn (): array => messages($page, 'pickLocator', ['timeout' => 0], $cancel)))->toBe('Locator picking was cancelled')
+        ->and(failure(static fn (): array => iterator_to_array(Client::instance()->execute($page->guid(), 'pickLocator', [], ['timeout' => 300]))))->toContain('did not happen within 300 ms');
 });
 
 it('ends the wait for a pick with an error', function (Closure $end, string $error): void {
@@ -478,6 +532,6 @@ it('names a wrong parameter of the recorder as the validator of Playwright does'
     'a language that is a number' => ['startRecording', ['language' => 1], 'language: expected string, got number'],
     'an unknown mode' => ['showRecorder', ['mode' => 'standby'], 'mode: expected one of (inspecting|recording)'],
     'a flag that is a text' => ['showRecorder', ['omitCallTracking' => 'yes'], 'omitCallTracking: expected boolean, got string'],
-    'options that are a text' => ['showRecorder', ['contextOptions' => 'mobile'], 'contextOptions: expected object, got string'],
+    'the first of two' => ['showRecorder', ['language' => 1, 'handleSIGINT' => 'no'], 'language: expected string, got number'],
     'a file that is a number' => ['showRecorder', ['outputFile' => 1], 'outputFile: expected string, got number'],
 ]);

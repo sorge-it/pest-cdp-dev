@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Pest\Plugins\Concerns\HandleArguments;
 use SorgeIt\PestPluginBrowserCdp\Support\Aliases;
 use SorgeIt\PestPluginBrowserCdp\Support\PestPluginBrowser;
 use Symfony\Component\Process\Process;
@@ -124,7 +125,7 @@ it('reads the names and public methods of a class with its traits, and the trait
             'method Concerns\Clicks click',
             'method Concerns\Clicks hover',
             'method Mode label',
-            'uses Page Pest\Plugins\Concerns\HandleArguments',
+            'uses Page '.HandleArguments::class,
             'method Page list',
             'method Page static click',
             'method Page static make',

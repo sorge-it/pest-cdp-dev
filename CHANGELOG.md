@@ -9,7 +9,7 @@
   - on a page: the methods that the README names under Scope, such as `mouseClick`, `screenshot`,
     `pdf`, `addInitScript` and `startJSCoverage`
   - on a context: the methods that the README names under Scope, such as `cookies`, `storageState`,
-    `setExtraHTTPHeaders`, `clockPauseAt` and `newCDPSession`
+    `setExtraHTTPHeaders`, `clockPauseAt`, `createTempFiles` and `newCDPSession`
   - on the session of `newCDPSession`: `send` and `detach`
   - on a frame: the methods that the README names under Scope, such as `click`, `goto`, `expect` and
     `ariaSnapshot`

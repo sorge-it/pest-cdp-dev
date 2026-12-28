@@ -2172,10 +2172,10 @@
     // must be a node; a `NodeList` counts as its nodes.
     world.__cdpEngines ??= new Map();
 
-    for (const { name, source } of custom) {
+    for (const { name, source, create = () => globalThis.eval(`(${source})`) } of custom) {
         engines.set(name, (root, part) => {
             if (!world.__cdpEngines.has(name)) {
-                world.__cdpEngines.set(name, globalThis.eval(`(${source})`));
+                world.__cdpEngines.set(name, create());
             }
 
             const found = [...world.__cdpEngines.get(name).queryAll(root, part.body)];
@@ -3181,10 +3181,10 @@
 
     // What the operations of `inspect.js` need.
     const tools = () => ({
-        world, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
+        SelectorError, world, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
         checkedRoles, disabledRoles, expandedRoles, levelRoles, pressedRoles, selectedRoles, ariaChecked, ariaPressed, ariaSelected, ariaExpanded, ariaLevel,
         hiddenForAria, notRendered, contentOf, prohibitsName, textAlternative, flat, accessibleName, accessibleDescription, idRefs, labelledByElements, labelsOf,
-        closestCrossShadow, parseSelector, querySelectorAll, serialize: engine.serialize, revive: engine.revive,
+        closestCrossShadow, parseSelector, parseAttributeSelector, stringify, eachPart, engines, querySelectorAll, serialize: engine.serialize, revive: engine.revive,
     });
 
     // These take each match, or none.

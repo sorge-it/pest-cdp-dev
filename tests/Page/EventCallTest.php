@@ -316,7 +316,7 @@ it('answers a call of a function that is gone, and drops what is no call of one'
     JS_WRAP);
     $page->evaluate("document.body.insertAdjacentHTML('beforeend', '<iframe srcdoc=\"<script>sum()</script>\"></iframe>')");
     $leave = static function (array $event) use ($page, &$gone): void {
-        if ($event['method'] === 'bindingCall') {
+        if ($event['method'] === 'bindingCall' && $gone === '') {
             $gone = guidOf($event, 'binding');
             expect(static fn (): mixed => execute($gone, 'frame'))->toThrow(NotImplementedException::class);
             $page->evaluate("document.querySelector('iframe').remove()");

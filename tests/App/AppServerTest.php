@@ -702,7 +702,7 @@ it('clears what Livewire, Inertia and Ziggy keep from one request for the next, 
 
 it('removes the file of a body whose stream throws, and names a directory for temporary files that takes none', function (string $displayErrors, int $answered): void {
     Route::get('/page', static fn (): string => '<!DOCTYPE html><title>page</title>');
-    Route::get('/broken', static fn (): StreamedResponse => new StreamedResponse(static function (): void {
+    Route::get('/broken', static fn (): StreamedResponse => new StreamedResponse(static function (): never {
         echo 'a part';
 
         throw new RuntimeException('The stream broke.');
@@ -766,7 +766,7 @@ it('closes the browser and stops the server of the app at the end of the run, al
 
     expect(visit('/page')->script('document.title'))->toBe('page');
 
-    new Tracing([], onStop: static function (): void {
+    new Tracing([], onStop: static function (): never {
         throw new RuntimeException('The network did not turn off.');
     })->start('failing');
     $thrown = '';

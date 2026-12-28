@@ -221,7 +221,8 @@ final readonly class FrameCalls extends ElementCalls
     {
         $locator = $this->locator();
         $position = Validator::optional($this->params, 'position', '', Validator::point(...));
-        $files = FileUpload::from($this->params, $this->reference);
+        // As Playwright, a directory is no parameter of it.
+        $files = FileUpload::from(array_diff_key($this->params, ['localDirectory' => true, 'directoryStream' => true]), $this->reference);
         $data = Validator::optional($this->params, 'data', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, static function (mixed $entry, string $at): array {
             $entry = Validator::object($entry, $at);
 

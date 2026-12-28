@@ -2011,7 +2011,7 @@ it('turns the domain Network off again in each session at the end of the trace, 
 });
 
 it('fails the end of the trace with the error of its callback, after it saved the trace', function (): void {
-    $tracing = new Tracing([], onStop: static function (): void {
+    $tracing = new Tracing([], onStop: static function (): never {
         throw new RuntimeException('The network did not turn off.');
     });
     $tracing->start('callback');

@@ -248,7 +248,7 @@ it('answers a call of a function that is gone, and drops what is no call of one'
 });
 
 it('lets a test take an element out of the way of an action', function (): void {
-    $page = opened('about:blank')->page();
+    $page = opened(site().'/index.html')->page();
     $page->setContent("<button id=a onclick=\"document.title += 'a'\">A</button><input id=i><div id=banner style=\"position: fixed; inset: 0; background: #eee\"><button id=close onclick=\"banner.remove()\">x</button></div>");
 
     $main = mainFrame($page);

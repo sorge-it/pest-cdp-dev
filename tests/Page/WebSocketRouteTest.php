@@ -41,7 +41,7 @@ it('lets a test take the place of the server of a WebSocket', function (): void 
     expect(array_find(told($messages, '__create__'), static fn (mixed $params): bool => data_get($params, 'type') === 'WebSocketRoute'))
         ->toBe(['type' => 'WebSocketRoute', 'initializer' => ['url' => 'ws://127.0.0.1:1/chat', 'protocols' => ['first', 'second']], 'guid' => $route])
         ->and(told($messages, 'messageFromPage'))->toBe([['message' => 'Hello test', 'isBase64' => false]])
-        ->and(told($messages, 'closePage'))->toBe([['code' => 3_001, 'reason' => 'Bye', 'wasClean' => true]])
+        ->and(told($messages, 'closePage'))->toBe([$end = ['code' => 3_001, 'reason' => 'Bye', 'wasClean' => true], $end])
         ->and(valueOf($messages))->toBe(['s' => 'Hello page,3001,Bye'])
         ->and(static fn (): mixed => execute($route, 'close'))->toThrow(NotImplementedException::class)
         ->and(static fn (): mixed => execute($route, 'sendToPage', ['message' => 'a']))->toThrow(ExpectationFailedException::class, 'isBase64: expected boolean, got undefined');
@@ -77,7 +77,7 @@ it('lets a test stand between a page and the server of a WebSocket', function ()
             ->and(told([...$opened, ...$used], 'messageFromServer'))->toBe([['message' => 'echo Hello', 'isBase64' => false], ['message' => 'AQIDBA==', 'isBase64' => true]])
             ->and($page->locator('#log')->textContent())->toContain('changed;')->toContain('4 bytes;')->toContain('idle open;');
 
-        $closed = [...messages(mainFrame($page), 'click', ['selector' => '#close'], $between), ...messagesFor($page, 1_000, $between)];
+        $closed = [...messages(mainFrame($page), 'click', ['selector' => '#close'], $between), ...messages(mainFrame($page), 'waitForSelector', ['selector' => 'text=closed', 'timeout' => 10_000], $between)];
 
         expect(told($closed, 'closePage'))->not->toBeEmpty()
             ->and(told($closed, 'closeServer'))->not->toBeEmpty()

@@ -192,7 +192,7 @@ final class Context
 
         $session = $cdpPage->getSession();
         $page = new Page($cdpPage, $this, $host);
-        $events = $forStorageState ? null : $this->events->listen($page);
+        $requests = $forStorageState ? null : $this->events->listen($page);
         // chrome-php enables the network, and each event of a request then carries its whole body:
         // a form post of 25 MB took more than 128 MB of memory to read. A trace turns it on again
         // without the bodies; `networkidle` comes from `Page.lifecycleEvent`.
@@ -200,8 +200,8 @@ final class Context
         // For `Inspector.targetCrashed`: a crashed page then fails at once, not at the timeout.
         $page->send('Inspector.enable');
 
-        $this->network->listen($session, $forStorageState, $events?->requests());
-        $events?->requests()->listen($session);
+        $this->network->listen($session, $forStorageState, $requests);
+        $requests?->listen($session);
         $this->tracing->listenNetwork($session, $page);
 
         foreach ($this->network->setup(blank: $forStorageState) as [$method, $params]) {
@@ -244,7 +244,7 @@ final class Context
         $this->tracing->onPageOpen($page);
         // Last, so no later call reaches a page whose set-up failed and that closes.
         $this->pages[] = $page;
-        $events?->opened();
+        $this->events->open($page);
 
         return $page;
     }

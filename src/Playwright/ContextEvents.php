@@ -93,10 +93,16 @@ final class ContextEvents
         return array_filter($this->routes) !== [];
     }
 
-    /** Tells the events of the page from now on. */
-    public function listen(Page $page): PageEvents
+    /** Tells the events of the page from now on, but its requests only once their reader listens. */
+    public function listen(Page $page): Requests
     {
-        return $this->pages[$page->guid()] = new PageEvents($page, $this);
+        return ($this->pages[$page->guid()] = new PageEvents($page, $this))->requests();
+    }
+
+    /** The page has opened. */
+    public function open(Page $page): void
+    {
+        ($this->pages[$page->guid()] ?? null)?->opened();
     }
 
     /** The requests of the page; null for the one that sets the storage state. */

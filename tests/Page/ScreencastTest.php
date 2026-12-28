@@ -133,7 +133,7 @@ it('shows a chapter for its time', function (): void {
 });
 
 it('shows each action with its title, its point and its element', function (): void {
-    $page = opened('about:blank')->page();
+    $page = opened(site().'/index.html')->page();
     $page->setContent('<button onclick="document.title = \'clicked\'">Go</button><input id="i"><input id="c" type="checkbox">');
 
     $main = mainFrame($page);
@@ -185,17 +185,17 @@ it('keeps the cursor of the last action in the next document, until the actions 
         $page->goto(site().'/second.html');
         messagesFor($page, 200);
     });
-    $hidden = sentDuring(['Runtime.evaluate'], static function () use ($page): void {
-        ran($page, 'screencastHideActions');
+    $hide = static fn (): array => sentDuring(['Runtime.evaluate'], static function () use ($page): void {
         ran($page, 'screencastHideActions');
     });
 
     expect(json_encode($restored))->toContain('restoreCursor')
-        ->and(array_filter($hidden, static fn (mixed $call): bool => str_contains((string) json_encode($call), '\"hideCursor\"')))->toHaveCount(1);
+        ->and(json_encode($hide()))->toContain('(\\"hideCursor\\")')
+        ->and($hide())->toBe([]);
 });
 
 it('goes on without the overlay of a page that refuses it', function (): void {
-    $page = opened('about:blank')->page();
+    $page = opened(site().'/index.html')->page();
     $page->setContent('<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for \'script\'"><button onclick="document.title = \'clicked\'">Go</button>');
 
     $id = data_get(execute($page, 'screencastShowOverlay', ['html' => '<b>Hello</b>']), 'id');

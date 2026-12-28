@@ -140,6 +140,7 @@ it('lets a test answer a request, change it or end it', function (): void {
         ->and($fetch('/headers.php', [], static fn (): array => ['continue', ['isFallback' => false]]))->not->toBe(['s' => 'TypeError'])
         ->and($fetch('/headers.php', [], static fn (): array => ['abort', []]))->toBe(['s' => 'TypeError'])
         ->and($fetch('/headers.php', [], static fn (): array => ['abort', ['errorCode' => 'timedout']]))->toBe(['s' => 'TypeError'])
+        ->and(execute($page, 'setNetworkInterceptionPatterns', ['patterns' => []]))->toBe([])
         ->and($page->evaluate("fetch('/missing/4').then((response) => response.status)"))->toBe(404);
 });
 

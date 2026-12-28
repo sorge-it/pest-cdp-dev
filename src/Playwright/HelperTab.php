@@ -14,14 +14,17 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 
 /**
- * The tab where the recorder writes its code: a hidden one, or the window of `showRecorder`. It is
- * no page of the context, so a test does not find it.
+ * A tab for the scripts of the package: the recorder writes its code there and a video its file. It is
+ * hidden, or the window of `showRecorder`, and no page of the context, so a test does not find it.
  *
  * @internal
  */
-final class RecorderTab
+final class HelperTab
 {
     private const array WINDOW = ['newWindow' => true, 'width' => 600, 'height' => 600, 'left' => 1_020, 'top' => 10];
+
+    /** The name of the tab in the messages of a failed script. */
+    private const string NAME = 'the tab of the package';
 
     private readonly Session $session;
 
@@ -33,10 +36,11 @@ final class RecorderTab
     private readonly Closure $detached;
 
     /**
-     * @param  string  $source  what the tab runs, with the function `$binding`
-     * @param  Closure(string, array<array-key, mixed>): void  $message  gets each message of the tab: its method and its parameters
+     * @param  string  $source  the script that gives the tab the object `helper`
+     * @param  string  $binding  the function in the tab that takes a message
+     * @param  (Closure(string, array<array-key, mixed>): void)|null  $message  gets each message of the tab: its method and its parameters
      */
-    public function __construct(private readonly Chrome $chrome, public readonly bool $isWindow, string $binding, string $source, Closure $message)
+    public function __construct(private readonly Chrome $chrome, string $source, public readonly bool $isWindow = false, string $url = 'about:blank', string $binding = '__pestHelper', ?Closure $message = null)
     {
         $connection = $chrome->connection();
         $this->target = Call::string($chrome->send('Target.createTarget', ['url' => 'about:blank', ...($isWindow ? self::WINDOW : ['hidden' => true])]), 'targetId');
@@ -46,18 +50,26 @@ final class RecorderTab
         $this->session->on('method:Runtime.bindingCalled', static function (array $params) use ($message): void {
             $payload = json_decode(Json::wellFormed(Call::string($params, 'payload')), true);
             assert(is_array($payload));
-            $message(Call::string($payload, 'method'), is_array($payload['params'] ?? null) ? $payload['params'] : []);
+            $message?->__invoke(Call::string($payload, 'method'), is_array($payload['params'] ?? null) ? $payload['params'] : []);
         });
+
+        if ($url !== 'about:blank') {
+            // Its answer comes with the new document, so the script does not run in the one before it.
+            Call::send($this->session, 'Page.navigate', ['url' => $url]);
+        }
+
         [, , $answer] = Call::sendAll($this->session, [
             ['Runtime.enable', []],
             ['Runtime.addBinding', ['name' => $binding]],
             ['Runtime.evaluate', ['expression' => $source]],
         ]);
 
-        if (is_array($answer['exceptionDetails'] ?? null)) {
+        try {
+            Script::remote($answer, self::NAME);
+        } catch (BrowserException $browserException) {
             $this->close();
 
-            throw new BrowserException(sprintf('The recorder could not start: %s', json_encode($answer['exceptionDetails'], JSON_INVALID_UTF8_SUBSTITUTE)));
+            throw $browserException;
         }
     }
 
@@ -70,7 +82,7 @@ final class RecorderTab
     }
 
     /**
-     * Calls the function of `recorderApp.js` without a wait for its answer.
+     * Calls the function of `helper` without a wait for its answer.
      *
      * @param  array<string, mixed>  $argument
      */
@@ -82,15 +94,17 @@ final class RecorderTab
     }
 
     /**
-     * Calls the function and waits, so each message that it gives has come.
+     * Calls the function and waits for its value, so each message that it gives has come.
      *
      * @param  array<string, mixed>  $argument
+     * @param  int|null  $timeout  milliseconds; the call timeout of `Playwright` if null
+     * @return mixed null once the tab has closed
      */
-    public function ask(string $function, array $argument): void
+    public function ask(string $function, array $argument, ?int $timeout = null): mixed
     {
-        if ($this->isOpen()) {
-            Call::send($this->session, 'Runtime.evaluate', ['expression' => $this->call($function, $argument)]);
-        }
+        return $this->isOpen()
+            ? Script::remote(Call::send($this->session, 'Runtime.evaluate', ['expression' => $this->call($function, $argument), 'awaitPromise' => true, 'returnByValue' => true], $timeout), self::NAME)['value'] ?? null
+            : null;
     }
 
     /** Brings the window to the front, not the hidden tab. */
@@ -112,7 +126,7 @@ final class RecorderTab
     /** @param  array<string, mixed>  $argument */
     private function call(string $function, array $argument): string
     {
-        return sprintf('globalThis.recorder.%s(%s)', $function, Json::wellFormed(json_encode($argument, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)));
+        return sprintf('globalThis.helper.%s(%s)', $function, Json::wellFormed(json_encode($argument, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)));
     }
 
     private function connection(): Connection

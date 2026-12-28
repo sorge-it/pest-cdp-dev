@@ -218,22 +218,17 @@ it('evaluates each selector engine of the option once in each document and world
         ->and($read())->toBe(['One', 'Two', 'Three', 'Three', ['1', '1']]);
 });
 
-it('names clientCertificates and recordVideo as out of scope', function (): void {
+it('names clientCertificates as out of scope', function (): void {
     $certificates = [['origin' => 'https://example.test', 'cert' => 'Y2VydA==', 'key' => 'a2V5', 'passphrase' => 'secret', 'pfx' => 'cGZ4']];
-    $video = ['dir' => '/videos', 'size' => ['width' => 800, 'height' => 600], 'fps' => 25, 'showActions' => [
-        'duration' => 500, 'position' => 'top-left', 'fontSize' => 12, 'cursor' => 'pointer', 'style' => ['point' => 'red', 'highlight' => 'blue', 'title' => 'bold'],
-    ]];
-    $rows = array_filter(readmeTable('| Behavior | Scope |'), static fn (array $row): bool => str_contains($row[0], '`clientCertificates`') || str_contains($row[0], '`recordVideo`'));
+    $rows = array_filter(readmeTable('| Behavior | Scope |'), static fn (array $row): bool => str_contains($row[0], '`clientCertificates`'));
 
     expect(fn (): mixed => visit(site().'/index.html', ['clientCertificates' => $certificates])->url())
         ->toThrow(NotImplementedException::class, 'The option `clientCertificates` of `visit()` is out of scope for pest-plugin-browser-cdp. Scope: '.NotImplementedException::SCOPE)
-        ->and(fn (): mixed => visit(site().'/index.html', ['recordVideo' => $video])->url())
-        ->toThrow(NotImplementedException::class, 'The option `recordVideo` of `visit()` is out of scope for pest-plugin-browser-cdp. Scope: '.NotImplementedException::SCOPE)
         // As in Playwright, an empty list sends nothing.
         ->and(visit(site().'/index.html', ['clientCertificates' => []])->url())->toBe(site().'/index.html')
         ->and(failure(fn (): mixed => visit(site().'/index.html', ['clientCertificates' => [['origin' => 'https://example.test', 'cert' => 1]]])->url()))->toBe('clientCertificates[0].cert: expected base64-encoded buffer, got number')
         ->and(failure(fn (): mixed => visit(site().'/index.html', ['recordVideo' => ['fps' => 0]])->url()))->toBe('"recordVideo.fps" must be a positive number, got 0')
-        ->and(array_column($rows, 1))->toBe(['out', 'out']);
+        ->and(array_column($rows, 1))->toBe(['out']);
 });
 
 it('opens the page with the cookies, the storage and the credentials of storageState', function (): void {

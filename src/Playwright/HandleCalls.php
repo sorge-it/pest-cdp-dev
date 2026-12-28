@@ -28,7 +28,7 @@ final readonly class HandleCalls extends ElementCalls
      * @param  array<string, mixed>  $params
      * @param  Closure(mixed, string, string): object  $reference  the object that a value names, by the path of the value and the type
      */
-    public function __construct(private Handle $handle, string $method, array $params, Closure $reference)
+    public function __construct(private Element|JSHandle $handle, string $method, array $params, Closure $reference)
     {
         parent::__construct($handle->page(), $method, $params, $reference);
     }
@@ -63,7 +63,7 @@ final readonly class HandleCalls extends ElementCalls
         return new Locator($this->page, $this->required('selector'), ! $all && $this->strict(), within: $this->handle);
     }
 
-    protected function subject(): Handle
+    protected function subject(): Element|JSHandle
     {
         return $this->handle;
     }

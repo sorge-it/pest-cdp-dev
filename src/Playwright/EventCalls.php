@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 
 /**
  * One call of a method of `Page` or of `BrowserContext` that asks for events, for `Client::execute()`.
@@ -124,13 +123,10 @@ final readonly class EventCalls
         $sendFrames = Validator::optional($this->params, 'sendFrames', '', Validator::boolean(...)) ?? false;
         $framesPerSecond = Validator::optional($this->params, 'fps', '', Validator::integer(...));
 
-        if (Validator::optional($this->params, 'record', '', Validator::boolean(...)) === true) {
-            throw NotImplementedException::outOfScope('`record` of `Page.screencastStart` of `Playwright\Client::execute()`');
-        }
+        $record = Validator::optional($this->params, 'record', '', Validator::boolean(...)) ?? false;
+        $video = $this->run(static fn (): ?FileArtifact => $screencast->start($size, $quality, $framesPerSecond, $sendFrames, $record));
 
-        $this->run(static fn () => $screencast->start($size, $quality, $framesPerSecond, $sendFrames));
-
-        return [];
+        return $video instanceof FileArtifact ? ['artifact' => ['guid' => $video->guid()]] : [];
     }
 
     /** @return array<string, mixed> */

@@ -110,7 +110,7 @@ final readonly class FrameCalls extends ElementCalls
         return new Locator($this->page, $this->required('selector'), ! $all && $this->strict());
     }
 
-    protected function subject(): ?Handle
+    protected function subject(): Element|JSHandle|null
     {
         return null;
     }

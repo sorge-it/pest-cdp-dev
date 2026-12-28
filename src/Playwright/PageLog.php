@@ -18,7 +18,7 @@ use Closure;
  *
  * @internal
  *
- * @phpstan-type Message array{type: string, text: string, args: list<array{preview: string, value: mixed, handle: ?Handle, objectId: ?string}>, location: array{url: string, lineNumber: int, columnNumber: int}, timestamp: float}
+ * @phpstan-type Message array{type: string, text: string, args: list<array{preview: string, value: mixed, handle: ?Handle}>, worker: ?WorkerThread, location: array{url: string, lineNumber: int, columnNumber: int}, timestamp: float}
  * @phpstan-type Error array{error: array{message: string, name: string, stack: string}, location: array{url: string, line: int, column: int}}
  */
 final class PageLog
@@ -46,8 +46,9 @@ final class PageLog
      * Reads the messages, the errors and the documents of the page from each of its sessions.
      *
      * @param  Closure(string, array<array-key, mixed>): ?Handle  $handle  makes the handle of a value in the frame of the id, by its `RemoteObject`
+     * @param  Closure(string): ?WorkerThread  $worker  finds the worker of the session
      */
-    public function __construct(FrameManager $frames, private readonly Closure $handle)
+    public function __construct(FrameManager $frames, private readonly Closure $handle, private readonly Closure $worker)
     {
         $frames->on('Runtime.consoleAPICalled', $this->console(...));
         $frames->on('Log.entryAdded', $this->entry(...));
@@ -74,10 +75,36 @@ final class PageLog
         $previews = array_map(static fn (array $argument): string => $argument['handle'] instanceof Element ? $argument['handle']->preview() : $argument['preview'], $message['args']);
 
         return [
-            ...$message,
+            ...array_diff_key($message, ['worker' => true]),
             'text' => $previews === [] || $message['type'] === 'debug' ? $message['text'] : implode(' ', $previews),
-            // The value of a worker has no page to name it.
-            'args' => array_map(static fn (array $argument): array => ['guid' => $argument['handle']?->guid() ?? 'handle@'.($argument['objectId'] ?? $argument['preview'])], $message['args']),
+            // The value of a frame or of a worker that has gone names nothing.
+            'args' => array_map(static fn (array $argument): array => ['guid' => $argument['handle']?->guid() ?? 'handle@'.$argument['preview']], $message['args']),
+            ...($message['worker'] instanceof WorkerThread ? ['worker' => ['guid' => $message['worker']->guid()]] : []),
+        ];
+    }
+
+    /**
+     * The message of a call of `console`.
+     *
+     * @param  array<array-key, mixed>  $params  of `Runtime.consoleAPICalled`
+     * @param  (Closure(array<array-key, mixed>): ?Handle)|null  $handle  makes the handle of an argument; null for that of the worker
+     * @return Message
+     */
+    public static function ofConsole(array $params, ?WorkerThread $worker, ?Closure $handle = null): array
+    {
+        $args = array_map(static fn (array $argument): array => [
+            'preview' => self::preview($argument),
+            'value' => $argument['value'] ?? null,
+            'handle' => $handle instanceof Closure ? $handle($argument) : $worker?->handle($argument),
+        ], array_values(array_filter(is_array($params['args'] ?? null) ? $params['args'] : [], is_array(...))));
+
+        return [
+            'type' => self::text($params, 'type') ?? 'log',
+            'text' => implode(' ', array_column($args, 'preview')),
+            'args' => $args,
+            'worker' => $worker,
+            'location' => self::location($params),
+            'timestamp' => self::timestamp($params),
         ];
     }
 
@@ -204,6 +231,33 @@ final class PageLog
     }
 
     /**
+     * The innermost call of the stack of the event, as `stackTraceToLocation()`.
+     *
+     * @param  array<array-key, mixed>  $event
+     * @return array{url: string, lineNumber: int, columnNumber: int}
+     */
+    private static function location(array $event): array
+    {
+        $trace = is_array($event['stackTrace'] ?? null) ? $event['stackTrace'] : [];
+        $frames = is_array($trace['callFrames'] ?? null) ? $trace['callFrames'] : [];
+        $frame = is_array($frames[0] ?? null) ? $frames[0] : [];
+
+        return ['url' => self::text($frame, 'url') ?? '', 'lineNumber' => self::integer($frame, 'lineNumber'), 'columnNumber' => self::integer($frame, 'columnNumber')];
+    }
+
+    /** @param  array<array-key, mixed>  $values */
+    private static function integer(array $values, string $key): int
+    {
+        return is_int($values[$key] ?? null) ? $values[$key] : 0;
+    }
+
+    /** @param  array<array-key, mixed>  $values */
+    private static function timestamp(array $values): float
+    {
+        return is_numeric($values['timestamp'] ?? null) ? (float) $values['timestamp'] : 0.0;
+    }
+
+    /**
      * Drops the first tenth once the list is over the limit, as `ensureArrayLimit()`.
      *
      * @template T
@@ -220,33 +274,6 @@ final class PageLog
     }
 
     /**
-     * The innermost call of the stack of the event, as `stackTraceToLocation()`.
-     *
-     * @param  array<array-key, mixed>  $event
-     * @return array{url: string, lineNumber: int, columnNumber: int}
-     */
-    private function location(array $event): array
-    {
-        $trace = is_array($event['stackTrace'] ?? null) ? $event['stackTrace'] : [];
-        $frames = is_array($trace['callFrames'] ?? null) ? $trace['callFrames'] : [];
-        $frame = is_array($frames[0] ?? null) ? $frames[0] : [];
-
-        return ['url' => self::text($frame, 'url') ?? '', 'lineNumber' => $this->integer($frame, 'lineNumber'), 'columnNumber' => $this->integer($frame, 'columnNumber')];
-    }
-
-    /** @param  array<array-key, mixed>  $values */
-    private function integer(array $values, string $key): int
-    {
-        return is_int($values[$key] ?? null) ? $values[$key] : 0;
-    }
-
-    /** @param  array<array-key, mixed>  $values */
-    private function timestamp(array $values): float
-    {
-        return is_numeric($values['timestamp'] ?? null) ? (float) $values['timestamp'] : 0.0;
-    }
-
-    /**
      * A call of `console`, as `_onConsoleAPI()`.
      *
      * @param  array<array-key, mixed>  $params  of `Runtime.consoleAPICalled`, with the `frameId` of `FrameManager`
@@ -254,15 +281,9 @@ final class PageLog
     private function console(array $params): void
     {
         $frame = self::text($params, 'frameId');
-        $args = array_map(fn (array $argument): array => $this->argument($argument, $frame), array_values(array_filter(is_array($params['args'] ?? null) ? $params['args'] : [], is_array(...))));
+        $worker = $frame === null ? ($this->worker)(self::text($params, 'sessionId') ?? '') : null;
 
-        $this->message([
-            'type' => self::text($params, 'type') ?? 'log',
-            'text' => implode(' ', array_column($args, 'preview')),
-            'args' => $args,
-            'location' => $this->location($params),
-            'timestamp' => $this->timestamp($params),
-        ]);
+        $this->message(self::ofConsole($params, $worker, $frame === null ? null : fn (array $argument): ?Handle => ($this->handle)($frame, $argument)));
     }
 
     /**
@@ -280,8 +301,9 @@ final class PageLog
                 'type' => self::text($entry, 'level') ?? '',
                 'text' => self::text($entry, 'text') ?? '',
                 'args' => [],
-                'location' => ['url' => self::text($entry, 'url') ?? '', 'lineNumber' => $this->integer($entry, 'lineNumber'), 'columnNumber' => 0],
-                'timestamp' => $this->timestamp($entry),
+                'worker' => null,
+                'location' => ['url' => self::text($entry, 'url') ?? '', 'lineNumber' => self::integer($entry, 'lineNumber'), 'columnNumber' => 0],
+                'timestamp' => self::timestamp($entry),
             ]);
         }
     }
@@ -310,7 +332,7 @@ final class PageLog
         $colon = strpos($named, ':');
         // A `name` of the error itself goes before that of its class.
         $own = array_find(self::properties($exception ?? []), static fn (array $property): bool => ($property['name'] ?? null) === 'name');
-        $location = $this->location($details);
+        $location = self::location($details);
         $error = [
             'error' => [
                 'message' => $colon === false || $colon + 2 > strlen($named) ? $named : substr($named, $colon + 2),
@@ -336,22 +358,5 @@ final class PageLog
         foreach ($this->onMessage as $listener) {
             $listener($message);
         }
-    }
-
-    /**
-     * An argument of a call of `console` with its preview, and with its value if it is a primitive.
-     *
-     * @param  array<array-key, mixed>  $argument  a `RemoteObject`
-     * @param  string|null  $frame  the id of its frame; null for a worker
-     * @return array{preview: string, value: mixed, handle: ?Handle, objectId: ?string}
-     */
-    private function argument(array $argument, ?string $frame): array
-    {
-        return [
-            'preview' => self::preview($argument),
-            'value' => $argument['value'] ?? null,
-            'handle' => $frame === null ? null : ($this->handle)($frame, $argument),
-            'objectId' => self::text($argument, 'objectId'),
-        ];
     }
 }

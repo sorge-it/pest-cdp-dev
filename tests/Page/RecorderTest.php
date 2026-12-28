@@ -7,9 +7,9 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
+use SorgeIt\PestPluginBrowserCdp\Playwright\HelperTab;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
-use SorgeIt\PestPluginBrowserCdp\Playwright\RecorderTab;
 
 /**
  * What a recording told, in order.
@@ -120,15 +120,30 @@ function recorderWindow(string $expression): mixed
 }
 
 /**
+ * The URL of each target of the browser, by its id.
+ *
+ * @return array<string, string>
+ */
+function targetUrls(): array
+{
+    $targets = data_get(workerChrome()->send('Target.getTargets'), 'targetInfos');
+    $urls = [];
+
+    foreach (is_array($targets) ? $targets : [] as $target) {
+        $urls[traceText(data_get($target, 'targetId'))] = traceText(data_get($target, 'url'));
+    }
+
+    return $urls;
+}
+
+/**
  * The ids of the targets of the browser.
  *
  * @return list<string>
  */
 function targetIds(): array
 {
-    $targets = data_get(workerChrome()->send('Target.getTargets'), 'targetInfos');
-
-    return array_map(static fn (mixed $target): string => traceText(data_get($target, 'targetId')), array_values(is_array($targets) ? $targets : []));
+    return array_keys(targetUrls());
 }
 
 /**
@@ -427,8 +442,8 @@ it('ends a recording whose tab does not answer, and closes the context', functio
         ->and(within(5, static fn (): bool => array_diff([$tab, substr($page->guid(), 5)], targetIds()) === [$tab, substr($page->guid(), 5)]))->toBeTrue();
 })->with(['stopRecording', 'close']);
 
-it('tells why the tab of the recorder does not start', function (): void {
-    new RecorderTab(workerChrome(), false, '__test', 'throw new Error("No code")', static fn (): null => null);
+it('tells why the script of a tab of the package fails', function (): void {
+    new HelperTab(workerChrome(), 'throw new Error("No code")');
 })->throws(BrowserException::class, 'No code');
 
 it('writes the options of the browser and of the context, also null and an object', function (): void {

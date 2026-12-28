@@ -84,6 +84,10 @@ final class Client
         // As the server of Playwright answers a call to an object that it does not have.
         [$object, $context, $page] = $this->find($guid) ?? throw new GoneException('Target page, context or browser has been closed');
 
+        if (! $context->isClosed()) {
+            $context->observe();
+        }
+
         if ($object instanceof Page || $object instanceof Context) {
             $result = new EventCalls($object, $method, $params)->result();
 
@@ -93,7 +97,7 @@ final class Client
         }
 
         $calls = match (true) {
-            $object instanceof Handle => new HandleCalls($object, $method, $params, $this->reference(...)),
+            $object instanceof Element || $object instanceof JSHandle => new HandleCalls($object, $method, $params, $this->reference(...)),
             $object instanceof Page => new PageCalls($object, $method, $params, $this->reference(...)),
             $page instanceof Page => new FrameCalls($page, $method, $params, $this->reference(...)),
             $object instanceof Context => new ContextCalls($object, $method, $params, $this->reference(...)),
@@ -177,13 +181,23 @@ final class Client
     }
 
     /**
-     * The open object of the id, with its context, and for a frame the page with its calls in it.
+     * The open object of the id, or a file that stays after the end of its context, with its context, and for a frame the page with its calls in it.
      *
      * @return array{Page|Context|CdpSession|Frame|Handle|PageScript|ProtocolObject, Context, ?Page}|null
      */
     private function find(string $guid): ?array
     {
-        foreach (array_filter(Worker::contexts(), static fn (Context $context): bool => ! $context->isClosed()) as $context) {
+        foreach (Worker::contexts() as $context) {
+            if ($context->isClosed()) {
+                $object = $context->events()->lasting($guid);
+
+                if ($object instanceof ProtocolObject) {
+                    return [$object, $context, null];
+                }
+
+                continue;
+            }
+
             $page = $context->pageInFrame($guid);
             $object = $context->guid() === $guid ? $context : $context->page($guid) ?? $context->cdpSession($guid) ?? $page?->frame() ?? $context->handle($guid) ?? $context->pageScript($guid) ?? $context->events()->object($guid);
 
@@ -203,10 +217,10 @@ final class Client
             $object instanceof Context => 'BrowserContext',
             $object instanceof CdpSession => 'CDPSession',
             $object instanceof Frame => 'Frame',
+            $object instanceof ProtocolObject => $object->type(),
             $object instanceof Element => 'ElementHandle',
             $object instanceof Handle => 'JSHandle',
             $object instanceof PageScript => 'Disposable',
-            $object instanceof ProtocolObject => $object->type(),
         };
     }
 }

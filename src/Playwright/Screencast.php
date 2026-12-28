@@ -29,8 +29,8 @@ final class Screencast
 
     private const string TEST = 'test';
 
-    /** The milliseconds after which a picture is late, as PHP was busy. */
-    private const int LATE = 100;
+    /** The most milliseconds between answers that PHP sent at once, as the pictures had waited for it. */
+    private const int AT_ONCE = 100;
 
     /** The most milliseconds that the end waits for the picture that Chrome held back. */
     private const int END = 500;
@@ -68,8 +68,8 @@ final class Screencast
     /** The pictures without an answer after which Chrome holds back the next one. */
     private int $most = 5;
 
-    /** The number of late pictures since the last one in time. */
-    private int $late = 0;
+    /** @var list<float> the times in milliseconds of the last answers, one for each picture that Chrome sends without one */
+    private array $answers = [];
 
     public function __construct(private readonly Page $page)
     {
@@ -173,6 +173,7 @@ final class Screencast
         if (! $isRunning) {
             $this->size = self::even($size ?? $this->size());
             $this->most = $framesPerSecond > 30 ? 10 : 5;
+            $this->answers = [];
 
             try {
                 $this->page->send('Page.startScreencast', [
@@ -198,11 +199,11 @@ final class Screencast
     public function settle(Connection $connection): void
     {
         $connection->readData();
-        $late = $this->late;
+        $answers = $this->answers;
 
-        if ($late >= $this->most) {
+        if (count($answers) === $this->most && microtime(true) * 1_000 - $answers[0] < self::AT_ONCE) {
             try {
-                Call::waitUntil($connection, 'The last picture', $this->page->guid(), fn (): bool => $this->late !== $late, self::END);
+                Call::waitUntil($connection, 'The last picture', $this->page->guid(), fn (): bool => $this->answers !== $answers, self::END);
             } catch (TimeoutException) {
                 // Chrome held none back.
             }
@@ -251,7 +252,6 @@ final class Screencast
         }
 
         $this->frame = $params;
-        $this->late = microtime(true) * 1_000 - self::time($params) > self::LATE ? $this->late + 1 : 0;
         $isTaken = false;
 
         foreach ($this->clients as $receive) {
@@ -286,6 +286,7 @@ final class Screencast
 
     private function answer(mixed $session): void
     {
+        $this->answers = array_slice([...$this->answers, microtime(true) * 1_000], -$this->most);
         $this->page->notify('Page.screencastFrameAck', ['sessionId' => $session]);
     }
 }

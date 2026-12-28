@@ -53,7 +53,7 @@ final class Videos
     }
 
     /** The video of the option `recordVideo`. */
-    public function of(Page $page): ?FileArtifact
+    public function automatic(Page $page): ?FileArtifact
     {
         return $this->automatic[$page->guid()] ?? null;
     }
@@ -68,7 +68,7 @@ final class Videos
         assert($screencast instanceof Screencast);
         $file ??= sprintf('%s/%s.webm', $this->directory(), bin2hex(random_bytes(16)));
         $recorder = new VideoRecorder($this->chrome, $screencast, $file, $size, $framesPerSecond);
-        $artifact = new FileArtifact($this->context->events(), $this->chrome->connection(), $file, progress: $this->finishEnded(...), isOfBrowser: true);
+        $artifact = new FileArtifact($this->context->events(), $this->chrome->connection(), $file, progress: $this->progress(...), isOfBrowser: true);
         $this->running[$artifact->guid()] = [$recorder, $artifact, $page->guid()];
         // As Playwright, it belongs to the browser: a test can save it after the end of the context.
         $this->context->events()->add($artifact, 'browser', $artifact->initializer());
@@ -83,42 +83,63 @@ final class Videos
 
         if ($recorder instanceof VideoRecorder) {
             unset($this->running[$artifact->guid()]);
+            $failure = 'The test left the call that ends the video.';
 
             try {
                 $recorder->finish();
-                $artifact->finish();
+                $failure = null;
             } catch (RuntimeException $runtimeException) {
-                $artifact->finish($runtimeException->getMessage());
+                $failure = $runtimeException->getMessage();
 
                 throw $runtimeException;
+            } finally {
+                $artifact->finish($failure);
             }
         }
+    }
+
+    /** The page is about to close, which takes the pictures that Chrome holds back. */
+    public function settle(Page $page): void
+    {
+        array_map(static fn (array $video) => $video[0]->settle(), $this->of($page));
     }
 
     /** The page has closed. */
     public function end(Page $page): void
     {
-        foreach ($this->running as [$recorder, , $guid]) {
-            if ($guid === $page->guid()) {
-                $recorder->end();
-            }
-        }
+        array_map(static fn (array $video) => $video[0]->end(), $this->of($page));
     }
 
-    /** Writes the file of each video whose page has closed. */
-    public function finishEnded(): void
+    /** Writes the files of the page, which has closed. */
+    public function finishAll(Page $page): void
     {
-        foreach ($this->running as [$recorder, $artifact]) {
-            if ($recorder->hasEnded()) {
-                $this->finish($artifact);
-            }
-        }
+        Each::run($this->of($page), fn (array $video) => $this->finish($video[1]));
     }
 
     /** The context closes. One that fails does not keep the others. */
     public function close(): void
     {
         Each::run($this->running, fn (array $video) => $this->finish($video[1]));
+    }
+
+    /** @return array<string, array{VideoRecorder, FileArtifact, string}> those of the page that have no file yet */
+    private function of(Page $page): array
+    {
+        return array_filter($this->running, static fn (array $video): bool => $video[2] === $page->guid());
+    }
+
+    /** Writes the file if the page has closed itself. */
+    private function progress(FileArtifact $artifact): void
+    {
+        [$recorder] = $this->running[$artifact->guid()] ?? [null];
+
+        if ($recorder?->hasEnded() === true) {
+            try {
+                $this->finish($artifact);
+            } catch (RuntimeException) {
+                // The artifact names the failure.
+            }
+        }
     }
 
     private function directory(): string

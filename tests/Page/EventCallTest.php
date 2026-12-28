@@ -63,7 +63,9 @@ function guidOf(mixed $event, string $key): string
 }
 
 it('gives each event of a call before its answer, as the protocol has it', function (): void {
-    $context = opened(site().'/index.html', ['viewport' => ['width' => 640, 'height' => 480]])->page()->context();
+    $opened = opened(site().'/index.html', ['viewport' => ['width' => 640, 'height' => 480]])->page();
+    [$first, $context] = [$opened->guid(), $opened->context()];
+    $closed = static fn (): array => array_column(array_filter(messages($context, 'close'), static fn (array $message): bool => ($message['method'] ?? null) === 'close'), 'guid');
     $messages = messages($context, 'newPage');
     $answer = $messages[count($messages) - 1];
     $page = guidIn($answer['result'] ?? null, 'page');
@@ -76,7 +78,8 @@ it('gives each event of a call before its answer, as the protocol has it', funct
     ])->and($answer['id'] ?? null)->toBeString()
         ->and(told(messages($page, 'setViewportSize', ['viewportSize' => ['width' => 300, 'height' => 200]]), 'viewportSizeChanged'))->toBe([['viewportSize' => ['width' => 300, 'height' => 200]]])
         ->and(told(messages($page, 'close'), 'close'))->toBe([[]])
-        ->and(told(messages($context, 'close'), 'close'))->toHaveCount(2);
+        // A Chromium with extensions also ends their workers.
+        ->and(array_values(array_filter($closed(), static fn (mixed $guid): bool => ! str_starts_with(traceText($guid), 'worker@'))))->toBe([$first, $context->guid()]);
 });
 
 it('tells the frames of a page and their load states', function (): void {

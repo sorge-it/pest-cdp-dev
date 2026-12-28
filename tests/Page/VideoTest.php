@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -50,11 +51,18 @@ function videoIn(string $file): array
 }
 
 /**
- * Closes the tabs that encode the videos.
+ * The ids of the tabs that encode the videos.
+ *
+ * @return list<string>
  */
+function encoders(): array
+{
+    return array_keys(targetUrls(), 'file:///', true);
+}
+
 function closeEncoders(): void
 {
-    foreach (array_keys(targetUrls(), 'file:///', true) as $target) {
+    foreach (encoders() as $target) {
         workerChrome()->send('Target.closeTarget', ['targetId' => $target]);
     }
 }
@@ -86,7 +94,7 @@ it('records a page until the test stops it', function (): void {
     [$width, $height, $seconds, $first, $last] = videoIn(traceText(called($video, 'pathAfterFinished')));
 
     expect($twice)->toContain('Screencast is already running')
-        ->and([$width, $height, $first, $last])->toBe([800, 450, 'red', 'blue'])
+        ->and([$width, $height, $first, $last])->toBe([800, 516, 'red', 'blue'])
         ->and($seconds)->toBeGreaterThan(1.4)->toBeLessThan(5)
         ->and(array_slice(videoIn(traceText(called($small, 'pathAfterFinished'))), 0, 2))->toBe([300, 400])
         ->and(failure(static fn (): mixed => execute($video, 'cancel')))->toContain('Assertion error');
@@ -99,7 +107,7 @@ it('records each page of a context into the directory of the option', function (
     execute(mainFrame($page), 'setContent', ['html' => BLUE_PAGE]);
     messagesFor($page, 300);
     ran($page, 'close');
-    $file = $directory.'/page@'.$page->frames()->main()->id().'.webm';
+    $file = $directory.'/'.$page->guid().'.webm';
     // The file of a closed page is there before the context closes.
     $isWritten = is_file($file);
     $context->close();
@@ -108,7 +116,7 @@ it('records each page of a context into the directory of the option', function (
         ->and(entries($directory))->toHaveCount(2)
         ->and(array_slice(videoIn($file), 0, 2))->toBe([640, 480])
         ->and(videoIn($file)[4])->toBe('blue')
-        ->and(array_filter(targetUrls(), static fn (string $url): bool => $url === 'file:///'))->toBe([]);
+        ->and(within(5, static fn (): bool => encoders() === []))->toBeTrue();
 });
 
 it('gives the video of the option as a file that stays after the context', function (): void {
@@ -142,7 +150,7 @@ it('names a video that it cannot write', function (Closure $break): void {
     videoOf($context);
     $break($directory);
 
-    expect(failure($context->close(...)))->toContain('The video '.$directory.'/page@')->toContain('.webm could not be written.')
+    expect(thrownMessage($context->close(...)))->toContain('The video '.$directory.'/page@')->toContain('.webm could not be written.')
         ->and($context->isClosed())->toBeTrue();
 })->with([
     'no directory' => [static function (string $directory): void {
@@ -153,19 +161,23 @@ it('names a video that it cannot write', function (Closure $break): void {
     }],
 ]);
 
-it('keeps the states of a page that changed while the test did something else', function (int $changes): void {
+it('keeps the states of a page that changed while the test did something else', function (int $changes, string $end): void {
     $page = opened(site().'/index.html')->page();
     execute(mainFrame($page), 'setContent', ['html' => RED_PAGE]);
     $video = guidIn(execute($page, 'screencastStart', ['record' => true]), 'artifact');
     messagesFor($page, 300);
     $page->evaluate(sprintf('let count = 0; const timer = setInterval(() => { count += 1; document.body.style.background = count > %1$d ? "#0000ff" : count %% 2 ? "#00ff00" : "#ff0000"; if (count > %1$d) clearInterval(timer); }, 60)', $changes));
     usleep(2_500_000);
-    ran($page, 'screencastStop');
+    ran($page, $end);
     [, , $seconds, $first, $last] = videoIn(traceText(called($video, 'pathAfterFinished')));
 
     expect([$first, $last])->toBe(['red', 'blue'])
         ->and($seconds)->toBeGreaterThan(2.5);
-})->with(['fewer pictures than Chrome sends at once' => [2], 'more' => [20]]);
+})->with([
+    'fewer pictures than Chrome sends at once' => [2, 'screencastStop'],
+    'more, until the end of the video' => [20, 'screencastStop'],
+    'more, until the end of the page' => [20, 'close'],
+]);
 
 it('begins a video with its start, not with the last picture before it', function (): void {
     $context = opened(site().'/index.html', ['recordVideo' => []])->page()->context();
@@ -198,8 +210,8 @@ it('starts no video of a crashed page, and leaves no tab', function (): void {
     thrownMessage(static fn (): array => $page->send('Page.crash'), GoneException::class);
     $start = static fn (): string => failure(static fn (): mixed => execute($page, 'screencastStart', ['record' => true]));
 
-    expect([$start(), $start()])->each->toContain('crashed')
-        ->and(targetUrls())->not->toContain('file:///');
+    expect([$start(), $start()])->each->toContain('Target page, context or browser has been closed')
+        ->and(within(5, static fn (): bool => encoders() === []))->toBeTrue();
 });
 
 it('records again after a video that failed, whose artifact names the failure', function (): void {
@@ -215,6 +227,41 @@ it('records again after a video that failed, whose artifact names the failure', 
         ->and(is_file(traceText(called($again, 'pathAfterFinished'))))->toBeTrue();
 });
 
+it('ends a video whose call the test leaves', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $page->evaluate(TICK);
+
+    $video = guidIn(execute($page, 'screencastStart', ['record' => true, 'sendFrames' => true]), 'artifact');
+    usleep(500_000);
+
+    foreach (Client::instance()->execute($page->guid(), 'screencastStop') as $message) {
+        if (($message['method'] ?? null) === 'screencastFrame') {
+            break;
+        }
+    }
+
+    unset($message);
+    gc_collect_cycles();
+
+    expect(data_get(execute($video, 'failure'), 'error'))->toBe('The test left the call that ends the video.')
+        ->and(within(5, static fn (): bool => encoders() === []))->toBeTrue();
+});
+
+it('gives the video of a page although that of another one failed', function (): void {
+    $context = opened(site().'/index.html', ['recordVideo' => []])->page()->context();
+    $before = encoders();
+    [$first, $failing] = videoOf($context);
+    $encoders = array_diff(encoders(), $before);
+    [$second, $page] = videoOf($context);
+    array_map(static fn (string $target): array => workerChrome()->send('Target.closeTarget', ['targetId' => $target]), $encoders);
+    $failing->evaluate('setTimeout(() => window.close(), 100)');
+    $page->evaluate('setTimeout(() => window.close(), 100)');
+
+    expect($encoders)->toHaveCount(1)
+        ->and(videoIn(traceText(called($second, 'pathAfterFinished')))[2])->toBeGreaterThanOrEqual(1)
+        ->and(data_get(execute($first, 'failure'), 'error'))->toContain('could not be written.');
+});
+
 it('closes each context after a video that failed', function (): void {
     $contexts = [
         opened(site().'/index.html', ['recordVideo' => []])->page()->context(),
@@ -222,7 +269,7 @@ it('closes each context after a video that failed', function (): void {
     ];
     closeEncoders();
 
-    expect(failure(Worker::reset(...)))->toContain('could not be written.')
+    expect(thrownMessage(Worker::reset(...)))->toContain('could not be written.')
         ->and(array_map(static fn (Context $context): bool => $context->isClosed(), $contexts))->toBe([true, true])
         ->and(Worker::reset())->toBeFalse();
 });

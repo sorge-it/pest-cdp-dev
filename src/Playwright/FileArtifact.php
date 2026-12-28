@@ -34,7 +34,7 @@ final class FileArtifact implements ProtocolObject
     /**
      * @param  string|null  $inaccessible  why the test cannot have the file; null if it can
      * @param  (Closure(): mixed)|null  $cancel  null for a file that cannot be canceled
-     * @param  (Closure(): mixed)|null  $progress  runs before each look at the state
+     * @param  (Closure(FileArtifact): mixed)|null  $progress  runs before each look at the state
      * @param  bool  $isOfBrowser  whether it stays after the end of its context
      */
     public function __construct(
@@ -159,7 +159,7 @@ final class FileArtifact implements ProtocolObject
     private function wait(): void
     {
         Call::waitUntil($this->connection, 'The end of the file', $this->path, function (): bool {
-            $this->progress?->__invoke();
+            $this->progress?->__invoke($this);
 
             return $this->isFinished;
         });

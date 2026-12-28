@@ -874,6 +874,9 @@ header that is neither the server's own address nor a host of the test, and the 
 - **Videos.** The option `recordVideo` of `visit()` and `screencastStart` with `record` write a WebM file
   with VP9: a hidden tab of the browser encodes the pictures. Playwright encodes them with its build
   of ffmpeg. Reason: a simpler build, without a second program to install.
+- **Late answers.** After a test has left some pictures of `screencastStart` without an answer, the
+  newest one still comes, as a video needs it; Playwright drops it. Reason: to keep the last state of
+  the page.
 - **Livewire.** The page of `Livewire::test()` holds the HTML of the component as it is. 5.3.0 puts
   it into the Blade template of the page, so Blade runs it a second time: `{{ 1 + 1 }}` shows as
   `2`, and an `@php` in it runs. Reason: a fault in the code of 5.3.0.

@@ -9,7 +9,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 /**
  * A `URLPattern` of JavaScript by its components, as https://urlpattern.spec.whatwg.org describes it,
  * which PHP does not have. As the server of Playwright 1.65.1, it ignores the case.
- * It refuses the set operations that the flag `v` allows in a group, such as `([a-z--[b]])`.
+ * It refuses the set operations that the flag `v` allows in a group, such as `([[a-z]--[b]])`.
  *
  * @internal
  */
@@ -23,6 +23,9 @@ final class UrlPattern
 
     /** A token of a component; a group of a regular expression holds no other group that captures. */
     private const string TOKENS = '~(?<name>:[\p{L}\p{Nl}$_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$\x{200C}\x{200D}]*)|(?<regex>\((?<body>(?:\\\\.|\[(?:\\\\.|[^\]\\\\])*\]|\((?<inner>\?(?:\\\\.|[^()\\\\]|\((?&inner)\))*)\)|[^()\\\\\[])+)\))|\\\\(?<escaped>.)|(?<sign>[*+?{}:(\\\\])|(?<char>.)~us';
+
+    /** A class of a regular expression that holds another one or a set operation of the flag `v`. */
+    private const string SETS = '~^(?:\\\\.|\[(?:\\\\.|(?!--|&&)[^\[\]\\\\])*]|[^\[\\\\])*+\[~s';
 
     /** @var array<string, string> the regular expression of each component */
     private readonly array $regexes;
@@ -139,7 +142,7 @@ final class UrlPattern
         foreach (preg_match_all(self::TOKENS, $pattern, $matches, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL) === false ? throw $this->invalid($component, $pattern) : $matches as $match) {
             $tokens[] = match (true) {
                 $match['name'] !== null => ['name', $match['name']],
-                $match['regex'] !== null => ['regex', (string) $match['body']],
+                $match['regex'] !== null => ['regex', preg_match(self::SETS, (string) $match['body']) === 1 ? throw $this->invalid($component, $pattern) : (string) $match['body']],
                 $match['escaped'] !== null => ['escaped', $match['escaped']],
                 $match['sign'] !== null => ['sign', $match['sign']],
                 default => ['char', (string) $match['char']],

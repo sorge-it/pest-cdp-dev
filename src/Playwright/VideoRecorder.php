@@ -13,6 +13,7 @@ use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Support\Files;
 
 /**
@@ -54,7 +55,7 @@ final class VideoRecorder
         $this->time = microtime(true) * 1_000;
 
         try {
-            $screencast->add($file, $this->write(...), $size, framesPerSecond: $framesPerSecond);
+            $screencast->add($file, $this->draw(...), $size, framesPerSecond: $framesPerSecond);
         } catch (RuntimeException $runtimeException) {
             $this->tab->close();
 
@@ -73,34 +74,56 @@ final class VideoRecorder
         return $this->end !== null;
     }
 
+    /** Waits for the last picture of the page while it is open. */
+    public function settle(): void
+    {
+        if ($this->end === null) {
+            $this->screencast->settle($this->chrome->connection());
+        }
+    }
+
     /** Ends the video and writes its file. */
     public function finish(): void
     {
-        $this->screencast->settle($this->chrome->connection());
-        $this->end();
-        $this->screencast->remove($this->file);
-        // As Playwright: the last picture stays for a second at least.
-        $time = max($this->time + 1_000, $this->end);
-
         try {
-            $size = $this->tab->ask('finish', ['time' => $time], self::END);
-
-            // A tab that has gone gives null.
-            for ($offset = 0; $offset === 0 || $offset < $size; $offset += strlen($part)) {
-                $answer = $this->tab->ask('read', ['offset' => $offset], self::END);
-                $part = is_string($answer) ? (string) base64_decode($answer, true) : '';
-
-                if ($part === '' || Quietly::run(fn (): int|false => file_put_contents($this->file, $part, $offset === 0 ? 0 : FILE_APPEND)) !== strlen($part)) {
-                    throw new BrowserException(sprintf('The video %s could not be written.', $this->file));
-                }
-            }
+            $this->settle();
+            $this->end();
+            $this->screencast->remove($this->file);
+            $this->write();
+        } catch (GoneException $goneException) {
+            throw $this->unwritten($goneException);
         } finally {
+            // Also when the test leaves the call.
+            $this->screencast->remove($this->file);
             $this->tab->close();
         }
     }
 
+    private function write(): void
+    {
+        // As Playwright: the last picture stays for a second at least.
+        $time = max($this->time + 1_000, $this->end);
+
+        $size = $this->tab->ask('finish', ['time' => $time], self::END);
+
+        // A tab that has gone gives null.
+        for ($offset = 0; $offset === 0 || $offset < $size; $offset += strlen($part)) {
+            $answer = $this->tab->ask('read', ['offset' => $offset], self::END);
+            $part = is_string($answer) ? (string) base64_decode($answer, true) : '';
+
+            if ($part === '' || Quietly::run(fn (): int|false => file_put_contents($this->file, $part, $offset === 0 ? 0 : FILE_APPEND)) !== strlen($part)) {
+                throw $this->unwritten();
+            }
+        }
+    }
+
+    private function unwritten(?GoneException $previous = null): BrowserException
+    {
+        return new BrowserException(sprintf('The video %s could not be written.', $this->file), previous: $previous);
+    }
+
     /** @param  array<array-key, mixed>  $params  of `Page.screencastFrame` */
-    private function write(array $params): bool
+    private function draw(array $params): bool
     {
         if ($this->end === null) {
             // The first picture can be one from before the video, of a page that has not changed since.

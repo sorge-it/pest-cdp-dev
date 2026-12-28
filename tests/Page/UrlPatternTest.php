@@ -13,8 +13,8 @@ it('matches a URL as the URLPattern of Chrome does', function (): void {
     $patterns = [
         'https://example.com/api/*', '/users/:id', 'https://*.example.com/', 'https://{sub.}?example.com/:a/:b?', '/books/:id(\\d+)', '/books{/old}?', '/a{/:x}*', '/a/:x+', '/a/:x*',
         '*://*:*/x', 'http://h:8080/*?q=*', 'http{s}?://*.co/**', '/foo.:ext(png|jpg)', '/:a-:b', '?a=:x&b=(\\w+)', '#:h', '/über/:n', '/a b', 'https://user:*@h/*', 'data\\:*', 'file:///x/*',
-        '/x/(.*)/y', 'ws{s}?://h/*', '/{:a.}?b', 'http://[\\:\\:1]/*', 'https://example.com:443/*', '/a(?:b|c)?d', '/([a-z]{2,3})/x', '/\\:id', 'https://(a|b).x/', '/p/:id{.json}?', '(http|https)://h/',
-        '/A/:B', 'about\\:blank', '*',
+        '/x/(.*)/y', 'ws{s}?://h/*', '/{:a.}?b', 'http://[\\:\\:1]/*', 'https://example.com:443/*', '/a(b|(?:c|e))?d', '/([a-z]{2,3})/x', 'http://localhost/\\:id', 'https://(a|b).x/', '/p/:id{.json}?', '(http|https)://h/',
+        '/A/:B', 'about\\:blank', '*://*:*/*',
     ];
     $urls = [
         'https://example.com/api/', 'https://example.com/api/x/y', 'http://example.com/API/x', 'https://a.example.com/', 'https://a.b.example.com/', 'https://sub.example.com/1/2', 'https://example.com/1',
@@ -48,7 +48,18 @@ it('refuses a pattern that Chrome refuses', function (string $path): void {
     expect(opened(site().'/index.html')->page()->evaluate('(pathname) => { try { new URLPattern({ pathname }); } catch ({ message }) { return message; } }', $path))
         ->toStartWith($message = sprintf("Failed to construct 'URLPattern': Invalid pathname pattern '%s'.", $path))
         ->and(static fn (): UrlPattern => new UrlPattern([...ANY_URL, 'pathname' => $path]))->toThrow(BrowserException::class, $message);
-})->with(['/{a', '/a}', '/(a', '/:', '/:1', '/a+', '/*?+', '/(?<x>a)', '/(a(b))', '/\\', '/()', '/([z-a])', '/{:a', '/?', '/(?a)']);
+})->with(['/{a', '/a}', '/(a', '/:', '/:1', '/a+', '/*?+', '/(?<x>a)', '/(a(b))', '/\\', '/()', '/([z-a])', '/{:a', '/?', '/(?a)', '/a(?:b|c)?d']);
+
+it('refuses a set operation of the flag v, which Chrome knows', function (string $path): void {
+    expect(static fn (): UrlPattern => new UrlPattern([...ANY_URL, 'pathname' => $path]))
+        ->toThrow(BrowserException::class, sprintf("Failed to construct 'URLPattern': Invalid pathname pattern '%s'.", $path));
+})->with(['/([[a-z]--[b]])', '/([\\w&&[b]])', '/([[a-c]x])']);
+
+it('matches a bracket that is no class', function (): void {
+    $pattern = new UrlPattern([...ANY_URL, 'pathname' => '/(\\[a[\\[b]+)']);
+
+    expect(array_map($pattern->matches(...), ['http://a/[a[b', 'http://a/[ac']))->toBe([true, false]);
+});
 
 it('refuses a pattern that is no UTF-8', function (): void {
     expect(static fn (): UrlPattern => new UrlPattern([...ANY_URL, 'pathname' => "/\xff"]))->toThrow(BrowserException::class, "Failed to construct 'URLPattern': Invalid pathname pattern");

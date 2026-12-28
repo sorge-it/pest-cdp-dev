@@ -136,7 +136,7 @@ final class PageEvents
         // Its empty document came before the listeners.
         $this->loadStates[$main->id()] ??= ['commit' => true, 'domcontentloaded' => true, 'load' => true];
         $viewport = $this->page->emulatedViewport();
-        $video = $this->page->context()->videos()->of($this->page);
+        $video = $this->page->context()->videos()->automatic($this->page);
         $this->createFrame($this->page->context()->guid(), $main->id());
         Events::create($this->page->context()->guid(), 'Page', $this->page->guid(), [
             'mainFrame' => ['guid' => 'frame@'.$main->id()],

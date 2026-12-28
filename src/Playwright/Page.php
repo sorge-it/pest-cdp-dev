@@ -310,13 +310,15 @@ final class Page
         }
 
         $this->trace('Page', 'close', [], function (): void {
+            $this->context->videos()->settle($this);
+
             try {
                 $this->page->close();
             } catch (OperationTimedOut $operationTimedOut) {
                 throw TimeoutException::waiting('The end of the page', $this->tab()->frame->url(), Defaults::callTimeout(), $operationTimedOut);
             }
 
-            $this->context->videos()->finishEnded();
+            $this->context->videos()->finishAll($this);
         });
     }
 

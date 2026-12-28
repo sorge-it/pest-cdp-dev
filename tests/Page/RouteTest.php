@@ -252,7 +252,8 @@ it('lets a request go on when the test takes its pattern away', function (): voi
     execute($page->context(), 'setNetworkInterceptionPatterns', ['patterns' => [['glob' => '**/other']]]);
     intercept($page, [['glob' => '**/headers.php']]);
     $late = null;
-    $messages = messagesOf($page, "fetch('/headers.php').then((response) => response.status)", static function (array $event) use ($page, &$late): void {
+    // Chrome ends a request only once the page has read its body.
+    $messages = messagesOf($page, "fetch('/headers.php').then((response) => response.text().then(() => response.status))", static function (array $event) use ($page, &$late): void {
         if ($event['method'] === 'route') {
             intercept($page, []);
             $late = failure(static fn (): mixed => execute(guidOf($event, 'route'), 'continue', ['isFallback' => false]));

@@ -476,6 +476,14 @@ it('sets the size, removes the highlights, collects the garbage and comes to the
         ->and($page->evaluate('[innerWidth, innerHeight]'))->toBe([320, 240]);
 });
 
+it('sets the image of the browser in the Dock of macOS', function (): void {
+    $page = opened(site().'/index.html')->page();
+
+    $image = base64_encode('image');
+
+    expect(sentDuring(['Browser.setDockTile'], static fn () => ran($page, 'setDockTile', ['image' => $image])))->toBe([['Browser.setDockTile', ['image' => $image]]]);
+});
+
 it('closes a page, at once or after its beforeunload', function (): void {
     $context = opened(site().'/index.html')->page()->context();
     [$first, $second, $third] = array_map(static fn (string $name): Page => $context->newPage()->goto(site().'/index.html?'.$name), ['first', 'second', 'third']);
@@ -509,6 +517,7 @@ it('names a wrong parameter of a call to a page as the validator of Playwright d
     'no isNot' => ['expectScreenshot', [], 'isNot: expected boolean, got undefined'],
     'a locator without a frame' => ['expectScreenshot', ['isNot' => false, 'locator' => ['selector' => 'p']], 'locator.frame: expected guid for Frame'],
     'a clip before a type' => ['expectScreenshot', ['isNot' => false, 'clip' => [], 'type' => 'gif'], 'clip.x: expected float, got undefined'],
+    'no image' => ['setDockTile', [], 'image: expected base64-encoded buffer, got undefined'],
     'an unknown storage' => ['webStorageItems', ['kind' => 'cookie'], 'kind: expected one of (local|session)'],
     'a margin that is a number' => ['pdf', ['margin' => ['top' => 1]], 'margin.top: expected string, got number'],
 ]);

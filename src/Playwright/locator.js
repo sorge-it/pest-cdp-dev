@@ -3184,7 +3184,7 @@
         world, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
         checkedRoles, disabledRoles, expandedRoles, levelRoles, pressedRoles, selectedRoles, ariaChecked, ariaPressed, ariaSelected, ariaExpanded, ariaLevel,
         hiddenForAria, notRendered, contentOf, prohibitsName, textAlternative, flat, accessibleName, accessibleDescription, idRefs, labelledByElements, labelsOf,
-        closestCrossShadow, parseSelector, querySelectorAll, serialize: engine.serialize, revive: engine.revive,
+        closestCrossShadow, parseSelector, parseAttributeSelector, stringify, eachPart, engines, querySelectorAll, serialize: engine.serialize, revive: engine.revive,
     });
 
     // These take each match, or none.

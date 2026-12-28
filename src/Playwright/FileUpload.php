@@ -15,7 +15,7 @@ use SorgeIt\PestPluginBrowserCdp\Support\MimeType;
 
 /**
  * The files of `Frame.setInputFiles` and `Frame.drop`, as `prepareFilesForUpload()` of Playwright on
- * the machine of the browser: their bytes, or paths that the browser reads.
+ * the machine of the browser: their bytes, or paths that the browser reads, such as those of streams.
  *
  * @internal
  *
@@ -26,8 +26,9 @@ final readonly class FileUpload
     /**
      * @param  list<Payload>|null  $payloads  with the bytes in base64
      * @param  list<string>|null  $paths
+     * @param  int  $sources  how many parameters give files
      */
-    private function __construct(public ?array $payloads, public ?array $paths, public ?string $directory) {}
+    private function __construct(public ?array $payloads, public ?array $paths, public ?string $directory, private int $sources) {}
 
     /**
      * The files of the parameters, checked in the order of the scheme.
@@ -37,14 +38,22 @@ final readonly class FileUpload
      */
     public static function from(array $params, Closure $reference): self
     {
-        $stream = static fn (mixed $value, string $path): object => $reference($value, $path, 'WritableStream');
+        $stream = static function (mixed $value, string $path) use ($reference): string {
+            $stream = $reference($value, $path, 'WritableStream');
+            assert($stream instanceof WritableStream);
+
+            return $stream->path();
+        };
         $payloads = Validator::optional($params, 'payloads', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, self::payload(...)));
         $directory = Validator::optional($params, 'localDirectory', '', Validator::string(...));
-        Validator::optional($params, 'directoryStream', '', $stream);
+        $directoryStream = Validator::optional($params, 'directoryStream', '', $stream);
         $paths = Validator::optional($params, 'localPaths', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, Validator::string(...)));
-        Validator::optional($params, 'streams', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, $stream));
+        $streams = Validator::optional($params, 'streams', '', static fn (mixed $value, string $path): array => Validator::array($value, $path, $stream));
 
-        return new self($payloads, $paths, $directory === '' ? null : $directory);
+        $directory = $directory === '' ? null : $directory;
+        $sources = count(array_filter([$payloads, $paths, $directory, $streams, $directoryStream], static fn (mixed $source): bool => $source !== null));
+
+        return new self($payloads, $streams === null ? $paths : [...$streams, ...$paths ?? []], $directoryStream ?? $directory, $sources);
     }
 
     public function isEmpty(): bool
@@ -55,7 +64,7 @@ final readonly class FileUpload
     /** Fails unless the files come from one source, with whole paths. */
     public function assertOneSource(): void
     {
-        if (count(array_filter([$this->payloads, $this->paths, $this->directory], static fn (mixed $source): bool => $source !== null)) !== 1) {
+        if ($this->sources !== 1) {
             throw new BrowserException('Exactly one of payloads, localPaths and streams must be provided');
         }
 

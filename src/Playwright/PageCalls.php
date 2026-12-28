@@ -94,6 +94,7 @@ final readonly class PageCalls extends Calls
             // The handlers of `beforeunload` can keep the page open, so the call does not wait.
             'runBeforeUnload' => $this->done(fn () => $this->page->notify('Page.close', [])),
             'screenshot' => $this->screenshot(),
+            'setDockTile' => $this->setDockTile(),
             'setExtraHTTPHeaders' => $this->setHeaders(),
             'setViewportSize' => $this->setViewportSize(),
             'startCSSCoverage' => $this->startCssCoverage(),
@@ -265,6 +266,18 @@ final readonly class PageCalls extends Calls
         $headers = Validator::required($this->params, 'headers', '', 'array', static fn (mixed $value, string $path): array => Validator::array($value, $path, ContextOptions::nameValue(...)));
 
         return $this->done(fn () => $this->page->setExtraHttpHeaders($headers));
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function setDockTile(): array
+    {
+        $this->page->send('Browser.setDockTile', ['image' => Validator::required($this->params, 'image', '', 'base64-encoded buffer', Validator::binary(...))]);
+
+        return [];
     }
 
     /** @return array<string, mixed> */

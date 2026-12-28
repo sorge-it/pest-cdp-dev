@@ -387,9 +387,9 @@
         return { value: snapshot.root.children.map((node) => (typeof node === 'string' ? { role: 'text', text: node } : visit(node, 0, ai))), depths };
     };
 
-    const ariaSnapshot = ({ mode, depth, boxes, prefix }) => {
+    const ariaSnapshot = (root, { mode, depth, boxes, prefix }) => {
         const ai = mode === 'ai';
-        const snapshot = ariaTree(element, { ai, prefix, maxDepth: depth });
+        const snapshot = ariaTree(root, { ai, prefix, maxDepth: depth });
         world.__cdpAriaRefs = new Map([...snapshot.refs].map(([node, ref]) => [ref, node]));
         const { value, depths } = toJson(snapshot, { ai, depth, boxes });
 
@@ -1083,13 +1083,12 @@
         return best;
     };
 
-    // As `generateSelector()` of Playwright, for the match or for the `iframe` that PHP kept.
-    const selectorOf = () => {
-        const given = argument.owner ? world.__cdpOwner : element;
+    // As `generateSelector()` of Playwright.
+    const generateSelector = (given) => {
         const around = given.matches('input, textarea, select') || given.isContentEditable ? null : closestCrossShadow(given, 'button, select, input, [role=button], [role=checkbox], [role=radio], a, [role=link]');
         const target = around && visible(around) ? around : given;
 
-        return { value: joined(tokensFor(target) ?? cssPath(target)) };
+        return joined(tokensFor(target) ?? cssPath(target));
     };
 
     // As `_eventTypes` of Playwright, by the class of the event.
@@ -1129,7 +1128,7 @@
         case 'dispatch event':
             return dispatchEvent(argument);
         case 'aria snapshot':
-            return ariaSnapshot(argument);
+            return ariaSnapshot(element, argument);
         case 'aria yaml':
             return { value: toYaml(argument) };
         case 'webmcp tools':
@@ -1138,7 +1137,11 @@
             return { value: serialize(await callTool(argument)) };
         case 'expect':
             return expectAnswer();
+        case 'console':
+            // For `console.js`, whose functions give their result at once.
+            return argument.use({ ...tools, ariaSnapshot, toYaml, generateSelector });
         default:
-            return selectorOf();
+            // The match, or the `iframe` that PHP kept.
+            return { value: generateSelector(argument.owner ? world.__cdpOwner : element) };
     }
 })

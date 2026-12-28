@@ -121,6 +121,18 @@ final class Locator
         private readonly ?Element $within = null,
     ) {}
 
+    /** The function of the engine for the isolated world, or for the world where the page runs. */
+    public static function source(bool $isolated, bool $inspect = false): string
+    {
+        $key = sprintf('%d%d', $isolated, $inspect);
+
+        return self::$sources[$key] ??= match (true) {
+            ! $isolated => sprintf(self::MAIN_WORLD, self::source(true, $inspect)),
+            $inspect => sprintf("Object.assign(%s, { inspect: %s\n, serialize: %s\n, revive: %s\n})", rtrim(self::source(true)), rtrim((string) file_get_contents(__DIR__.'/inspect.js')), JavaScriptSerializer::SERIALIZE, JavaScriptSerializer::REVIVE),
+            default => (string) file_get_contents(__DIR__.'/locator.js'),
+        };
+    }
+
     /** The elements of the selector inside the elements of this locator: a strict locator. */
     public function locator(string $selector): self
     {
@@ -1440,18 +1452,6 @@ final class Locator
         }, waitAfter: $waitAfter);
     }
 
-    /** The function of the engine for the isolated world, or for the world where the page runs. */
-    private function source(bool $isolated, bool $inspect = false): string
-    {
-        $key = sprintf('%d%d', $isolated, $inspect);
-
-        return self::$sources[$key] ??= match (true) {
-            ! $isolated => sprintf(self::MAIN_WORLD, $this->source(true, $inspect)),
-            $inspect => sprintf("Object.assign(%s, { inspect: %s\n, serialize: %s\n, revive: %s\n})", rtrim($this->source(true)), rtrim((string) file_get_contents(__DIR__.'/inspect.js')), JavaScriptSerializer::SERIALIZE, JavaScriptSerializer::REVIVE),
-            default => (string) file_get_contents(__DIR__.'/locator.js'),
-        };
-    }
-
     /** The function that gave the last answer where the page runs; null for the isolated world. */
     private function inPage(): ?string
     {
@@ -1957,7 +1957,7 @@ final class Locator
         $engines = $this->page->context()->options()['selectorEngines'] ?? [];
         $chain = json_encode([$arguments[0] ?? null, $engines], JSON_THROW_ON_ERROR);
         $isolated ??= ! isset(self::$mainWorld[$chain]);
-        $this->source = $this->source($isolated, in_array($arguments[1] ?? null, self::INSPECT, true));
+        $this->source = self::source($isolated, in_array($arguments[1] ?? null, self::INSPECT, true));
         $answer = $this->answer($frame, [...$arguments, $engines, $isolated], $isolated, $objects ?? $this->objects);
 
         if (is_array($answer) && ($answer['main'] ?? null) === true) {

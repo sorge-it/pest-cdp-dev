@@ -1,0 +1,322 @@
+{
+    "internal:text=\"He\\\"l'lo`\"i": {
+        "javascript": "getByText('He\"l\\'lo`')",
+        "python": "get_by_text(\"He\\\"l'lo`\")",
+        "java": "getByText(\"He\\\"l'lo`\")",
+        "csharp": "GetByText(\"He\\\"l'lo`\")",
+        "jsonl": "{\"kind\":\"text\",\"body\":\"He\\\"l'lo`\",\"options\":{\"exact\":false}}",
+        "php": "internal:text=\"He\\\"l'lo`\"i"
+    },
+    "internal:text=\"Hello\"s": {
+        "javascript": "getByText('Hello', { exact: true })",
+        "python": "get_by_text(\"Hello\", exact=True)",
+        "java": "getByText(\"Hello\", new Page.GetByTextOptions().setExact(true))",
+        "csharp": "GetByText(\"Hello\", new() { Exact = true })",
+        "jsonl": "{\"kind\":\"text\",\"body\":\"Hello\",\"options\":{\"exact\":true}}",
+        "php": "internal:text=\"Hello\"s"
+    },
+    "internal:text=\"Hello\"": {
+        "javascript": "getByText('Hello', { exact: true })",
+        "python": "get_by_text(\"Hello\", exact=True)",
+        "java": "getByText(\"Hello\", new Page.GetByTextOptions().setExact(true))",
+        "csharp": "GetByText(\"Hello\", new() { Exact = true })",
+        "jsonl": "{\"kind\":\"text\",\"body\":\"Hello\",\"options\":{\"exact\":true}}",
+        "php": "internal:text=\"Hello\""
+    },
+    "internal:text=plain": {
+        "javascript": "getByText('plain')",
+        "python": "get_by_text(\"plain\")",
+        "java": "getByText(\"plain\")",
+        "csharp": "GetByText(\"plain\")",
+        "jsonl": "{\"kind\":\"text\",\"body\":\"plain\",\"options\":{\"exact\":false}}",
+        "php": "internal:text=plain"
+    },
+    "internal:text=/He\\\\\\\\\"l\\/lo\\/x/ims": {
+        "javascript": "getByText(/He\\\\\\\\\"l\\/lo\\/x/ims)",
+        "python": "get_by_text(re.compile(r\"He\\\\\\\\\\\"l/lo\\/x\", re.IGNORECASE | re.MULTILINE | re.DOTALL))",
+        "java": "getByText(Pattern.compile(\"He\\\\\\\\\\\\\\\\\\\"l\\\\/lo\\\\/x\", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL))",
+        "csharp": "GetByText(new Regex(\"He\\\\\\\\\\\\\\\\\\\"l\\\\/lo\\\\/x\", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Singleline))",
+        "jsonl": "{\"kind\":\"text\",\"body\":{},\"options\":{}}",
+        "php": "internal:text=/He\\\\\\\\\"l\\/lo\\/x/ims"
+    },
+    "internal:text=/a+/gu": {
+        "javascript": "getByText(/a+/gu)",
+        "python": "get_by_text(re.compile(r\"a+\"))",
+        "java": "getByText(Pattern.compile(\"a+\"))",
+        "csharp": "GetByText(new Regex(\"a+\"))",
+        "jsonl": "{\"kind\":\"text\",\"body\":{},\"options\":{}}",
+        "php": "internal:text=/a+/gu"
+    },
+    "css=div >> internal:has-text=\"Hello\"i": {
+        "javascript": "locator('div').filter({ hasText: 'Hello' })",
+        "python": "locator(\"div\").filter(has_text=\"Hello\")",
+        "java": "locator(\"div\").filter(new Locator.FilterOptions().setHasText(\"Hello\"))",
+        "csharp": "Locator(\"div\").Filter(new() { HasText = \"Hello\" })",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"has-text\",\"body\":\"Hello\",\"options\":{\"exact\":false}}}",
+        "php": "css=div >> internal:has-text=\"Hello\"i"
+    },
+    "css=div >> internal:has-text=\"Hello\"s": {
+        "javascript": "locator('div').locator('internal:has-text=\"Hello\"s')",
+        "python": "locator(\"div\").locator(\"internal:has-text=\\\"Hello\\\"s\")",
+        "java": "locator(\"div\").locator(\"internal:has-text=\\\"Hello\\\"s\")",
+        "csharp": "Locator(\"div\").Locator(\"internal:has-text=\\\"Hello\\\"s\")",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"default\",\"body\":\"internal:has-text=\\\"Hello\\\"s\",\"options\":{}}}",
+        "php": "css=div >> internal:has-text=\"Hello\"s"
+    },
+    "css=div >> internal:has-not-text=/He\\\"llo/": {
+        "javascript": "locator('div').filter({ hasNotText: /He\"llo/ })",
+        "python": "locator(\"div\").filter(has_not_text=re.compile(r\"He\\\"llo\"))",
+        "java": "locator(\"div\").filter(new Locator.FilterOptions().setHasNotText(Pattern.compile(\"He\\\"llo\")))",
+        "csharp": "Locator(\"div\").Filter(new() { HasNotTextRegex = new Regex(\"He\\\"llo\") })",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"has-not-text\",\"body\":{},\"options\":{}}}",
+        "php": "css=div >> internal:has-not-text=/He\\\"llo/"
+    },
+    "internal:label=\"Hello\"s": {
+        "javascript": "getByLabel('Hello', { exact: true })",
+        "python": "get_by_label(\"Hello\", exact=True)",
+        "java": "getByLabel(\"Hello\", new Page.GetByLabelOptions().setExact(true))",
+        "csharp": "GetByLabel(\"Hello\", new() { Exact = true })",
+        "jsonl": "{\"kind\":\"label\",\"body\":\"Hello\",\"options\":{\"exact\":true}}",
+        "php": "internal:label=\"Hello\"s"
+    },
+    "internal:attr=[alt=\"a\"i]": {
+        "javascript": "getByAltText('a')",
+        "python": "get_by_alt_text(\"a\")",
+        "java": "getByAltText(\"a\")",
+        "csharp": "GetByAltText(\"a\")",
+        "jsonl": "{\"kind\":\"alt\",\"body\":\"a\",\"options\":{\"exact\":false}}",
+        "php": "internal:attr=[alt=\"a\"i]"
+    },
+    "internal:attr=[title=\"a\\\"b\\\\c\"s]": {
+        "javascript": "getByTitle('a\"b\\\\c', { exact: true })",
+        "python": "get_by_title(\"a\\\"b\\\\c\", exact=True)",
+        "java": "getByTitle(\"a\\\"b\\\\c\", new Page.GetByTitleOptions().setExact(true))",
+        "csharp": "GetByTitle(\"a\\\"b\\\\c\", new() { Exact = true })",
+        "jsonl": "{\"kind\":\"title\",\"body\":\"a\\\"b\\\\c\",\"options\":{\"exact\":true}}",
+        "php": "internal:attr=[title=\"a\\\"b\\\\c\"s]"
+    },
+    "internal:attr=[placeholder=/a\"b/i]": {
+        "javascript": "getByPlaceholder(/a\"b/i)",
+        "python": "get_by_placeholder(re.compile(r\"a\\\"b\", re.IGNORECASE))",
+        "java": "getByPlaceholder(Pattern.compile(\"a\\\"b\", Pattern.CASE_INSENSITIVE))",
+        "csharp": "GetByPlaceholder(new Regex(\"a\\\"b\", RegexOptions.IgnoreCase))",
+        "jsonl": "{\"kind\":\"placeholder\",\"body\":{},\"options\":{\"exact\":true}}",
+        "php": "internal:attr=[placeholder=/a\"b/i]"
+    },
+    "internal:attr=[data-x=abc]": {
+        "javascript": "locator('internal:attr=[data-x=abc]')",
+        "python": "locator(\"internal:attr=[data-x=abc]\")",
+        "java": "locator(\"internal:attr=[data-x=abc]\")",
+        "csharp": "Locator(\"internal:attr=[data-x=abc]\")",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"internal:attr=[data-x=abc]\",\"options\":{}}",
+        "php": "internal:attr=[data-x=abc]"
+    },
+    "internal:testid=[data-testid=\"a\"i]": {
+        "javascript": "getByTestId('a')",
+        "python": "get_by_test_id(\"a\")",
+        "java": "getByTestId(\"a\")",
+        "csharp": "GetByTestId(\"a\")",
+        "jsonl": "{\"kind\":\"test-id\",\"body\":\"a\",\"options\":{}}",
+        "php": "internal:testid=[data-testid=\"a\"i]"
+    },
+    "internal:testid=[\"data-a,data-b\"=/a\"b/i]": {
+        "javascript": "getByTestId(/a\"b/i)",
+        "python": "get_by_test_id(re.compile(r\"a\\\"b\", re.IGNORECASE))",
+        "java": "getByTestId(Pattern.compile(\"a\\\"b\", Pattern.CASE_INSENSITIVE))",
+        "csharp": "GetByTestId(new Regex(\"a\\\"b\", RegexOptions.IgnoreCase))",
+        "jsonl": "{\"kind\":\"test-id\",\"body\":{},\"options\":{}}",
+        "php": "internal:testid=[\"data-a,data-b\"=/a\"b/i]"
+    },
+    "internal:role=button[name=\"a\"i]": {
+        "javascript": "getByRole('button', { name: 'a' })",
+        "python": "get_by_role(\"button\", name=\"a\")",
+        "java": "getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(\"a\"))",
+        "csharp": "GetByRole(AriaRole.Button, new() { Name = \"a\" })",
+        "jsonl": "{\"kind\":\"role\",\"body\":\"button\",\"options\":{\"attrs\":[],\"exact\":false,\"name\":\"a\"}}",
+        "php": "internal:role=button[name=\"a\"i]"
+    },
+    "internal:role=button[name=/a\"b/i][description=\"q\"i]": {
+        "javascript": "getByRole('button', { name: /a\"b/i, description: 'q' })",
+        "python": "get_by_role(\"button\", name=re.compile(r\"a\\\"b\", re.IGNORECASE), description=\"q\")",
+        "java": "getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(Pattern.compile(\"a\\\"b\", Pattern.CASE_INSENSITIVE)).setDescription(\"q\"))",
+        "csharp": "GetByRole(AriaRole.Button, new() { NameRegex = new Regex(\"a\\\"b\", RegexOptions.IgnoreCase), Description = \"q\" })",
+        "jsonl": "{\"kind\":\"role\",\"body\":\"button\",\"options\":{\"attrs\":[],\"name\":{},\"exact\":false,\"description\":\"q\"}}",
+        "php": "internal:role=button[name=/a\"b/i][description=\"q\"i]"
+    },
+    "internal:role=button[name=\"a\\\"b\\\\c\"s][description=\"q\"s][checked=true]": {
+        "javascript": "getByRole('button', { name: 'a\"b\\\\c', description: 'q', exact: true, checked: true })",
+        "python": "get_by_role(\"button\", name=\"a\\\"b\\\\c\", description=\"q\", exact=True, checked=True)",
+        "java": "getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(\"a\\\"b\\\\c\").setDescription(\"q\").setExact(true).setChecked(true))",
+        "csharp": "GetByRole(AriaRole.Button, new() { Name = \"a\\\"b\\\\c\", Description = \"q\", Exact = true, Checked = true })",
+        "jsonl": "{\"kind\":\"role\",\"body\":\"button\",\"options\":{\"attrs\":[{\"name\":\"checked\",\"value\":true}],\"exact\":true,\"name\":\"a\\\"b\\\\c\",\"description\":\"q\"}}",
+        "php": "internal:role=button[name=\"a\\\"b\\\\c\"s][description=\"q\"s][checked=true]"
+    },
+    "internal:role=button[name=\"a\"i][description=\"q\"s][checked=true]": {
+        "javascript": "internal:role=button[name=\"a\"i][description=\"q\"s][checked=true]",
+        "python": "internal:role=button[name=\"a\"i][description=\"q\"s][checked=true]",
+        "java": "internal:role=button[name=\"a\"i][description=\"q\"s][checked=true]",
+        "csharp": "internal:role=button[name=\"a\"i][description=\"q\"s][checked=true]",
+        "jsonl": "internal:role=button[name=\"a\"i][description=\"q\"s][checked=true]",
+        "php": "internal:role=button[name=\"a\"i][description=\"q\"s][checked=true]"
+    },
+    "internal:role=menuitemcheckbox[checked=mixed][disabled=false][expanded=true][include-hidden=true][level=3][pressed=true][selected]": {
+        "javascript": "getByRole('menuitemcheckbox', { checked: 'mixed', disabled: false, expanded: true, includeHidden: true, level: 3, pressed: true, selected: null })",
+        "python": "get_by_role(\"menuitemcheckbox\", checked=\"mixed\", disabled=False, expanded=True, include_hidden=True, level=3, pressed=True, selected=null)",
+        "java": "getByRole(AriaRole.MENUITEMCHECKBOX, new Page.GetByRoleOptions().setChecked(\"mixed\").setDisabled(false).setExpanded(true).setIncludeHidden(true).setLevel(3).setPressed(true).setSelected(null))",
+        "csharp": "GetByRole(AriaRole.Menuitemcheckbox, new() { Checked = \"mixed\", Disabled = false, Expanded = true, IncludeHidden = true, Level = 3, Pressed = true, Selected = null })",
+        "jsonl": "{\"kind\":\"role\",\"body\":\"menuitemcheckbox\",\"options\":{\"attrs\":[{\"name\":\"checked\",\"value\":\"mixed\"},{\"name\":\"disabled\",\"value\":false},{\"name\":\"expanded\",\"value\":true},{\"name\":\"includeHidden\",\"value\":true},{\"name\":\"level\",\"value\":3},{\"name\":\"pressed\",\"value\":true},{\"name\":\"selected\",\"value\":null}]}}",
+        "php": "internal:role=menuitemcheckbox[checked=mixed][disabled=false][expanded=true][include-hidden=true][level=3][pressed=true][selected]"
+    },
+    "internal:role=heading[level=\"2\"]": {
+        "javascript": "getByRole('heading', { level: 2 })",
+        "python": "get_by_role(\"heading\", level=2)",
+        "java": "getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setLevel(2))",
+        "csharp": "GetByRole(AriaRole.Heading, new() { Level = 2 })",
+        "jsonl": "{\"kind\":\"role\",\"body\":\"heading\",\"options\":{\"attrs\":[{\"name\":\"level\",\"value\":2}]}}",
+        "php": "internal:role=heading[level=\"2\"]"
+    },
+    "internal:role=x[": {
+        "javascript": "internal:role=x[",
+        "python": "internal:role=x[",
+        "java": "internal:role=x[",
+        "csharp": "internal:role=x[",
+        "jsonl": "internal:role=x[",
+        "php": "internal:role=x["
+    },
+    "xpath=//a": {
+        "javascript": "locator('//a')",
+        "python": "locator(\"//a\")",
+        "java": "locator(\"//a\")",
+        "csharp": "Locator(\"//a\")",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"//a\",\"options\":{}}",
+        "php": "xpath=//a"
+    },
+    "div >> nth=0": {
+        "javascript": "locator('div').first()",
+        "python": "locator(\"div\").first",
+        "java": "locator(\"div\").first()",
+        "csharp": "Locator(\"div\").First",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"first\",\"body\":\"\",\"options\":{}}}",
+        "php": "div >> nth=0"
+    },
+    "div >> nth=-1": {
+        "javascript": "locator('div').last()",
+        "python": "locator(\"div\").last",
+        "java": "locator(\"div\").last()",
+        "csharp": "Locator(\"div\").Last",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"last\",\"body\":\"\",\"options\":{}}}",
+        "php": "div >> nth=-1"
+    },
+    "div >> nth=3": {
+        "javascript": "locator('div').nth(3)",
+        "python": "locator(\"div\").nth(3)",
+        "java": "locator(\"div\").nth(3)",
+        "csharp": "Locator(\"div\").Nth(3)",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"nth\",\"body\":\"3\",\"options\":{}}}",
+        "php": "div >> nth=3"
+    },
+    "div >> visible=true": {
+        "javascript": "locator('div').visible()",
+        "python": "locator(\"div\").visible",
+        "java": "locator(\"div\").visible()",
+        "csharp": "Locator(\"div\").Visible",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"visible\",\"body\":\"\",\"options\":{}}}",
+        "php": "div >> visible=true"
+    },
+    "div >> visible=false": {
+        "javascript": "locator('div').filter({ visible: false })",
+        "python": "locator(\"div\").filter(visible=False)",
+        "java": "locator(\"div\").filter(new Locator.FilterOptions().setVisible(false))",
+        "csharp": "Locator(\"div\").Filter(new() { Visible = false })",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"filter-visible\",\"body\":\"false\",\"options\":{}}}",
+        "php": "div >> visible=false"
+    },
+    "div >> internal:has=\"internal:text=\\\"x\\\"i\"": {
+        "javascript": "locator('div').filter({ has: getByText('x') })",
+        "python": "locator(\"div\").filter(has=get_by_text(\"x\"))",
+        "java": "locator(\"div\").filter(new Locator.FilterOptions().setHas(getByText(\"x\")))",
+        "csharp": "Locator(\"div\").Filter(new() { Has = GetByText(\"x\") })",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"has\",\"body\":\"{\\\"kind\\\":\\\"text\\\",\\\"body\\\":\\\"x\\\",\\\"options\\\":{\\\"exact\\\":false}}\",\"options\":{}}}",
+        "php": "div >> internal:has=\"internal:text=\\\"x\\\"i\""
+    },
+    "div >> internal:has-not=\"span\"": {
+        "javascript": "locator('div').filter({ hasNot: locator('span') })",
+        "python": "locator(\"div\").filter(has_not=locator(\"span\"))",
+        "java": "locator(\"div\").filter(new Locator.FilterOptions().setHasNot(locator(\"span\")))",
+        "csharp": "Locator(\"div\").Filter(new() { HasNot = Locator(\"span\") })",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"hasNot\",\"body\":\"{\\\"kind\\\":\\\"default\\\",\\\"body\\\":\\\"span\\\",\\\"options\\\":{}}\",\"options\":{}}}",
+        "php": "div >> internal:has-not=\"span\""
+    },
+    "div >> internal:and=\"span\"": {
+        "javascript": "locator('div').and(locator('span'))",
+        "python": "locator(\"div\").and_(locator(\"span\"))",
+        "java": "locator(\"div\").and(locator(\"span\"))",
+        "csharp": "Locator(\"div\").And(Locator(\"span\"))",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"and\",\"body\":\"{\\\"kind\\\":\\\"default\\\",\\\"body\\\":\\\"span\\\",\\\"options\\\":{}}\",\"options\":{}}}",
+        "php": "div >> internal:and=\"span\""
+    },
+    "div >> internal:or=\"span\" >> nth=0 >> internal:label=\"a\"s": {
+        "javascript": "locator('div').or(locator('span')).first().getByLabel('a', { exact: true })",
+        "python": "locator(\"div\").or_(locator(\"span\")).first.get_by_label(\"a\", exact=True)",
+        "java": "locator(\"div\").or(locator(\"span\")).first().getByLabel(\"a\", new Locator.GetByLabelOptions().setExact(true))",
+        "csharp": "Locator(\"div\").Or(Locator(\"span\")).First.GetByLabel(\"a\", new() { Exact = true })",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"or\",\"body\":\"{\\\"kind\\\":\\\"default\\\",\\\"body\\\":\\\"span\\\",\\\"options\\\":{}}\",\"options\":{},\"next\":{\"kind\":\"first\",\"body\":\"\",\"options\":{},\"next\":{\"kind\":\"label\",\"body\":\"a\",\"options\":{\"exact\":true}}}}}",
+        "php": "div >> internal:or=\"span\" >> nth=0 >> internal:label=\"a\"s"
+    },
+    "div >> internal:chain=\"i >> internal:control=enter-frame >> b\"": {
+        "javascript": "locator('div').locator(locator('i').contentFrame().locator('b'))",
+        "python": "locator(\"div\").locator(locator(\"i\").content_frame.locator(\"b\"))",
+        "java": "locator(\"div\").locator(locator(\"i\").contentFrame().locator(\"b\"))",
+        "csharp": "Locator(\"div\").Locator(Locator(\"i\").ContentFrame.Locator(\"b\"))",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{},\"next\":{\"kind\":\"chain\",\"body\":\"{\\\"kind\\\":\\\"default\\\",\\\"body\\\":\\\"i\\\",\\\"options\\\":{},\\\"next\\\":{\\\"kind\\\":\\\"frame\\\",\\\"body\\\":\\\"\\\",\\\"options\\\":{},\\\"next\\\":{\\\"kind\\\":\\\"default\\\",\\\"body\\\":\\\"b\\\",\\\"options\\\":{}}}}\",\"options\":{}}}",
+        "php": "div >> internal:chain=\"i >> internal:control=enter-frame >> b\""
+    },
+    "#a >> internal:has-text=\"x\"i >> internal:control=enter-frame >> internal:text=\"b\"s >> internal:control=enter-frame >> internal:role=button[name=\"x\"i]": {
+        "javascript": "locator('#a').filter({ hasText: 'x' }).contentFrame().getByText('b', { exact: true }).contentFrame().getByRole('button', { name: 'x' })",
+        "python": "locator(\"#a\").filter(has_text=\"x\").content_frame.get_by_text(\"b\", exact=True).content_frame.get_by_role(\"button\", name=\"x\")",
+        "java": "locator(\"#a\").filter(new Locator.FilterOptions().setHasText(\"x\")).contentFrame().getByText(\"b\", new FrameLocator.GetByTextOptions().setExact(true)).contentFrame().getByRole(AriaRole.BUTTON, new FrameLocator.GetByRoleOptions().setName(\"x\"))",
+        "csharp": "Locator(\"#a\").Filter(new() { HasText = \"x\" }).ContentFrame.GetByText(\"b\", new() { Exact = true }).ContentFrame.GetByRole(AriaRole.Button, new() { Name = \"x\" })",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"#a\",\"options\":{},\"next\":{\"kind\":\"has-text\",\"body\":\"x\",\"options\":{\"exact\":false},\"next\":{\"kind\":\"frame\",\"body\":\"\",\"options\":{},\"next\":{\"kind\":\"text\",\"body\":\"b\",\"options\":{\"exact\":true},\"next\":{\"kind\":\"frame\",\"body\":\"\",\"options\":{},\"next\":{\"kind\":\"role\",\"body\":\"button\",\"options\":{\"attrs\":[],\"exact\":false,\"name\":\"x\"}}}}}}}",
+        "php": "#a >> internal:has-text=\"x\"i >> internal:control=enter-frame >> internal:text=\"b\"s >> internal:control=enter-frame >> internal:role=button[name=\"x\"i]"
+    },
+    "internal:control=any-frame >> internal:role=link[name=\"x\"s] >> visible=true": {
+        "javascript": "frameLocator().getByRole('link', { name: 'x', exact: true }).visible()",
+        "python": "frame_locator().get_by_role(\"link\", name=\"x\", exact=True).visible",
+        "java": "frameLocator().getByRole(AriaRole.LINK, new FrameLocator.GetByRoleOptions().setName(\"x\").setExact(true)).visible()",
+        "csharp": "FrameLocator().GetByRole(AriaRole.Link, new() { Name = \"x\", Exact = true }).Visible",
+        "jsonl": "{\"kind\":\"any-frame\",\"body\":\"\",\"options\":{},\"next\":{\"kind\":\"role\",\"body\":\"link\",\"options\":{\"attrs\":[],\"exact\":true,\"name\":\"x\"},\"next\":{\"kind\":\"visible\",\"body\":\"\",\"options\":{}}}}",
+        "php": "internal:control=any-frame >> internal:role=link[name=\"x\"s] >> visible=true"
+    },
+    "internal:control=enter-frame >> a": {
+        "javascript": "internal:control=enter-frame >> a",
+        "python": "internal:control=enter-frame >> a",
+        "java": "internal:control=enter-frame >> a",
+        "csharp": "internal:control=enter-frame >> a",
+        "jsonl": "internal:control=enter-frame >> a",
+        "php": "internal:control=enter-frame >> a"
+    },
+    "div >> internal:describe=\"My\"": {
+        "javascript": "locator('div')",
+        "python": "locator(\"div\")",
+        "java": "locator(\"div\")",
+        "csharp": "Locator(\"div\")",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"div\",\"options\":{}}",
+        "php": "div >> internal:describe=\"My\""
+    },
+    "iframe >> internal:control=enter-frame >> visible=false": {
+        "javascript": "locator('iframe').contentFrame().filter({ visible: false })",
+        "python": "locator(\"iframe\").content_frame.filter(visible=False)",
+        "java": "locator(\"iframe\").contentFrame().filter(new FrameLocator.FilterOptions().setVisible(false))",
+        "csharp": "Locator(\"iframe\").ContentFrame.Filter(new() { Visible = false })",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"iframe\",\"options\":{},\"next\":{\"kind\":\"frame\",\"body\":\"\",\"options\":{},\"next\":{\"kind\":\"filter-visible\",\"body\":\"false\",\"options\":{}}}}",
+        "php": "iframe >> internal:control=enter-frame >> visible=false"
+    },
+    "foo=bar": {
+        "javascript": "locator('foo=bar')",
+        "python": "locator(\"foo=bar\")",
+        "java": "locator(\"foo=bar\")",
+        "csharp": "Locator(\"foo=bar\")",
+        "jsonl": "{\"kind\":\"default\",\"body\":\"foo=bar\",\"options\":{}}",
+        "php": "foo=bar"
+    }
+}

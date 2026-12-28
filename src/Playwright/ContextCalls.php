@@ -56,13 +56,17 @@ final readonly class ContextCalls
             'clockSetSystemTime' => $this->setClock(static fn (?float $time) => $clock->setSystemTime($time ?? 0.0)),
             'close' => $this->close(),
             'cookies' => $this->cookies(),
+            'createTempFiles' => $this->createTempFiles(),
             'credentialsCreate' => $this->createCredential(),
             'credentialsDelete' => $this->done($credentials->delete(...), $this->required('id')),
             'credentialsGet' => $this->credentials(),
             'credentialsInstall' => $this->done($credentials->inject(...)),
+            'exposeConsoleApi' => $this->exposeConsoleApi(),
             'grantPermissions' => $this->done($context->grantPermissions(...), $this->array('permissions', Validator::string(...)), $this->string('origin')),
             'newCDPSession' => $this->newCdpSession(),
             'newPage' => ['page' => ['guid' => $this->run(static fn (): string => $context->newPage()->guid())]],
+            // As the server of Playwright, whose debugger pauses the test.
+            'pause' => $this->done(static fn (): null => null),
             'registerSelectorEngine' => $this->registerSelectorEngine(),
             'setExtraHTTPHeaders' => $this->done($context->setExtraHttpHeaders(...), $this->array('headers', ContextOptions::nameValue(...))),
             'setGeolocation' => $this->done($context->setGeolocation(...), $this->optional('geolocation', ContextOptions::geolocation(...))),
@@ -208,6 +212,45 @@ final readonly class ContextCalls
         ];
 
         return ['credential' => $this->run(fn (): array => $this->context->credentials()->create($credential))];
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function createTempFiles(): array
+    {
+        $root = $this->string('rootDirName') ?? '';
+        $items = $this->array('items', static function (mixed $value, string $path): array {
+            $item = Validator::object($value, $path);
+
+            return [Validator::required($item, 'name', $path, 'string', Validator::string(...)), Validator::optional($item, 'lastModifiedMs', $path, Validator::float(...))];
+        });
+        $directory = $this->context->makeUploads();
+        $rootDirectory = $root === '' ? null : WritableStream::directory(WritableStream::resolve($directory, basename($root)));
+        $streams = array_map(static fn (array $item): WritableStream => WritableStream::file($rootDirectory?->path() ?? $directory, ...$item), $items);
+
+        foreach (array_filter([$rootDirectory, ...$streams]) as $stream) {
+            $this->context->events()->add($stream, $this->context->guid(), []);
+        }
+
+        return [
+            ...$rootDirectory instanceof WritableStream ? ['rootDir' => ['guid' => $rootDirectory->guid()]] : [],
+            'writableStreams' => array_map(static fn (WritableStream $stream): array => ['guid' => $stream->guid()], $streams),
+        ];
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function exposeConsoleApi(): array
+    {
+        $this->context->exposeConsole();
+
+        return [];
     }
 
     /** @return array<string, mixed> */

@@ -25,6 +25,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Support\Files;
 use Throwable;
 
 /**
@@ -121,6 +122,12 @@ final class Context
 
     /** The directory of the downloads, in the profile of the browser; null while they are denied. */
     private ?string $downloads = null;
+
+    /** The directory of the files that the test writes for an upload; null before the first. */
+    private ?string $uploads = null;
+
+    /** The script of `exposeConsole()`; null before it. */
+    private ?PageScript $console = null;
 
     private readonly Tracing $tracing;
 
@@ -313,6 +320,17 @@ final class Context
     public function downloads(): ?string
     {
         return $this->downloads;
+    }
+
+    /** A new directory for files of an upload, which goes with the context. */
+    public function makeUploads(): string
+    {
+        $this->uploads ??= $this->chrome->profile().'/uploads/'.$this->id;
+
+        $directory = $this->uploads.'/'.bin2hex(random_bytes(8));
+        Files::directoryOf($directory.'/.');
+
+        return $directory;
     }
 
     /**
@@ -540,11 +558,26 @@ final class Context
         $engines = $this->options['selectorEngines'] ?? [];
         ContextOptions::verifyEngine($engine['name'], array_column($engines, 'name'));
         $this->options['selectorEngines'] = [...$engines, $engine];
+        $this->renewConsole();
     }
 
     public function setTestIdAttributeName(string $name): void
     {
         $this->options['testIdAttributeName'] = $name;
+        $this->renewConsole();
+    }
+
+    /**
+     * Gives each document of the context the object `playwright` for the console of the browser, as
+     * `exposeConsoleApi()` of Playwright.
+     */
+    public function exposeConsole(): void
+    {
+        if (! $this->console instanceof PageScript) {
+            $source = $this->consoleSource();
+            $this->console = $this->addPageScript($source);
+            $this->evaluateInFrames($source, false);
+        }
     }
 
     /**
@@ -989,8 +1022,8 @@ final class Context
                 throw $throwable;
             }
         } finally {
-            if ($this->downloads !== null) {
-                UserDataDirectory::remove($this->downloads);
+            foreach (array_filter([$this->downloads, $this->uploads]) as $directory) {
+                UserDataDirectory::remove($directory);
             }
 
             $this->events->emit('close');
@@ -1115,6 +1148,24 @@ final class Context
     {
         if ($this->closed || ! $this->chrome->isRunning()) {
             throw new GoneException('Target page, context or browser has been closed');
+        }
+    }
+
+    private function consoleSource(): string
+    {
+        $testId = $this->options['testIdAttributeName'] ?? null;
+        /** @var list<array{name: string, source: string, contentScript: bool}> $engines */
+        $engines = $this->options['selectorEngines'] ?? [];
+
+        return ConsoleApi::source(is_string($testId) ? $testId : 'data-testid', $engines);
+    }
+
+    /** The next documents get the object with the options of now, as the injected script of Playwright. */
+    private function renewConsole(): void
+    {
+        if ($this->console instanceof PageScript) {
+            $this->console->dispose();
+            $this->console = $this->addPageScript($this->consoleSource());
         }
     }
 

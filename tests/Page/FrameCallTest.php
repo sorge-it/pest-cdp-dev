@@ -304,6 +304,40 @@ it('gives a field the bytes of files, or files and a directory that the browser 
     }
 });
 
+it('gives a field files and a directory that the test writes', function (): void {
+    $page = opened(site().'/matchers.html')->page();
+    $context = $page->context();
+    $frame = mainFrame($page);
+    $upload = static fn (string $selector, array $params): mixed => execute($frame, 'setInputFiles', ['selector' => $selector, 'timeout' => 5_000, ...$params]);
+    $write = static fn (mixed $stream, string $bytes): mixed => execute(guidIn(['stream' => $stream], 'stream'), 'write', ['binary' => base64_encode($bytes)]);
+    $files = execute($context, 'createTempFiles', ['items' => [['name' => 'a.txt', 'lastModifiedMs' => 1_700_000_000_000], ['name' => 'inner/b.txt']]]);
+    [$first, $second] = [data_get($files, 'writableStreams.0'), data_get($files, 'writableStreams.1')];
+    $write($first, 'Ada ');
+    $write($first, 'Lovelace');
+    $write($second, 'B');
+    $closed = execute(guidIn(['stream' => $first], 'stream'), 'close');
+    $upload('#several', ['streams' => [$first, $second]]);
+    $several = filesIn($page, '#several');
+    $time = $page->evaluate("document.querySelector('#several').files[0].lastModified");
+    $tree = execute($context, 'createTempFiles', ['rootDirName' => 'photos', 'items' => [['name' => 'c.txt'], ['name' => '2026/d.txt']]]);
+    $write(data_get($tree, 'writableStreams.0'), 'C');
+    $upload('#folder', ['directoryStream' => data_get($tree, 'rootDir')]);
+    $folder = filesIn($page, '#folder');
+    assert(is_array($folder));
+    sort($folder);
+    execute($frame, 'drop', ['selector' => '#zone', 'streams' => [$first]]);
+    execute($frame, 'waitForTimeout', ['waitTimeout' => 50]);
+
+    expect($files)->toHaveKeys(['writableStreams'])->not->toHaveKey('rootDir')
+        ->and($closed)->toBe([])
+        ->and($several)->toBe([['a.txt', 'text/plain', 'Ada Lovelace'], ['b.txt', 'text/plain', 'B']])
+        ->and($time)->toBe(1_700_000_000_000)
+        ->and($folder)->toBe([['photos/2026/d.txt', 'text/plain', ''], ['photos/c.txt', 'text/plain', 'C']])
+        ->and(data_get($page->evaluate('window.events'), '0.2'))->toBe([['a.txt', 'text/plain', 'Ada Lovelace']])
+        ->and(failure(static fn (): mixed => $upload('#several', ['streams' => [$first], 'localPaths' => []])))->toBe('Exactly one of payloads, localPaths and streams must be provided')
+        ->and(failure(static fn (): mixed => $upload('#several', ['streams' => [['guid' => $page->guid()]]])))->toContain('has type Page, expected WritableStream');
+});
+
 it('gives a field a directory also when its event ends the document', function (): void {
     $page = opened(site().'/index.html')->page();
     $frame = mainFrame($page);

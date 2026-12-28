@@ -6,9 +6,12 @@ use Pest\Browser\Playwright\Playwright;
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\CookieUrl;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
+use SorgeIt\PestPluginBrowserCdp\Playwright\WritableStream;
 
 /**
  * The headers of a request that the page sends itself.
@@ -259,6 +262,53 @@ it('adds a selector engine to an open page, and names the attribute of a test id
         ->and(static fn (): mixed => execute($context, 'registerSelectorEngine', ['selectorEngine' => $engine]))->toThrow(ExpectationFailedException::class, '"late" selector engine has been already registered');
 });
 
+it('makes files for the test to write, which go with the context', function (): void {
+    $context = opened(site().'/index.html')->page()->context();
+    $messages = messages($context, 'createTempFiles', ['rootDirName' => '/home/ada/photos/', 'items' => [['name' => 'inner/./../a.txt', 'lastModifiedMs' => 1_000]]]);
+    $result = $messages[count($messages) - 1]['result'] ?? null;
+    [$root, $file] = [guidIn($result, 'rootDir'), guidIn($result, 'writableStreams.0')];
+    $stream = $context->events()->object($file);
+    assert($stream instanceof WritableStream);
+    $path = $stream->path();
+    execute($file, 'write', ['binary' => base64_encode('A')]);
+    $written = file_get_contents($path);
+    removeTree(dirname($path));
+    $gone = [failure(static fn (): mixed => execute($file, 'write', ['binary' => base64_encode('B')])), failure(static fn (): mixed => execute($file, 'close'))];
+    $create = static fn (string $name): string => failure(static fn (): mixed => execute($context, 'createTempFiles', ['items' => [['name' => $name]]]));
+
+    expect(array_keys(createdIn($messages, 'WritableStream')))->toBe([$root, $file])
+        ->and($path)->toEndWith('/photos/a.txt')
+        ->and($written)->toBe('A')
+        ->and($gone)->toBe([sprintf('The file %s could not be written.', $path), sprintf('The time of the file %s could not be set.', $path)])
+        ->and(failure(static fn (): mixed => execute($file, 'write', ['binary' => ''])))->toBe('write after end')
+        ->and(failure(static fn (): mixed => execute($file, 'write')))->toBe('binary: expected base64-encoded buffer, got undefined')
+        ->and(static fn (): mixed => execute($file, 'read'))->toThrow(NotImplementedException::class, '`WritableStream.read`')
+        ->and(failure(static fn (): mixed => execute($root, 'write', ['binary' => ''])))->toBe('Cannot write to a directory')
+        ->and(failure(static fn (): mixed => execute($root, 'close')))->toBe('Cannot close a directory')
+        ->and($create('../a.txt'))->toBe("Path '../a.txt' escapes root directory")
+        ->and($create('/a.txt'))->toBe("Path '/a.txt' escapes root directory")
+        ->and($create('a/..'))->toStartWith('EISDIR: illegal operation on a directory');
+
+    $uploads = dirname($path, 3);
+    $isThere = is_dir($uploads);
+    $context->close();
+
+    expect($isThere)->toBeTrue()
+        ->and(is_dir($uploads))->toBeFalse();
+});
+
+it('does not pause a test, as the server of Playwright without its debugger, and shows it in the trace', function (): void {
+    $context = opened(site().'/index.html')->page()->context();
+    $context->tracing()->start('pause');
+    $result = execute($context, 'pause');
+    execute($context, 'exposeConsoleApi');
+    execute($context, 'createTempFiles', ['items' => []]);
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+
+    expect($result)->toBe([])
+        ->and(array_column(eventsOf($events, 'before', 'class', 'BrowserContext'), 'method'))->toBe(['pause']);
+});
+
 it('stops the clock of a context, moves it and lets it go on', function (): void {
     $page = opened(site().'/index.html')->page();
     $context = $page->context()->guid();
@@ -504,6 +554,10 @@ it('names a wrong parameter of a call to a context as the validator of Playwrigh
     'no party' => ['credentialsCreate', [], 'rpId: expected string, got undefined'],
     'a count with a fraction' => ['credentialsCreate', ['rpId' => 'a', 'signCount' => 1.5], 'signCount: expected integer, got float 1.5'],
     'no id' => ['credentialsDelete', [], 'id: expected string, got undefined'],
+    'no files' => ['createTempFiles', [], 'items: expected array, got undefined'],
+    'a file without a name' => ['createTempFiles', ['items' => [[]]], 'items[0].name: expected string, got undefined'],
+    'a time that is a text' => ['createTempFiles', ['items' => [['name' => 'a', 'lastModifiedMs' => '1']]], 'items[0].lastModifiedMs: expected float, got string'],
+    'a directory that is a number' => ['createTempFiles', ['rootDirName' => 1, 'items' => []], 'rootDirName: expected string, got number'],
     'no engine' => ['registerSelectorEngine', [], 'selectorEngine: expected object, got undefined'],
     'an engine without a source' => ['registerSelectorEngine', ['selectorEngine' => ['name' => 'a']], 'selectorEngine.source: expected string, got undefined'],
     'an engine of Playwright' => ['registerSelectorEngine', ['selectorEngine' => ['name' => 'css', 'source' => '']], '"css" is a predefined selector engine'],

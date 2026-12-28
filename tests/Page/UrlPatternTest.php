@@ -11,7 +11,7 @@ const ANY_URL = ['hash' => '*', 'hostname' => '*', 'password' => '*', 'pathname'
 
 it('matches a URL as the URLPattern of Chrome does', function (): void {
     $patterns = [
-        'https://example.com/api/*', '/users/:id', 'https://*.example.com/', 'https://{sub.}?example.com/:a/:b?', '/books/:id(\\d+)', '/books{/old}?', '/a{/:x}*', '/a/:x+', '/a/:x*',
+        'https://example.com/api/*', '/users/:id', 'https://*.example.com/', 'https://{sub.}?example.com/:a/:b?', '/books/:id(\\d+)', '/books{/old}?', '/a{b}c/x', '/a{/:x}*', '/a/:x+', '/a/:x*',
         '*://*:*/x', 'http://h:8080/*?q=*', 'http{s}?://*.co/**', '/foo.:ext(png|jpg)', '/:a-:b', '?a=:x&b=(\\w+)', '#:h', '/über/:n', '/a b', 'https://user:*@h/*', 'data\\:*', 'file:///x/*',
         '/x/(.*)/y', 'ws{s}?://h/*', '/{:a.}?b', 'http://[\\:\\:1]/*', 'https://example.com:443/*', '/a(b|(?:c|e))?d', '/([a-z]{2,3})/x', 'http://localhost/\\:id', 'https://(a|b).x/', '/p/:id{.json}?', '(http|https)://h/',
         '/A/:B', 'about\\:blank', '*://*:*/*',

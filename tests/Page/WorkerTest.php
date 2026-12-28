@@ -92,6 +92,7 @@ it('keeps a value in a worker for the next calls', function (): void {
         ->and(evaluated($worker, '(object) => object.a', [$object], ['h' => 0]))->toBe(['n' => 1])
         ->and(evaluated(mainFrame($page), '(one) => one', [$number], ['h' => 0]))->toBe(['n' => 1])
         ->and(failure(static fn (): mixed => evaluated(mainFrame($page), '(object) => object', [$object], ['h' => 0])))->toContain('JSHandles can be evaluated only in the context they were created!')
+        ->and(failure(static fn (): mixed => evaluated($worker, '(element) => element', [elementIn(mainFrame($page), 'body')], ['h' => 0])))->toContain('JSHandles can be evaluated only in the context they were created!')
         ->and(static fn (): mixed => execute($object, 'click'))->toThrow(NotImplementedException::class, '`JSHandle.click` of `Playwright\Client::execute()`');
 
     ran($object, 'dispose');

@@ -42,8 +42,6 @@ final class Recorder
     private const array MODES = ['none', 'standby', 'inspecting', 'recording-inspecting', ...self::RECORDING];
 
     /** The modifiers of a recorded click by their bit, as `toKeyboardModifiers()`. */
-    private const array MODIFIERS = [1 => 'Alt', 2 => 'ControlOrMeta', 4 => 'ControlOrMeta', 8 => 'Shift'];
-
     /** The milliseconds that a page has for an answer, as in `buildFullSelectorForFrame()`. */
     private const int PAGE_TIMEOUT = 2_000;
 
@@ -581,20 +579,16 @@ final class Recorder
         $this->tab?->tell('addAction', ['pageGuid' => $page->guid(), 'action' => $action]);
     }
 
-    /** @param  array<array-key, mixed>  $params  with a click of the user, which the recorder has held back */
+    /** @param  array<array-key, mixed>  $params  with a click that the user chose in the menu of the recorder */
     private function perform(Page $page, Frame $frame, array $params): void
     {
         $action = is_array($params['action'] ?? null) ? $params['action'] : [];
-        $bits = is_int($action['modifiers'] ?? null) ? $action['modifiers'] : 0;
 
         try {
             $main = $page->inFrame($page->frames()->main());
-            new Locator($main, $this->selector($page, $frame, Call::string($action, 'selector')), true)->click([
-                ...array_intersect_key($action, ['button' => true, 'clickCount' => true, 'position' => true]),
-                'modifiers' => array_values(array_unique(array_filter(self::MODIFIERS, static fn (int $bit): bool => ($bits & $bit) !== 0, ARRAY_FILTER_USE_KEY))),
-            ]);
+            new Locator($main, $this->selector($page, $frame, Call::string($action, 'selector')), true)->click(array_intersect_key($action, ['button' => true, 'clickCount' => true, 'position' => true]));
         } catch (BrowserException|GoneException|LimitException|TimeoutException) {
-            // As Playwright: the action stays in the code.
+            // The code has only a click that the page got.
         }
 
         if (isset($this->documents[$frame->id()])) {

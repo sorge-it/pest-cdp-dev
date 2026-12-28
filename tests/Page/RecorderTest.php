@@ -398,7 +398,16 @@ it('ends a recording whose tab does not answer, and closes the context', functio
     execute($context, 'startRecording');
     [$tab] = array_values(array_diff(targetIds(), $before));
     $session = $chrome->connection()->createSession($tab, Call::string($chrome->send('Target.attachToTarget', ['targetId' => $tab, 'flatten' => true]), 'sessionId'));
+    $hasCrashed = false;
+    $session->on('method:Inspector.targetCrashed', static function () use (&$hasCrashed): void {
+        $hasCrashed = true;
+    });
     $session->sendMessage(new Message('Page.crash'));
+    within(5, static function () use ($chrome, &$hasCrashed): bool {
+        $chrome->connection()->readData();
+
+        return $hasCrashed;
+    });
     Playwright::setTimeout(500);
 
     try {
@@ -509,7 +518,6 @@ it('shows a window with the code, whose modes and toolbar make the assertions', 
     untilWindow($page, sprintf('document.querySelector("#url").textContent === "%s/second.html"', site()));
     recorderWindow('document.querySelector("#expects").click()');
 
-    // The recorder holds the click back and makes it itself.
     execute($frame, 'click', ['selector' => 'button', 'strict' => true]);
     $code('page.get_by_test_id("go").click()');
     $assert = static function (string $tool, string $title, string $selector) use ($page, $frame): void {
@@ -550,6 +558,39 @@ it('shows a window with the code, whose modes and toolbar make the assertions', 
 
     expect($id)->toBeString()
         ->and(within(5, static fn (): bool => recorderWindowId() === null))->toBeTrue();
+});
+
+it('makes the click that the user chooses in the menu of a right click', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $file = userDataDirectories().'/recorded-'.uniqid().'.js';
+    execute($page->context(), 'showRecorder', ['mode' => 'recording', 'outputFile' => $file]);
+    $frame = mainFrame($page);
+    execute($frame, 'setContent', ['html' => <<<'HTML'
+        <style>body { padding-top: 80px; }</style>
+        <button onclick="document.title = 'clicked'">Go</button><button id="gone">Gone</button>
+        HTML]);
+    untilWindow($page, isOn('Record'));
+    $choose = static function (string $selector, string $script = '1') use ($page, $frame): void {
+        execute($frame, 'click', ['selector' => $selector, 'button' => 'right', 'strict' => true]);
+        $item = toolbarPart($page, 'x-pw-action-item');
+        $page->evaluate($script);
+        execute($page, 'mouseClick', $item);
+        messagesFor($page, 700);
+    };
+    $choose('button >> nth=0');
+    // A click that fails lets the recorder go on.
+    Playwright::setTimeout(300);
+    $choose('#gone', 'document.querySelector("#gone").remove()');
+    Playwright::setTimeout(5_000);
+    $title = $page->evaluate('document.title');
+    execute($frame, 'click', ['selector' => 'button', 'strict' => true]);
+
+    for ($wait = 0; $wait < 100 && substr_count((string) file_get_contents($file), 'click()') < 2; $wait++) {
+        messagesFor($page, 100);
+    }
+
+    expect($title)->toBe('clicked')
+        ->and((string) file_get_contents($file))->toContain("await page.getByRole('button', { name: 'Go' }).click();")->not->toContain('Gone');
 });
 
 it('keeps the place of the toolbar for the next document', function (): void {

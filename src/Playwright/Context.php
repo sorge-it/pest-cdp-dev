@@ -142,6 +142,8 @@ final class Context
 
     private readonly Bindings $functions;
 
+    private readonly WebSocketRoutes $webSocketRoutes;
+
     /** @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them */
     private function __construct(
         private readonly Chrome $chrome,
@@ -152,6 +154,7 @@ final class Context
         $this->guid = 'browser-context@'.$id;
         $this->clock = new Clock($this);
         $this->functions = new Bindings($this);
+        $this->webSocketRoutes = new WebSocketRoutes($this);
         $this->credentials = new Credentials($this);
         /** @var array{username: ?string, password: ?string}|null $proxy */
         $proxy = $options['proxy'] ?? null;
@@ -777,6 +780,11 @@ final class Context
     public function functions(): Bindings
     {
         return $this->functions;
+    }
+
+    public function webSocketRoutes(): WebSocketRoutes
+    {
+        return $this->webSocketRoutes;
     }
 
     /** Whether `exposeBinding()` gave the documents a function of the name. */

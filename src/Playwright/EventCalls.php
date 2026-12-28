@@ -37,6 +37,7 @@ final readonly class EventCalls
         return match ($this->method) {
             'updateSubscription' => $this->updateSubscription(),
             'setNetworkInterceptionPatterns' => $this->run($this->setNetworkInterceptionPatterns(...)),
+            'setWebSocketInterceptionPatterns' => $this->run($this->setWebSocketInterceptionPatterns(...)),
             'exposeBinding' => $this->exposeBinding(),
             'registerLocatorHandler', 'resolveLocatorHandlerNoReply', 'unregisterLocatorHandler' => $this->target instanceof Page ? $this->locatorHandler($this->target) : null,
             'requests' => $this->target instanceof Page ? $this->run($this->requests(...)) : null,
@@ -100,6 +101,14 @@ final readonly class EventCalls
     private function setNetworkInterceptionPatterns(): array
     {
         $this->context->events()->route($this->target->guid(), $this->patterns(false));
+
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    private function setWebSocketInterceptionPatterns(): array
+    {
+        $this->context->webSocketRoutes()->route($this->target, $this->patterns(true));
 
         return [];
     }

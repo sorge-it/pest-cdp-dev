@@ -55,8 +55,12 @@ final class PageEvents
                 $dialog->close();
             }
         });
-        $page->listen('Inspector.targetCrashed', fn () => $this->emit('crash'));
-        $page->onClose(fn () => $this->emit('close'));
+        $page->listen('Inspector.targetCrashed', function (): void {
+            $this->end('crash');
+        });
+        $page->onClose(function (): void {
+            $this->end('close');
+        });
 
         $page->pageLog()->listen(function (array $message): void {
             if ($this->events->isSubscribed($this->page, 'console')) {
@@ -117,6 +121,16 @@ final class PageEvents
         Events::emit($this->page->guid(), $event, $params);
     }
 
+    /** @param  string  $event  why no frame goes on */
+    private function end(string $event): void
+    {
+        foreach ($this->page->frames()->all() as $frame) {
+            $this->page->context()->webSocketRoutes()->forget($frame->id());
+        }
+
+        $this->emit($event);
+    }
+
     /** @param  array<array-key, mixed>  $params  of `Page.javascriptDialogOpening` */
     private function dialog(array $params): void
     {
@@ -163,6 +177,7 @@ final class PageEvents
     {
         $id = Call::string($params, 'frameId');
         unset($this->names[$id], $this->loadStates[$id]);
+        $this->page->context()->webSocketRoutes()->forget($id);
         $this->emit('frameDetached', ['frame' => ['guid' => 'frame@'.$id]]);
     }
 
@@ -173,6 +188,7 @@ final class PageEvents
         $id = Call::string($frame, 'id');
         $this->names[$id] = is_string($frame['name'] ?? null) ? $frame['name'] : '';
         $this->clearLoadStates($id);
+        $this->page->context()->webSocketRoutes()->forget($id);
         $request = $this->requests->navigation(Call::string($frame, 'loaderId'));
         Events::emit('frame@'.$id, 'navigated', [
             'url' => (string) $this->page->frames()->url($id),

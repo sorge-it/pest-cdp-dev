@@ -251,6 +251,13 @@ final class Screencast
             return;
         }
 
+        // Chrome encodes the pictures in parallel, so an older one can come after a newer one.
+        if ($this->frame !== null && self::time($params) < self::time($this->frame)) {
+            $this->answer($params['sessionId'] ?? 0);
+
+            return;
+        }
+
         $this->frame = $params;
         $isTaken = false;
 

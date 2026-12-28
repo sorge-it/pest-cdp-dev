@@ -95,6 +95,28 @@ it('shares the pictures of a page between a trace and the test', function (): vo
     ran($page, 'screencastStop');
 });
 
+it('leaves out a picture that comes after a newer one', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $screencast = $page->context()->events()->screencast($page);
+    assert($screencast instanceof Screencast);
+    /** @var ArrayObject<int, mixed> $pictures */
+    $pictures = new ArrayObject;
+    $screencast->add('check', static function (array $params) use ($pictures): bool {
+        $pictures[] = $params['data'] ?? null;
+
+        return true;
+    });
+    $before = count($pictures);
+
+    foreach (['first' => 1, 'second' => 3, 'late' => 2, 'third' => 3] as $data => $second) {
+        $page->frames()->session($page->frames()->main()->id())?->emit('method:Page.screencastFrame', [['data' => $data, 'metadata' => ['timestamp' => 4_000_000_000 + $second], 'sessionId' => 0]]);
+    }
+
+    $screencast->remove('check');
+
+    expect(array_slice($pictures->getArrayCopy(), $before))->toBe(['first', 'second', 'third']);
+});
+
 it('shows the HTML of the test over a page, also after a navigation', function (): void {
     $page = opened(site().'/index.html')->page();
     $html = '<b style="position: absolute; inset: 0; background: rgb(255, 0, 0)" onclick="window.ran = true">Hello</b><script>window.ran = true</script>';

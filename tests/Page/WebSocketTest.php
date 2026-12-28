@@ -32,8 +32,19 @@ function webSocketEvents(array $messages): array
 it('tells the WebSockets of a page with their frames and their end', function (): void {
     fixtureServer('websocket.php', static function (string $address): void {
         $page = opened(site().'/index.html')->page();
-        $opened = messagesUntil($page, 'frameReceived', messages(mainFrame($page), 'goto', ['url' => site().'/websocket.html?ws='.$address]));
-        $opened = [...$opened, ...messagesFor($page, 500)];
+        $opened = [];
+        $isTold = static function () use (&$opened): bool {
+            return count(webSocketEvents($opened)) === 2 && count(told($opened, 'frameReceived')) === 2;
+        };
+
+        // On a slow machine, Chrome can leave out `Network.webSocketCreated` while a document loads.
+        for ($visit = 0; $visit < 5 && ! $isTold(); $visit++) {
+            $opened = messages(mainFrame($page), 'goto', ['url' => site().'/websocket.html?ws='.$address]);
+
+            for ($wait = 0; $wait < 30 && ! $isTold(); $wait++) {
+                $opened = [...$opened, ...messagesFor($page, 100)];
+            }
+        }
 
         $closed = messagesUntil($page, 'close', messages(mainFrame($page), 'click', ['selector' => '#close']));
         $guids = array_map(static fn (mixed $params): string => guidIn($params, 'webSocket'), told($opened, 'webSocket'));

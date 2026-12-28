@@ -38,6 +38,7 @@ final readonly class EventCalls
             'updateSubscription' => $this->updateSubscription(),
             'setNetworkInterceptionPatterns' => $this->run($this->setNetworkInterceptionPatterns(...)),
             'exposeBinding' => $this->exposeBinding(),
+            'registerLocatorHandler', 'resolveLocatorHandlerNoReply', 'unregisterLocatorHandler' => $this->target instanceof Page ? $this->locatorHandler($this->target) : null,
             'requests' => $this->target instanceof Page ? $this->run($this->requests(...)) : null,
             default => null,
         };
@@ -66,6 +67,33 @@ final readonly class EventCalls
 
             return ['disposable' => ['guid' => $binding->guid()]];
         });
+    }
+
+    /** @return array<string, mixed> */
+    private function locatorHandler(Page $page): array
+    {
+        $handlers = $this->context->events()->handlers($page);
+        assert($handlers instanceof LocatorHandlers);
+
+        if ($this->method === 'registerLocatorHandler') {
+            $selector = Validator::required($this->params, 'selector', '', 'string', Validator::string(...));
+            $noWaitAfter = Validator::optional($this->params, 'noWaitAfter', '', Validator::boolean(...)) ?? false;
+
+            return $this->run(static fn (): array => ['uid' => $handlers->register($selector, $noWaitAfter)]);
+        }
+
+        $number = Validator::required($this->params, 'uid', '', 'integer', Validator::integer(...));
+
+        if ($this->method === 'unregisterLocatorHandler') {
+            $this->run(static fn () => $handlers->unregister($number));
+
+            return [];
+        }
+
+        // As Playwright, not an action of the trace.
+        $handlers->resolve($number, Validator::optional($this->params, 'remove', '', Validator::boolean(...)) ?? false);
+
+        return [];
     }
 
     /** @return array<string, mixed> */

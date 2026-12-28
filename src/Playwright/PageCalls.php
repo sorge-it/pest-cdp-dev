@@ -348,6 +348,11 @@ final readonly class PageCalls extends Calls
         $options = $this->screenshotOptions(true, ['type', 'quality']);
         $capture = function (int $milliseconds, int $deadline) use ($locator, $options): string {
             $picture = $options->validated();
+
+            if (! $locator instanceof Locator) {
+                $this->page->context()->events()->handlers($this->page)?->check($deadline);
+            }
+
             $this->page->waitForFrames($milliseconds, $deadline);
 
             return (string) base64_decode($locator instanceof Locator ? $this->page->elementPicture($locator, $picture) : $this->page->capture($picture), true);

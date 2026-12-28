@@ -43,9 +43,12 @@ final class PageEvents
 
     private readonly Requests $requests;
 
+    private readonly LocatorHandlers $handlers;
+
     public function __construct(private readonly Page $page, private readonly ContextEvents $events)
     {
         $this->requests = new Requests($page, $events);
+        $this->handlers = new LocatorHandlers($page);
         $page->listen('Page.javascriptDialogOpening', $this->dialog(...));
         $page->listen('Page.javascriptDialogClosed', function (): void {
             foreach ($this->dialogs as $dialog) {
@@ -79,6 +82,11 @@ final class PageEvents
     public function requests(): Requests
     {
         return $this->requests;
+    }
+
+    public function handlers(): LocatorHandlers
+    {
+        return $this->handlers;
     }
 
     /** The page has opened: it is told with its main frame, then its event. */

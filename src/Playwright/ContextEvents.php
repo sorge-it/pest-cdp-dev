@@ -148,6 +148,12 @@ final class ContextEvents
         Events::emit($this->guid, $event, $params);
     }
 
+    /** The locator handlers of the page; null for the one that sets the storage state. */
+    public function handlers(Page $page): ?LocatorHandlers
+    {
+        return ($this->pages[$page->guid()] ?? null)?->handlers();
+    }
+
     private function readRequests(): void
     {
         ($this->read)($this->isListening(), $this->isRouting());

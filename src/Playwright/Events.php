@@ -109,10 +109,16 @@ final class Events
     /** Lets the test read the messages before the call that runs waits on. */
     public static function pause(): void
     {
-        $fiber = Fiber::getCurrent();
-
-        if (self::$messages !== [] && $fiber instanceof Fiber && $fiber === (self::$calls[count(self::$calls) - 1] ?? null)) {
+        if (self::$messages !== [] && self::isPausable()) {
             Fiber::suspend();
         }
+    }
+
+    /** Whether the code runs in the call whose messages the test reads now, so it can wait for an answer to one. */
+    public static function isPausable(): bool
+    {
+        $fiber = Fiber::getCurrent();
+
+        return $fiber instanceof Fiber && $fiber === (self::$calls[count(self::$calls) - 1] ?? null);
     }
 }

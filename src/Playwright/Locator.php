@@ -34,6 +34,8 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  */
 final class Locator
 {
+    private const string ENTER = ' >> internal:control=enter-frame >> ';
+
     /**
      * The engine where the page runs: as the builtins of `UtilityScript` in Playwright, the state
      * keeps the `requestAnimationFrame` of the page at the first call in its document.
@@ -1192,14 +1194,33 @@ final class Locator
             throw new BrowserException(sprintf('No element matching %s', $this->name()));
         }
 
-        $selectors = [$answer['value'] ?? ''];
+        return implode(self::ENTER, array_filter([...$this->path($this->frame(), $testId), $answer['value'] ?? ''], is_string(...)));
+    }
 
-        for ($frame = $this->frame(); ($parent = $frame->parent()) instanceof Frame; $frame = $parent) {
-            $frame->callOnOwner('function () { globalThis.__cdpOwner = this; }', []);
-            array_unshift($selectors, $this->engine($parent, [[], 'selector', ['owner' => true, 'testId' => $testId], false, true], true)['value'] ?? '');
+    /**
+     * This selector of the frame from the page on, as `buildFullSelectorForFrame()` of Playwright.
+     * Below two frames, it is the shortest one that finds the element in this frame alone.
+     *
+     * @param  string  $testId  the attributes of a test id, with commas between them
+     */
+    public function throughFrames(Frame $frame, string $testId): string
+    {
+        $path = $this->path($frame, $testId);
+
+        for ($index = count($path); $index >= 2; $index--) {
+            $candidate = 'internal:control=any-frame >> '.implode(self::ENTER, [...array_slice($path, $index), $this->selector]);
+            $locator = new self($this->page, $candidate, false);
+
+            try {
+                if ($locator->count() > 0 && $locator->frame() === $frame) {
+                    return $candidate;
+                }
+            } catch (BrowserException) {
+                // More than one frame has a match.
+            }
         }
 
-        return implode(' >> internal:control=enter-frame >> ', array_filter($selectors, is_string(...)));
+        return implode(self::ENTER, [...$path, $this->selector]);
     }
 
     /**
@@ -1679,6 +1700,24 @@ final class Locator
         }
 
         return $blocked;
+    }
+
+    /**
+     * The selector of each `iframe` around the document of the frame, the outermost first.
+     *
+     * @return list<string>
+     */
+    private function path(Frame $frame, string $testId): array
+    {
+        $path = [];
+
+        for (; ($parent = $frame->parent()) instanceof Frame; $frame = $parent) {
+            $frame->callOnOwner('function () { globalThis.__cdpOwner = this; }', []);
+            $selector = $this->engine($parent, [[], 'selector', ['owner' => true, 'testId' => $testId], false, true], true)['value'] ?? '';
+            array_unshift($path, is_string($selector) ? $selector : '');
+        }
+
+        return $path;
     }
 
     /** Whether an element matches; more than one fails a strict locator, as in Playwright. */

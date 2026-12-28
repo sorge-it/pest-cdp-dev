@@ -68,6 +68,8 @@ final readonly class PageCalls extends Calls
         return match ($this->method) {
             'addInitScript' => $this->addInitScript(),
             'bringToFront' => $this->done(fn (): array => $this->page->send('Page.bringToFront')),
+            // As Playwright, `cancelPickLocator` and `pickLocator` are not actions of the trace.
+            'cancelPickLocator' => $this->cancelPick(),
             'clearConsoleMessages' => $this->done(fn () => $this->log()->clearMessages()),
             'clearPageErrors' => $this->done(fn () => $this->log()->clearErrors()),
             'close' => $this->close(),
@@ -89,6 +91,7 @@ final readonly class PageCalls extends Calls
             'mouseWheel' => $this->wheel(),
             'pageErrors' => $this->pageErrors(),
             'pdf' => $this->pdf(),
+            'pickLocator' => $this->pick(),
             'reload' => $this->navigate($this->page->reload(...)),
             'requestGC' => $this->done(fn (): array => $this->page->send('HeapProfiler.collectGarbage')),
             // The handlers of `beforeunload` can keep the page open, so the call does not wait.
@@ -114,6 +117,24 @@ final readonly class PageCalls extends Calls
     protected function type(): string
     {
         return 'Page';
+    }
+
+    /** @return array<string, mixed> */
+    private function cancelPick(): array
+    {
+        $this->page->context()->recorder()->cancel();
+
+        return [];
+    }
+
+    /**
+     * It waits for the user, so only a timeout of the call ends it.
+     *
+     * @return array<string, mixed>
+     */
+    private function pick(): array
+    {
+        return ['selector' => $this->page->context()->recorder()->pick($this->page, Validator::timeout($this->params) ?? Defaults::NO_TIMEOUT)];
     }
 
     private function float(string $key): float

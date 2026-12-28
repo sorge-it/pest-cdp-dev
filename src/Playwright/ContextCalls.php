@@ -74,6 +74,9 @@ final readonly class ContextCalls
             'setOffline' => $this->done($context->setOffline(...), Validator::required($this->params, 'offline', '', 'boolean', Validator::boolean(...))),
             'setStorageState' => $this->done($context->replaceStorageState(...), $this->optional('storageState', ContextOptions::storageState(...)) ?? []),
             'setTestIdAttributeName' => $this->setTestIdAttributeName(),
+            'showRecorder' => $this->showRecorder(),
+            'startRecording' => $this->startRecording(),
+            'stopRecording' => $this->stopRecording(),
             'storageState' => $this->storageState(),
             default => null,
         };
@@ -249,6 +252,52 @@ final readonly class ContextCalls
     private function exposeConsoleApi(): array
     {
         $this->context->exposeConsole();
+
+        return [];
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function showRecorder(): array
+    {
+        array_map($this->boolean(...), ['pauseOnNextStatement', 'handleSIGINT', 'omitCallTracking']);
+        $this->context->recorder()->show([
+            'language' => $this->string('language'),
+            'mode' => $this->optional('mode', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['inspecting', 'recording'])),
+            'testIdAttributeName' => $this->string('testIdAttributeName'),
+            'launchOptions' => $this->optional('launchOptions', Validator::object(...)) ?? [],
+            'contextOptions' => $this->optional('contextOptions', Validator::object(...)) ?? [],
+            'device' => $this->string('device'),
+            'saveStorage' => $this->string('saveStorage'),
+            'outputFile' => $this->string('outputFile'),
+        ]);
+
+        return [];
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function startRecording(): array
+    {
+        $this->context->recorder()->start($this->string('language'));
+
+        return [];
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function stopRecording(): array
+    {
+        $this->context->recorder()->stop();
 
         return [];
     }

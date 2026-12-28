@@ -30,6 +30,15 @@ final class ConsoleApi
         return sprintf('%s{ testId: %s, custom: [%s] });', self::$call, self::json($testId), implode(', ', $custom));
     }
 
+    /** The JavaScript for `asLocator()` of Playwright, which gives the code of a language for a selector. */
+    public static function asLocator(): string
+    {
+        return sprintf(
+            '(() => { let tools; (%s)([], "console", { testId: "", use: (given) => { tools = given; } }, false, true, [], false); return (%s)(tools); })()',
+            Locator::source(false, true), self::read('locators'),
+        );
+    }
+
     private static function json(string|bool $value): string
     {
         return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

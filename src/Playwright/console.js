@@ -176,7 +176,7 @@
                 throw failure('Can only capture aria snapshot of Element nodes.');
             }
 
-            return using(({ ariaSnapshot, toYaml }) => toYaml(ariaSnapshot(root, { mode: 'default', prefix: '', ...options }).value));
+            return using(({ ariaSnapshot, toYaml }) => toYaml(ariaSnapshot(root, { mode: 'default', prefix: '', ...options }).value, options?.mode === 'codegen'));
         },
         // The recorder gives the page the function that ends a pause.
         resume: () => {

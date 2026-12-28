@@ -19,6 +19,8 @@
     `setNetworkInterceptionPatterns`, `exposeBinding`, `registerLocatorHandler` and
     `screencastStart`; the events come before the answer of the call that runs, and the test answers
     a dialog, a request, a call of its function or a WebSocket by the id in the event
+  - on a page and on a context: `pickLocator`, `startRecording` and `showRecorder`, which give the
+    selector of an element that the user picks, and the code of what the user does
 
 ### Changed
 

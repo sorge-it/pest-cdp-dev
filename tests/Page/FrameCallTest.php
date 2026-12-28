@@ -411,9 +411,20 @@ it('writes the selector that Playwright writes for an element, through the frame
         ->and($resolve(frameGuid($page, true), 'button'))->toBe(['resolvedSelector' => 'iframe[title="cross"] >> internal:control=enter-frame >> '.$button])
         ->and($resolve($main, 'iframe#same >> internal:control=enter-frame >> iframe >> internal:control=enter-frame >> button'))
         ->toBe(['resolvedSelector' => '#same >> internal:control=enter-frame >> #inner >> internal:control=enter-frame >> '.$button])
-        ->and(failure(static fn (): mixed => $resolve($main, '#gone')))->toBe('No element matching #gone')
-        ->and(static fn (): mixed => execute($main, 'resolveSelector', ['selector' => 'h1', 'sdkLanguage' => 'javascript']))->toThrow(NotImplementedException::class, '`sdkLanguage` of `resolveSelector`');
+        ->and(failure(static fn (): mixed => $resolve($main, '#gone')))->toBe('No element matching #gone');
 });
+
+it('writes the locator of a selector in the language of the test', function (string $language, string $code): void {
+    $page = framesPage()->page();
+
+    expect(execute(frameGuid($page, false), 'resolveSelector', ['selector' => '#button', 'sdkLanguage' => $language]))
+        ->toBe(['resolvedSelector' => '#same >> internal:control=enter-frame >> internal:role=button[name="Press"i]', 'locatorCode' => $code]);
+})->with([
+    ['javascript', "locator('#same').contentFrame().getByRole('button', { name: 'Press' })"],
+    ['python', 'locator("#same").content_frame.get_by_role("button", name="Press")'],
+    ['java', 'locator("#same").contentFrame().getByRole(AriaRole.BUTTON, new FrameLocator.GetByRoleOptions().setName("Press"))'],
+    ['csharp', 'Locator("#same").ContentFrame.GetByRole(AriaRole.Button, new() { Name = "Press" })'],
+]);
 
 it('writes the best selector for an element, as the generator of Playwright scores them', function (string $html, string $expected): void {
     $page = opened(site().'/index.html')->page();

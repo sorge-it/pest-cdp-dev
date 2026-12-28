@@ -113,8 +113,9 @@
     };
 
     // As `generateAriaTree()` of Playwright: `default` has the elements for ARIA, `ai` also those
-    // that are only visible, with a reference to each that takes the mouse.
-    const ariaTree = (root, { ai, prefix, maxDepth }) => {
+    // that are only visible, with a reference to each that takes the mouse, `autoexpect` only the
+    // visible ones.
+    const ariaTree = (root, { ai, prefix, maxDepth, onlyVisible = false }) => {
         const visited = new Set();
         const snapshot = { root: { role: 'fragment', name: '', children: [], props: {}, element: root, box: boxOf(root) }, nameRefs: new Map(), refs: new Map(), iframes: [] };
 
@@ -167,9 +168,9 @@
                 return;
             }
 
-            const counts = !hiddenForAria(node) || (ai && visible(node));
+            const counts = onlyVisible ? !hiddenForAria(node) && visible(node) : !hiddenForAria(node) || (ai && visible(node));
 
-            if (!counts && !ai) {
+            if (!counts && !ai && !onlyVisible) {
                 return;
             }
 
@@ -387,13 +388,19 @@
         return { value: snapshot.root.children.map((node) => (typeof node === 'string' ? { role: 'text', text: node } : visit(node, 0, ai))), depths };
     };
 
-    const ariaSnapshot = (root, { mode, depth, boxes, prefix }) => {
+    const takeSnapshot = (root, { mode, depth, boxes, prefix }) => {
         const ai = mode === 'ai';
         const snapshot = ariaTree(root, { ai, prefix, maxDepth: depth });
-        world.__cdpAriaRefs = new Map([...snapshot.refs].map(([node, ref]) => [ref, node]));
         const { value, depths } = toJson(snapshot, { ai, depth, boxes });
 
-        return { value, frames: snapshot.iframes.filter((ref) => ref in depths).map((ref) => [ref, depths[ref]]) };
+        return { value, frames: snapshot.iframes.filter((ref) => ref in depths).map((ref) => [ref, depths[ref]]), refs: snapshot.refs };
+    };
+    // Only the snapshot of a test changes what `aria-ref=` finds, not that of the recorder.
+    const ariaSnapshot = (root, options) => {
+        const { refs, ...answer } = takeSnapshot(root, options);
+        world.__cdpAriaRefs = new Map([...refs].map(([node, ref]) => [ref, node]));
+
+        return answer;
     };
 
     // As `yamlStringNeedsQuotes()`, `yamlEscapeKeyIfNeeded()` and `yamlEscapeValueIfNeeded()` of Playwright.
@@ -410,9 +417,59 @@
         return needsQuotes(text) ? `"${text.replace(/[\\"\x00-\x1f\x7f-\x9f]/g, (char) => named[char] ?? `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`)}"` : text;
     };
 
-    // As `renderAriaSnapshotAsYaml()` of Playwright.
-    const toYaml = (nodes) => {
+    // As `convertToBestGuessRegex()` of Playwright: a text with parts that change, such as an id, a
+    // size or a number, becomes a regular expression.
+    const changing = [
+        [/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/, '[0-9a-fA-F-]+'],
+        [/\b[\d,.]+[bkmBKM]+\b/, '[\\d,.]+[bkmBKM]+'],
+        [/\b\d+[hmsp]+\b/, '\\d+[hmsp]+'],
+        [/\b[\d,.]+[hmsp]+\b/, '[\\d,.]+[hmsp]+'],
+        [/\b\d+,\d+\b/, '\\d+,\\d+'],
+        [/\b\d+\.\d{2,}\b/, '\\d+\\.\\d+'],
+        [/\b\d{2,}\.\d+\b/, '\\d+\\.\\d+'],
+        [/\b\d{2,}\b/, '\\d+'],
+    ];
+    const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const toRegex = (text) => {
+        let pattern = '';
+        let last = 0;
+
+        for (const match of text.matchAll(new RegExp(changing.map(([{ source }]) => `(${source})`).join('|'), 'g'))) {
+            pattern += escaped(text.slice(last, match.index)) + changing[match.slice(1).findIndex(Boolean)][1];
+            last = match.index + match[0].length;
+        }
+
+        return pattern === '' ? text : String(new RegExp(pattern + escaped(text.slice(last))));
+    };
+
+    // As `textContributesInfo()` of Playwright: whether the text says more than the name.
+    const longestCommon = (first, second) => {
+        let best = '';
+
+        for (let start = 0; start < first.length; start++) {
+            while (start + best.length < first.length && second.includes(first.slice(start, start + best.length + 1))) {
+                best = first.slice(start, start + best.length + 1);
+            }
+        }
+
+        return best;
+    };
+    const saysMore = (name, text) => {
+        if (text === '' || !name) {
+            return text !== '';
+        }
+
+        const common = text.length <= 200 && name.length <= 200 ? longestCommon(text, name) : '';
+        const rest = common === '' ? text : text.replaceAll(common, '');
+
+        return rest.trim().length / text.length > 0.1;
+    };
+
+    // As `renderAriaSnapshotAsYaml()` of Playwright; `regexes` is its `convertStringsToRegex`.
+    const toYaml = (nodes, regexes = false) => {
         const lines = [];
+        const written = (text) => (regexes ? toRegex(text) : text);
+        const counts = (node, text) => !regexes || saysMore(node.name, text);
         const indent = (depth) => '  '.repeat(depth);
         const state = (name, value) => {
             if (!value) {
@@ -421,7 +478,7 @@
 
             return value === true ? ` [${name}]` : ` [${name}=${value}]`;
         };
-        const pushText = (text, depth) => lines.push(`${indent(depth)}- text: ${yamlValue(text)}`);
+        const pushText = (text, depth) => lines.push(`${indent(depth)}- text: ${yamlValue(written(text))}`);
         const visit = (node, depth) => {
             if (typeof node === 'string' || node.role === 'text') {
                 pushText(typeof node === 'string' ? node : (node.text ?? ''), depth);
@@ -429,7 +486,8 @@
                 return;
             }
 
-            const name = node.name && node.name.length <= 900 ? ` ${JSON.stringify(node.name)}` : '';
+            const given = node.name && node.name.length <= 900 ? written(node.name) : '';
+            const name = given && ` ${given === node.name ? JSON.stringify(given) : given}`;
             const box = node.box ? ` [box=${node.box.x},${node.box.y},${node.box.width},${node.box.height}]` : '';
             const key = indent(depth) + '- ' + yamlKey(node.role + name + state('checked', node.checked) + state('disabled', node.disabled) + state('expanded', node.expanded)
                 + state('active', node.active) + state('invalid', node.invalid) + state('level', node.level) + state('pressed', node.pressed) + state('selected', node.selected)
@@ -438,7 +496,7 @@
             const children = node.children ?? [];
 
             if (props.length === 0 && (node.text !== undefined || children.length === 0)) {
-                lines.push(node.text === undefined ? key : `${key}: ${yamlValue(node.text)}`);
+                lines.push(node.text === undefined || !counts(node, node.text) ? key : `${key}: ${yamlValue(written(node.text))}`);
 
                 return;
             }
@@ -447,9 +505,9 @@
             props.forEach((prop) => lines.push(`${indent(depth + 1)}- /${prop}: ${yamlValue(node[prop])}`));
 
             if (node.text !== undefined) {
-                pushText(node.text, depth + 1);
+                pushText(counts(node, node.text) ? node.text : '', depth + 1);
             } else {
-                children.forEach((child) => visit(child, depth + 1));
+                children.forEach((child) => (typeof child === 'string' ? pushText(counts(node, child) ? child : '', depth + 1) : visit(child, depth + 1)));
             }
         };
 
@@ -1083,12 +1141,66 @@
         return best;
     };
 
-    // As `generateSelector()` of Playwright.
-    const generateSelector = (given) => {
+    // As `generateSelector()` of Playwright. With `noText`, the selector does not name the text of
+    // the element; with `forTextExpect`, it has no text at all, so a check of the text can use it.
+    const generateSelector = (given, { noText = false, forTextExpect = false } = {}) => {
+        if (forTextExpect) {
+            for (let node = given; node; node = parentOf(node)) {
+                const tokens = tokensFor(node, true);
+
+                if (tokens && total(tokens) <= 1_000) {
+                    return joined(tokens);
+                }
+            }
+
+            return joined(cssPath(document.documentElement));
+        }
+
         const around = given.matches('input, textarea, select') || given.isContentEditable ? null : closestCrossShadow(given, 'button, select, input, [role=button], [role=checkbox], [role=radio], a, [role=link]');
         const target = around && visible(around) ? around : given;
 
-        return joined(tokensFor(target) ?? cssPath(target));
+        return joined(tokensFor(target, noText) ?? cssPath(target));
+    };
+
+    // As `findNewElement()` of Playwright: the largest element with a name that the tree before does
+    // not have, rather at the top of the page.
+    const autoexpectTree = () => ariaTree(document.documentElement, { ai: false, prefix: '', onlyVisible: true }).root;
+    const findNewElement = (before, after) => {
+        const named = (tree) => {
+            const found = new Map();
+            const visit = (node, position) => {
+                let size = 1;
+                let next = position + 1;
+
+                for (const child of node.children) {
+                    if (typeof child === 'string') {
+                        size += 1;
+                        next += 1;
+                    } else {
+                        size += visit(child, next);
+                        next += size;
+                    }
+                }
+
+                const key = JSON.stringify([node.role, node.name]);
+                const weight = size * 100 - position;
+
+                if (!['none', 'presentation', 'fragment', 'iframe', 'generic'].includes(node.role) && node.name && !(found.get(key)?.weight >= weight)) {
+                    found.set(key, { node, weight });
+                }
+
+                return size;
+            };
+
+            if (tree) {
+                visit(tree, 0);
+            }
+
+            return found;
+        };
+        const known = named(before);
+
+        return [...named(after)].filter(([key]) => !known.has(key)).sort(([, a], [, b]) => b.weight - a.weight)[0]?.[1].node.element;
     };
 
     // As `_eventTypes` of Playwright, by the class of the event.
@@ -1139,7 +1251,7 @@
             return expectAnswer();
         case 'console':
             // For `console.js`, whose functions give their result at once.
-            return argument.use({ ...tools, ariaSnapshot, toYaml, generateSelector });
+            return argument.use({ ...tools, ariaSnapshot, takeSnapshot, toYaml, generateSelector, autoexpectTree, findNewElement });
         default:
             // The match, or the `iframe` that PHP kept.
             return { value: generateSelector(argument.owner ? world.__cdpOwner : element) };

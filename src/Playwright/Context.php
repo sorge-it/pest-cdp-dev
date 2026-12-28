@@ -151,6 +151,8 @@ final class Context
 
     private readonly WebSocketRoutes $webSocketRoutes;
 
+    private readonly Recorder $recorder;
+
     /** @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them */
     private function __construct(
         private readonly Chrome $chrome,
@@ -162,6 +164,7 @@ final class Context
         $this->clock = new Clock($this);
         $this->functions = new Bindings($this);
         $this->webSocketRoutes = new WebSocketRoutes($this);
+        $this->recorder = new Recorder($this, $chrome);
         $this->credentials = new Credentials($this);
         /** @var array{username: ?string, password: ?string}|null $proxy */
         $proxy = $options['proxy'] ?? null;
@@ -253,6 +256,7 @@ final class Context
         // Last, so no later call reaches a page whose set-up failed and that closes.
         $this->pages[] = $page;
         $this->events->open($page);
+        $this->recorder->opened($page);
 
         return $page;
     }
@@ -823,6 +827,11 @@ final class Context
         return $this->webSocketRoutes;
     }
 
+    public function recorder(): Recorder
+    {
+        return $this->recorder;
+    }
+
     /** Whether `exposeBinding()` gave the documents a function of the name. */
     public function hasBinding(string $name): bool
     {
@@ -978,6 +987,12 @@ final class Context
         return $this;
     }
 
+    /** @return list<Page> the open ones */
+    public function pages(): array
+    {
+        return array_values($this->openPages());
+    }
+
     /** The page that the context opened last and that is still open, if any. */
     public function lastPage(): ?Page
     {
@@ -1000,13 +1015,14 @@ final class Context
     /** Closes the context and its pages, once. After the end of the browser, there is nothing to close. */
     public function close(): void
     {
-        $isClosed = $this->isClosed();
-        $this->closed = true;
+        if ($this->isClosed()) {
+            $this->closed = true;
 
-        if ($isClosed) {
             return;
         }
 
+        $this->recorder->close();
+        $this->closed = true;
         $this->workers->remove($this->id);
 
         try {

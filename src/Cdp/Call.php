@@ -156,6 +156,37 @@ final class Call
         return $value;
     }
 
+    /**
+     * Reads what the browser tells until the condition holds, within the timeout.
+     *
+     * @param  string  $where  the URL or the file, for the message
+     * @param  Closure(): bool  $done
+     * @param  int|null  $timeout  milliseconds; the call timeout of `Playwright` if null
+     */
+    public static function waitUntil(ChromePhpConnection $connection, string $what, string $where, Closure $done, ?int $timeout = null): void
+    {
+        $timeout ??= Defaults::callTimeout();
+        $deadline = hrtime(true) + $timeout * 1_000_000;
+
+        self::guarded($connection, $what, static function () use ($connection, $what, $where, $done, $timeout, $deadline): void {
+            while (true) {
+                $connection->readData();
+
+                if ($done()) {
+                    return;
+                }
+
+                $left = $deadline - hrtime(true);
+
+                if ($left <= 0) {
+                    throw TimeoutException::waiting($what, $where, $timeout);
+                }
+
+                $connection->waitForData(min($left / 1e9, 0.05));
+            }
+        });
+    }
+
     /** @param  array<string, mixed>  $params */
     private static function post(ChromePhpConnection|Session $channel, string $method, array $params): ResponseReader
     {

@@ -256,10 +256,11 @@ final class Context
         // As `crPage.ts`: a frame of another site and a dedicated worker run in a process or a
         // thread of their own, each a target, which `FrameManager` sets up and lets run.
         $page->send('Target.setAutoAttach', FrameManager::AUTO_ATTACH);
+        // As Playwright, the video before the trace: the first one sets the size of the pictures.
+        $this->videos->open($page);
         $this->tracing->onPageOpen($page);
         // Last, so no later call reaches a page whose set-up failed and that closes.
         $this->pages[] = $page;
-        $this->videos->open($page);
         $this->events->open($page);
         $this->recorder->opened($page);
 

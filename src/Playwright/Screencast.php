@@ -11,7 +11,11 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use RuntimeException;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 
 /**
  * The pictures of a page while a trace or the test reads them, as `Screencast` of Playwright 1.65.1.
@@ -24,6 +28,12 @@ final class Screencast
     private const string TRACE = 'trace';
 
     private const string TEST = 'test';
+
+    /** The milliseconds after which a picture is late, as PHP was busy. */
+    private const int LATE = 100;
+
+    /** The most milliseconds that the end waits for the picture that Chrome held back. */
+    private const int END = 500;
 
     /**
      * What gets each `Page.screencastFrame`, by a name: true if Chrome may send the next one at once.
@@ -54,6 +64,12 @@ final class Screencast
      * @var array<int, mixed>
      */
     private array $waiting = [];
+
+    /** The pictures without an answer after which Chrome holds back the next one. */
+    private int $most = 5;
+
+    /** The number of late pictures since the last one in time. */
+    private int $late = 0;
 
     public function __construct(private readonly Page $page)
     {
@@ -123,12 +139,15 @@ final class Screencast
 
     public function stop(): void
     {
-        if ($this->video instanceof FileArtifact) {
-            [$video, $this->video] = [$this->video, null];
-            $this->page->context()->videos()->finish($video);
-        }
+        [$video, $this->video] = [$this->video, null];
 
-        $this->remove(self::TEST);
+        try {
+            if ($video instanceof FileArtifact) {
+                $this->page->context()->videos()->finish($video);
+            }
+        } finally {
+            $this->remove(self::TEST);
+        }
     }
 
     /** The test has the picture of the number, so Chrome may send another one. */
@@ -153,15 +172,40 @@ final class Screencast
 
         if (! $isRunning) {
             $this->size = self::even($size ?? $this->size());
-            $this->page->send('Page.startScreencast', [
-                'format' => 'jpeg',
-                'quality' => $quality,
-                'maxWidth' => $this->size['width'],
-                'maxHeight' => $this->size['height'],
-                'maxFramesInFlight' => $framesPerSecond > 30 ? 10 : 5,
-            ]);
+            $this->most = $framesPerSecond > 30 ? 10 : 5;
+
+            try {
+                $this->page->send('Page.startScreencast', [
+                    'format' => 'jpeg',
+                    'quality' => $quality,
+                    'maxWidth' => $this->size['width'],
+                    'maxHeight' => $this->size['height'],
+                    'maxFramesInFlight' => $this->most,
+                    // PHP answers late while the test does something else; the last state must not be lost.
+                    'sendLastFrame' => true,
+                ]);
+            } catch (RuntimeException $runtimeException) {
+                $this->remove($name);
+
+                throw $runtimeException;
+            }
         } elseif ($this->frame !== null) {
             $receive($this->frame);
+        }
+    }
+
+    /** Reads the pictures that came while PHP was busy, and the one that Chrome held back for their answers. */
+    public function settle(Connection $connection): void
+    {
+        $connection->readData();
+        $late = $this->late;
+
+        if ($late >= $this->most) {
+            try {
+                Call::waitUntil($connection, 'The last picture', $this->page->guid(), fn (): bool => $this->late !== $late, self::END);
+            } catch (TimeoutException) {
+                // Chrome held none back.
+            }
         }
     }
 
@@ -207,6 +251,7 @@ final class Screencast
         }
 
         $this->frame = $params;
+        $this->late = microtime(true) * 1_000 - self::time($params) > self::LATE ? $this->late + 1 : 0;
         $isTaken = false;
 
         foreach ($this->clients as $receive) {

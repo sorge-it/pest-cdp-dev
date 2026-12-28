@@ -15,7 +15,6 @@ use HeadlessChromium\Communication\Session;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use stdClass;
 
 /**
@@ -116,11 +115,11 @@ final class WorkerThread implements ProtocolObject
      */
     public function callWithObjects(string $function, array $arguments, bool $byValue = true): array
     {
-        $world = $this->waitForWorld();
+        Call::waitUntil($this->session->getConnection(), 'The start of the worker', $this->url, $this->isReady(...));
 
         return Script::remote($this->send('Runtime.callFunctionOn', [
             'functionDeclaration' => sprintf('function (...args) { return (%s)(...args); }', trim($function)),
-            'executionContextId' => $world,
+            'executionContextId' => $this->world,
             'arguments' => array_map(static fn (array $argument): array|stdClass => $argument === [] ? new stdClass : $argument, $arguments),
             'awaitPromise' => true,
             'returnByValue' => $byValue,
@@ -201,30 +200,9 @@ final class WorkerThread implements ProtocolObject
         return [];
     }
 
-    private function waitForWorld(): int
+    /** Whether the script of the worker has run, so a call finds its functions. */
+    private function isReady(): bool
     {
-        $connection = $this->session->getConnection();
-        $timeout = Defaults::callTimeout();
-        $deadline = hrtime(true) + $timeout * 1_000_000;
-
-        while (true) {
-            $connection->readData();
-
-            if ($this->isClosed) {
-                throw new GoneException('Target page, context or browser has been closed');
-            }
-
-            if ($this->isLoaded && $this->world !== null) {
-                return $this->world;
-            }
-
-            $left = $deadline - hrtime(true);
-
-            if ($left <= 0) {
-                throw TimeoutException::waiting('The start of the worker', $this->url, $timeout);
-            }
-
-            $connection->waitForData(min($left / 1e9, 0.05));
-        }
+        return $this->isClosed ? throw new GoneException('Target page, context or browser has been closed') : $this->isLoaded && $this->world !== null;
     }
 }

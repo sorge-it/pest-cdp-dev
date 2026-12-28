@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
+use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
@@ -32,19 +33,17 @@ final class VideoRecorder
 
     private readonly HelperTab $tab;
 
-    /** The time of the last picture in milliseconds, and when it came, of `hrtime(true)`. */
-    private float $time = 0.0;
+    /** The time of the start in milliseconds, then that of the last picture. */
+    private float $time;
 
-    private int $came = 0;
-
-    /** When the video ended, of `hrtime(true)`; null while it runs. */
-    private ?int $end = null;
+    /** The time of the end in milliseconds; null while the video runs. */
+    private ?float $end = null;
 
     /**
      * @param  string  $file  the path of the video
      * @param  array{width: int, height: int}|null  $size  null for that of the screencast
      */
-    public function __construct(Chrome $chrome, private readonly Screencast $screencast, private readonly string $file, ?array $size, ?int $framesPerSecond)
+    public function __construct(private readonly Chrome $chrome, private readonly Screencast $screencast, private readonly string $file, ?array $size, ?int $framesPerSecond)
     {
         Files::directoryOf($file);
         $size = Screencast::even($size ?? $screencast->size());
@@ -52,13 +51,21 @@ final class VideoRecorder
         $options = json_encode([...$size, 'framesPerSecond' => $framesPerSecond ?? self::FRAMES_PER_SECOND], JSON_THROW_ON_ERROR);
         // The encoder needs a secure context, which `about:blank` is not.
         $this->tab = new HelperTab($chrome, sprintf('%s(%s)', self::$source, $options), url: 'file:///');
-        $screencast->add($file, $this->write(...), $size, framesPerSecond: $framesPerSecond);
+        $this->time = microtime(true) * 1_000;
+
+        try {
+            $screencast->add($file, $this->write(...), $size, framesPerSecond: $framesPerSecond);
+        } catch (RuntimeException $runtimeException) {
+            $this->tab->close();
+
+            throw $runtimeException;
+        }
     }
 
     /** The page has no more pictures. The file comes with `finish()`, as a listener cannot wait for it. */
     public function end(): void
     {
-        $this->end ??= (int) hrtime(true);
+        $this->end ??= microtime(true) * 1_000;
     }
 
     public function hasEnded(): bool
@@ -69,11 +76,11 @@ final class VideoRecorder
     /** Ends the video and writes its file. */
     public function finish(): void
     {
+        $this->screencast->settle($this->chrome->connection());
         $this->end();
         $this->screencast->remove($this->file);
-        $isEmpty = $this->time === 0.0;
         // As Playwright: the last picture stays for a second at least.
-        $time = $isEmpty ? microtime(true) * 1_000 : $this->time + max(1_000, ($this->end - $this->came) / 1_000_000);
+        $time = max($this->time + 1_000, $this->end);
 
         try {
             $size = $this->tab->ask('finish', ['time' => $time], self::END);
@@ -96,8 +103,8 @@ final class VideoRecorder
     private function write(array $params): bool
     {
         if ($this->end === null) {
-            $this->time = Screencast::time($params);
-            $this->came = (int) hrtime(true);
+            // The first picture can be one from before the video, of a page that has not changed since.
+            $this->time = max($this->time, Screencast::time($params));
             $this->tab->tell('write', ['data' => $params['data'] ?? '', 'time' => $this->time]);
         }
 

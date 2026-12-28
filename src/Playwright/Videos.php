@@ -9,8 +9,9 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
+use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
-use Throwable;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Each;
 
 /**
  * The videos of the pages of a context: those of the option `recordVideo`, and those that a test
@@ -82,8 +83,15 @@ final class Videos
 
         if ($recorder instanceof VideoRecorder) {
             unset($this->running[$artifact->guid()]);
-            $recorder->finish();
-            $artifact->finish();
+
+            try {
+                $recorder->finish();
+                $artifact->finish();
+            } catch (RuntimeException $runtimeException) {
+                $artifact->finish($runtimeException->getMessage());
+
+                throw $runtimeException;
+            }
         }
     }
 
@@ -110,19 +118,7 @@ final class Videos
     /** The context closes. One that fails does not keep the others. */
     public function close(): void
     {
-        $failure = null;
-
-        foreach ($this->running as [, $artifact]) {
-            try {
-                $this->finish($artifact);
-            } catch (Throwable $throwable) {
-                $failure ??= $throwable;
-            }
-        }
-
-        if ($failure instanceof Throwable) {
-            throw $failure;
-        }
+        Each::run($this->running, fn (array $video) => $this->finish($video[1]));
     }
 
     private function directory(): string

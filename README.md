@@ -872,7 +872,7 @@ header that is neither the server's own address nor a host of the test, and the 
   after `visit()`, the line in `PendingAwaitablePage.php` of `vendor`, and records each read of such
   an assertion as a step `script` of its own. Reason: to name the cause of a failure.
 - **Videos.** The option `recordVideo` of `visit()` and `screencastStart` with `record` write a WebM file
-  with VP9: a hidden tab of the browser encodes the pictures. Playwright encodes VP8 with its build
+  with VP9: a hidden tab of the browser encodes the pictures. Playwright encodes them with its build
   of ffmpeg. Reason: a simpler build, without a second program to install.
 - **Livewire.** The page of `Livewire::test()` holds the HTML of the component as it is. 5.3.0 puts
   it into the Blade template of the page, so Blade runs it a second time: `{{ 1 + 1 }}` shows as

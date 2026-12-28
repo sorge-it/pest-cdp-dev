@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
@@ -11,14 +13,14 @@ const RED_PAGE = '<body style="background: #ff0000; margin: 0">';
 const BLUE_PAGE = '<body style="background: #0000ff; margin: 0">';
 
 /**
- * What Chrome shows of the video: its size, its seconds, and whether its first and its last picture
- * are red, blue or white.
+ * What Chrome shows of the video: its size, its seconds, whether its first and its last picture are
+ * red, blue, green, white or gray, and the same for the last corner of the last one.
  *
- * @return array{int, int, float, string, string}
+ * @return array{int, int, float, string, string, string}
  */
 function videoIn(string $file): array
 {
-    /** @var array{int, int, float, string, string} $video */
+    /** @var array{int, int, float, string, string, string} $video */
     $video = opened(site().'/index.html')->page()->evaluate(<<<'JS'
         async (data) => {
             const video = document.createElement('video');
@@ -30,19 +32,31 @@ function videoIn(string $file): array
                 video.src = URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }));
             });
             const context = new OffscreenCanvas(video.videoWidth, video.videoHeight).getContext('2d');
-            const colorAt = async (time) => {
+            const colorAt = async (time, x = 20, y = 20) => {
                 await new Promise((resolve) => { video.onseeked = resolve; video.currentTime = time; });
                 context.drawImage(video, 0, 0);
-                const [red, green, blue] = context.getImageData(20, 20, 1, 1).data;
+                const [red, green, blue] = context.getImageData(x, y, 1, 1).data;
 
-                return green > 200 ? 'white' : red > blue ? 'red' : 'blue';
+                return Math.max(red, green, blue) - Math.min(red, green, blue) < 50 ? (green > 200 ? 'white' : 'gray') : green > 200 ? 'green' : red > blue ? 'red' : 'blue';
             };
 
-            return [video.videoWidth, video.videoHeight, video.duration, await colorAt(0.01), await colorAt(video.duration - 0.05)];
+            const end = video.duration - 0.05;
+
+            return [video.videoWidth, video.videoHeight, video.duration, await colorAt(0.01), await colorAt(end), await colorAt(end, video.videoWidth - 20, video.videoHeight - 20)];
         }
         JS, base64_encode((string) file_get_contents($file)));
 
     return $video;
+}
+
+/**
+ * Closes the tabs that encode the videos.
+ */
+function closeEncoders(): void
+{
+    foreach (array_keys(targetUrls(), 'file:///', true) as $target) {
+        workerChrome()->send('Target.closeTarget', ['targetId' => $target]);
+    }
 }
 
 /**
@@ -135,8 +149,80 @@ it('names a video that it cannot write', function (Closure $break): void {
         removeTree($directory);
     }],
     'no tab' => [static function (): void {
-        foreach (array_keys(targetUrls(), 'file:///', true) as $target) {
-            workerChrome()->send('Target.closeTarget', ['targetId' => $target]);
-        }
+        closeEncoders();
     }],
 ]);
+
+it('keeps the states of a page that changed while the test did something else', function (int $changes): void {
+    $page = opened(site().'/index.html')->page();
+    execute(mainFrame($page), 'setContent', ['html' => RED_PAGE]);
+    $video = guidIn(execute($page, 'screencastStart', ['record' => true]), 'artifact');
+    messagesFor($page, 300);
+    $page->evaluate(sprintf('let count = 0; const timer = setInterval(() => { count += 1; document.body.style.background = count > %1$d ? "#0000ff" : count %% 2 ? "#00ff00" : "#ff0000"; if (count > %1$d) clearInterval(timer); }, 60)', $changes));
+    usleep(2_500_000);
+    ran($page, 'screencastStop');
+    [, , $seconds, $first, $last] = videoIn(traceText(called($video, 'pathAfterFinished')));
+
+    expect([$first, $last])->toBe(['red', 'blue'])
+        ->and($seconds)->toBeGreaterThan(2.5);
+})->with(['fewer pictures than Chrome sends at once' => [2], 'more' => [20]]);
+
+it('begins a video with its start, not with the last picture before it', function (): void {
+    $context = opened(site().'/index.html', ['recordVideo' => []])->page()->context();
+    [, $page] = videoOf($context);
+    execute(mainFrame($page), 'setContent', ['html' => RED_PAGE]);
+    messagesFor($page, 3_000);
+    $video = guidIn(execute($page, 'screencastStart', ['record' => true]), 'artifact');
+    messagesFor($page, 300);
+    ran($page, 'screencastStop');
+    [, , $seconds, $first] = videoIn(traceText(called($video, 'pathAfterFinished')));
+
+    expect($first)->toBe('red')
+        ->and($seconds)->toBeLessThan(3);
+});
+
+it('fills the video of the option while a trace runs', function (): void {
+    $context = opened(site().'/index.html', ['viewport' => ['width' => 1_280, 'height' => 720], 'recordVideo' => ['size' => ['width' => 1_280, 'height' => 720]]])->page()->context();
+    $context->tracing()->start('video');
+    [$video, $page] = videoOf($context);
+    execute(mainFrame($page), 'setContent', ['html' => RED_PAGE]);
+    messagesFor($page, 300);
+    ran($page, 'close');
+    [$width, $height, , , $last, $corner] = videoIn(traceText(called($video, 'pathAfterFinished')));
+
+    expect([$width, $height, $last, $corner])->toBe([1_280, 720, 'red', 'red']);
+});
+
+it('starts no video of a crashed page, and leaves no tab', function (): void {
+    $page = opened(site().'/index.html')->page();
+    thrownMessage(static fn (): array => $page->send('Page.crash'), GoneException::class);
+    $start = static fn (): string => failure(static fn (): mixed => execute($page, 'screencastStart', ['record' => true]));
+
+    expect([$start(), $start()])->each->toContain('crashed')
+        ->and(targetUrls())->not->toContain('file:///');
+});
+
+it('records again after a video that failed, whose artifact names the failure', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $video = guidIn(execute($page, 'screencastStart', ['record' => true, 'sendFrames' => true]), 'artifact');
+    closeEncoders();
+    $stop = failure(static fn (): mixed => execute($page, 'screencastStop'));
+    $again = guidIn(execute($page, 'screencastStart', ['record' => true, 'sendFrames' => true]), 'artifact');
+    ran($page, 'screencastStop');
+
+    expect($stop)->toContain('could not be written.')
+        ->and(traceText(data_get(execute($video, 'failure'), 'error')))->toContain('could not be written.')
+        ->and(is_file(traceText(called($again, 'pathAfterFinished'))))->toBeTrue();
+});
+
+it('closes each context after a video that failed', function (): void {
+    $contexts = [
+        opened(site().'/index.html', ['recordVideo' => []])->page()->context(),
+        opened(site().'/index.html')->page()->context(),
+    ];
+    closeEncoders();
+
+    expect(failure(Worker::reset(...)))->toContain('could not be written.')
+        ->and(array_map(static fn (Context $context): bool => $context->isClosed(), $contexts))->toBe([true, true])
+        ->and(Worker::reset())->toBeFalse();
+});

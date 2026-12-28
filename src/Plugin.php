@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp;
 
+use Closure;
 use Pest\Contracts\Plugins\Bootable;
 use Pest\Contracts\Plugins\HandlesArguments;
 use Pest\Contracts\Plugins\HandlesOriginalArguments;
@@ -15,6 +16,7 @@ use Pest\TestSuite;
 use PHPUnit\Framework\TestStatus\TestStatus;
 use PHPUnit\Util\ExcludeList;
 use SorgeIt\HttpServer\Server;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Each;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use SorgeIt\PestPluginBrowserCdp\Enums\BrowserType;
 use SorgeIt\PestPluginBrowserCdp\Enums\ColorScheme;
@@ -174,8 +176,9 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
             try {
                 Tracing::stopAll(false);
             } finally {
-                Worker::close();
-                ServerManager::instance()->close();
+                Each::run([Worker::close(...), ServerManager::instance()->close(...)], static function (Closure $close): void {
+                    $close();
+                });
             }
         } finally {
             // As 5.3.0: only a run with a browser test removed the traces of the run before, so
@@ -189,9 +192,12 @@ final class Plugin implements Bootable, HandlesArguments, HandlesOriginalArgumen
     /** Closes the contexts and stops the server of the test that ended. */
     private static function cleanUp(): void
     {
-        $browsed = Worker::reset() || ServerManager::instance()->served() instanceof Server;
-        ServerManager::instance()->stop();
-        ServerManager::instance()->http()->flush();
+        try {
+            $browsed = Worker::reset() || ServerManager::instance()->served() instanceof Server;
+        } finally {
+            ServerManager::instance()->stop();
+            ServerManager::instance()->http()->flush();
+        }
 
         // A request of the test may have held a large body in a cycle; the next test needs the
         // memory now, not when PHP collects next. A test without a page or a server pays nothing.

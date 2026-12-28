@@ -9,6 +9,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 /**
  * A `URLPattern` of JavaScript by its components, as https://urlpattern.spec.whatwg.org describes it,
  * which PHP does not have. As the server of Playwright 1.65.1, it ignores the case.
+ * It refuses the set operations that the flag `v` allows in a group, such as `([a-z--[b]])`.
  *
  * @internal
  */

@@ -10,10 +10,10 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Support\Files;
 
 /**
@@ -158,24 +158,10 @@ final class FileArtifact implements ProtocolObject
 
     private function wait(): void
     {
-        $timeout = Defaults::callTimeout();
-        $deadline = hrtime(true) + $timeout * 1_000_000;
-
-        while (true) {
-            $this->connection->readData();
+        Call::waitUntil($this->connection, 'The end of the file', $this->path, function (): bool {
             $this->progress?->__invoke();
 
-            if ($this->isFinished) {
-                return;
-            }
-
-            $left = $deadline - hrtime(true);
-
-            if ($left <= 0) {
-                throw TimeoutException::waiting('The end of the file', $this->path, $timeout);
-            }
-
-            $this->connection->waitForData(min($left / 1e9, 0.05));
-        }
+            return $this->isFinished;
+        });
     }
 }

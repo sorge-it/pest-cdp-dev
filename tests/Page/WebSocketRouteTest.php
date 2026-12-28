@@ -108,6 +108,17 @@ it('gives a WebSocket to the page before its context, and a dialog that its mess
         ->and($owners)->toBe([$context->guid(), $page->guid()]);
 });
 
+it('waits for what the page does with a message', function (): void {
+    $page = opened(site().'/index.html')->page();
+    interceptWebSockets($page, [['glob' => '**/chat']]);
+    $created = messagesOf($page, "void ((socket) => { socket.onmessage = ({ data }) => socket.send('Got ' + data); })(new WebSocket('ws://127.0.0.1:1/chat'))");
+    $route = array_key_first(createdIn($created, 'WebSocketRoute'));
+    assert(is_string($route));
+    execute($route, 'ensureOpened');
+
+    expect(told(messages($route, 'sendToPage', ['message' => 'Hello', 'isBase64' => false]), 'messageFromPage'))->toBe([['message' => 'Got Hello', 'isBase64' => false]]);
+});
+
 it('ends the WebSockets of a document that goes, and leaves the next ones to the browser', function (): void {
     $page = opened(site().'/index.html')->page();
     interceptWebSockets($page, [[]]);

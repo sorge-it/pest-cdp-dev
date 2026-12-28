@@ -380,6 +380,7 @@ final class Tracing
         $this->fiber = $fiber instanceof Fiber ? WeakReference::create($fiber) : null;
         unset($fiber);
         $this->running = [$page, $name, hrtime(true) + (is_int($timeout) && $timeout > 0 ? $timeout : Defaults::NO_TIMEOUT) * 1_000_000];
+        $failure = null;
         $error = null;
 
         // As `_shouldCaptureAtPhase()`: before an action only if it waits for its element.
@@ -388,21 +389,23 @@ final class Tracing
         }
 
         try {
-            return $call();
+            $result = $call();
         } catch (Throwable $throwable) {
+            $failure = $throwable;
             $error = ['message' => $throwable->getMessage(), 'name' => $throwable instanceof TimeoutException ? 'TimeoutError' : 'Error'];
-
-            throw $throwable;
         } finally {
+            // PHP runs only this block of a call that the test leaves.
             [$this->call, $this->running, $this->fiber] = $outer;
             $this->unthrottledUntil = $this->now() + self::UNTHROTTLE_DURATION;
             $this->append(['type' => 'after', 'callId' => $id, 'endTime' => $this->now(), ...($error === null ? [] : ['error' => $error])]);
-
-            // A call that timed out has waited for the page long enough.
-            if ($snapshot && ($error['name'] ?? null) !== 'TimeoutError') {
-                $this->snapshot($page, $id, 'after', hrtime(true) + self::AFTER_TIMEOUT * 1_000_000);
-            }
         }
+
+        // A call that timed out has waited for the page long enough.
+        if ($snapshot && ! $failure instanceof TimeoutException) {
+            $this->snapshot($page, $id, 'after', hrtime(true) + self::AFTER_TIMEOUT * 1_000_000);
+        }
+
+        return $failure instanceof Throwable ? throw $failure : $result;
     }
 
     /**

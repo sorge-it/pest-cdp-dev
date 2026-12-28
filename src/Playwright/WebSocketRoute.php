@@ -10,11 +10,10 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
-use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
-use HeadlessChromium\Exception\CommunicationException;
-use HeadlessChromium\Exception\TargetDestroyed;
-use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 
 /**
  * A WebSocket of a page that the test takes, as `WebSocketRouteDispatcher` of Playwright 1.65.1.
@@ -97,14 +96,17 @@ final class WebSocketRoute implements ProtocolObject
         return [];
     }
 
-    /** Waits for no answer: a listener of the page can open a dialog, which the test has to answer. */
+    /**
+     * Waits for the page only if this call gives its own events: a listener of the page can open a
+     * dialog, which the test then gets from the call around this one.
+     */
     private function send(string $expression): void
     {
+        $params = ['expression' => $expression, 'contextId' => $this->world];
+
         try {
-            $connection = $this->session->getConnection();
-            assert($connection instanceof Connection);
-            $connection->sendWithoutAnswer($this->session, new Message('Runtime.evaluate', ['expression' => $expression, 'contextId' => $this->world]));
-        } catch (CommunicationException|TargetDestroyed) {
+            Events::isPausable() ? Call::send($this->session, 'Runtime.evaluate', $params) : Call::notify($this->session, 'Runtime.evaluate', $params);
+        } catch (BrowserException|GoneException) {
             // As Playwright: the document can go meanwhile.
         }
     }

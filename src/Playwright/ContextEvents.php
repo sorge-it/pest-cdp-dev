@@ -42,12 +42,15 @@ final class ContextEvents
      */
     private array $routes = [];
 
+    /** Whether the test reads the requests of the pages. As Playwright, from the first time on until the context closes. */
+    private bool $isListening = false;
+
     /** @var array<string, PageEvents> by the guid of the page */
     private array $pages = [];
 
     /**
      * @param  string  $guid  of the context
-     * @param  Closure(bool, array<string, bool>): void  $read  gets whether the test reads the requests of the pages, and by the guid of each page where that changed, whether it answers some
+     * @param  Closure(array<string, bool>): void  $read  the test reads the requests of the pages: gets by the guid of each page where that changed, whether it answers some
      */
     public function __construct(private readonly string $guid, private readonly Closure $read) {}
 
@@ -59,8 +62,8 @@ final class ContextEvents
             unset($this->subscriptions[$guid][$event]);
         }
 
-        if (in_array($event, self::NETWORK, true)) {
-            ($this->read)($this->isListening(), []);
+        if ($enabled && in_array($event, self::NETWORK, true)) {
+            $this->read([]);
         }
     }
 
@@ -79,7 +82,9 @@ final class ContextEvents
             $route instanceof Route ? $route->release($guid) : null;
         }
 
-        ($this->read)($this->isListening(), array_diff_assoc($this->routedPages(), $routed));
+        if ($patterns !== [] || $this->isListening) {
+            $this->read(array_diff_assoc($this->routedPages(), $routed));
+        }
     }
 
     /** The guid of the page, or else of the context, that has a pattern for the URL; null for none. */
@@ -88,10 +93,10 @@ final class ContextEvents
         return array_find([$page->guid(), $this->guid], fn (string $guid): bool => array_any($this->routes[$guid] ?? [], static fn (UrlMatch $pattern): bool => $pattern->matches($url)));
     }
 
-    /** Whether the test reads the requests of a page, or answers some. */
+    /** Whether the test reads the requests of the pages. */
     public function isListening(): bool
     {
-        return array_filter($this->routes) !== [] || array_any($this->subscriptions, static fn (array $events): bool => array_intersect_key($events, array_flip(self::NETWORK)) !== []);
+        return $this->isListening;
     }
 
     /** Whether the requests of the page wait for an answer. */
@@ -184,6 +189,13 @@ final class ContextEvents
     public function screencast(Page $page): ?Screencast
     {
         return ($this->pages[$page->guid()] ?? null)?->screencast();
+    }
+
+    /** @param  array<string, bool>  $routed  by the guid of each page where that changed, whether the test answers some of its requests */
+    private function read(array $routed): void
+    {
+        $this->isListening = true;
+        ($this->read)($routed);
     }
 
     private function isRouted(string $page): bool

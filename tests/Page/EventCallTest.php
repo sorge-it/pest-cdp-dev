@@ -229,6 +229,29 @@ it('ends a call that the test leaves at once, also in a trace and while its acti
         ->and(eventsOf($events, 'after', 'callId', $calls[0]))->toHaveCount(1);
 });
 
+it('ends a call that the test leaves at a dialog without a picture for the trace', function (): void {
+    $page = opened(site().'/index.html')->page();
+    subscribe($page, ['dialog']);
+    $page->context()->tracing()->start('left');
+    $dialog = '';
+    $start = hrtime(true);
+
+    foreach (Client::instance()->execute(mainFrame($page), 'evaluateExpression', ['expression' => 'alert(1)', 'arg' => NO_ARGUMENT]) as $message) {
+        if (($message['method'] ?? null) === 'dialog') {
+            $dialog = guidOf($message, 'dialog');
+
+            break;
+        }
+    }
+
+    unset($message);
+    $seconds = (hrtime(true) - $start) / 1e9;
+    execute($dialog, 'accept');
+    Tracing::stopAll(false);
+
+    expect($seconds)->toBeLessThan(2.0);
+});
+
 it('refuses a function that a page or its context has already', function (): void {
     $page = opened(site().'/index.html')->page();
     $context = $page->context();
@@ -334,6 +357,16 @@ it('lets a test take an element out of the way of an action on a handle', functi
     'selectText' => ['selectText', []],
     'waitForElementState' => ['waitForElementState', ['state' => 'visible']],
 ]);
+
+it('leaves a box that has the state alone, without a locator handler before it', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $page->setContent('<input type=checkbox checked><div id=banner>x</div>');
+
+    $box = elementIn(mainFrame($page), 'input');
+    execute($page, 'registerLocatorHandler', ['selector' => '#banner', 'noWaitAfter' => true]);
+
+    expect(told(messages($box, 'check', []), 'locatorHandlerTriggered'))->toBe([]);
+});
 
 it('names a wrong parameter of a call that asks for events as the validator of Playwright does', function (string $method, array $params, string $message): void {
     $page = opened(site().'/index.html')->page();

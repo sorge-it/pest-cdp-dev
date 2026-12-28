@@ -220,12 +220,13 @@ it('gives a request to the page before its context, and leaves those of other pa
     $other = $context->page(guidIn(execute($context, 'newPage'), 'page'));
     assert($other instanceof Page);
     $owners = [];
-    $fetch = static fn (Page $page): mixed => valueOf(messagesOf($page, "fetch('/headers.php').then((response) => response.status)", static function (array $event) use (&$owners): void {
+    $answer = static function (array $event) use (&$owners): void {
         if ($event['method'] === 'route') {
             $owners[] = $event['guid'];
             execute(guidOf($event, 'route'), 'fulfill', ['status' => 201]);
         }
-    }));
+    };
+    $fetch = static fn (Page $page): mixed => valueOf(messagesOf($page, "fetch('/headers.php').then((response) => response.status)", $answer));
     $other->goto(site().'/second.html');
     $calls = sentDuring(['Fetch.enable', 'Fetch.disable'], static fn () => intercept($page, [['glob' => '**/headers.php']]));
     $statuses = [$fetch($page), $fetch($other)];
@@ -243,7 +244,7 @@ it('gives a request to the page before its context, and leaves those of other pa
 
     execute($context, 'setNetworkInterceptionPatterns', ['patterns' => []]);
 
-    expect($context->events()->isListening())->toBeFalse();
+    expect($context->events()->isRouting($other))->toBeFalse();
 });
 
 it('lets a request go on when the test takes its pattern away', function (): void {
@@ -258,8 +259,13 @@ it('lets a request go on when the test takes its pattern away', function (): voi
         }
     });
 
+    subscribe($page, NETWORK_EVENTS);
+
+    // Its end came while the test asked for no event, but knew the request.
     expect(valueOf($messages))->toBe(['n' => 200])
-        ->and($late)->toBe('Route is already handled!');
+        ->and($late)->toBe('Route is already handled!')
+        ->and(told($messages, 'response'))->toHaveCount(1)
+        ->and(told(messages(mainFrame($page), 'goto', ['url' => site().'/second.html']), 'requestFailed'))->toBe([]);
 });
 
 it('ends the requests of a document that goes', function (): void {
@@ -270,6 +276,25 @@ it('ends the requests of a document that goes', function (): void {
     $request = array_key_first(createdIn([...$started, ...$messages], 'Request'));
 
     expect(told($messages, 'requestFailed'))->toBe([['request' => ['guid' => $request], 'failureText' => 'net::ERR_ABORTED', 'responseEndTiming' => -1.0, 'page' => ['guid' => $page->guid()]]]);
+});
+
+it('ends the requests of a frame that goes with its document, and a document that still loads', function (): void {
+    $page = framesPage()->page();
+    subscribe($page, NETWORK_EVENTS);
+    $inner = pageInFrame($page, frameGuid($page, true));
+    $inner->evaluate("void fetch('/hang.php?ms=3000').catch(() => null)");
+
+    // The events of the commit can come with the next call.
+    $messages = [
+        ...messages(mainFrame($page), 'goto', ['url' => site().'/stream.php', 'waitUntil' => 'commit']),
+        ...messages(mainFrame($page), 'goto', ['url' => site().'/second.html']),
+    ];
+    $failed = told($messages, 'requestFailed');
+    $document = data_get(told($messages, 'navigated'), '0.newDocument.request.guid');
+
+    expect(array_column($failed, 'failureText'))->toBe(['net::ERR_ABORTED', 'net::ERR_ABORTED'])
+        ->and($document)->toBeString()
+        ->and(data_get($failed, '1.request.guid'))->toBe($document);
 });
 
 it('sends the changed headers of a request with its redirect, and follows it without a route', function (): void {

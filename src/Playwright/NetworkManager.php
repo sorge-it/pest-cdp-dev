@@ -143,22 +143,20 @@ final class NetworkManager
     }
 
     /**
-     * The test reads the requests of the pages, or does not any more: the calls for each session of
-     * a page.
+     * The test reads the requests of the pages from now on: the calls for each session of a page.
      *
      * @return list<array{string, array<string, mixed>}>
      */
-    public function read(bool $listening): array
+    public function read(): array
     {
-        $wasListening = $this->listening;
-        $this->listening = $listening;
+        if ($this->listening) {
+            return [];
+        }
 
-        return match (true) {
-            $wasListening === $listening => [],
-            // Again, for the bodies of the requests, or without them.
-            $listening, $this->needsDomain() => [$this->domain()],
-            default => [['Network.disable', []]],
-        };
+        $this->listening = true;
+
+        // Also with the domain on: again, for the bodies of the requests.
+        return [$this->domain()];
     }
 
     /**

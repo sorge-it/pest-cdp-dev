@@ -164,8 +164,8 @@ final class Context
         /** @var list<array{username: string, password: string, origin: ?string, send: ?string}> $credentials */
         $credentials = $options['httpCredentials'] ?? [];
         $this->network = new NetworkManager($headers, $credentials, $username === '' ? null : ['username' => $username, 'password' => $proxy['password'] ?? ''], ($options['offline'] ?? false) === true);
-        $this->events = new ContextEvents($this->guid, function (bool $listening, array $routed): void {
-            $calls = $this->network->read($listening);
+        $this->events = new ContextEvents($this->guid, function (array $routed): void {
+            $calls = $this->network->read();
 
             foreach ($this->openPages() as $page) {
                 $isRouted = $routed[$page->guid()] ?? null;

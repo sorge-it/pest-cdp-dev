@@ -28,6 +28,9 @@ final class Request implements ProtocolObject
     /** Whether the test knows the request. */
     public bool $isTold = false;
 
+    /** Whether its document is the one of the frame, which can still load. */
+    public bool $isCommitted = false;
+
     /**
      * The parameters of the `Fetch.continueRequest` that answered the route of the first step, for a
      * restart by Chrome and for each redirect.

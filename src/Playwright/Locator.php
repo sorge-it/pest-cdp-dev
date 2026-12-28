@@ -1569,6 +1569,11 @@ final class Locator
         $deadline = hrtime(true) + $timeout * 1_000_000;
         $attempts = 0;
 
+        // As Playwright: a locator handler goes before the click on a handle, not before this.
+        if ($this->element instanceof Element && ($this->act($what, 'checked', deadline: $deadline)['checked'] ?? null) === $state) {
+            return;
+        }
+
         do {
             $clicked = false;
 

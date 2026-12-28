@@ -195,6 +195,7 @@ final class PageEvents
     {
         $id = Call::string($params, 'frameId');
         unset($this->names[$id], $this->loadStates[$id]);
+        $this->requests->leave($id);
         $this->page->context()->webSocketRoutes()->forget($id);
         $this->emit('frameDetached', ['frame' => ['guid' => 'frame@'.$id]]);
     }

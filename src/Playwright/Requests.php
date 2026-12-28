@@ -16,7 +16,7 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 
 /**
- * The requests of a page while the test asks for them, as `CRNetworkManager` and `FrameManager` of
+ * The requests of a page since the test asked for some, as `CRNetworkManager` and `FrameManager` of
  * Playwright 1.65.1: tells them, and gives those of a pattern to the test.
  *
  * @internal
@@ -108,7 +108,7 @@ final class Requests
     {
         $id = $params['networkId'] ?? null;
 
-        if (! $this->events->isRouting($this->page) || ! is_string($id)) {
+        if (! is_string($id) || (! isset($this->sent[$id]) && ! $this->events->isRouting($this->page))) {
             return false;
         }
 
@@ -135,12 +135,23 @@ final class Requests
         return true;
     }
 
-    /** The frame has a new document of the loader: the requests of the one before end, as `_failInflightRequests()`. */
-    public function leave(string $frame, string $loader): void
+    /**
+     * The frame has a new document of the loader, or is gone: the requests of the document before
+     * end, as `_failInflightRequests()`.
+     *
+     * @param  string|null  $loader  null for a frame that is gone
+     */
+    public function leave(string $frame, ?string $loader = null): void
     {
         foreach ($this->running as $request) {
-            // Chrome ends a navigation itself.
-            if ($request->frame === $frame && ! $request->isNavigation && $request->id !== $loader) {
+            if ($request->frame !== $frame) {
+                continue;
+            }
+
+            if ($request->id === $loader) {
+                $request->isCommitted = true;
+            } elseif ($loader === null || ! $request->isNavigation || $request->isCommitted) {
+                // A navigation that has no document yet goes on.
                 $this->abort($request, 'net::ERR_ABORTED');
             }
         }
@@ -180,12 +191,12 @@ final class Requests
         $id = Call::string($params, 'requestId');
 
         // A request of `data:` does not pause.
-        if (! $this->events->isRouting($this->page) || str_starts_with($this->url($params), 'data:')) {
-            $this->start($params, $workerFrame, null);
-        } elseif (isset($this->paused[$id])) {
+        if (isset($this->paused[$id])) {
             $paused = $this->paused[$id];
             unset($this->paused[$id]);
             $this->start($params, $workerFrame, $paused);
+        } elseif (! $this->events->isRouting($this->page) || str_starts_with($this->url($params), 'data:')) {
+            $this->start($params, $workerFrame, null);
         } else {
             $this->sent[$id] = [$params, $workerFrame];
         }

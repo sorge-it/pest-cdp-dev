@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SorgeIt\CdpBrowserInstaller\CommandLine;
 use SorgeIt\CdpBrowserInstaller\Installer;
+use SorgeIt\CdpBrowserInstaller\InstallerException;
 use SorgeIt\CdpBrowserInstaller\Libc;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
 use Symfony\Component\Process\Process;
@@ -205,7 +206,7 @@ it('takes the last line as the path, and names an installer that ends by a signa
     file_put_contents($directory.'/script.ini', $directive.'='.$directory.'/script.php');
 
     try {
-        [$output] = php(sprintf('putenv(%s); try { echo %s::binary(); } catch (SorgeIt\CdpBrowserInstaller\InstallerException $exception) { echo $exception->getMessage(); }', var_export('PHP_INI_SCAN_DIR='.PATH_SEPARATOR.$directory, true), Worker::class));
+        [$output] = php(sprintf('putenv(%s); try { echo %s::binary(); } catch (%s $exception) { echo $exception->getMessage(); }', var_export('PHP_INI_SCAN_DIR='.PATH_SEPARATOR.$directory, true), Worker::class, InstallerException::class));
 
         expect($output)->toBe($expected === 'path' ? Worker::binary() : $expected);
     } finally {
@@ -314,6 +315,6 @@ it('names an installer that does not start', function (string $code, int $exit):
         removeTree($copies);
     }
 })->with([
-    'from the test process' => ['try { '.Worker::class.'::binary(); } catch (SorgeIt\CdpBrowserInstaller\InstallerException $exception) { echo $exception->getMessage(); }', 0],
+    'from the test process' => ['try { '.Worker::class.'::binary(); } catch ('.InstallerException::class.' $exception) { echo $exception->getMessage(); }', 0],
     'from its script' => [sprintf('$argv = ["install.php", posix_getppid(), %s]; require %s;', var_export(autoload(), true), var_export(installScript('install.php'), true)), 1],
 ]);

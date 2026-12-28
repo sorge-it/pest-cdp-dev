@@ -235,10 +235,13 @@ it('records again after a video that failed, whose artifact names the failure', 
     $video = guidIn(execute($page, 'screencastStart', ['record' => true, 'sendFrames' => true]), 'artifact');
     closeEncoders();
     $stop = failure(static fn (): mixed => execute($page, 'screencastStop'));
+    execute($page, 'screencastStart', ['record' => true]);
+    $refused = refused('Runtime.evaluate', static fn (): mixed => execute($page, 'screencastStop'));
     $again = guidIn(execute($page, 'screencastStart', ['record' => true, 'sendFrames' => true]), 'artifact');
     ran($page, 'screencastStop');
 
     expect($stop)->toContain('could not be written.')
+        ->and($refused)->toContain('Refused')
         ->and(traceText(data_get(execute($video, 'failure'), 'error')))->toContain('could not be written.')
         ->and(is_file(traceText(called($again, 'pathAfterFinished'))))->toBeTrue();
 });

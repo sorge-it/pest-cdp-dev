@@ -12,6 +12,7 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 
 /**
  * A tab for the scripts of the package: the recorder writes its code there and a video its file. It is
@@ -102,9 +103,14 @@ final class HelperTab
      */
     public function ask(string $function, array $argument, ?int $timeout = null): mixed
     {
-        return $this->isOpen()
-            ? Script::remote(Call::send($this->session, 'Runtime.evaluate', ['expression' => $this->call($function, $argument), 'awaitPromise' => true, 'returnByValue' => true], $timeout), self::NAME)['value'] ?? null
-            : null;
+        try {
+            return $this->isOpen()
+                ? Script::remote(Call::send($this->session, 'Runtime.evaluate', ['expression' => $this->call($function, $argument), 'awaitPromise' => true, 'returnByValue' => true], $timeout), self::NAME)['value'] ?? null
+                : null;
+        } catch (BrowserException|GoneException $exception) {
+            // The tab can close before its answer.
+            return $this->isOpen ? throw $exception : null;
+        }
     }
 
     /** Brings the window to the front, not the hidden tab. */

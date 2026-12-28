@@ -55,6 +55,12 @@ it('refuses a set operation of the flag v, which Chrome knows', function (string
         ->toThrow(BrowserException::class, sprintf("Failed to construct 'URLPattern': Invalid pathname pattern '%s'.", $path));
 })->with(['/([[a-z]--[b]])', '/([\\w&&[b]])', '/([[a-c]x])']);
 
+it('matches a group that holds only text', function (): void {
+    $pattern = new UrlPattern([...ANY_URL, 'pathname' => '/a{b}c/:id']);
+
+    expect(array_map($pattern->matches(...), ['http://a/abc/1', 'http://a/ac/1']))->toBe([true, false]);
+});
+
 it('matches a bracket that is no class', function (): void {
     $pattern = new UrlPattern([...ANY_URL, 'pathname' => '/(\\[a[\\[b]+)']);
 

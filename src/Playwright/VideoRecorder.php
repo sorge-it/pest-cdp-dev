@@ -13,7 +13,6 @@ use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Support\Files;
 
 /**
@@ -90,8 +89,6 @@ final class VideoRecorder
             $this->end();
             $this->screencast->remove($this->file);
             $this->write();
-        } catch (GoneException $goneException) {
-            throw $this->unwritten($goneException);
         } finally {
             // Also when the test leaves the call.
             $this->screencast->remove($this->file);
@@ -112,14 +109,9 @@ final class VideoRecorder
             $part = is_string($answer) ? (string) base64_decode($answer, true) : '';
 
             if ($part === '' || Quietly::run(fn (): int|false => file_put_contents($this->file, $part, $offset === 0 ? 0 : FILE_APPEND)) !== strlen($part)) {
-                throw $this->unwritten();
+                throw new BrowserException(sprintf('The video %s could not be written.', $this->file));
             }
         }
-    }
-
-    private function unwritten(?GoneException $previous = null): BrowserException
-    {
-        return new BrowserException(sprintf('The video %s could not be written.', $this->file), previous: $previous);
     }
 
     /** @param  array<array-key, mixed>  $params  of `Page.screencastFrame` */

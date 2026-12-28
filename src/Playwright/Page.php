@@ -257,7 +257,11 @@ final class Page
         $handles = new ArrayObject;
         $this->handles = $handles;
         $this->frames->on('Runtime.bindingCalled', function (array $params): void {
-            ($params['name'] ?? null) === Credentials::BINDING_NAME ? $this->answerCredentials($params) : $this->report($params);
+            match ($params['name'] ?? null) {
+                Credentials::BINDING_NAME => $this->answerCredentials($params),
+                Bindings::BINDING_NAME => $this->context->functions()->answer($this, $params),
+                default => $this->report($params),
+            };
         });
         $this->page->getSession()->on('method:Input.dragIntercepted', function (array $params): void {
             $data = $params['data'] ?? null;

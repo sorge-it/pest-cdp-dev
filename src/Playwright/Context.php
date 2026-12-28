@@ -140,6 +140,8 @@ final class Context
 
     private readonly ContextEvents $events;
 
+    private readonly Bindings $functions;
+
     /** @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them */
     private function __construct(
         private readonly Chrome $chrome,
@@ -149,6 +151,7 @@ final class Context
     ) {
         $this->guid = 'browser-context@'.$id;
         $this->clock = new Clock($this);
+        $this->functions = new Bindings($this);
         $this->credentials = new Credentials($this);
         /** @var array{username: ?string, password: ?string}|null $proxy */
         $proxy = $options['proxy'] ?? null;
@@ -770,6 +773,18 @@ final class Context
         return $this->events;
     }
 
+    /** The functions that the test answers. */
+    public function functions(): Bindings
+    {
+        return $this->functions;
+    }
+
+    /** Whether `exposeBinding()` gave the documents a function of the name. */
+    public function hasBinding(string $name): bool
+    {
+        return array_key_exists($name, $this->bindings);
+    }
+
     /** The clock of each page of the context, as `context.clock` of Playwright. */
     public function clock(): Clock
     {
@@ -838,10 +853,11 @@ final class Context
      * goes to another document, is left out.
      *
      * @param  bool  $throw  false to leave out an error of the script too
+     * @param  Page|null  $only  for the frames of this page alone
      */
-    public function evaluateInFrames(string $script, bool $throw = true): void
+    public function evaluateInFrames(string $script, bool $throw = true, ?Page $only = null): void
     {
-        foreach ($this->openPages() as $page) {
+        foreach ($only instanceof Page ? [$only] : $this->openPages() as $page) {
             foreach ($page->frames()->all() as $frame) {
                 try {
                     $frame->evaluateRaw($script);
@@ -893,7 +909,7 @@ final class Context
     {
         $this->ensureOpen();
 
-        if (array_key_exists($name, $this->bindings)) {
+        if ($this->hasBinding($name) || $this->functions->has($this, $name)) {
             throw new BrowserException(sprintf('Function "%s" has been already registered', $name));
         }
 

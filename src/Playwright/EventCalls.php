@@ -37,6 +37,7 @@ final readonly class EventCalls
         return match ($this->method) {
             'updateSubscription' => $this->updateSubscription(),
             'setNetworkInterceptionPatterns' => $this->run($this->setNetworkInterceptionPatterns(...)),
+            'exposeBinding' => $this->exposeBinding(),
             'requests' => $this->target instanceof Page ? $this->run($this->requests(...)) : null,
             default => null,
         };
@@ -51,6 +52,20 @@ final readonly class EventCalls
     private function run(Closure $call): mixed
     {
         return $this->context->tracing()->call(null, $this->target instanceof Page ? 'Page' : 'BrowserContext', $this->method, $this->params, fn (): mixed => $this->context->callOfTest($call));
+    }
+
+    /** @return array<string, mixed> */
+    private function exposeBinding(): array
+    {
+        $name = Validator::required($this->params, 'name', '', 'string', Validator::string(...));
+        $noGlobal = Validator::optional($this->params, 'noGlobal', '', Validator::boolean(...)) ?? false;
+
+        return $this->run(function () use ($name, $noGlobal): array {
+            $binding = $this->context->functions()->expose($this->target, $name, $noGlobal);
+            $this->context->events()->add($binding, $this->target->guid(), []);
+
+            return ['disposable' => ['guid' => $binding->guid()]];
+        });
     }
 
     /** @return array<string, mixed> */

@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use HeadlessChromium\Communication\Session;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Events;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Route;
 use SorgeIt\PestPluginBrowserCdp\Playwright\UrlMatch;
@@ -361,6 +363,62 @@ it('takes the requests of a worker, of a service worker and of a frame that is g
 
     expect(createdIn(messagesOf($page, "fetch('/network.js?after').then(() => 1)"), 'Route'))->toBe([])
         ->and($page->evaluate("fetch('/network.js').then((response) => response.status)"))->toBe(200);
+});
+
+it('takes what Chrome tells of a request in a rare order', function (): void {
+    $page = opened(site().'/index.html')->page();
+    subscribe($page, NETWORK_EVENTS);
+    $main = $page->frames()->main()->id();
+    $session = $page->frames()->session($main);
+    assert($session instanceof Session);
+    $tell = static function (string $method, string $id, array $params = []) use ($session): void {
+        $session->emit('method:'.$method, [['requestId' => $id, 'timestamp' => 2, ...$params]]);
+    };
+    $start = static function (string $id, array $params = []) use ($main, $tell): void {
+        $tell('Network.requestWillBeSent', $id, ['frameId' => $main, 'timestamp' => 1, 'wallTime' => 1, 'type' => 'Fetch', 'request' => ['url' => 'https://example.com/'.$id, 'method' => 'GET', 'headers' => []], ...$params]);
+    };
+    $pause = static fn (string $id) => $tell('Fetch.requestPaused', 'paused-'.$id, ['networkId' => $id, 'request' => ['url' => 'https://example.com/'.$id, 'method' => 'GET', 'headers' => []]]);
+    $read = static fn (Closure $call): array => iterator_to_array(Events::read(static function () use ($call): array {
+        $call();
+
+        return [];
+    }), false);
+    $messages = $read(static function () use ($tell, $start): void {
+        $start('cached');
+        $tell('Network.requestServedFromCache', 'cached');
+        $tell('Network.responseReceived', 'cached', ['response' => ['status' => 200, 'timing' => ['requestTime' => 1, 'dnsStart' => 5]]]);
+        $start('empty');
+        $tell('Network.responseReceived', 'empty', ['response' => ['status' => 204]]);
+        $tell('Network.loadingFailed', 'empty', ['errorText' => 'net::ERR_ABORTED']);
+        $tell('Network.loadingFailed', 'unknown', ['errorText' => 'net::ERR_ABORTED']);
+        $start('data', ['request' => ['url' => 'data:text/plain,a']]);
+        $start('gone', ['frameId' => 'gone']);
+    });
+    $responses = createdIn($messages, 'Response');
+
+    expect(array_column(createdIn($messages, 'Request'), 'url'))->toBe(['https://example.com/cached', 'https://example.com/empty'])
+        ->and(data_get(array_values($responses), '0.timing.domainLookupStart'))->toBe(-1.0)
+        ->and(told($messages, 'requestFailed'))->toBe([])
+        ->and(told($messages, 'requestFinished'))->toHaveCount(1);
+
+    intercept($page, [['glob' => '**/*']]);
+    $routed = [];
+    $continued = sentDuring(['Fetch.continueRequest'], static function () use ($read, $tell, $start, $pause, &$routed): void {
+        $routed = $read(static function () use ($tell, $start, $pause): void {
+            $start('gone', ['frameId' => 'gone']);
+            $pause('gone');
+            $start('again');
+            $pause('again');
+            $pause('again');
+            $start('worker');
+            $tell('Network.responseReceived', 'worker', ['response' => ['status' => 200, 'fromServiceWorker' => true]]);
+        });
+    });
+
+    expect(array_column(createdIn($routed, 'Request'), 'url'))->toBe(['https://example.com/again', 'https://example.com/worker'])
+        ->and(told($routed, 'route'))->toHaveCount(1)
+        ->and(told($routed, 'response'))->toHaveCount(1)
+        ->and(array_map(static fn (mixed $call): mixed => data_get($call, '1.requestId'), $continued))->toBe(['paused-gone', 'paused-again']);
 });
 
 it('matches a URL as Playwright does', function (array $pattern, string $url, bool $matches): void {

@@ -140,6 +140,8 @@ it('lets a test answer a request, change it or end it', function (): void {
         ->and($fetch('/headers.php', [], static fn (): array => ['continue', ['isFallback' => false]]))->not->toBe(['s' => 'TypeError'])
         ->and($fetch('/headers.php', [], static fn (): array => ['abort', []]))->toBe(['s' => 'TypeError'])
         ->and($fetch('/headers.php', [], static fn (): array => ['abort', ['errorCode' => 'timedout']]))->toBe(['s' => 'TypeError'])
+        // As Playwright: no route, and no way to the server.
+        ->and($page->evaluate("fetch('/favicon.ico').catch((error) => error.name)"))->toBe('TypeError')
         ->and(execute($page, 'setNetworkInterceptionPatterns', ['patterns' => []]))->toBe([])
         ->and($page->evaluate("fetch('/headers.php').then((response) => response.status)"))->toBe(200);
 });

@@ -7,6 +7,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
+use SorgeIt\PestPluginBrowserCdp\Playwright\ProtocolObject;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
 
 /**
@@ -120,6 +121,36 @@ it('lets a test answer the dialogs of a page while the call that opened them wai
         ->and(static fn (): mixed => execute($dialog, 'page'))->toThrow(NotImplementedException::class);
 });
 
+it('keeps the last objects of a type for the calls of a test', function (): void {
+    $events = opened(site().'/index.html')->page()->context()->events();
+
+    foreach (range(0, 10_000) as $number) {
+        $events->add(new readonly class((string) $number) implements ProtocolObject
+        {
+            public function __construct(private string $number) {}
+
+            public function guid(): string
+            {
+                return 'test@'.$this->number;
+            }
+
+            public function type(): string
+            {
+                return 'Test';
+            }
+
+            public function call(string $method, array $params, Closure $reference): ?array
+            {
+                return null;
+            }
+        }, 'browser-context', []);
+    }
+
+    expect($events->object('test@999'))->toBeNull()
+        ->and($events->object('test@1000'))->not->toBeNull()
+        ->and($events->object('test@10000'))->not->toBeNull();
+});
+
 it('dismisses a dialog that no test asked for, and tells its end', function (): void {
     $page = opened(site().'/index.html')->page();
     subscribe($page, ['dialogClosed']);
@@ -157,6 +188,8 @@ it('gives a file chooser to the test, also of a frame of another site', function
     subscribe($page, ['fileChooser']);
     $cross = pageInFrame($page, frameGuid($page, true));
     $cross->evaluate("document.body.insertAdjacentHTML('afterbegin', '<input type=file id=one>')");
+    // This one has no element, so Playwright does not tell it.
+    $page->evaluate("document.body.insertAdjacentHTML('afterbegin', '<button onclick=\"showOpenFilePicker().catch(() => null)\">Open</button>')");
 
     $chooser = told(messages(mainFrame($page), 'click', ['selector' => 'input[type=file]']), 'fileChooser')[0] ?? null;
     $inFrame = told([...messages(frameGuid($page, true), 'click', ['selector' => '#one']), ...messagesFor($page, 300)], 'fileChooser')[0] ?? null;
@@ -164,7 +197,8 @@ it('gives a file chooser to the test, also of a frame of another site', function
     expect(data_get($chooser, 'isMultiple'))->toBeTrue()
         ->and(called(guidIn($chooser, 'element'), 'evaluateExpression', ['expression' => '(element) => element.type', 'arg' => NO_ARGUMENT]))->toBe(['s' => 'file'])
         ->and(data_get($inFrame, 'isMultiple'))->toBeFalse()
-        ->and(called(guidIn($inFrame, 'element'), 'evaluateExpression', ['expression' => '(element) => element.id', 'arg' => NO_ARGUMENT]))->toBe(['s' => 'one']);
+        ->and(called(guidIn($inFrame, 'element'), 'evaluateExpression', ['expression' => '(element) => element.id', 'arg' => NO_ARGUMENT]))->toBe(['s' => 'one'])
+        ->and(told([...messages(mainFrame($page), 'click', ['selector' => 'button']), ...messagesFor($page, 300)], 'fileChooser'))->toBe([]);
 
     subscribe($page, ['fileChooser'], false);
 
@@ -284,6 +318,7 @@ it('answers a call of a function that is gone, and drops what is no call of one'
     $leave = static function (array $event) use ($page, &$gone): void {
         if ($event['method'] === 'bindingCall') {
             $gone = guidOf($event, 'binding');
+            expect(static fn (): mixed => execute($gone, 'frame'))->toThrow(NotImplementedException::class);
             $page->evaluate("document.querySelector('iframe').remove()");
             expect(execute($gone, 'resolve', ['result' => ['value' => ['n' => 1], 'handles' => []]]))->toBe([]);
         }
@@ -358,14 +393,17 @@ it('lets a test take an element out of the way of an action on a handle', functi
     'waitForElementState' => ['waitForElementState', ['state' => 'visible']],
 ]);
 
-it('leaves a box that has the state alone, without a locator handler before it', function (): void {
+it('runs no locator handler before a box that has the state, and none whose element is not there', function (): void {
     $page = opened(site().'/index.html')->page();
     $page->setContent('<input type=checkbox checked><div id=banner>x</div>');
 
     $box = elementIn(mainFrame($page), 'input');
+    execute($page, 'registerLocatorHandler', ['selector' => '#missing']);
+    $clicked = messages($box, 'click', []);
+    $again = messages($box, 'click', []);
     execute($page, 'registerLocatorHandler', ['selector' => '#banner', 'noWaitAfter' => true]);
 
-    expect(told(messages($box, 'check', []), 'locatorHandlerTriggered'))->toBe([]);
+    expect(told([...$clicked, ...$again, ...messages($box, 'check', [])], 'locatorHandlerTriggered'))->toBe([]);
 });
 
 it('names a wrong parameter of a call that asks for events as the validator of Playwright does', function (string $method, array $params, string $message): void {

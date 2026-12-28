@@ -42,6 +42,8 @@ it('gives the pictures of a page to the test until it stops them', function (): 
     /** @var ArrayObject<int, mixed> $pictures */
     $pictures = new ArrayObject;
     $take = takePictures($page, $pictures);
+    // As Playwright: this starts nothing.
+    ran($page, 'screencastStart');
     ran($page, 'screencastStart', ['size' => ['width' => 201, 'height' => 151], 'quality' => 50, 'fps' => 60, 'sendFrames' => true]);
     $twice = failure(static fn (): mixed => execute($page, 'screencastStart', ['sendFrames' => true]));
     messagesFor($page, 600, $take);

@@ -53,6 +53,19 @@ final class Defaults
         }
     }
 
+    /**
+     * Sets the timeout as `callTimeout()` reads it, or keeps it for null.
+     *
+     * @return int the one before
+     */
+    public static function exchangeCallTimeout(?int $timeout = null): int
+    {
+        $previous = self::$callTimeout;
+        self::$callTimeout = $timeout ?? $previous;
+
+        return $previous;
+    }
+
     public static function setUserAgent(?string $userAgent): void
     {
         self::$userAgent = $userAgent;

@@ -1072,10 +1072,46 @@ function forgeMessages(Connection $connection, Closure $forge): Closure
  */
 function execute(Page|Context|string $target, string $method, array $params = []): mixed
 {
-    $guid = is_string($target) ? $target : (fn (): string => $this->guid)->call($target);
+    $messages = messages($target, $method, $params);
 
-    /** @var array<string, mixed> $params */
-    return iterator_to_array(Client::instance()->execute($guid, $method, $params))[0]['result'];
+    return $messages[count($messages) - 1]['result'] ?? null;
+}
+
+/**
+ * As `execute()`, but gives each message of the call.
+ *
+ * @param  array<array-key, mixed>  $params
+ * @param  (Closure(array<string, mixed>): void)|null  $on  gets each event when it comes, to answer it
+ * @return list<array<string, mixed>> the events, then the answer
+ */
+function messages(Page|Context|string $target, string $method, array $params = [], ?Closure $on = null): array
+{
+    $guid = is_string($target) ? $target : (fn (): string => $this->guid)->call($target);
+    $messages = [];
+
+    /** @var array<string, mixed> $values */
+    $values = $params;
+
+    foreach (Client::instance()->execute($guid, $method, $values) as $message) {
+        $messages[] = $message;
+
+        if ($on instanceof Closure && isset($message['method'])) {
+            $on($message);
+        }
+    }
+
+    return $messages;
+}
+
+/**
+ * The parameters of each event of the name.
+ *
+ * @param  list<array<array-key, mixed>>  $messages  of `messages()`
+ * @return list<mixed>
+ */
+function told(array $messages, string $event): array
+{
+    return array_column(array_values(array_filter($messages, static fn (array $message): bool => ($message['method'] ?? null) === $event)), 'params');
 }
 
 /**

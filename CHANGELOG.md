@@ -15,6 +15,10 @@
     `ariaSnapshot`
   - on an element and on any other value in the page, by the id in a result: the methods that the
     README names under Scope, such as `click`, `evaluateExpression` and `dispose`
+  - on a page and on a context: the methods that ask for events, such as `updateSubscription`,
+    `setNetworkInterceptionPatterns`, `exposeBinding`, `registerLocatorHandler` and
+    `screencastStart`; the events come before the answer of the call that runs, and the test answers
+    a dialog, a request, a call of its function or a WebSocket by the id in the event
 
 ### Changed
 

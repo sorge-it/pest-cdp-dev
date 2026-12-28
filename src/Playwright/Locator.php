@@ -57,6 +57,12 @@ final class Locator
     /** The operations that need the world where the page runs. */
     private const array IN_PAGE = ['dispatch event', 'evaluate', 'evaluate until true'];
 
+    /** The operations before which the test takes an element out of the way, as `performActionPreChecks()`. */
+    private const array CHECKED = ['point', 'fill', 'select', 'focus', 'blur', 'target', 'file input', 'files', 'screenshot', 'scrollable', 'select text', 'state'];
+
+    /** Those of them that Playwright runs on a handle without that. */
+    private const array UNCHECKED_ON_HANDLE = ['focus', 'blur', 'target', 'file input', 'files'];
+
     /**
      * The functions of the engine by their world and with `inspect.js` or not, made once for the
      * process.
@@ -393,9 +399,10 @@ final class Locator
      * Waits for the state as `waitFor()`, without an action of the trace, and gives the element that
      * ended the wait.
      *
+     * @param  int|null  $deadline  of `hrtime(true)`, for a wait inside an action
      * @return Element|null null for a state without a visible or attached element
      */
-    public function waitForElement(string $state): ?Element
+    public function waitForElement(string $state, ?int $deadline = null): ?Element
     {
         $element = null;
 
@@ -432,7 +439,7 @@ final class Locator
             }
 
             return $element instanceof Element || ($state === 'hidden' && ! $visible);
-        }, null);
+        }, $deadline, checks: true);
 
         return $element;
     }
@@ -481,6 +488,14 @@ final class Locator
     public function isAnyVisible(): bool
     {
         return $this->read('isVisible', [], fn (): bool => ($this->query('visible', strict: false)['visible'] ?? false) === true, strict: false);
+    }
+
+    /** As `isVisible()`, without an action of the trace; false while the document changes. */
+    public function isShown(): bool
+    {
+        $answer = $this->attempt('first visible');
+
+        return $answer !== null && $answer['count'] > 0 && $this->matched($answer['count']) && ($answer['visible'] ?? false) === true;
     }
 
     /**
@@ -765,7 +780,7 @@ final class Locator
                 $target->pointAt('The drop onto', [...$drag->point(), 'action' => 'drop', 'position' => $to], static function (float $x, float $y) use ($mouse, $drag): void {
                     $mouse->move($x, $y, $drag->steps ?? 1);
                     $mouse->up();
-                }, $deadline);
+                }, $deadline, checks: false);
             });
         });
     }
@@ -812,9 +827,9 @@ final class Locator
     {
         return $this->page->action('Frame', 'selectOption', $this->params(['options' => $options]), function () use ($options, $force, $elements): array {
             $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
-            $waited = $this->input('The select of', $deadline);
+            $waited = $this->input('The select of', $deadline, ! $force);
             $choices = [...array_map(static fn (int $index): array => ['element' => $index], array_keys($elements)), ...$options];
-            $values = $this->withObjects($elements)->act('The select of', 'select', ['options' => $choices, 'force' => $force], deadline: $deadline, log: ! $waited)['value'] ?? null;
+            $values = $this->withObjects($elements)->act('The select of', 'select', ['options' => $choices, 'force' => $force], deadline: $deadline, log: ! $waited, checks: ! $force)['value'] ?? null;
 
             return array_values(array_filter(is_array($values) ? $values : [], is_string(...)));
         });
@@ -917,7 +932,7 @@ final class Locator
     {
         $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
         $this->act('The upload into', 'file input', ['multiple' => count($payloads) > 1], deadline: $deadline);
-        $this->page->input($this->class());
+        $this->reach();
         $this->act('The upload into', 'files', $payloads, deadline: $deadline, log: false);
     }
 
@@ -929,7 +944,7 @@ final class Locator
     public function uploadPaths(array $paths, bool $directory): void
     {
         $this->act('The upload into', 'file input', ['multiple' => count($paths) > 1, 'directory' => $directory]);
-        $this->page->input($this->class());
+        $this->reach();
 
         foreach ($paths as $path) {
             if (! file_exists($path)) {
@@ -1092,7 +1107,7 @@ final class Locator
             }
 
             return $answer !== null && $this->matched($answer['count']);
-        }, null);
+        }, null, checks: $wait);
 
         /** @var list<mixed> $nodes */
         $nodes = $answer['value'] ?? [];
@@ -1148,7 +1163,7 @@ final class Locator
             $answer = $this->attempt('expect', $matcher);
 
             return $answer !== null && $this->holds($answer, $matcher, $isNot) !== $isNot;
-        }, null);
+        }, null, checks: true);
     }
 
     /**
@@ -1227,9 +1242,10 @@ final class Locator
      * @param  (Closure(Answer): bool)|null  $then  the step after an answer that can act, false to wait on
      * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
      * @param  bool  $log  false after a wait for the element of the same action, which logged it
+     * @param  bool  $checks  false for an action that a locator handler does not go before
      * @return Answer
      */
-    public function act(string $what, string $operation, mixed $argument = null, ?Closure $then = null, ?int $deadline = null, bool $log = true): array
+    public function act(string $what, string $operation, mixed $argument = null, ?Closure $then = null, ?int $deadline = null, bool $log = true, bool $checks = true): array
     {
         $answer = ['count' => 0];
         $attempt = 0;
@@ -1256,7 +1272,7 @@ final class Locator
             }
 
             return ! $then instanceof Closure || $then($answer);
-        }, $deadline, $log);
+        }, $deadline, $log, $checks && in_array($operation, self::CHECKED, true) && (! $this->element instanceof Element || ! in_array($operation, self::UNCHECKED_ON_HANDLE, true)));
 
         /** @var Answer $answer the answer of the check that ended the wait */
         return $answer;
@@ -1269,8 +1285,9 @@ final class Locator
      * @param  callable(float, float): void  $send
      * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
      * @param  bool|null  $waitAfter  as in `dom.ts`: true waits for a navigation that the events start, false for `noWaitAfter` ends the interceptor without a wait, null never waits
+     * @param  bool  $checks  as for `act()`
      */
-    public function pointAt(string $what, array $point, callable $send, ?int $deadline = null, ?bool $waitAfter = null, bool $log = true): void
+    public function pointAt(string $what, array $point, callable $send, ?int $deadline = null, ?bool $waitAfter = null, bool $log = true, bool $checks = true): void
     {
         $unanswered = null;
         $timeout = Defaults::callTimeout();
@@ -1306,7 +1323,7 @@ final class Locator
                 return false;
             }
 
-            $this->page->input($this->class(), point: ['x' => $onPage[0], 'y' => $onPage[1]]);
+            $this->reach(['x' => $onPage[0], 'y' => $onPage[1]]);
 
             try {
                 $blocked = $this->page->frames()->waitForSignalsCreatedBy($waitAfter === true, $this->navigation($what), $deadline, $timeout, fn (): mixed => $this->sendAt($onPage[0], $onPage[1], $send, $waitAfter !== false));
@@ -1325,7 +1342,7 @@ final class Locator
             }
 
             return true;
-        }, $deadline, $log);
+        }, $deadline, $log, $checks && ($point['force'] ?? false) !== true);
 
         if ($unanswered instanceof TimeoutException) {
             throw $unanswered;
@@ -1485,8 +1502,8 @@ final class Locator
     {
         $this->perform('fill', $what, $options, static function (self $locator) use ($what, $value, $options): void {
             $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
-            $waited = $locator->input($what, $deadline);
-            $answer = $locator->act($what, 'fill', ['value' => $value, 'force' => $options->force], deadline: $deadline, log: ! $waited);
+            $waited = $locator->input($what, $deadline, ! $options->force);
+            $answer = $locator->act($what, 'fill', ['value' => $value, 'force' => $options->force], deadline: $deadline, log: ! $waited, checks: ! $options->force);
 
             if (($answer['input'] ?? false) !== true) {
                 return;
@@ -1502,24 +1519,32 @@ final class Locator
 
     /**
      * The action reaches the page before it acts on the element, as `onBeforeInputAction()`. While
-     * a trace records, it first waits for the element and marks each match as its target, as
-     * Playwright finds the element before the input, so the snapshot at the input highlights it.
+     * a trace records or the page shows the actions, it first waits for the element and marks each
+     * match as its target, as Playwright finds the element before the input, so the snapshot at the
+     * input highlights it.
      *
      * @param  int  $deadline  of `hrtime(true)`, the one of the action
+     * @param  bool  $checks  as for `act()`
      * @return bool whether it waited, so the wait of the action logs no second line, as Playwright
      *              logs the wait for the element once
      */
-    private function input(string $what, int $deadline): bool
+    private function input(string $what, int $deadline, bool $checks = true): bool
     {
-        $waited = $this->page->context()->tracing()->path() !== null;
+        $waited = $this->page->context()->tracing()->path() !== null || $this->page->context()->events()->overlay($this->page)?->isShowingActions() === true;
 
         if ($waited) {
-            $this->act($what, 'target', deadline: $deadline);
+            $this->act($what, 'target', deadline: $deadline, checks: $checks);
         }
 
-        $this->page->input($this->class());
+        $this->reach();
 
         return $waited;
+    }
+
+    /** @param  array{x: float, y: float}|null  $point  in CSS pixels of the viewport of the page */
+    private function reach(?array $point = null): void
+    {
+        $this->page->input($this->class(), point: $point, box: fn (): ?array => ($this->element ?? $this->find())?->boundingBox());
     }
 
     /**
@@ -1543,6 +1568,11 @@ final class Locator
         $timeout = Defaults::callTimeout();
         $deadline = hrtime(true) + $timeout * 1_000_000;
         $attempts = 0;
+
+        // As Playwright: a locator handler goes before the click on a handle, not before this.
+        if ($this->element instanceof Element && ($this->act($what, 'checked', deadline: $deadline)['checked'] ?? null) === $state) {
+            return;
+        }
 
         do {
             $clicked = false;
@@ -1712,17 +1742,21 @@ final class Locator
     /**
      * @param  callable(): bool  $done
      * @param  bool  $log  false for a wait that an earlier one of the action logged
+     * @param  bool  $checks  whether a locator handler goes before each attempt
      */
-    private function until(string $what, callable $done, ?int $deadline, bool $log = true): void
+    private function until(string $what, callable $done, ?int $deadline, bool $log = true, bool $checks = false): void
     {
         if ($log && ! $this->element instanceof Element) {
             $this->page->log(sprintf('waiting for locator(%s)', $this->name()));
         }
 
         $logged = null;
+        $deadline ??= hrtime(true) + Defaults::callTimeout() * 1_000_000;
+        $handlers = $checks ? $this->page->context()->events()->handlers($this->page) : null;
 
         try {
-            $this->page->waitFor(sprintf('%s `%s`', $what, $this->name()), function () use ($done, &$logged): bool {
+            $this->page->waitFor(sprintf('%s `%s`', $what, $this->name()), function () use ($done, $deadline, $handlers, &$logged): bool {
+                $handlers?->check($deadline);
                 $met = $done();
 
                 if (! $met && $this->reason !== null && $this->reason !== $logged) {

@@ -403,9 +403,12 @@ it('gives the parts of the style sheets that a page uses', function (): void {
     $entries = coverageOf(execute($page, 'stopCSSCoverage'));
     ran($page, 'startCSSCoverage', ['resetOnNavigation' => false]);
     // Each document stays until a frame of it, so its sheets are read before the next one.
+    $frame = 'new Promise((resolve) => requestAnimationFrame(() => setTimeout(() => resolve(true))))';
+    $page->evaluate($frame);
+
     foreach (['/screenshot.html', '/coverage.html'] as $path) {
         $page->goto(site().$path);
-        $page->evaluate('new Promise((resolve) => requestAnimationFrame(() => setTimeout(() => resolve(true))))');
+        $page->evaluate($frame);
     }
 
     $all = coverageOf(execute($page, 'stopCSSCoverage'));

@@ -32,14 +32,14 @@ use Throwable;
  */
 final class HarTracer
 {
-    private const string FALLBACK_HTTP_VERSION = 'HTTP/1.1';
-
     /** As `toResourceType()`; any other type is `other`. */
-    private const array RESOURCE_TYPES = [
+    public const array RESOURCE_TYPES = [
         'Document' => 'document', 'Stylesheet' => 'stylesheet', 'Image' => 'image', 'Media' => 'media', 'Font' => 'font',
         'Script' => 'script', 'TextTrack' => 'texttrack', 'XHR' => 'xhr', 'Fetch' => 'fetch', 'EventSource' => 'eventsource',
         'WebSocket' => 'websocket', 'Manifest' => 'manifest', 'Ping' => 'ping', 'CSPViolationReport' => 'cspreport',
     ];
+
+    private const string FALLBACK_HTTP_VERSION = 'HTTP/1.1';
 
     /** The extension of a file of each common type, as `mime.getExtension()`; any other is `dat`. */
     private const array EXTENSIONS = [

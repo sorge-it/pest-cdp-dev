@@ -128,6 +128,10 @@ final class JavaScriptSerializer
                 return handles[value.h];
             }
 
+            if (value.fn !== undefined) {
+                return (...values) => globalThis.__playwright__binding__controller__.callBinding(value.fn, ...values);
+            }
+
             if (value.v !== undefined) {
                 return { null: null, NaN: Number.NaN, Infinity: Number.POSITIVE_INFINITY, '-Infinity': Number.NEGATIVE_INFINITY, '-0': -0 }[value.v];
             }

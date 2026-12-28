@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use Fiber;
 use HeadlessChromium\Communication\Session;
 use RuntimeException;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
@@ -23,6 +24,7 @@ use SplFileInfo;
 use SplFileObject;
 use stdClass;
 use Throwable;
+use WeakReference;
 
 /**
  * The trace of a context in the format 10 of Playwright, as `tracing.ts` 1.65.1 records it with a
@@ -194,6 +196,13 @@ final class Tracing
     private ?array $running = null;
 
     /**
+     * Where the call runs: `Events` suspends it for the test to answer an event.
+     *
+     * @var WeakReference<object>|null weak, so a call that the test leaves ends at once
+     */
+    private ?WeakReference $fiber = null;
+
+    /**
      * The frames of PHP of each call and group, by its id.
      *
      * @var array<string, list<array{file: string, line: int, function: string}>>
@@ -355,7 +364,10 @@ final class Tracing
      */
     public function call(?Page $page, string $class, string $method, array $params, Closure $call): mixed
     {
-        if ($this->path === null || $this->call !== null) {
+        // The answer to an event runs outside the call that waits for it, so it is an action too.
+        $outer = [$this->call, $this->running, $this->fiber];
+
+        if ($this->path === null || ($this->call !== null && $this->fiber?->get() === Fiber::getCurrent())) {
             return $call();
         }
 
@@ -364,7 +376,11 @@ final class Tracing
         $name = $class.'.'.$method;
         $snapshot = $page instanceof Page && ! in_array($name, self::WITHOUT_SNAPSHOT, true);
         $this->call = $id;
+        $fiber = Fiber::getCurrent();
+        $this->fiber = $fiber instanceof Fiber ? WeakReference::create($fiber) : null;
+        unset($fiber);
         $this->running = [$page, $name, hrtime(true) + (is_int($timeout) && $timeout > 0 ? $timeout : Defaults::NO_TIMEOUT) * 1_000_000];
+        $failure = null;
         $error = null;
 
         // As `_shouldCaptureAtPhase()`: before an action only if it waits for its element.
@@ -373,21 +389,23 @@ final class Tracing
         }
 
         try {
-            return $call();
+            $result = $call();
         } catch (Throwable $throwable) {
+            $failure = $throwable;
             $error = ['message' => $throwable->getMessage(), 'name' => $throwable instanceof TimeoutException ? 'TimeoutError' : 'Error'];
-
-            throw $throwable;
         } finally {
-            [$this->call, $this->running] = [null, null];
+            // PHP runs only this block of a call that the test leaves.
+            [$this->call, $this->running, $this->fiber] = $outer;
             $this->unthrottledUntil = $this->now() + self::UNTHROTTLE_DURATION;
             $this->append(['type' => 'after', 'callId' => $id, 'endTime' => $this->now(), ...($error === null ? [] : ['error' => $error])]);
-
-            // A call that timed out has waited for the page long enough.
-            if ($snapshot && ($error['name'] ?? null) !== 'TimeoutError') {
-                $this->snapshot($page, $id, 'after', hrtime(true) + self::AFTER_TIMEOUT * 1_000_000);
-            }
         }
+
+        // A call that timed out has waited for the page long enough.
+        if ($snapshot && ! $failure instanceof TimeoutException) {
+            $this->snapshot($page, $id, 'after', hrtime(true) + self::AFTER_TIMEOUT * 1_000_000);
+        }
+
+        return $failure instanceof Throwable ? throw $failure : $result;
     }
 
     /**
@@ -478,7 +496,7 @@ final class Tracing
         // The listeners stay on the page for the next trace of the context.
         if (! isset($this->heard[$page->guid()])) {
             $this->heard[$page->guid()] = true;
-            // An event after the end of the trace counts for nothing, and a frame gets no answer.
+            // An event after the end of the trace counts for nothing.
             $page->pageLog()->listen(function (array $message) use ($page): void {
                 if ($this->path !== null) {
                     $this->console($page, $message);
@@ -488,24 +506,11 @@ final class Tracing
                     $this->event('pageError', ['error' => ['error' => $error['error']], 'location' => $error['location']], $page);
                 }
             });
-            $page->listen('Page.screencastFrame', function (array $params) use ($page): void {
-                if ($this->path !== null) {
-                    $this->frame($page, $params);
-                }
-            });
         }
 
-        // As `_startScreencast()`: the viewport scaled into 800 by 800 pixels, each side even.
-        /** @var array{width: int, height: int} $viewport */
-        $viewport = $this->options['viewport'] ?? ['width' => 800, 'height' => 600];
-        $scale = min(1, 800 / max($viewport['width'], $viewport['height'], 1));
-        $page->send('Page.startScreencast', [
-            'format' => 'jpeg',
-            'quality' => 90,
-            'maxWidth' => (int) floor($viewport['width'] * $scale) & ~1,
-            'maxHeight' => (int) floor($viewport['height'] * $scale) & ~1,
-            'maxFramesInFlight' => 5,
-        ]);
+        $page->context()->events()->screencast($page)?->startTrace(function (array $params) use ($page): void {
+            $this->frame($page, $params);
+        });
     }
 
     /**
@@ -605,13 +610,12 @@ final class Tracing
 
     /**
      * A frame of the screencast, as `ScreencastTracingRecorder`: each frame near a call, else one in
-     * 200 ms. PHP has no timer to hold the answer, so it goes at once, and a frame in between drops.
+     * 200 ms. PHP has no timer to hold a frame, so one in between drops.
      *
      * @param  array<array-key, mixed>  $params  of `Page.screencastFrame`
      */
     private function frame(Page $page, array $params): void
     {
-        $page->notify('Page.screencastFrameAck', ['sessionId' => $params['sessionId'] ?? 0]);
         $now = $this->now();
 
         if ($now < $this->unthrottledUntil || $now >= $this->lastFrame + self::THROTTLED_RATE) {

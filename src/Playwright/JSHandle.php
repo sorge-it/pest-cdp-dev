@@ -55,6 +55,11 @@ final class JSHandle implements Handle
         return $this->guid;
     }
 
+    public function preview(): string
+    {
+        return PageLog::preview($this->remote);
+    }
+
     public function page(): Page
     {
         return $this->page;

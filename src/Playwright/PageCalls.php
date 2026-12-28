@@ -26,8 +26,6 @@ use UnexpectedValueException;
  * The methods of `Page`.
  *
  * @internal
- *
- * @phpstan-import-type Message from PageLog
  */
 final readonly class PageCalls extends Calls
 {
@@ -350,6 +348,11 @@ final readonly class PageCalls extends Calls
         $options = $this->screenshotOptions(true, ['type', 'quality']);
         $capture = function (int $milliseconds, int $deadline) use ($locator, $options): string {
             $picture = $options->validated();
+
+            if (! $locator instanceof Locator) {
+                $this->page->context()->events()->handlers($this->page)?->check($deadline);
+            }
+
             $this->page->waitForFrames($milliseconds, $deadline);
 
             return (string) base64_decode($locator instanceof Locator ? $this->page->elementPicture($locator, $picture) : $this->page->capture($picture), true);
@@ -406,32 +409,15 @@ final readonly class PageCalls extends Calls
     private function consoleMessages(): array
     {
         $all = $this->all();
+        // As Playwright, so the test gets each later message too.
+        $this->page->context()->events()->subscribe($this->page->guid(), 'console');
 
         return ['messages' => $this->run(function () use ($all): array {
             $messages = $this->log()->messages($all);
             // The text of an element comes after the first answer of its frame, which had the message.
             $this->log();
 
-            return array_map($this->message(...), $messages);
+            return array_map(PageLog::serialize(...), $messages);
         })];
-    }
-
-    /**
-     * As `serializeConsoleMessage()`: an argument is the guid of its handle, and the text shows an
-     * element with its tag. The server of Playwright reads that of `debug` before the tag is there.
-     *
-     * @param  Message  $message
-     * @return array<string, mixed>
-     */
-    private function message(array $message): array
-    {
-        $previews = array_map(static fn (array $argument): string => $argument['handle'] instanceof Element ? $argument['handle']->preview() : $argument['preview'], $message['args']);
-
-        return [
-            ...$message,
-            'text' => $previews === [] || $message['type'] === 'debug' ? $message['text'] : implode(' ', $previews),
-            // The value of a worker has no page to name it.
-            'args' => array_map(static fn (array $argument): array => ['guid' => $argument['handle']?->guid() ?? 'handle@'.($argument['objectId'] ?? $argument['preview'])], $message['args']),
-        ];
     }
 }

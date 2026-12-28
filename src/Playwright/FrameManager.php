@@ -39,9 +39,9 @@ final class FrameManager
 
     /**
      * The events of a navigation that a wait of `Frame` or of an action reads, and those that
-     * `PageLog` keeps, from every session of the tab.
+     * `PageLog` and `PageEvents` read, from every session of the tab.
      */
-    private const array RELAYED = ['Page.lifecycleEvent', 'Page.frameRequestedNavigation', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument', 'Page.frameStoppedLoading', 'Network.loadingFailed', 'Log.entryAdded', ...self::LOGGED];
+    private const array RELAYED = ['Page.fileChooserOpened', 'Page.lifecycleEvent', 'Page.frameRequestedNavigation', 'Page.frameStartedNavigating', 'Page.frameNavigated', 'Page.navigatedWithinDocument', 'Page.frameStoppedLoading', 'Network.loadingFailed', 'Log.entryAdded', ...self::LOGGED];
 
     /** The console and the errors, which a dedicated worker has too. */
     private const array LOGGED = ['Runtime.consoleAPICalled', 'Runtime.exceptionThrown'];
@@ -85,6 +85,13 @@ final class FrameManager
      * @var array<string, array{string, string}>
      */
     private array $pending = [];
+
+    /**
+     * Where the test sent a navigation, and the answer of Chrome, by the loader that it left.
+     *
+     * @var array<string, array{string, array<array-key, mixed>|null}>
+     */
+    private array $redirects = [];
 
     /**
      * The session and the id of the main world of each frame inside the page.
@@ -251,6 +258,30 @@ final class FrameManager
         return $pending === $loader ? $url : null;
     }
 
+    /** Sends the navigation of the loader to another URL, as `redirectNavigation()`. */
+    public function redirect(string $id, string $loader, string $url, ?string $referer): void
+    {
+        $session = $this->page->getSession();
+        $connection = $session->getConnection();
+        assert($connection instanceof Connection);
+        $this->redirects[$loader] = [$url, null];
+        $connection->sendWithCallback($session, new Message('Page.navigate', ['url' => $url, 'referrerPolicy' => 'unsafeUrl', ...($referer === null ? [] : ['referrer' => $referer]), 'frameId' => $id]), function (?array $answer) use ($loader, $url): void {
+            $this->redirects[$loader] = [$url, $answer ?? []];
+        });
+    }
+
+    /** The URL that the test sent the navigation of the loader to; null for one that it left alone. */
+    public function redirected(string $loader): ?string
+    {
+        return $this->redirects[$loader][0] ?? null;
+    }
+
+    /** @return array<array-key, mixed>|null the answer of Chrome to `redirect()` once it is here, empty for an error */
+    public function redirectAnswer(string $loader): ?array
+    {
+        return $this->redirects[$loader][1] ?? null;
+    }
+
     /** The id of the main world of a frame inside the page, or null while it has none. */
     public function world(string $id): ?int
     {
@@ -366,6 +397,8 @@ final class FrameManager
 
     /**
      * Calls the listener with the params of each event of the method, from every session of the tab.
+     * `Page.frameAttached` and `Page.frameDetached` come once for each frame, also for one that goes
+     * with the document around it.
      *
      * @param  Closure(array<array-key, mixed>): void  $listener
      */
@@ -387,8 +420,13 @@ final class FrameManager
         $target = $session->getTargetId();
         $session->on('method:Page.frameAttached', function (array $params): void {
             $frame = Call::string($params, 'frameId');
+            $isNew = ! isset($this->parents[$frame]);
             $this->parents[$frame] = Call::string($params, 'parentFrameId');
             $this->numbers[$frame] ??= ++$this->last;
+
+            if ($isNew) {
+                $this->tell('Page.frameAttached', $params);
+            }
         });
         // As Playwright: a frame that moves to a process of its own is swapped, not gone.
         $session->on('method:Page.frameDetached', function (array $params): void {
@@ -451,8 +489,8 @@ final class FrameManager
         $session->on('method:Runtime.bindingCalled', function (array $params) use ($id): void {
             $frame = $this->frameOfWorld($id, $params['executionContextId'] ?? null);
 
-            foreach ($frame === null ? [] : $this->listeners['Runtime.bindingCalled'] ?? [] as $listener) {
-                $listener([...$params, 'frameId' => $frame]);
+            if ($frame !== null) {
+                $this->tell('Runtime.bindingCalled', [...$params, 'frameId' => $frame]);
             }
         });
         $session->on('method:Target.attachedToTarget', function (array $params) use ($session): void {
@@ -478,10 +516,16 @@ final class FrameManager
                     $params['frameId'] = $this->frameOfWorld($session->getSessionId(), $params['executionContextId'] ?? null);
                 }
 
-                foreach ($this->listeners[$method] ?? [] as $listener) {
-                    $listener($params);
-                }
+                $this->tell($method, $params);
             });
+        }
+    }
+
+    /** @param  array<array-key, mixed>  $params */
+    private function tell(string $method, array $params): void
+    {
+        foreach ($this->listeners[$method] ?? [] as $listener) {
+            $listener($params);
         }
     }
 
@@ -503,6 +547,11 @@ final class FrameManager
     private function remove(string $frame): void
     {
         $this->removeChildren($frame);
+
+        if (isset($this->parents[$frame])) {
+            $this->tell('Page.frameDetached', ['frameId' => $frame]);
+        }
+
         unset($this->parents[$frame], $this->lifecycles[$frame], $this->urls[$frame], $this->pending[$frame], $this->worlds[$frame], $this->documents[$frame], $this->frames[$frame], $this->numbers[$frame]);
     }
 

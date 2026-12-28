@@ -21,8 +21,18 @@ final class ConsoleApi
     public static function source(string $testId, array $engines): string
     {
         self::$call ??= sprintf('(%s)(%s, %s, %s, ', self::read('console'), Locator::source(false, true), self::read('preview'), self::read('locators'));
+        // The source of an engine is code here, not a text, so it needs no `eval()`, which the policy
+        // of a page can forbid.
+        $custom = array_map(static fn (array $engine): string => sprintf(
+            "{ name: %s, contentScript: %s, create: () => (%s\n) }", self::json($engine['name']), self::json($engine['contentScript']), $engine['source'],
+        ), $engines);
 
-        return self::$call.json_encode(['testId' => $testId, 'custom' => $engines], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE).');';
+        return sprintf('%s{ testId: %s, custom: [%s] });', self::$call, self::json($testId), implode(', ', $custom));
+    }
+
+    private static function json(string|bool $value): string
+    {
+        return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     private static function read(string $name): string

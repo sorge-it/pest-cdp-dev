@@ -47,6 +47,7 @@ final class WritableStream implements ProtocolObject
     /** The new file of the name in the directory, as `throwingResolveWithinRoot()` finds it. */
     public static function file(string $root, string $name, ?float $lastModified): self
     {
+        $root = self::resolve($root, '');
         $path = self::resolve($root, $name);
 
         if (str_starts_with($name, '/') || ! str_starts_with($path.'/', $root.'/')) {

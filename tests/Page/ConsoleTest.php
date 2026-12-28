@@ -88,6 +88,7 @@ it('names a wrong call of the console as Playwright does', function (string $exp
     'no element for a selector' => ['playwright.selector("p")', 'Usage: playwright.selector(element).'],
     'no element for a locator' => ['playwright.generateLocator()', 'Usage: playwright.locator(element).'],
     'no element for a snapshot' => ['playwright.ariaSnapshot(document)', 'Can only capture aria snapshot of Element nodes.'],
+    'a selector that is not valid' => ['(() => { try { playwright.$("*css=p >> nth=0"); } catch (error) { throw new Error(`${error.name} ${error.stack} ${error}`); } })()', "Error undefined Error: Can't query n-th element in a request with the capture."],
     'an unknown engine' => ['playwright.$("foo=1")', 'Unknown engine "foo" while parsing selector foo=1'],
     'more than one match' => ['playwright.$("p", true)', "strict mode violation: locator('p') resolved to 11 elements:\n    1) <p>Row</p> aka getByText('Row').first()\n    2) <p>Row</p> aka getByText('Row').nth(1)\n"],
     'the end of the matches' => ['playwright.$("p", true)', "    10) <p>Row</p> aka locator('p:nth-child(10)')\n    ...\n"],
@@ -105,6 +106,35 @@ it('uses the test id and the selector engines of the context in the next documen
 
     expect($before)->toBe(0)
         ->and($page->evaluate($read))->toBe([1, 1]);
+});
+
+it('runs a selector engine of the context in a page whose policy forbids `eval()`', function (): void {
+    $page = opened(site().'/csp.php?inner=1')->page();
+    execute($page->context(), 'registerSelectorEngine', ['selectorEngine' => ['name' => 'mine', 'source' => '({ queryAll: (root, name) => [...root.querySelectorAll(name)] }) // by the name']]);
+    execute($page->context(), 'exposeConsoleApi');
+
+    // Not in the call itself, where the browser permits `eval()`.
+    expect($page->evaluate("new Promise((resolve, reject) => setTimeout(() => { try { resolve(playwright.\$('mine=p').textContent); } catch (error) { reject(error); } }))"))->toBe('blocked');
+});
+
+it('takes a new test id during a dialog, for the next document', function (): void {
+    $page = consolePage('<p data-qa="row">Row</p>');
+    $context = $page->context();
+    subscribe($page, ['dialog']);
+    $seconds = 0.0;
+    messagesOf($page, 'alert(1)', function (array $message) use ($context, &$seconds): void {
+        if (($message['method'] ?? null) === 'dialog') {
+            $start = microtime(true);
+            execute($context, 'setTestIdAttributeName', ['testIdAttributeName' => 'data-a']);
+            execute($context, 'setTestIdAttributeName', ['testIdAttributeName' => 'data-qa']);
+            $seconds = microtime(true) - $start;
+            execute(guidOf($message, 'dialog'), 'accept');
+        }
+    });
+    $page->reload();
+
+    expect($seconds)->toBeGreaterThan(0.0)->toBeLessThan(2.0)
+        ->and($page->evaluate("(document.body.innerHTML = '<p data-qa=row>Row</p>', playwright.getByTestId('row').elements.length)"))->toBe(1);
 });
 
 it('writes the locator of a selector in each language as Playwright does', function (): void {

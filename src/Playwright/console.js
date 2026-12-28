@@ -28,7 +28,7 @@
                 try {
                     result = { value: call({ ...tools, asLocator: locators(tools) }) };
                 } catch (error) {
-                    result = { error };
+                    result = { error: error instanceof tools.SelectorError ? failure(error.message) : error };
                 }
             },
         }, false, true, custom, false);

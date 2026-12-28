@@ -270,6 +270,7 @@ it('makes files for the test to write, which go with the context', function (): 
     $stream = $context->events()->object($file);
     assert($stream instanceof WritableStream);
     $path = $stream->path();
+    $dotted = WritableStream::file(dirname($path).'//../photos/.', 'b.txt', null)->path();
     execute($file, 'write', ['binary' => base64_encode('A')]);
     $written = file_get_contents($path);
     removeTree(dirname($path));
@@ -278,6 +279,7 @@ it('makes files for the test to write, which go with the context', function (): 
 
     expect(array_keys(createdIn($messages, 'WritableStream')))->toBe([$root, $file])
         ->and($path)->toEndWith('/photos/a.txt')
+        ->and($dotted)->toBe(dirname($path).'/b.txt')
         ->and($written)->toBe('A')
         ->and($gone)->toBe([sprintf('The file %s could not be written.', $path), sprintf('The time of the file %s could not be set.', $path)])
         ->and(failure(static fn (): mixed => execute($file, 'write', ['binary' => ''])))->toBe('write after end')

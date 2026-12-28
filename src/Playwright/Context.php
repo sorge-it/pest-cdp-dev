@@ -931,11 +931,7 @@ final class Context
     public function addPageScript(string $source): PageScript
     {
         $this->ensureOpen();
-        $script = new PageScript($source, function (string $guid): void {
-            unset($this->initScripts[$guid]);
-        });
-        // First, so a frame of another site that attaches during the calls gets it with its setup.
-        $this->initScripts[$script->guid()] = $script;
+        $script = $this->keepPageScript($source);
 
         foreach ($this->openPages() as $page) {
             $page->sendScript($script);
@@ -1143,6 +1139,16 @@ final class Context
         return ['proxyServer' => $proxy['server'], 'proxyBypassList' => $loopback ? '<-loopback>'.($bypass === '' ? '' : ','.$bypass) : $bypass];
     }
 
+    /** Before the calls to the open pages, so a frame of another site that attaches meanwhile gets the script too. */
+    private function keepPageScript(string $source): PageScript
+    {
+        $script = new PageScript($source, function (string $guid): void {
+            unset($this->initScripts[$guid]);
+        });
+
+        return $this->initScripts[$script->guid()] = $script;
+    }
+
     /** Fails as the server of Playwright does on a context that has closed, with its message. */
     private function ensureOpen(): void
     {
@@ -1160,12 +1166,29 @@ final class Context
         return ConsoleApi::source(is_string($testId) ? $testId : 'data-testid', $engines);
     }
 
-    /** The next documents get the object with the options of now, as the injected script of Playwright. */
+    /**
+     * The next documents get the object with the options of now, as the injected script of
+     * Playwright. It waits for no answer, which a page with an open dialog does not give.
+     */
     private function renewConsole(): void
     {
-        if ($this->console instanceof PageScript) {
-            $this->console->dispose();
-            $this->console = $this->addPageScript($this->consoleSource());
+        if (! $this->console instanceof PageScript) {
+            return;
+        }
+
+        $this->console->dispose();
+        $script = $this->keepPageScript($this->consoleSource());
+        $this->console = $script;
+
+        $connection = $this->chrome->connection();
+
+        foreach ($this->openPages() as $page) {
+            foreach ($this->sessions($page) as $session) {
+                [$method, $params, $keep] = $script->setup($session);
+                $this->notify(static function (string $method, array $params) use ($connection, $session, $keep): void {
+                    $connection->sendWithCallback($session, new Message($method, $params), $keep);
+                }, [[$method, $params]]);
+            }
         }
     }
 

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+// SPDX-FileCopyrightText: 2017 Google Inc.
 // SPDX-FileCopyrightText: Microsoft Corporation
 // SPDX-FileCopyrightText: 2026 Stefan Sorge
 // SPDX-License-Identifier: MIT AND Apache-2.0

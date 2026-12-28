@@ -74,7 +74,7 @@ final class PageEvents
                 $this->events->emit('console', ['page' => $this->reference(), ...$message]);
             }
         }, function (array $error): void {
-            $this->events->emit('pageError', ['error' => $error['error'], 'page' => $this->reference(), 'location' => $error['location']]);
+            $this->events->emit('pageError', ['error' => ['error' => $error['error']], 'page' => $this->reference(), 'location' => $error['location']]);
         });
 
         foreach ([

@@ -1224,8 +1224,8 @@ final class Context
 
     /**
      * The trace has stopped: each session turns off the events of the network, and each open page
-     * its screencast. Nothing waits for the answers, so a page that
-     * does not answer does not hold up the end.
+     * its screencast. Nothing waits for the answers, so a page that does not answer does not hold up
+     * the end.
      */
     private function untrace(): void
     {

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
+use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 
@@ -62,6 +63,6 @@ final readonly class UrlMatch
         }, $source);
         $regex = '~'.$pattern.'~Du'.implode('', array_intersect(['i', 'm', 's'], str_split($flags))).(str_contains($flags, 'y') ? 'A' : '');
 
-        return @preg_match($regex, '') === false ? throw new BrowserException(sprintf('Invalid regular expression: /%s/%s', $source, $flags)) : $regex;
+        return Quietly::run(static fn (): int|false => preg_match($regex, '')) === false ? throw new BrowserException(sprintf('Invalid regular expression: /%s/%s', $source, $flags)) : $regex;
     }
 }

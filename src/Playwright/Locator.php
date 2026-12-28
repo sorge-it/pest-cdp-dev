@@ -1516,8 +1516,9 @@ final class Locator
 
     /**
      * The action reaches the page before it acts on the element, as `onBeforeInputAction()`. While
-     * a trace records or the page shows the actions, it first waits for the element and marks each match as its target, as
-     * Playwright finds the element before the input, so the snapshot at the input highlights it.
+     * a trace records or the page shows the actions, it first waits for the element and marks each
+     * match as its target, as Playwright finds the element before the input, so the snapshot at the
+     * input highlights it.
      *
      * @param  int  $deadline  of `hrtime(true)`, the one of the action
      * @param  bool  $checks  as for `act()`

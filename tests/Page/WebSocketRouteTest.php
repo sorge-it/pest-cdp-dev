@@ -50,7 +50,6 @@ it('lets a test take the place of the server of a WebSocket', function (): void 
 it('lets a test stand between a page and the server of a WebSocket', function (): void {
     fixtureServer('websocket.php', static function (string $address): void {
         $page = opened(site().'/index.html')->page();
-        // The pattern of the page goes before that of its context, and leaves `/idle` alone.
         execute($page->context(), 'setWebSocketInterceptionPatterns', ['patterns' => [['glob' => '**/other']]]);
         interceptWebSockets($page, [['glob' => '**/other']]);
         interceptWebSockets($page, [['glob' => '**/echo*']]);
@@ -72,8 +71,7 @@ it('lets a test stand between a page and the server of a WebSocket', function ()
         $opened = messages(mainFrame($page), 'goto', ['url' => site().'/websocket.html?ws='.$address], $between);
         $used = messagesFor($page, 1_000, $between);
 
-        expect($page->context()->guid())->not->toBe($opened[0]['guid'] ?? null)
-            ->and(told([...$opened, ...$used], 'webSocketRoute'))->toHaveCount(1)
+        expect(told([...$opened, ...$used], 'webSocketRoute'))->toHaveCount(1)
             ->and(told([...$opened, ...$used], 'messageFromServer'))->toBe([['message' => 'echo Hello', 'isBase64' => false], ['message' => 'AQIDBA==', 'isBase64' => true]])
             ->and($page->locator('#log')->textContent())->toContain('changed;')->toContain('4 bytes;')->toContain('idle open;');
 
@@ -83,6 +81,31 @@ it('lets a test stand between a page and the server of a WebSocket', function ()
             ->and(told($closed, 'closeServer'))->not->toBeEmpty()
             ->and($page->locator('#state')->textContent())->toBe('closed');
     });
+});
+
+it('gives a WebSocket to the page before its context, and a dialog that its message opens to the test', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $context = $page->context();
+    execute($context, 'setWebSocketInterceptionPatterns', ['patterns' => [['glob' => '**/chat']]]);
+    subscribe($context, ['dialog']);
+    $owners = [];
+    $answer = static function (array $event) use (&$owners): void {
+        if ($event['method'] === 'webSocketRoute') {
+            $owners[] = $event['guid'];
+            $route = guidOf($event, 'webSocketRoute');
+            execute($route, 'ensureOpened');
+            execute($route, 'sendToPage', ['message' => 'Name?', 'isBase64' => false]);
+        } elseif ($event['method'] === 'dialog') {
+            execute(guidOf($event, 'dialog'), 'accept', ['promptText' => 'Ada']);
+        }
+    };
+    $ask = "new Promise((resolve) => { new WebSocket('ws://127.0.0.1:1/chat').onmessage = ({ data }) => resolve(prompt(data)); })";
+    $answers = [valueOf(messagesOf($page, $ask, $answer))];
+    interceptWebSockets($page, [['glob' => '**/chat']]);
+    $answers[] = valueOf(messagesOf($page, $ask, $answer));
+
+    expect($answers)->toBe([['s' => 'Ada'], ['s' => 'Ada']])
+        ->and($owners)->toBe([$context->guid(), $page->guid()]);
 });
 
 it('ends the WebSockets of a document that goes, and leaves the next ones to the browser', function (): void {

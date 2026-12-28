@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Tracing;
 
 /**
  * Asks for the events on the page or on the context, or does not any more.
@@ -142,7 +144,9 @@ it('tells the messages and the errors of a page', function (): void {
     expect(told($quiet, 'console'))->toBe([])
         ->and(data_get(told($told, 'console'), '0.type'))->toBe('warning')
         ->and(data_get(told($told, 'console'), '0.page.guid'))->toBe($page->guid())
-        ->and(data_get(told($told, 'console'), '0.args'))->toHaveCount(2)
+        ->and(data_get(told($told, 'console'), '0.args.*.guid'))->toBe(array_column(told($told, '__create__'), 'guid'))
+        ->and(array_column(told($told, '__create__'), 'type'))->toBe(['JSHandle', 'ElementHandle'])
+        ->and(data_get(told($told, '__create__'), '0.initializer'))->toBe(['preview' => 'Hi'])
         ->and(data_get(told($told, 'pageError'), '*.error.error.message'))->toContain('Broken')
         ->and(data_get(told($told, 'pageError'), '0.error.error.name'))->toBe('TypeError');
 });
@@ -207,6 +211,24 @@ it('exposes a function of the test to a page and to a context', function (): voi
         ->and(valueOf(messagesOf($page, 'typeof sum')))->toBe(['s' => 'undefined']);
 });
 
+it('ends a call that the test leaves at once, also in a trace and while its action shows itself', function (): void {
+    $page = opened(site().'/index.html')->page();
+    ran($page, 'screencastShowActions', ['duration' => 0]);
+    $page->context()->tracing()->start('left');
+
+    foreach (Client::instance()->execute(mainFrame($page), 'goto', ['url' => site().'/second.html']) as $message) {
+        expect($message)->toHaveKey('method');
+
+        break;
+    }
+
+    $events = traceEvents(zipEntries(Tracing::stopAll(true)[0])['trace.trace']);
+    $calls = array_column(eventsOf($events, 'before', 'method', 'goto'), 'callId');
+
+    expect($calls)->toHaveCount(1)
+        ->and(eventsOf($events, 'after', 'callId', $calls[0]))->toHaveCount(1);
+});
+
 it('refuses a function that a page or its context has already', function (): void {
     $page = opened(site().'/index.html')->page();
     $context = $page->context();
@@ -216,6 +238,10 @@ it('refuses a function that a page or its context has already', function (): voi
     expect(failure(static fn (): mixed => execute($page, 'exposeBinding', ['name' => 'ofPage'])))->toBe('Function "ofPage" has been already registered')
         ->and(failure(static fn (): mixed => execute($page, 'exposeBinding', ['name' => 'ofContext'])))->toBe('Function "ofContext" has been already registered in the browser context')
         ->and(failure(static fn (): mixed => execute($context, 'exposeBinding', ['name' => 'ofPage'])))->toBe('Function "ofPage" has been already registered in one of the pages');
+
+    $page->close();
+
+    expect(execute($context, 'exposeBinding', ['name' => 'ofPage']))->toHaveKey('disposable');
 });
 
 it('answers a call of a function that is gone, and drops what is no call of one', function (): void {
@@ -282,10 +308,32 @@ it('lets a test take an element out of the way of an action', function (): void 
     expect($other)->toBe(['uid' => 2])
         ->and(told($filled, 'locatorHandlerTriggered'))->not->toBeEmpty()
         ->and(told($forced, 'locatorHandlerTriggered'))->toBe([])
-        ->and(told($picture, 'locatorHandlerTriggered'))->toBe([['uid' => 2]])
+        ->and(told($picture, 'locatorHandlerTriggered'))->toContain(['uid' => 2])
         ->and($page->locator('#i')->inputValue())->toBe('forced')
         ->and(told(messages($main, 'click', ['selector' => '#a'], $done), 'locatorHandlerTriggered'))->toBe([]);
 });
+
+it('lets a test take an element out of the way of an action on a handle', function (string $method, array $params): void {
+    $page = opened(site().'/index.html')->page();
+    $page->setContent('<button>A</button><div id=banner style="position: fixed; inset: 0; background: #eee">x</div>');
+
+    $button = elementIn(mainFrame($page), 'button');
+    execute($page, 'registerLocatorHandler', ['selector' => '#banner']);
+    $hide = static function (array $event) use ($page): void {
+        if ($event['method'] === 'locatorHandlerTriggered') {
+            $page->evaluate("void (document.querySelector('#banner').style.display = 'none')");
+            execute($page, 'resolveLocatorHandlerNoReply', ['uid' => data_get($event, 'params.uid')]);
+        }
+    };
+
+    expect(told(messages($button, 'focus', [], $hide), 'locatorHandlerTriggered'))->toBe([])
+        ->and(told(messages($button, $method, $params, $hide), 'locatorHandlerTriggered'))->toBe([['uid' => 1]]);
+})->with([
+    'click' => ['click', []],
+    'scrollIntoViewIfNeeded' => ['scrollIntoViewIfNeeded', []],
+    'selectText' => ['selectText', []],
+    'waitForElementState' => ['waitForElementState', ['state' => 'visible']],
+]);
 
 it('names a wrong parameter of a call that asks for events as the validator of Playwright does', function (string $method, array $params, string $message): void {
     $page = opened(site().'/index.html')->page();

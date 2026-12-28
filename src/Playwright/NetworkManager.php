@@ -52,11 +52,8 @@ final class NetworkManager
 
     private bool $traced = false;
 
-    /** Whether the test reads the requests, or answers some. */
+    /** Whether the test reads the requests of the pages. */
     private bool $listening = false;
-
-    /** Whether each request pauses, for the test to answer it. */
-    private bool $routing = false;
 
     /** Whether a page has got headers of its own, which end with the domain `Network`. */
     private bool $pageHeaders = false;
@@ -79,15 +76,16 @@ final class NetworkManager
      * @param  bool  $merged  for a page: one header per name in any case, the last wins; a service worker takes them as they are
      * @param  bool  $blank  for the page of the storage state: each request gets an empty page
      * @param  list<array{name: string, value: string}>  $headers  those of the page
+     * @param  bool  $routed  whether the test answers requests of the page
      * @return list<array{string, array<string, mixed>}>
      */
-    public function setup(bool $merged = true, bool $blank = false, array $headers = []): array
+    public function setup(bool $merged = true, bool $blank = false, array $headers = [], bool $routed = false): array
     {
         // The test does not get the requests of a service worker.
         $isRead = $this->traced || ($this->listening && $merged);
         $calls = $this->offline || $this->headers !== [] || $headers !== [] || ($isRead && ! $blank) ? [$this->domain()] : [];
 
-        if ($blank || $this->isIntercepting($merged)) {
+        if ($blank || $routed || $this->isAuthenticating()) {
             $calls = [...$calls, ...self::INTERCEPTION];
         }
 
@@ -145,25 +143,33 @@ final class NetworkManager
     }
 
     /**
-     * The test reads the requests of the pages, or answers some, or does not any more: the calls for
-     * each session of a page.
+     * The test reads the requests of the pages, or does not any more: the calls for each session of
+     * a page.
      *
      * @return list<array{string, array<string, mixed>}>
      */
-    public function read(bool $listening, bool $routing): array
+    public function read(bool $listening): array
     {
-        [$wasListening, $wasIntercepting] = [$this->listening, $this->isIntercepting()];
-        [$this->listening, $this->routing] = [$listening, $routing];
+        $wasListening = $this->listening;
+        $this->listening = $listening;
 
-        return [
-            ...match (true) {
-                $wasListening === $listening => [],
-                // Again, for the bodies of the requests, or without them.
-                $listening, $this->needsDomain() => [$this->domain()],
-                default => [['Network.disable', []]],
-            },
-            ...$this->interceptionCalls($wasIntercepting),
-        ];
+        return match (true) {
+            $wasListening === $listening => [],
+            // Again, for the bodies of the requests, or without them.
+            $listening, $this->needsDomain() => [$this->domain()],
+            default => [['Network.disable', []]],
+        };
+    }
+
+    /**
+     * The calls for each session of a page, whose requests the test answers from now on, or not any
+     * more: none while they pause for the credentials.
+     *
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function route(bool $routed): array
+    {
+        return $this->isAuthenticating() ? [] : $this->interception($routed);
     }
 
     /**
@@ -221,30 +227,31 @@ final class NetworkManager
 
     /**
      * Takes the credentials of HTTP authentication, as `authenticate()`, and gives the calls for
-     * each session: none while the requests pause already, or do not need to.
+     * each session without a route: none while the requests pause already, or do not need to.
      *
      * @param  list<array{username: string, password: string, origin: ?string, send: ?string}>  $credentials
      * @return list<array{string, array<string, mixed>}>
      */
     public function setCredentials(array $credentials): array
     {
-        $before = $this->isIntercepting();
+        $before = $this->isAuthenticating();
         $this->credentials = $credentials;
 
-        return $this->interceptionCalls($before);
+        return $before === $this->isAuthenticating() ? [] : $this->interception(! $before);
     }
 
     /**
      * The calls that clear the cache for a session, as `clearCache()`: the cache in the memory goes
      * once it is turned off. A worker refuses the last one.
      *
+     * @param  bool  $routed  whether the test answers requests of the page
      * @return list<array{string, array<string, mixed>}>
      */
-    public function clearCache(): array
+    public function clearCache(bool $routed): array
     {
         return [
             ['Network.setCacheDisabled', ['cacheDisabled' => true]],
-            ...($this->isIntercepting() ? [] : [['Network.setCacheDisabled', ['cacheDisabled' => false]]]),
+            ...($routed || $this->isAuthenticating() ? [] : [['Network.setCacheDisabled', ['cacheDisabled' => false]]]),
             ['Network.clearBrowserCache', []],
         ];
     }
@@ -324,28 +331,19 @@ final class NetworkManager
     }
 
     /**
-     * Whether each request pauses, for the credentials of the server or of the proxy, or for the test.
+     * The calls after which each request pauses, or none does.
      *
-     * @param  bool  $ofPage  false for a service worker, whose requests the test does not get
-     */
-    private function isIntercepting(bool $ofPage = true): bool
-    {
-        return $this->credentials !== [] || $this->proxyCredentials !== null || ($this->routing && $ofPage);
-    }
-
-    /**
-     * The calls after a change of what `isIntercepting()` reads.
-     *
-     * @param  bool  $before  what it gave before
      * @return list<array{string, array<string, mixed>}>
      */
-    private function interceptionCalls(bool $before): array
+    private function interception(bool $enabled): array
     {
-        return match (true) {
-            $before === $this->isIntercepting() => [],
-            $before => [['Network.setCacheDisabled', ['cacheDisabled' => false]], ['Fetch.disable', []]],
-            default => self::INTERCEPTION,
-        };
+        return $enabled ? self::INTERCEPTION : [['Network.setCacheDisabled', ['cacheDisabled' => false]], ['Fetch.disable', []]];
+    }
+
+    /** Whether each request pauses for the credentials of the server or of the proxy. */
+    private function isAuthenticating(): bool
+    {
+        return $this->credentials !== [] || $this->proxyCredentials !== null;
     }
 
     /** Whether something other than a wait needs the domain `Network` in each session of a page. */

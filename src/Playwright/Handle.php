@@ -14,6 +14,9 @@ interface Handle
     /** The id in the protocol, by which `Client::execute()` finds the handle from now on. */
     public function guid(): string;
 
+    /** The text of the value, as `JSHandle.toString()` of Playwright. */
+    public function preview(): string;
+
     /** The page with the frame of the value. */
     public function page(): Page;
 

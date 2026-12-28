@@ -58,7 +58,10 @@ final class Locator
     private const array IN_PAGE = ['dispatch event', 'evaluate', 'evaluate until true'];
 
     /** The operations before which the test takes an element out of the way, as `performActionPreChecks()`. */
-    private const array CHECKED = ['point', 'fill', 'select', 'focus', 'blur', 'target', 'file input', 'files', 'screenshot'];
+    private const array CHECKED = ['point', 'fill', 'select', 'focus', 'blur', 'target', 'file input', 'files', 'screenshot', 'scrollable', 'select text', 'state'];
+
+    /** Those of them that Playwright runs on a handle without that. */
+    private const array UNCHECKED_ON_HANDLE = ['focus', 'blur', 'target', 'file input', 'files'];
 
     /**
      * The functions of the engine by their world and with `inspect.js` or not, made once for the
@@ -1269,7 +1272,7 @@ final class Locator
             }
 
             return ! $then instanceof Closure || $then($answer);
-        }, $deadline, $log, $checks && in_array($operation, self::CHECKED, true));
+        }, $deadline, $log, $checks && in_array($operation, self::CHECKED, true) && (! $this->element instanceof Element || ! in_array($operation, self::UNCHECKED_ON_HANDLE, true)));
 
         /** @var Answer $answer the answer of the check that ended the wait */
         return $answer;
@@ -1734,7 +1737,7 @@ final class Locator
     /**
      * @param  callable(): bool  $done
      * @param  bool  $log  false for a wait that an earlier one of the action logged
-     * @param  bool  $checks  whether a locator handler goes before each attempt; it does not for a handle
+     * @param  bool  $checks  whether a locator handler goes before each attempt
      */
     private function until(string $what, callable $done, ?int $deadline, bool $log = true, bool $checks = false): void
     {
@@ -1744,7 +1747,7 @@ final class Locator
 
         $logged = null;
         $deadline ??= hrtime(true) + Defaults::callTimeout() * 1_000_000;
-        $handlers = $checks && ! $this->element instanceof Element && ! $this->within instanceof Element ? $this->page->context()->events()->handlers($this->page) : null;
+        $handlers = $checks ? $this->page->context()->events()->handlers($this->page) : null;
 
         try {
             $this->page->waitFor(sprintf('%s `%s`', $what, $this->name()), function () use ($done, $deadline, $handlers, &$logged): bool {

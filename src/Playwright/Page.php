@@ -1198,14 +1198,17 @@ final class Page
     }
 
     /**
-     * Keeps the handle for `keptHandle()`, unless the tab has one with the guid.
+     * Keeps the handle for `keptHandle()`, unless the tab has one with the guid, and tells it.
      *
      * @param  Closure(): Handle  $handle
      * @return string the guid
      */
     public function keepHandle(string $guid, Closure $handle): string
     {
-        $this->handles[$guid] ??= $handle();
+        if (! isset($this->handles[$guid])) {
+            $this->handles[$guid] = $handle();
+            Events::create('frame@'.$this->frame->id(), $this->handles[$guid] instanceof Element ? 'ElementHandle' : 'JSHandle', $guid, ['preview' => $this->handles[$guid]->preview()]);
+        }
 
         return $guid;
     }

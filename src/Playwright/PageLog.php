@@ -82,6 +82,34 @@ final class PageLog
     }
 
     /**
+     * The text of a value, as `renderPreview()`.
+     *
+     * @param  array<array-key, mixed>  $remote  a `RemoteObject`
+     */
+    public static function preview(array $remote): string
+    {
+        $value = $remote['value'] ?? null;
+        $preview = is_array($remote['preview'] ?? null);
+        $number = self::text($remote, 'unserializableValue');
+
+        return match (true) {
+            is_string($value) => $value,
+            // A number: the text of JavaScript, such as `1e+21`.
+            array_key_exists('value', $remote) => self::text($remote, 'description') ?? (string) json_encode($value),
+            // As `parseUnserializableValue()`, which does not know a `BigInt`.
+            $number !== null => match ($number) {
+                'NaN', 'Infinity', '-Infinity' => $number,
+                '-0' => '0',
+                default => 'undefined',
+            },
+            ($remote['subtype'] ?? null) === 'node' => 'JSHandle@node',
+            $preview && self::text($remote, 'description') === 'Object' => '{'.implode(', ', array_map(static fn (array $property): string => self::text($property, 'name').': '.(self::text($property, 'value') ?? 'undefined'), self::properties($remote))).'}',
+            $preview && ($remote['subtype'] ?? null) === 'array' => self::sparseArray(self::properties($remote)),
+            default => self::text($remote, 'description') ?? self::text($remote, 'type') ?? '',
+        };
+    }
+
+    /**
      * Calls the listeners with each message and each error from here on.
      *
      * @param  Closure(Message): void  $message
@@ -132,28 +160,12 @@ final class PageLog
     }
 
     /**
-     * Drops the first tenth once the list is over the limit, as `ensureArrayLimit()`.
-     *
-     * @template T
-     *
-     * @param  list<T>  $entries
-     *
-     * @param-out list<T>  $entries
-     *
-     * @return int the number of entries that went
-     */
-    private function limit(array &$entries): int
-    {
-        return count($entries) > self::LIMIT ? count(array_splice($entries, 0, intdiv(self::LIMIT, 10))) : 0;
-    }
-
-    /**
      * The items of an array with the number of the empty ones between them, as
      * `sparseArrayToString()`.
      *
      * @param  list<array<array-key, mixed>>  $properties
      */
-    private function sparseArray(array $properties): string
+    private static function sparseArray(array $properties): string
     {
         $items = [];
 
@@ -184,11 +196,27 @@ final class PageLog
      * @param  array<array-key, mixed>  $object
      * @return list<array<array-key, mixed>>
      */
-    private function properties(array $object): array
+    private static function properties(array $object): array
     {
         $preview = is_array($object['preview'] ?? null) ? $object['preview'] : [];
 
         return array_values(array_filter(is_array($preview['properties'] ?? null) ? $preview['properties'] : [], is_array(...)));
+    }
+
+    /**
+     * Drops the first tenth once the list is over the limit, as `ensureArrayLimit()`.
+     *
+     * @template T
+     *
+     * @param  list<T>  $entries
+     *
+     * @param-out list<T>  $entries
+     *
+     * @return int the number of entries that went
+     */
+    private function limit(array &$entries): int
+    {
+        return count($entries) > self::LIMIT ? count(array_splice($entries, 0, intdiv(self::LIMIT, 10))) : 0;
     }
 
     /**
@@ -281,7 +309,7 @@ final class PageLog
         $named = implode("\n", array_slice($lines, 0, $stackStart));
         $colon = strpos($named, ':');
         // A `name` of the error itself goes before that of its class.
-        $own = array_find($this->properties($exception ?? []), static fn (array $property): bool => ($property['name'] ?? null) === 'name');
+        $own = array_find(self::properties($exception ?? []), static fn (array $property): bool => ($property['name'] ?? null) === 'name');
         $location = $this->location($details);
         $error = [
             'error' => [
@@ -311,8 +339,7 @@ final class PageLog
     }
 
     /**
-     * An argument of a call of `console` with its preview, as `renderPreview()`, and with its value
-     * if it is a primitive.
+     * An argument of a call of `console` with its preview, and with its value if it is a primitive.
      *
      * @param  array<array-key, mixed>  $argument  a `RemoteObject`
      * @param  string|null  $frame  the id of its frame; null for a worker
@@ -320,27 +347,9 @@ final class PageLog
      */
     private function argument(array $argument, ?string $frame): array
     {
-        $value = $argument['value'] ?? null;
-        $preview = is_array($argument['preview'] ?? null);
-        $number = self::text($argument, 'unserializableValue');
-
         return [
-            'preview' => match (true) {
-                is_string($value) => $value,
-                // A number: the text of JavaScript, such as `1e+21`.
-                array_key_exists('value', $argument) => self::text($argument, 'description') ?? (string) json_encode($value),
-                // As `parseUnserializableValue()`, which does not know a `BigInt`.
-                $number !== null => match ($number) {
-                    'NaN', 'Infinity', '-Infinity' => $number,
-                    '-0' => '0',
-                    default => 'undefined',
-                },
-                ($argument['subtype'] ?? null) === 'node' => 'JSHandle@node',
-                $preview && self::text($argument, 'description') === 'Object' => '{'.implode(', ', array_map(static fn (array $property): string => self::text($property, 'name').': '.(self::text($property, 'value') ?? 'undefined'), $this->properties($argument))).'}',
-                $preview && ($argument['subtype'] ?? null) === 'array' => $this->sparseArray($this->properties($argument)),
-                default => self::text($argument, 'description') ?? self::text($argument, 'type') ?? '',
-            },
-            'value' => $value,
+            'preview' => self::preview($argument),
+            'value' => $argument['value'] ?? null,
             'handle' => $frame === null ? null : ($this->handle)($frame, $argument),
             'objectId' => self::text($argument, 'objectId'),
         ];

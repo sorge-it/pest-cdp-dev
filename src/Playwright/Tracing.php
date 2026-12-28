@@ -24,6 +24,7 @@ use SplFileInfo;
 use SplFileObject;
 use stdClass;
 use Throwable;
+use WeakReference;
 
 /**
  * The trace of a context in the format 10 of Playwright, as `tracing.ts` 1.65.1 records it with a
@@ -197,9 +198,9 @@ final class Tracing
     /**
      * Where the call runs: `Events` suspends it for the test to answer an event.
      *
-     * @var Fiber<mixed, mixed, mixed, mixed>|null
+     * @var WeakReference<object>|null weak, so a call that the test leaves ends at once
      */
-    private ?Fiber $fiber = null;
+    private ?WeakReference $fiber = null;
 
     /**
      * The frames of PHP of each call and group, by its id.
@@ -366,7 +367,7 @@ final class Tracing
         // The answer to an event runs outside the call that waits for it, so it is an action too.
         $outer = [$this->call, $this->running, $this->fiber];
 
-        if ($this->path === null || ($this->call !== null && $this->fiber === Fiber::getCurrent())) {
+        if ($this->path === null || ($this->call !== null && $this->fiber?->get() === Fiber::getCurrent())) {
             return $call();
         }
 
@@ -375,7 +376,9 @@ final class Tracing
         $name = $class.'.'.$method;
         $snapshot = $page instanceof Page && ! in_array($name, self::WITHOUT_SNAPSHOT, true);
         $this->call = $id;
-        $this->fiber = Fiber::getCurrent();
+        $fiber = Fiber::getCurrent();
+        $this->fiber = $fiber instanceof Fiber ? WeakReference::create($fiber) : null;
+        unset($fiber);
         $this->running = [$page, $name, hrtime(true) + (is_int($timeout) && $timeout > 0 ? $timeout : Defaults::NO_TIMEOUT) * 1_000_000];
         $error = null;
 

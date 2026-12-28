@@ -164,11 +164,12 @@ final class Context
         /** @var list<array{username: string, password: string, origin: ?string, send: ?string}> $credentials */
         $credentials = $options['httpCredentials'] ?? [];
         $this->network = new NetworkManager($headers, $credentials, $username === '' ? null : ['username' => $username, 'password' => $proxy['password'] ?? ''], ($options['offline'] ?? false) === true);
-        $this->events = new ContextEvents($this->guid, function (bool $listening, bool $routing): void {
-            $calls = $this->network->read($listening, $routing);
+        $this->events = new ContextEvents($this->guid, function (bool $listening, array $routed): void {
+            $calls = $this->network->read($listening);
 
-            foreach ($calls === [] ? [] : $this->openPages() as $page) {
-                $this->emulateNetwork($page, $calls);
+            foreach ($this->openPages() as $page) {
+                $isRouted = $routed[$page->guid()] ?? null;
+                $this->emulateNetwork($page, [...$calls, ...($isRouted === null ? [] : $this->network->route($isRouted))]);
             }
         });
         $this->tracing = new Tracing($options, $this->trace(...), $this->untrace(...));
@@ -204,7 +205,7 @@ final class Context
         $requests?->listen($session);
         $this->tracing->listenNetwork($session, $page);
 
-        foreach ($this->network->setup(blank: $forStorageState) as [$method, $params]) {
+        foreach ($this->network->setup(blank: $forStorageState, routed: $this->events->isRouting($page)) as [$method, $params]) {
             $page->send($method, $params);
         }
 
@@ -503,9 +504,11 @@ final class Context
         $this->ensureOpen();
         $before = $this->network->credentials();
         $calls = $this->network->setCredentials($credentials);
+        // The requests of the others pause for the test.
+        $pages = array_filter($this->openPages(), fn (Page $page): bool => ! $this->events->isRouting($page));
 
         try {
-            foreach ($this->openPages() as $page) {
+            foreach ($pages as $page) {
                 $this->emulateNetwork($page, $calls);
             }
 
@@ -515,7 +518,7 @@ final class Context
         } catch (Throwable $throwable) {
             $back = $this->network->setCredentials($before);
 
-            foreach ($this->openPages() as $page) {
+            foreach ($pages as $page) {
                 $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $back);
             }
 
@@ -605,7 +608,7 @@ final class Context
 
         try {
             foreach ($this->openPages() as $page) {
-                $this->emulateNetwork($page, $this->network->clearCache());
+                $this->emulateNetwork($page, $this->network->clearCache($this->events->isRouting($page)));
             }
 
             $this->clearCookies();
@@ -1016,7 +1019,7 @@ final class Context
         $this->tracing->listenNetwork($session, $page);
 
         return [
-            ...$this->network->setup(headers: $page->extraHttpHeaders()),
+            ...$this->network->setup(headers: $page->extraHttpHeaders(), routed: $this->events->isRouting($page)),
             ...$this->emulation($page),
             ...$this->bindings(),
             ...$this->scripts($session),
@@ -1037,7 +1040,7 @@ final class Context
         $this->events->requests($page)?->listen($session, $page->frames()->main()->id());
         $this->tracing->listenNetwork($session, $page, $page->frames()->main()->id());
 
-        return [...(isset($this->options['userAgent']) || isset($this->options['locale']) ? [$this->userAgent()] : []), ...$this->network->setup(headers: $page->extraHttpHeaders())];
+        return [...(isset($this->options['userAgent']) || isset($this->options['locale']) ? [$this->userAgent()] : []), ...$this->network->setup(headers: $page->extraHttpHeaders(), routed: $this->events->isRouting($page))];
     }
 
     /**

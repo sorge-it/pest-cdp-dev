@@ -108,7 +108,7 @@ final class Requests
     {
         $id = $params['networkId'] ?? null;
 
-        if (! $this->events->isRouting() || ! is_string($id)) {
+        if (! $this->events->isRouting($this->page) || ! is_string($id)) {
             return false;
         }
 
@@ -133,6 +133,17 @@ final class Requests
         $this->paused[$id] = [$session, $params];
 
         return true;
+    }
+
+    /** The frame has a new document of the loader: the requests of the one before end, as `_failInflightRequests()`. */
+    public function leave(string $frame, string $loader): void
+    {
+        foreach ($this->running as $request) {
+            // Chrome ends a navigation itself.
+            if ($request->frame === $frame && ! $request->isNavigation && $request->id !== $loader) {
+                $this->abort($request, 'net::ERR_ABORTED');
+            }
+        }
     }
 
     /** @param  array<array-key, mixed>  $values */
@@ -169,7 +180,7 @@ final class Requests
         $id = Call::string($params, 'requestId');
 
         // A request of `data:` does not pause.
-        if (! $this->events->isRouting() || str_starts_with($this->url($params), 'data:')) {
+        if (! $this->events->isRouting($this->page) || str_starts_with($this->url($params), 'data:')) {
             $this->start($params, $workerFrame, null);
         } elseif (isset($this->paused[$id])) {
             $paused = $this->paused[$id];
@@ -294,6 +305,7 @@ final class Requests
         }
 
         $this->tell($request);
+        $route->owner = $owner;
         $this->events->add($route, $request->guid(), ['request' => ['guid' => $request->guid()]]);
         Events::emit($owner, 'route', ['route' => ['guid' => $route->guid()]]);
     }
@@ -484,8 +496,12 @@ final class Requests
             return;
         }
 
+        $this->abort($request, array_find([$params['errorText'] ?? null, $params['blockedReason'] ?? null], static fn (mixed $text): bool => is_string($text) && $text !== ''));
+    }
+
+    private function abort(Request $request, ?string $text): void
+    {
         unset($this->running[$request->id], $this->cached[$request->id]);
-        $text = array_find([$params['errorText'] ?? null, $params['blockedReason'] ?? null], static fn (mixed $text): bool => is_string($text) && $text !== '');
         $this->report($request, 'requestFailed', [
             'request' => ['guid' => $request->guid()],
             ...($text === null ? [] : ['failureText' => $text]),

@@ -132,7 +132,7 @@ final class Element implements Handle
         });
     }
 
-    /** As `JSHandle.toString()` of Playwright: the tag, the attributes and a short text of the node. */
+    /** The tag, the attributes and a short text of the node. */
     public function preview(): string
     {
         return 'JSHandle@'.($this->preview ?? 'node');
@@ -206,7 +206,7 @@ final class Element implements Handle
     {
         $force = Validator::optional($options ?? [], 'force', '', Validator::boolean(...)) ?? false;
 
-        $this->page->action('ElementHandle', 'selectText', $force ? ['force' => true] : [], fn (): array => $this->locator->within(Validator::timeout($options ?? []), 'The text selection of', fn (): array => $this->locator->act('The text selection of', 'select text', $force)));
+        $this->page->action('ElementHandle', 'selectText', $force ? ['force' => true] : [], fn (): array => $this->locator->within(Validator::timeout($options ?? []), 'The text selection of', fn (): array => $this->locator->act('The text selection of', 'select text', $force, checks: ! $force)));
     }
 
     /** The frame in the element, with its `guid`; null for an element that is no `iframe`. */

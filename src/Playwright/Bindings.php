@@ -82,6 +82,12 @@ final class Bindings
         return $binding;
     }
 
+    /** The page has closed: its names are free for the context. */
+    public function forget(Page $page): void
+    {
+        unset($this->bindings[$page->guid()]);
+    }
+
     /**
      * A page has called one of them: the test gets it, as `PageBinding.dispatch()`.
      *

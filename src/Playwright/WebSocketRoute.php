@@ -10,10 +10,11 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use HeadlessChromium\Communication\Message;
 use HeadlessChromium\Communication\Session;
-use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
+use HeadlessChromium\Exception\CommunicationException;
+use HeadlessChromium\Exception\TargetDestroyed;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 
 /**
  * A WebSocket of a page that the test takes, as `WebSocketRouteDispatcher` of Playwright 1.65.1.
@@ -96,11 +97,14 @@ final class WebSocketRoute implements ProtocolObject
         return [];
     }
 
+    /** Waits for no answer: a listener of the page can open a dialog, which the test has to answer. */
     private function send(string $expression): void
     {
         try {
-            Call::send($this->session, 'Runtime.evaluate', ['expression' => $expression, 'contextId' => $this->world]);
-        } catch (BrowserException|GoneException) {
+            $connection = $this->session->getConnection();
+            assert($connection instanceof Connection);
+            $connection->sendWithoutAnswer($this->session, new Message('Runtime.evaluate', ['expression' => $expression, 'contextId' => $this->world]));
+        } catch (CommunicationException|TargetDestroyed) {
             // As Playwright: the document can go meanwhile.
         }
     }

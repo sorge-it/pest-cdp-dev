@@ -66,6 +66,8 @@ final class PageEvents
         });
         $page->onClose(function (): void {
             $this->end('close');
+            $this->events->forget($this->page);
+            $this->page->context()->functions()->forget($this->page);
         });
 
         $page->pageLog()->listen(function (array $message): void {
@@ -205,7 +207,9 @@ final class PageEvents
         $this->names[$id] = is_string($frame['name'] ?? null) ? $frame['name'] : '';
         $this->clearLoadStates($id);
         $this->page->context()->webSocketRoutes()->forget($id);
-        $request = $this->requests->navigation(Call::string($frame, 'loaderId'));
+        $loader = Call::string($frame, 'loaderId');
+        $this->requests->leave($id, $loader);
+        $request = $this->requests->navigation($loader);
         Events::emit('frame@'.$id, 'navigated', [
             'url' => (string) $this->page->frames()->url($id),
             'name' => $this->names[$id],

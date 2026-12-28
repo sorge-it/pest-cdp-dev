@@ -13,6 +13,7 @@ use Closure;
 use Fiber;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
+use WeakReference;
 
 /**
  * What the test shows over the page in a screencast: its own HTML, and each action that runs, as
@@ -85,9 +86,10 @@ final class Overlay
     private ?array $cursor = null;
 
     /**
-     * The class, the method and the parameters of the action that runs, and its fiber.
+     * The class, the method and the parameters of the action that runs, and its fiber, which this
+     * does not keep: a call that the test leaves ends at once.
      *
-     * @var array{string, string, array<string, mixed>, Fiber<mixed, mixed, mixed, mixed>|null}|null
+     * @var array{string, string, array<string, mixed>, WeakReference<object>|null}|null
      */
     private ?array $running = null;
 
@@ -176,11 +178,13 @@ final class Overlay
     {
         $outer = $this->running;
 
-        if ($this->actions === null || ($outer !== null && $outer[3] === Fiber::getCurrent())) {
+        if ($this->actions === null || ($outer !== null && $outer[3]?->get() === Fiber::getCurrent())) {
             return $call();
         }
 
-        $this->running = [$class, $method, $params, Fiber::getCurrent()];
+        $fiber = Fiber::getCurrent();
+        $this->running = [$class, $method, $params, $fiber instanceof Fiber ? WeakReference::create($fiber) : null];
+        unset($fiber);
 
         try {
             return $call();

@@ -59,6 +59,9 @@ final class Route implements ProtocolObject
         510 => 'Not Extended', 511 => 'Network Authentication Required',
     ];
 
+    /** The guid of the page or of the context whose pattern took the request. */
+    public ?string $owner = null;
+
     private static int $last = 0;
 
     private readonly string $guid;
@@ -144,6 +147,14 @@ final class Route implements ProtocolObject
         $method === 'redirectNavigationRequest' ? $run() : $this->page->context()->tracing()->call(null, 'Route', $method, $params, $run);
 
         return [];
+    }
+
+    /** The owner has no pattern any more, so its request goes on, as `removeHandler()`. */
+    public function release(string $owner): void
+    {
+        if ($this->owner === $owner && ! $this->handled) {
+            $this->pass();
+        }
     }
 
     /** Lets the request go on as it is, as no pattern takes it. It waits for no answer. */

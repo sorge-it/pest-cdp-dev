@@ -141,7 +141,7 @@ it('lets a test answer a request, change it or end it', function (): void {
         ->and($fetch('/headers.php', [], static fn (): array => ['abort', []]))->toBe(['s' => 'TypeError'])
         ->and($fetch('/headers.php', [], static fn (): array => ['abort', ['errorCode' => 'timedout']]))->toBe(['s' => 'TypeError'])
         ->and(execute($page, 'setNetworkInterceptionPatterns', ['patterns' => []]))->toBe([])
-        ->and($page->evaluate("fetch('/missing/4').then((response) => response.status)"))->toBe(404);
+        ->and($page->evaluate("fetch('/headers.php').then((response) => response.status)"))->toBe(200);
 });
 
 it('refuses a wrong answer to a request', function (): void {
@@ -212,6 +212,64 @@ it('takes any answer to a request that its page gave up', function (): void {
 
     expect($value)->toBe(['s' => 'AbortError'])
         ->and($closed)->toContain('net::ERR_ABORTED');
+});
+
+it('gives a request to the page before its context, and leaves those of other pages alone', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $context = $page->context();
+    $other = $context->page(guidIn(execute($context, 'newPage'), 'page'));
+    assert($other instanceof Page);
+    $owners = [];
+    $fetch = static fn (Page $page): mixed => valueOf(messagesOf($page, "fetch('/headers.php').then((response) => response.status)", static function (array $event) use (&$owners): void {
+        if ($event['method'] === 'route') {
+            $owners[] = $event['guid'];
+            execute(guidOf($event, 'route'), 'fulfill', ['status' => 201]);
+        }
+    }));
+    $other->goto(site().'/second.html');
+    $calls = sentDuring(['Fetch.enable', 'Fetch.disable'], static fn () => intercept($page, [['glob' => '**/headers.php']]));
+    $statuses = [$fetch($page), $fetch($other)];
+    execute($context, 'setNetworkInterceptionPatterns', ['patterns' => [['glob' => '**/headers.php']]]);
+    $statuses = [...$statuses, $fetch($page), $fetch($other)];
+    $page->close();
+    $later = $context->page(guidIn(execute($context, 'newPage'), 'page'));
+    assert($later instanceof Page);
+    $later->goto('about:blank');
+
+    expect(array_column($calls, 0))->toBe(['Fetch.enable'])
+        ->and($statuses)->toBe([['n' => 201], ['n' => 200], ['n' => 201], ['n' => 201]])
+        ->and($owners)->toBe([$page->guid(), $page->guid(), $context->guid()])
+        ->and($context->events()->isRouting($later))->toBeTrue();
+
+    execute($context, 'setNetworkInterceptionPatterns', ['patterns' => []]);
+
+    expect($context->events()->isListening())->toBeFalse();
+});
+
+it('lets a request go on when the test takes its pattern away', function (): void {
+    $page = opened(site().'/index.html')->page();
+    execute($page->context(), 'setNetworkInterceptionPatterns', ['patterns' => [['glob' => '**/other']]]);
+    intercept($page, [['glob' => '**/headers.php']]);
+    $late = null;
+    $messages = messagesOf($page, "fetch('/headers.php').then((response) => response.status)", static function (array $event) use ($page, &$late): void {
+        if ($event['method'] === 'route') {
+            intercept($page, []);
+            $late = failure(static fn (): mixed => execute(guidOf($event, 'route'), 'continue', ['isFallback' => false]));
+        }
+    });
+
+    expect(valueOf($messages))->toBe(['n' => 200])
+        ->and($late)->toBe('Route is already handled!');
+});
+
+it('ends the requests of a document that goes', function (): void {
+    $page = opened(site().'/index.html')->page();
+    subscribe($page, NETWORK_EVENTS);
+    $started = messagesOf($page, "void fetch('/hang.php?ms=2000').catch(() => null)");
+    $messages = [...messagesFor($page, 100), ...messages(mainFrame($page), 'goto', ['url' => site().'/second.html'])];
+    $request = array_key_first(createdIn([...$started, ...$messages], 'Request'));
+
+    expect(told($messages, 'requestFailed'))->toBe([['request' => ['guid' => $request], 'failureText' => 'net::ERR_ABORTED', 'responseEndTiming' => -1.0, 'page' => ['guid' => $page->guid()]]]);
 });
 
 it('sends the changed headers of a request with its redirect, and follows it without a route', function (): void {

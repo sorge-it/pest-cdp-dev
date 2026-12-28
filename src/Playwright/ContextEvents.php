@@ -19,7 +19,7 @@ use Closure;
  */
 final class ContextEvents
 {
-    /** The most objects, as `maxDispatchersForBucket()`: then the first tenth goes. */
+    /** The most objects of a type, as `maxDispatchersForBucket()`: then the first tenth goes. */
     private const int LIMIT = 10_000;
 
     /** The events that need the requests of the pages. */
@@ -32,7 +32,7 @@ final class ContextEvents
      */
     private array $subscriptions = [];
 
-    /** @var array<string, ProtocolObject> */
+    /** @var array<string, array<string, ProtocolObject>> by their type, then by their guid */
     private array $objects = [];
 
     /**
@@ -47,7 +47,7 @@ final class ContextEvents
 
     /**
      * @param  string  $guid  of the context
-     * @param  Closure(bool, bool): void  $read  whether the test reads the requests of the pages, and whether it answers some
+     * @param  Closure(bool, array<string, bool>): void  $read  gets whether the test reads the requests of the pages, and by the guid of each page where that changed, whether it answers some
      */
     public function __construct(private readonly string $guid, private readonly Closure $read) {}
 
@@ -60,19 +60,26 @@ final class ContextEvents
         }
 
         if (in_array($event, self::NETWORK, true)) {
-            $this->readRequests();
+            ($this->read)($this->isListening(), []);
         }
     }
 
     /**
-     * The requests of the patterns wait for the answer of the test from now on.
+     * The requests of the patterns wait for the answer of the test from now on. As Playwright: without
+     * a pattern, those that wait already go on.
      *
      * @param  list<UrlMatch>  $patterns  none for no request
      */
     public function route(string $guid, array $patterns): void
     {
+        $routed = $this->routedPages();
         $this->routes[$guid] = $patterns;
-        $this->readRequests();
+
+        foreach ($patterns === [] ? $this->objects['Route'] ?? [] : [] as $route) {
+            $route instanceof Route ? $route->release($guid) : null;
+        }
+
+        ($this->read)($this->isListening(), array_diff_assoc($this->routedPages(), $routed));
     }
 
     /** The guid of the page, or else of the context, that has a pattern for the URL; null for none. */
@@ -84,13 +91,13 @@ final class ContextEvents
     /** Whether the test reads the requests of a page, or answers some. */
     public function isListening(): bool
     {
-        return $this->isRouting() || array_any($this->subscriptions, static fn (array $events): bool => array_intersect_key($events, array_flip(self::NETWORK)) !== []);
+        return array_filter($this->routes) !== [] || array_any($this->subscriptions, static fn (array $events): bool => array_intersect_key($events, array_flip(self::NETWORK)) !== []);
     }
 
-    /** Whether the requests of a page wait for an answer. */
-    public function isRouting(): bool
+    /** Whether the requests of the page wait for an answer. */
+    public function isRouting(Page $page): bool
     {
-        return array_filter($this->routes) !== [];
+        return $this->isRouted($page->guid());
     }
 
     /** Tells the events of the page from now on, but its requests only once their reader listens. */
@@ -103,6 +110,12 @@ final class ContextEvents
     public function open(Page $page): void
     {
         ($this->pages[$page->guid()] ?? null)?->opened();
+    }
+
+    /** The page has closed: what the test asked for on it goes. */
+    public function forget(Page $page): void
+    {
+        unset($this->subscriptions[$page->guid()], $this->routes[$page->guid()], $this->pages[$page->guid()]);
     }
 
     /** The requests of the page; null for the one that sets the storage state. */
@@ -119,7 +132,7 @@ final class ContextEvents
 
     public function object(string $guid): ?ProtocolObject
     {
-        return $this->objects[$guid] ?? null;
+        return array_find($this->objects, static fn (array $objects): bool => isset($objects[$guid]))[$guid] ?? null;
     }
 
     /**
@@ -130,18 +143,19 @@ final class ContextEvents
      */
     public function add(ProtocolObject $object, string $parent, array $initializer): void
     {
-        $this->objects[$object->guid()] = $object;
+        $type = $object->type();
+        $this->objects[$type][$object->guid()] = $object;
 
-        if (count($this->objects) > self::LIMIT) {
-            $this->objects = array_slice($this->objects, intdiv(self::LIMIT, 10));
+        if (count($this->objects[$type]) > self::LIMIT) {
+            $this->objects[$type] = array_slice($this->objects[$type], intdiv(self::LIMIT, 10));
         }
 
-        Events::create($parent, $object->type(), $object->guid(), $initializer);
+        Events::create($parent, $type, $object->guid(), $initializer);
     }
 
     public function drop(ProtocolObject $object): void
     {
-        unset($this->objects[$object->guid()]);
+        unset($this->objects[$object->type()][$object->guid()]);
     }
 
     /**
@@ -172,8 +186,14 @@ final class ContextEvents
         return ($this->pages[$page->guid()] ?? null)?->screencast();
     }
 
-    private function readRequests(): void
+    private function isRouted(string $page): bool
     {
-        ($this->read)($this->isListening(), $this->isRouting());
+        return ($this->routes[$page] ?? []) !== [] || ($this->routes[$this->guid] ?? []) !== [];
+    }
+
+    /** @return array<string, bool> by the guid of each page */
+    private function routedPages(): array
+    {
+        return array_map($this->isRouted(...), array_combine(array_keys($this->pages), array_keys($this->pages)));
     }
 }

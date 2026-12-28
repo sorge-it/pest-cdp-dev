@@ -412,11 +412,13 @@ it('takes what Chrome tells of a request in a rare order', function (): void {
             $pause('again');
             $start('worker');
             $tell('Network.responseReceived', 'worker', ['response' => ['status' => 200, 'fromServiceWorker' => true]]);
+            $pause('early');
+            $start('early');
         });
     });
 
-    expect(array_column(createdIn($routed, 'Request'), 'url'))->toBe(['https://example.com/again', 'https://example.com/worker'])
-        ->and(told($routed, 'route'))->toHaveCount(1)
+    expect(array_column(createdIn($routed, 'Request'), 'url'))->toBe(['https://example.com/again', 'https://example.com/worker', 'https://example.com/early'])
+        ->and(told($routed, 'route'))->toHaveCount(2)
         ->and(told($routed, 'response'))->toHaveCount(1)
         ->and(array_map(static fn (mixed $call): mixed => data_get($call, '1.requestId'), $continued))->toBe(['paused-gone', 'paused-again']);
 });

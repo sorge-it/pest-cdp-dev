@@ -575,7 +575,11 @@ it('makes the click that the user chooses in the menu of a right click', functio
         $item = toolbarPart($page, 'x-pw-action-item');
         $page->evaluate($script);
         execute($page, 'mouseClick', $item);
-        messagesFor($page, 700);
+
+        // No wait may be longer than the timeout.
+        for ($wait = 0; $wait < 7; $wait++) {
+            messagesFor($page, 100);
+        }
     };
     $choose('button >> nth=0');
     // A click that fails lets the recorder go on.

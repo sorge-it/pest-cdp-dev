@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 
 /**
  * One call of a method of `Page` or of `BrowserContext` that asks for events, for `Client::execute()`.
@@ -40,6 +41,8 @@ final readonly class EventCalls
             'setWebSocketInterceptionPatterns' => $this->run($this->setWebSocketInterceptionPatterns(...)),
             'exposeBinding' => $this->exposeBinding(),
             'registerLocatorHandler', 'resolveLocatorHandlerNoReply', 'unregisterLocatorHandler' => $this->target instanceof Page ? $this->locatorHandler($this->target) : null,
+            'screencastFrameAck', 'screencastStart', 'screencastStop' => $this->target instanceof Page ? $this->screencast($this->target) : null,
+            'screencastChapter', 'screencastHideActions', 'screencastRemoveOverlay', 'screencastSetOverlayVisible', 'screencastShowActions', 'screencastShowOverlay' => $this->target instanceof Page ? $this->overlay($this->target) : null,
             'requests' => $this->target instanceof Page ? $this->run($this->requests(...)) : null,
             default => null,
         };
@@ -93,6 +96,67 @@ final readonly class EventCalls
 
         // As Playwright, not an action of the trace.
         $handlers->resolve($number, Validator::optional($this->params, 'remove', '', Validator::boolean(...)) ?? false);
+
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    private function screencast(Page $page): array
+    {
+        $screencast = $this->context->events()->screencast($page);
+        assert($screencast instanceof Screencast);
+
+        if ($this->method === 'screencastFrameAck') {
+            // As Playwright, not an action of the trace.
+            $screencast->acknowledge(Validator::required($this->params, 'frameId', '', 'integer', Validator::integer(...)));
+
+            return [];
+        }
+
+        if ($this->method === 'screencastStop') {
+            $this->run($screencast->stop(...));
+
+            return [];
+        }
+
+        $size = Validator::optional($this->params, 'size', '', ContextOptions::size(...));
+        $quality = Validator::optional($this->params, 'quality', '', Validator::integer(...)) ?? 90;
+        $sendFrames = Validator::optional($this->params, 'sendFrames', '', Validator::boolean(...)) ?? false;
+        $framesPerSecond = Validator::optional($this->params, 'fps', '', Validator::integer(...));
+
+        if (Validator::optional($this->params, 'record', '', Validator::boolean(...)) === true) {
+            throw NotImplementedException::outOfScope('`record` of `Page.screencastStart` of `Playwright\Client::execute()`');
+        }
+
+        $this->run(static fn () => $screencast->start($size, $quality, $framesPerSecond, $sendFrames));
+
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    private function overlay(Page $page): array
+    {
+        $overlay = $this->context->events()->overlay($page);
+        assert($overlay instanceof Overlay);
+        $text = fn (string $key): string => Validator::required($this->params, $key, '', 'string', Validator::string(...));
+        $duration = fn (): ?float => Validator::optional($this->params, 'duration', '', Validator::float(...));
+
+        if ($this->method === 'screencastShowOverlay') {
+            [$html, $milliseconds] = [$text('html'), $duration() ?? 0.0];
+
+            return $this->run(static fn (): array => ['id' => $overlay->show($html, $milliseconds)]);
+        }
+
+        [$call, $arguments] = match ($this->method) {
+            'screencastChapter' => [$overlay->showChapter(...), [$text('title'), Validator::optional($this->params, 'description', '', Validator::string(...)) ?? '', $duration() ?? 2_000.0]],
+            'screencastRemoveOverlay' => [$overlay->remove(...), [$text('id')]],
+            'screencastSetOverlayVisible' => [$overlay->setVisible(...), [Validator::required($this->params, 'visible', '', 'boolean', Validator::boolean(...))]],
+            'screencastShowActions' => [$overlay->showActions(...), [ContextOptions::showActions($this->params, '')]],
+            default => [$overlay->hideActions(...), []],
+        };
+        $this->run(static function () use ($call, $arguments): void {
+            $call(...$arguments);
+        });
 
         return [];
     }

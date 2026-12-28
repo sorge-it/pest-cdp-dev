@@ -490,7 +490,7 @@ final class Tracing
         // The listeners stay on the page for the next trace of the context.
         if (! isset($this->heard[$page->guid()])) {
             $this->heard[$page->guid()] = true;
-            // An event after the end of the trace counts for nothing, and a frame gets no answer.
+            // An event after the end of the trace counts for nothing.
             $page->pageLog()->listen(function (array $message) use ($page): void {
                 if ($this->path !== null) {
                     $this->console($page, $message);
@@ -500,24 +500,11 @@ final class Tracing
                     $this->event('pageError', ['error' => ['error' => $error['error']], 'location' => $error['location']], $page);
                 }
             });
-            $page->listen('Page.screencastFrame', function (array $params) use ($page): void {
-                if ($this->path !== null) {
-                    $this->frame($page, $params);
-                }
-            });
         }
 
-        // As `_startScreencast()`: the viewport scaled into 800 by 800 pixels, each side even.
-        /** @var array{width: int, height: int} $viewport */
-        $viewport = $this->options['viewport'] ?? ['width' => 800, 'height' => 600];
-        $scale = min(1, 800 / max($viewport['width'], $viewport['height'], 1));
-        $page->send('Page.startScreencast', [
-            'format' => 'jpeg',
-            'quality' => 90,
-            'maxWidth' => (int) floor($viewport['width'] * $scale) & ~1,
-            'maxHeight' => (int) floor($viewport['height'] * $scale) & ~1,
-            'maxFramesInFlight' => 5,
-        ]);
+        $page->context()->events()->screencast($page)?->startTrace(function (array $params) use ($page): void {
+            $this->frame($page, $params);
+        });
     }
 
     /**
@@ -617,13 +604,12 @@ final class Tracing
 
     /**
      * A frame of the screencast, as `ScreencastTracingRecorder`: each frame near a call, else one in
-     * 200 ms. PHP has no timer to hold the answer, so it goes at once, and a frame in between drops.
+     * 200 ms. PHP has no timer to hold a frame, so one in between drops.
      *
      * @param  array<array-key, mixed>  $params  of `Page.screencastFrame`
      */
     private function frame(Page $page, array $params): void
     {
-        $page->notify('Page.screencastFrameAck', ['sessionId' => $params['sessionId'] ?? 0]);
         $now = $this->now();
 
         if ($now < $this->unthrottledUntil || $now >= $this->lastFrame + self::THROTTLED_RATE) {

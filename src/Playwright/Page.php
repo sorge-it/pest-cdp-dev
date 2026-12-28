@@ -1153,18 +1153,23 @@ final class Page
      */
     public function trace(string $class, string $method, array $params, Closure $call): mixed
     {
-        return $this->context->tracing()->call($this, $class, $method, $params, $call);
+        $overlay = $this->context->events()->overlay($this);
+
+        return $this->context->tracing()->call($this, $class, $method, $params, $overlay instanceof Overlay ? static fn (): mixed => $overlay->during($class, $method, $params, $call) : $call);
     }
 
     /**
      * The action of the trace that runs reaches the page now, as `onBeforeInputAction()`: the event
-     * `input` and the snapshot at the action, for a call of the class, or of the method of it.
+     * `input` and the snapshot at the action, for a call of the class, or of the method of it. The
+     * page then shows the action, if the test asked for it.
      *
      * @param  array{x: float, y: float}|null  $point  in CSS pixels of the viewport of the page
+     * @param  (Closure(): (array{x: float, y: float, width: float, height: float}|null))|null  $box  gives the box of the element of the action
      */
-    public function input(string $class, ?string $method = null, ?array $point = null): void
+    public function input(string $class, ?string $method = null, ?array $point = null, ?Closure $box = null): void
     {
         $this->context->tracing()->input($class, $method, $point);
+        $this->context->events()->overlay($this)?->annotate($class, $method, $point, $box);
     }
 
     /** The messages of the console and the errors of the page. */

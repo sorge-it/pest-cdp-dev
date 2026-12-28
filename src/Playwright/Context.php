@@ -1224,7 +1224,7 @@ final class Context
 
     /**
      * The trace has stopped: each session turns off the events of the network, and each open page
-     * its screencast, as Chrome refuses a second one. Nothing waits for the answers, so a page that
+     * its screencast. Nothing waits for the answers, so a page that
      * does not answer does not hold up the end.
      */
     private function untrace(): void
@@ -1233,7 +1233,8 @@ final class Context
         $sessions = $this->workers->sessions($this->id);
 
         foreach ($this->openPages() as $page) {
-            $this->notify($page->notify(...), [...$network, ['Page.stopScreencast', []]]);
+            $this->notify($page->notify(...), $network);
+            $this->events->screencast($page)?->stopTrace();
             $sessions = [...$sessions, ...$page->frames()->sessions(), ...$page->frames()->workers()];
         }
 

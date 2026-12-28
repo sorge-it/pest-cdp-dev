@@ -43,6 +43,9 @@ final class Frame
     /** The error of Playwright for an element of another document. */
     public const string OTHER_DOCUMENT = 'Unable to adopt element handle from a different document';
 
+    /** The name of the world that `call()` runs in. */
+    public const string ISOLATED_WORLD = '__pest_browser_cdp';
+
     /** The load states of Playwright and the lifecycle events of Chrome that mark them. */
     private const array LOAD_STATES = [
         'load' => 'load',
@@ -202,7 +205,7 @@ final class Frame
 
         for ($round = 0; $round < 2 && $pending !== []; $round++) {
             $worlds = self::settle($pending, $results, $deadline, static fn (self $frame): ?array => $frame->isolatedWorld === null
-                ? ['Page.createIsolatedWorld', ['frameId' => $frame->id(), 'worldName' => '__pest_browser_cdp']]
+                ? ['Page.createIsolatedWorld', ['frameId' => $frame->id(), 'worldName' => self::ISOLATED_WORLD]]
                 : null);
 
             foreach ($worlds as $index => $world) {
@@ -1434,7 +1437,7 @@ final class Frame
     private function isolatedWorld(): int
     {
         if ($this->isolatedWorld === null) {
-            $result = $this->send('Page.createIsolatedWorld', ['frameId' => $this->id(), 'worldName' => '__pest_browser_cdp']);
+            $result = $this->send('Page.createIsolatedWorld', ['frameId' => $this->id(), 'worldName' => self::ISOLATED_WORLD]);
             $id = $result['executionContextId'] ?? null;
             $this->isolatedWorld = is_int($id) ? $id : throw new BrowserException(sprintf('The browser made no isolated world in %s.', $this->url));
             $this->defined = [];

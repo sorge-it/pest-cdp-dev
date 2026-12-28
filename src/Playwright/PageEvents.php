@@ -45,10 +45,16 @@ final class PageEvents
 
     private readonly LocatorHandlers $handlers;
 
+    private readonly Overlay $overlay;
+
+    private readonly Screencast $screencast;
+
     public function __construct(private readonly Page $page, private readonly ContextEvents $events)
     {
         $this->requests = new Requests($page, $events);
         $this->handlers = new LocatorHandlers($page);
+        $this->overlay = new Overlay($page);
+        $this->screencast = new Screencast($page);
         $page->listen('Page.javascriptDialogOpening', $this->dialog(...));
         $page->listen('Page.javascriptDialogClosed', function (): void {
             foreach ($this->dialogs as $dialog) {
@@ -91,6 +97,16 @@ final class PageEvents
     public function handlers(): LocatorHandlers
     {
         return $this->handlers;
+    }
+
+    public function overlay(): Overlay
+    {
+        return $this->overlay;
+    }
+
+    public function screencast(): Screencast
+    {
+        return $this->screencast;
     }
 
     /** The page has opened: it is told with its main frame, then its event. */
@@ -196,6 +212,10 @@ final class PageEvents
             'newDocument' => $request instanceof Request ? ['request' => ['guid' => $request->guid()]] : [],
         ]);
         $this->reach($id, 'commit');
+
+        if ($id === $this->page->frames()->main()->id()) {
+            $this->overlay->restore();
+        }
     }
 
     /** @param  array<array-key, mixed>  $params  of `Page.navigatedWithinDocument` */

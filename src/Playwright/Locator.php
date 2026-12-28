@@ -929,7 +929,7 @@ final class Locator
     {
         $deadline = hrtime(true) + Defaults::callTimeout() * 1_000_000;
         $this->act('The upload into', 'file input', ['multiple' => count($payloads) > 1], deadline: $deadline);
-        $this->page->input($this->class());
+        $this->reach();
         $this->act('The upload into', 'files', $payloads, deadline: $deadline, log: false);
     }
 
@@ -941,7 +941,7 @@ final class Locator
     public function uploadPaths(array $paths, bool $directory): void
     {
         $this->act('The upload into', 'file input', ['multiple' => count($paths) > 1, 'directory' => $directory]);
-        $this->page->input($this->class());
+        $this->reach();
 
         foreach ($paths as $path) {
             if (! file_exists($path)) {
@@ -1320,7 +1320,7 @@ final class Locator
                 return false;
             }
 
-            $this->page->input($this->class(), point: ['x' => $onPage[0], 'y' => $onPage[1]]);
+            $this->reach(['x' => $onPage[0], 'y' => $onPage[1]]);
 
             try {
                 $blocked = $this->page->frames()->waitForSignalsCreatedBy($waitAfter === true, $this->navigation($what), $deadline, $timeout, fn (): mixed => $this->sendAt($onPage[0], $onPage[1], $send, $waitAfter !== false));
@@ -1516,7 +1516,7 @@ final class Locator
 
     /**
      * The action reaches the page before it acts on the element, as `onBeforeInputAction()`. While
-     * a trace records, it first waits for the element and marks each match as its target, as
+     * a trace records or the page shows the actions, it first waits for the element and marks each match as its target, as
      * Playwright finds the element before the input, so the snapshot at the input highlights it.
      *
      * @param  int  $deadline  of `hrtime(true)`, the one of the action
@@ -1526,15 +1526,21 @@ final class Locator
      */
     private function input(string $what, int $deadline, bool $checks = true): bool
     {
-        $waited = $this->page->context()->tracing()->path() !== null;
+        $waited = $this->page->context()->tracing()->path() !== null || $this->page->context()->events()->overlay($this->page)?->isShowingActions() === true;
 
         if ($waited) {
             $this->act($what, 'target', deadline: $deadline, checks: $checks);
         }
 
-        $this->page->input($this->class());
+        $this->reach();
 
         return $waited;
+    }
+
+    /** @param  array{x: float, y: float}|null  $point  in CSS pixels of the viewport of the page */
+    private function reach(?array $point = null): void
+    {
+        $this->page->input($this->class(), point: $point, box: fn (): ?array => ($this->element ?? $this->find())?->boundingBox());
     }
 
     /**

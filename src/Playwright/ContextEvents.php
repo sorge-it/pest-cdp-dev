@@ -154,6 +154,18 @@ final class ContextEvents
         return ($this->pages[$page->guid()] ?? null)?->handlers();
     }
 
+    /** The overlay of the page; null for the one that sets the storage state. */
+    public function overlay(Page $page): ?Overlay
+    {
+        return ($this->pages[$page->guid()] ?? null)?->overlay();
+    }
+
+    /** The screencast of the page; null for the one that sets the storage state. */
+    public function screencast(Page $page): ?Screencast
+    {
+        return ($this->pages[$page->guid()] ?? null)?->screencast();
+    }
+
     private function readRequests(): void
     {
         ($this->read)($this->isListening(), $this->isRouting());

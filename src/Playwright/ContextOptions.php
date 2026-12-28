@@ -291,6 +291,40 @@ final class ContextOptions
         ], static fn (?array $field): bool => $field !== null);
     }
 
+    /** @return array{width: int, height: int} */
+    public static function size(mixed $value, string $path): array
+    {
+        $size = Validator::object($value, $path);
+
+        return [
+            'width' => Validator::required($size, 'width', $path, 'integer', Validator::integer(...)),
+            'height' => Validator::required($size, 'height', $path, 'integer', Validator::integer(...)),
+        ];
+    }
+
+    /** @return array{duration: ?float, position: ?string, fontSize: ?int, cursor: ?string, style: array{point: ?string, highlight: ?string, title: ?string}|null} */
+    public static function showActions(mixed $value, string $path): array
+    {
+        $actions = Validator::object($value, $path);
+        $string = Validator::string(...);
+
+        return [
+            'duration' => Validator::optional($actions, 'duration', $path, Validator::float(...)),
+            'position' => Validator::optional($actions, 'position', $path, static fn (mixed $position, string $at): string => Validator::enum($position, $at, ['top-left', 'top', 'top-right', 'bottom-left', 'bottom', 'bottom-right'])),
+            'fontSize' => Validator::optional($actions, 'fontSize', $path, Validator::integer(...)),
+            'cursor' => Validator::optional($actions, 'cursor', $path, static fn (mixed $cursor, string $at): string => Validator::enum($cursor, $at, ['none', 'pointer'])),
+            'style' => Validator::optional($actions, 'style', $path, static function (mixed $style, string $at) use ($string): array {
+                $style = Validator::object($style, $at);
+
+                return [
+                    'point' => Validator::optional($style, 'point', $at, $string),
+                    'highlight' => Validator::optional($style, 'highlight', $at, $string),
+                    'title' => Validator::optional($style, 'title', $at, $string),
+                ];
+            }),
+        ];
+    }
+
     /**
      * The scheme of `BrowserNewContextParams`, in its order.
      *
@@ -338,17 +372,6 @@ final class ContextOptions
         ];
     }
 
-    /** @return array{width: int, height: int} */
-    private static function size(mixed $value, string $path): array
-    {
-        $size = Validator::object($value, $path);
-
-        return [
-            'width' => Validator::required($size, 'width', $path, 'integer', Validator::integer(...)),
-            'height' => Validator::required($size, 'height', $path, 'integer', Validator::integer(...)),
-        ];
-    }
-
     /** @return array<string, string> */
     private static function clientCertificate(mixed $value, string $path): array
     {
@@ -373,29 +396,6 @@ final class ContextOptions
             'size' => Validator::optional($video, 'size', $path, self::size(...)),
             'fps' => Validator::optional($video, 'fps', $path, Validator::integer(...)),
             'showActions' => Validator::optional($video, 'showActions', $path, self::showActions(...)),
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private static function showActions(mixed $value, string $path): array
-    {
-        $actions = Validator::object($value, $path);
-        $string = Validator::string(...);
-
-        return [
-            'duration' => Validator::optional($actions, 'duration', $path, Validator::float(...)),
-            'position' => Validator::optional($actions, 'position', $path, static fn (mixed $position, string $at): string => Validator::enum($position, $at, ['top-left', 'top', 'top-right', 'bottom-left', 'bottom', 'bottom-right'])),
-            'fontSize' => Validator::optional($actions, 'fontSize', $path, Validator::integer(...)),
-            'cursor' => Validator::optional($actions, 'cursor', $path, static fn (mixed $cursor, string $at): string => Validator::enum($cursor, $at, ['none', 'pointer'])),
-            'style' => Validator::optional($actions, 'style', $path, static function (mixed $style, string $at) use ($string): array {
-                $style = Validator::object($style, $at);
-
-                return [
-                    'point' => Validator::optional($style, 'point', $at, $string),
-                    'highlight' => Validator::optional($style, 'highlight', $at, $string),
-                    'title' => Validator::optional($style, 'title', $at, $string),
-                ];
-            }),
         ];
     }
 

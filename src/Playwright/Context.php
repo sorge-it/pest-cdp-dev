@@ -1168,7 +1168,8 @@ final class Context
 
     /**
      * The next documents get the object with the options of now, as the injected script of
-     * Playwright. It waits for no answer, which a page with an open dialog does not give.
+     * Playwright. It waits for no answer, which a page with an open dialog does not give. So the
+     * next document can still run the old script first, and the new one replaces its object.
      */
     private function renewConsole(): void
     {
@@ -1177,17 +1178,18 @@ final class Context
         }
 
         $this->console->dispose();
-        $script = $this->keepPageScript($this->consoleSource());
+        $script = $this->keepPageScript('delete globalThis.playwright; '.$this->consoleSource());
         $this->console = $script;
 
         $connection = $this->chrome->connection();
 
         foreach ($this->openPages() as $page) {
             foreach ($this->sessions($page) as $session) {
-                [$method, $params, $keep] = $script->setup($session);
-                $this->notify(static function (string $method, array $params) use ($connection, $session, $keep): void {
-                    $connection->sendWithCallback($session, new Message($method, $params), $keep);
-                }, [[$method, $params]]);
+                $this->notify(static function (string $method, array $params) use ($connection, $session, $script): void {
+                    $connection->sendWithCallback($session, new Message($method, $params), static function (?array $answer) use ($session, $script): void {
+                        $script->keep($session, $answer);
+                    });
+                }, [$script->call()]);
             }
         }
     }

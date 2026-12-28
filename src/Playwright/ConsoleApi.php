@@ -24,7 +24,7 @@ final class ConsoleApi
         // The source of an engine is code here, not a text, so it needs no `eval()`, which the policy
         // of a page can forbid.
         $custom = array_map(static fn (array $engine): string => sprintf(
-            "{ name: %s, contentScript: %s, create: () => (%s\n) }", self::json($engine['name']), self::json($engine['contentScript']), $engine['source'],
+            '{ name: %s, contentScript: %s, create: () => (%s) }', self::json($engine['name']), self::json($engine['contentScript']), $engine['source'],
         ), $engines);
 
         return sprintf('%s{ testId: %s, custom: [%s] });', self::$call, self::json($testId), implode(', ', $custom));

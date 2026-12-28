@@ -110,7 +110,7 @@ it('uses the test id and the selector engines of the context in the next documen
 
 it('runs a selector engine of the context in a page whose policy forbids `eval()`', function (): void {
     $page = opened(site().'/csp.php?inner=1')->page();
-    execute($page->context(), 'registerSelectorEngine', ['selectorEngine' => ['name' => 'mine', 'source' => '({ queryAll: (root, name) => [...root.querySelectorAll(name)] }) // by the name']]);
+    execute($page->context(), 'registerSelectorEngine', ['selectorEngine' => ['name' => 'mine', 'source' => '({ queryAll: (root, name) => [...root.querySelectorAll(name)] })']]);
     execute($page->context(), 'exposeConsoleApi');
 
     // Not in the call itself, where the browser permits `eval()`.

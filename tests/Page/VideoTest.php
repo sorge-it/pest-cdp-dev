@@ -3,10 +3,8 @@
 declare(strict_types=1);
 
 use SorgeIt\PestPluginBrowserCdp\Cdp\Worker;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
-use SorgeIt\PestPluginBrowserCdp\Playwright\FileArtifact;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Screencast;
@@ -224,14 +222,11 @@ it('fills the video of the option while a trace runs', function (): void {
     expect([$width, $height, $last, $corner])->toBe([1_280, 720, 'red', 'red']);
 });
 
-it('starts no video of a crashed page, and leaves no tab', function (): void {
+it('leaves no tab and no client of a video that does not start', function (): void {
     $page = opened(site().'/index.html')->page();
-    thrownMessage(static fn (): array => $page->send('Page.crash'), GoneException::class);
-    $start = static fn (): string => thrownMessage(static fn (): FileArtifact => $page->context()->videos()->start($page, null, null), GoneException::class);
+    $start = static fn (): mixed => execute($page, 'screencastStart', ['record' => true]);
 
-    expect(failure(static fn (): mixed => execute($page, 'screencastStart', ['record' => true])))->toContain('Target page, context or browser has been closed')
-        // A page that crashes just then: no client stays, and no tab.
-        ->and([$start(), $start()])->each->toContain('crashed')
+    expect([refused('Page.startScreencast', $start), refused('Page.startScreencast', $start)])->each->toContain('Refused')
         ->and(within(5, static fn (): bool => encoders() === []))->toBeTrue();
 });
 

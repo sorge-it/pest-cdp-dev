@@ -261,6 +261,7 @@ final class Page
                 Credentials::BINDING_NAME => $this->answerCredentials($params),
                 WebSocketRoutes::BINDING_NAME => $this->context->webSocketRoutes()->answer($this, $params),
                 Bindings::BINDING_NAME => $this->context->functions()->answer($this, $params),
+                Recorder::BINDING_NAME => $this->context->recorder()->answer($this, $params),
                 default => $this->report($params),
             };
         });

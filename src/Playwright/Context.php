@@ -151,6 +151,8 @@ final class Context
 
     private readonly WebSocketRoutes $webSocketRoutes;
 
+    private readonly Recorder $recorder;
+
     /** @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them */
     private function __construct(
         private readonly Chrome $chrome,
@@ -162,6 +164,7 @@ final class Context
         $this->clock = new Clock($this);
         $this->functions = new Bindings($this);
         $this->webSocketRoutes = new WebSocketRoutes($this);
+        $this->recorder = new Recorder($this, $chrome);
         $this->credentials = new Credentials($this);
         /** @var array{username: ?string, password: ?string}|null $proxy */
         $proxy = $options['proxy'] ?? null;
@@ -253,6 +256,7 @@ final class Context
         // Last, so no later call reaches a page whose set-up failed and that closes.
         $this->pages[] = $page;
         $this->events->open($page);
+        $this->recorder->opened($page);
 
         return $page;
     }
@@ -726,6 +730,22 @@ final class Context
         }
     }
 
+    /**
+     * Gives each document, also the open ones, the binding and the script. It waits for no page: one
+     * with an open dialog runs the script once the dialog has closed.
+     */
+    public function injectScript(string $binding, string $source): void
+    {
+        $this->ensureOpen();
+        $this->answered[] = $binding;
+        $script = $this->keepPageScript($source);
+
+        foreach ($this->openPages() as $page) {
+            $this->notifyAll($this->sessions($page), [['Runtime.addBinding', ['name' => $binding]]]);
+            $this->sendScript($page, $script, true);
+        }
+    }
+
     /** The WebAuthn credentials of the context, as `context.credentials` of Playwright. */
     public function credentials(): Credentials
     {
@@ -821,6 +841,11 @@ final class Context
     public function webSocketRoutes(): WebSocketRoutes
     {
         return $this->webSocketRoutes;
+    }
+
+    public function recorder(): Recorder
+    {
+        return $this->recorder;
     }
 
     /** Whether `exposeBinding()` gave the documents a function of the name. */
@@ -978,6 +1003,12 @@ final class Context
         return $this;
     }
 
+    /** @return list<Page> the open ones */
+    public function pages(): array
+    {
+        return array_values($this->openPages());
+    }
+
     /** The page that the context opened last and that is still open, if any. */
     public function lastPage(): ?Page
     {
@@ -1000,29 +1031,16 @@ final class Context
     /** Closes the context and its pages, once. After the end of the browser, there is nothing to close. */
     public function close(): void
     {
-        $isClosed = $this->isClosed();
-        $this->closed = true;
+        if ($this->isClosed()) {
+            $this->closed = true;
 
-        if ($isClosed) {
             return;
         }
 
-        $this->workers->remove($this->id);
-
         try {
-            $this->chrome->send('Target.disposeBrowserContext', ['browserContextId' => $this->id]);
-        } catch (Throwable $throwable) {
-            // The browser ends at the end of the run in any case. It still runs after a timeout that
-            // the test has set itself.
-            if ($throwable instanceof TimeoutException && $this->chrome->isRunning()) {
-                throw $throwable;
-            }
+            $this->recorder->close();
         } finally {
-            foreach (array_filter([$this->downloads, $this->uploads]) as $directory) {
-                UserDataDirectory::remove($directory);
-            }
-
-            $this->events->emit('close');
+            $this->dispose();
         }
     }
 
@@ -1139,6 +1157,29 @@ final class Context
         return ['proxyServer' => $proxy['server'], 'proxyBypassList' => $loopback ? '<-loopback>'.($bypass === '' ? '' : ','.$bypass) : $bypass];
     }
 
+    /** Ends the context in the browser, with its files. */
+    private function dispose(): void
+    {
+        $this->closed = true;
+        $this->workers->remove($this->id);
+
+        try {
+            $this->chrome->send('Target.disposeBrowserContext', ['browserContextId' => $this->id]);
+        } catch (Throwable $throwable) {
+            // The browser ends at the end of the run in any case. It still runs after a timeout that
+            // the test has set itself.
+            if ($throwable instanceof TimeoutException && $this->chrome->isRunning()) {
+                throw $throwable;
+            }
+        } finally {
+            foreach (array_filter([$this->downloads, $this->uploads]) as $directory) {
+                UserDataDirectory::remove($directory);
+            }
+
+            $this->events->emit('close');
+        }
+    }
+
     /** Before the calls to the open pages, so a frame of another site that attaches meanwhile gets the script too. */
     private function keepPageScript(string $source): PageScript
     {
@@ -1181,16 +1222,22 @@ final class Context
         $script = $this->keepPageScript('delete globalThis.playwright; '.$this->consoleSource());
         $this->console = $script;
 
+        foreach ($this->openPages() as $page) {
+            $this->sendScript($page, $script, false);
+        }
+    }
+
+    /** Gives the page the script without a wait for the answer. */
+    private function sendScript(Page $page, PageScript $script, bool $runImmediately): void
+    {
         $connection = $this->chrome->connection();
 
-        foreach ($this->openPages() as $page) {
-            foreach ($this->sessions($page) as $session) {
-                $this->notify(static function (string $method, array $params) use ($connection, $session, $script): void {
-                    $connection->sendWithCallback($session, new Message($method, $params), static function (?array $answer) use ($session, $script): void {
-                        $script->keep($session, $answer);
-                    });
-                }, [$script->call()]);
-            }
+        foreach ($this->sessions($page) as $session) {
+            $this->notify(static function (string $method, array $params) use ($connection, $session, $script): void {
+                $connection->sendWithCallback($session, new Message($method, $params), static function (?array $answer) use ($session, $script): void {
+                    $script->keep($session, $answer);
+                });
+            }, [$script->call($runImmediately)]);
         }
     }
 

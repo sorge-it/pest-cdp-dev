@@ -260,6 +260,11 @@ final class Frame
         return $this->url;
     }
 
+    public function name(): string
+    {
+        return $this->frames->name($this->id());
+    }
+
     /** The frame whose document holds the `iframe` of this one; null for the main frame. */
     public function parent(): ?self
     {

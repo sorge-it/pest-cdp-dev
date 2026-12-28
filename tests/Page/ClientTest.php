@@ -720,8 +720,8 @@ it('names the method and the section Scope for any other method of Client::execu
     assert(is_string($session));
     $scope = ' of `Playwright\Client::execute()` is out of scope for pest-plugin-browser-cdp. Scope: https://';
 
-    expect(static fn (): mixed => execute($page, 'pickLocator'))->toThrow(NotImplementedException::class, '`Page.pickLocator`'.$scope)
-        ->and(static fn (): mixed => execute($context, 'showRecorder'))->toThrow(NotImplementedException::class, '`BrowserContext.showRecorder`'.$scope)
+    expect(static fn (): mixed => execute($page, 'cookies'))->toThrow(NotImplementedException::class, '`Page.cookies`'.$scope)
+        ->and(static fn (): mixed => execute($context, 'mouseMove'))->toThrow(NotImplementedException::class, '`BrowserContext.mouseMove`'.$scope)
         ->and(static fn (): mixed => execute('frame@'.$page->frame()->id(), 'mouseMove'))->toThrow(NotImplementedException::class, '`Frame.mouseMove`'.$scope)
         ->and(static fn (): mixed => execute($session, 'mouseMove'))->toThrow(NotImplementedException::class, '`CDPSession.mouseMove`'.$scope);
 });

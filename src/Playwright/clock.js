@@ -654,7 +654,7 @@
         };
         const clock = new ClockController(embedder);
         const api = createApi(clock, originals.bound);
-        return { clock, api, originals: originals.raw };
+        return { clock, api, originals: originals.raw, builtins: originals.bound };
     }
 
     function asWallTime(n) {
@@ -668,7 +668,7 @@
     if (globalObject.Date?.isFake)
         throw new TypeError('Can\'t install fake timers twice on the same global object.');
 
-    const { clock: controller, api, originals } = createClock();
+    const { clock: controller, api, originals, builtins } = createClock();
     for (const method of Object.keys(originals)) {
         if (method === 'Temporal' && !api.Temporal)
             continue;
@@ -691,5 +691,5 @@
     });
     controller.resume();
 
-    return { controller };
+    return { controller, builtins };
 }

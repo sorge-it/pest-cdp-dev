@@ -11,6 +11,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use stdClass;
 
 /**
  * One call of a method of `BrowserContext` of the protocol of Playwright 1.65.1, for
@@ -74,6 +75,9 @@ final readonly class ContextCalls
             'setOffline' => $this->done($context->setOffline(...), Validator::required($this->params, 'offline', '', 'boolean', Validator::boolean(...))),
             'setStorageState' => $this->done($context->replaceStorageState(...), $this->optional('storageState', ContextOptions::storageState(...)) ?? []),
             'setTestIdAttributeName' => $this->setTestIdAttributeName(),
+            'showRecorder' => $this->showRecorder(),
+            'startRecording' => $this->startRecording(),
+            'stopRecording' => $this->stopRecording(),
             'storageState' => $this->storageState(),
             default => null,
         };
@@ -249,6 +253,61 @@ final readonly class ContextCalls
     private function exposeConsoleApi(): array
     {
         $this->context->exposeConsole();
+
+        return [];
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function showRecorder(): array
+    {
+        $options = function (string $key): array {
+            $value = $this->params[$key] ?? null;
+
+            return is_array($value) || $value instanceof stdClass ? Validator::object($value, $key) : [];
+        };
+        // In the order of the validator, which takes any options.
+        $settings = [
+            'language' => $this->string('language'),
+            'mode' => $this->optional('mode', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['inspecting', 'recording'])),
+            'pauseOnNextStatement' => $this->boolean('pauseOnNextStatement'),
+            'testIdAttributeName' => $this->string('testIdAttributeName'),
+            'launchOptions' => $options('launchOptions'),
+            'contextOptions' => $options('contextOptions'),
+            'device' => $this->string('device'),
+            'saveStorage' => $this->string('saveStorage'),
+            'outputFile' => $this->string('outputFile'),
+            'handleSIGINT' => $this->boolean('handleSIGINT'),
+            'omitCallTracking' => $this->boolean('omitCallTracking'),
+        ];
+        $this->context->recorder()->show($settings);
+
+        return [];
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function startRecording(): array
+    {
+        $this->context->recorder()->start($this->string('language'));
+
+        return [];
+    }
+
+    /**
+     * As Playwright, not an action of the trace.
+     *
+     * @return array<string, mixed>
+     */
+    private function stopRecording(): array
+    {
+        $this->context->recorder()->stop();
 
         return [];
     }

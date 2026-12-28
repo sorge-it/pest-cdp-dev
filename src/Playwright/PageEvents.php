@@ -31,9 +31,6 @@ final class PageEvents
     /** @var list<Dialog> */
     private array $dialogs = [];
 
-    /** @var array<string, string> the name of each frame by its id */
-    private array $names = [];
-
     /**
      * The load states of each frame by its id, as `_firedLifecycleEvents`.
      *
@@ -184,7 +181,7 @@ final class PageEvents
     {
         Events::create($owner, 'Frame', 'frame@'.$id, [
             'url' => $this->page->frames()->url($id) ?? ($parent === null ? 'about:blank' : ''),
-            'name' => $this->names[$id] ?? '',
+            'name' => $this->page->frames()->name($id),
             ...($parent === null ? [] : ['parentFrame' => ['guid' => 'frame@'.$parent]]),
             'loadStates' => array_keys($this->loadStates[$id] ?? []),
         ]);
@@ -194,7 +191,7 @@ final class PageEvents
     private function detached(array $params): void
     {
         $id = Call::string($params, 'frameId');
-        unset($this->names[$id], $this->loadStates[$id]);
+        unset($this->loadStates[$id]);
         $this->requests->leave($id);
         $this->page->context()->webSocketRoutes()->forget($id);
         $this->emit('frameDetached', ['frame' => ['guid' => 'frame@'.$id]]);
@@ -205,7 +202,6 @@ final class PageEvents
     {
         $frame = is_array($params['frame'] ?? null) ? $params['frame'] : [];
         $id = Call::string($frame, 'id');
-        $this->names[$id] = is_string($frame['name'] ?? null) ? $frame['name'] : '';
         $this->clearLoadStates($id);
         $this->page->context()->webSocketRoutes()->forget($id);
         $loader = Call::string($frame, 'loaderId');
@@ -213,7 +209,7 @@ final class PageEvents
         $request = $this->requests->navigation($loader);
         Events::emit('frame@'.$id, 'navigated', [
             'url' => (string) $this->page->frames()->url($id),
-            'name' => $this->names[$id],
+            'name' => $this->page->frames()->name($id),
             'newDocument' => $request instanceof Request ? ['request' => ['guid' => $request->guid()]] : [],
         ]);
         $this->reach($id, 'commit');
@@ -227,7 +223,7 @@ final class PageEvents
     private function navigatedWithin(array $params): void
     {
         $id = Call::string($params, 'frameId');
-        Events::emit('frame@'.$id, 'navigated', ['url' => Call::string($params, 'url'), 'name' => $this->names[$id] ?? '']);
+        Events::emit('frame@'.$id, 'navigated', ['url' => Call::string($params, 'url'), 'name' => $this->page->frames()->name($id)]);
     }
 
     /** @param  array<array-key, mixed>  $params  of `Page.lifecycleEvent` */

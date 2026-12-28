@@ -312,14 +312,14 @@ final readonly class FrameCalls extends ElementCalls
     private function resolveSelector(): array
     {
         $locator = $this->locatorWithoutStrict();
-
-        if ($this->string('sdkLanguage') !== null) {
-            throw NotImplementedException::outOfScope('`sdkLanguage` of `resolveSelector` of `Playwright\Client::execute()`');
-        }
-
+        $language = Validator::optional($this->params, 'sdkLanguage', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['javascript', 'python', 'java', 'csharp']));
         $testId = $this->page->context()->options()['testIdAttributeName'] ?? null;
 
-        return ['resolvedSelector' => $locator->resolve(is_string($testId) ? $testId : 'data-testid')];
+        $selector = $locator->resolve(is_string($testId) ? $testId : 'data-testid');
+
+        return ['resolvedSelector' => $selector, ...($language === null ? [] : [
+            'locatorCode' => $this->page->frame()->evaluateRaw(sprintf('%s(%s, %s)', ConsoleApi::asLocator(), json_encode($language, JSON_THROW_ON_ERROR), json_encode($selector, JSON_THROW_ON_ERROR)), isolated: true),
+        ])];
     }
 
     /** @return array<string, mixed> */

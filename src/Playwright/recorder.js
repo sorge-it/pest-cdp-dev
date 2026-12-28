@@ -1563,6 +1563,10 @@ x-pw-action-item:last-child { border-bottom-left-radius: 6px; border-bottom-righ
             this._overlayElement.removeAttribute('hidden');
             this._updateVisualPosition();
         }
+        // The state comes here before the document has an element, so the toolbar had no size then.
+        place() {
+            if (this._measure.width === 0) this._updateVisualPosition();
+        }
         _updateVisualPosition() {
             this._measure = this._overlayElement.getBoundingClientRect();
             this._overlayElement.style.left = (this._recorder.injectedScript.window.innerWidth - this._measure.width) / 2 + this._offsetX + 'px';
@@ -1676,6 +1680,7 @@ x-pw-action-item:last-child { border-bottom-left-radius: 6px; border-bottom-righ
             let recreationInterval;
             const recreate = () => {
                 this.highlight.install();
+                this.overlay?.place();
                 recreationInterval = this.injectedScript.utils.builtins.setTimeout(recreate, 500);
             };
             recreationInterval = this.injectedScript.utils.builtins.setTimeout(recreate, 500);

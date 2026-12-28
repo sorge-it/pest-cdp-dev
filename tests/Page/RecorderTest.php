@@ -253,7 +253,7 @@ it('writes the code of an action again when a page, a dialog or a download is it
     'a download' => ['<a download href="%s/download.php">Get</a>', 'download', "const downloadPromise = page.waitForEvent('download'); await page.getByRole('link', { name: 'Get' }).click(); const download = await downloadPromise;"],
 ]);
 
-it('gives the second dialog a number, and no code to one of another page', function (): void {
+it('gives the second dialog a number, and no code to one before an action of its page', function (): void {
     [$page, $recording] = recordedPage('<button>Submit</button>');
     $other = $recording->context->newPage();
     $recording->run(mainFrame($page), 'click', ['selector' => 'button', 'strict' => true]);
@@ -272,7 +272,7 @@ it('gives the second dialog a number, and no code to one of another page', funct
 
     expect($first)->toMatchArray(['code' => '', 'page' => $other->guid(), 'data' => ['name' => 'dialog', 'dialogAlias' => '']])
         ->and($second['data'])->toBe(['name' => 'dialog', 'dialogAlias' => '1'])
-        ->and($second['code'])->toContain("page.once('dialog', dialog1 => {");
+        ->and($second['code'])->toContain("page1.once('dialog', dialog => {");
 });
 
 it('writes a locator through the frames around an element', function (): void {

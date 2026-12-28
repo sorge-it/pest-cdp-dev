@@ -51,6 +51,39 @@ function videoIn(string $file): array
 }
 
 /**
+ * Waits until the running video of the page has a picture in the colour, however slow the machine is.
+ *
+ * @param  'red'|'blue'  $color
+ */
+function untilPicture(Page $page, string $color): void
+{
+    $screencast = $page->context()->events()->screencast($page);
+    assert($screencast instanceof Screencast);
+    $reader = opened(site().'/index.html')->page();
+    $picture = '';
+    $screencast->add('check', static function (array $params) use (&$picture): bool {
+        $picture = traceText($params['data'] ?? null);
+
+        return true;
+    });
+    $isShown = within(5, static function () use ($reader, $color, &$picture): bool {
+        return $picture !== '' && $reader->evaluate(<<<'JS'
+            async (data) => {
+                const picture = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob());
+                const context = new OffscreenCanvas(picture.width, picture.height).getContext('2d');
+                context.drawImage(picture, 0, 0);
+                const [red, green, blue] = context.getImageData(20, 20, 1, 1).data;
+
+                return green > 128 ? 'another' : blue > red ? 'blue' : 'red';
+            }
+            JS, $picture) === $color;
+    });
+    $screencast->remove('check');
+
+    expect($isShown)->toBeTrue('The video has no '.$color.' picture.');
+}
+
+/**
  * The ids of the tabs that encode the videos.
  *
  * @return list<string>
@@ -88,6 +121,7 @@ it('records a page until the test stops it', function (): void {
     $twice = failure(static fn (): mixed => execute($page, 'screencastStart', ['sendFrames' => true]));
     execute(mainFrame($page), 'setContent', ['html' => BLUE_PAGE]);
     messagesFor($page, 500);
+    untilPicture($page, 'blue');
     ran($page, 'screencastStop');
     $small = guidIn(execute($page, 'screencastStart', ['record' => true, 'fps' => 50, 'size' => ['width' => 301, 'height' => 401]]), 'artifact');
     ran($page, 'screencastStop');
@@ -105,7 +139,7 @@ it('records each page of a context into the directory of the option', function (
     $context = opened(site().'/index.html', ['recordVideo' => ['dir' => $directory, 'size' => ['width' => 640, 'height' => 480], 'showActions' => ['duration' => 1]]])->page()->context();
     [, $page] = videoOf($context);
     execute(mainFrame($page), 'setContent', ['html' => BLUE_PAGE]);
-    messagesFor($page, 300);
+    untilPicture($page, 'blue');
     ran($page, 'close');
     $file = $directory.'/'.$page->guid().'.webm';
     // The file of a closed page is there before the context closes.
@@ -123,6 +157,7 @@ it('gives the video of the option as a file that stays after the context', funct
     $context = opened(site().'/index.html', ['recordVideo' => []])->page()->context();
     [$video, $page] = videoOf($context);
     execute(mainFrame($page), 'setContent', ['html' => RED_PAGE]);
+    untilPicture($page, 'red');
     Playwright::setTimeout(200);
     $running = failure(static fn (): mixed => execute($video, 'pathAfterFinished'));
     Playwright::setTimeout(5_000);
@@ -215,7 +250,7 @@ it('fills the video of the option while a trace runs', function (): void {
     $context->tracing()->start('video');
     [$video, $page] = videoOf($context);
     execute(mainFrame($page), 'setContent', ['html' => RED_PAGE]);
-    messagesFor($page, 300);
+    untilPicture($page, 'red');
     ran($page, 'close');
     [$width, $height, , , $last, $corner] = videoIn(traceText(called($video, 'pathAfterFinished')));
 

@@ -11,6 +11,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
+use stdClass;
 
 /**
  * One call of a method of `BrowserContext` of the protocol of Playwright 1.65.1, for
@@ -263,7 +264,11 @@ final readonly class ContextCalls
      */
     private function showRecorder(): array
     {
-        $options = fn (string $key): array => is_array($this->params[$key] ?? null) ? $this->params[$key] : [];
+        $options = function (string $key): array {
+            $value = $this->params[$key] ?? null;
+
+            return is_array($value) || $value instanceof stdClass ? Validator::object($value, $key) : [];
+        };
         // In the order of the validator, which takes any options.
         $settings = [
             'language' => $this->string('language'),

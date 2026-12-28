@@ -132,9 +132,7 @@ final class Recorder
 
         if ($tab instanceof RecorderTab && ! $tab->isWindow) {
             $this->setMode('none');
-            $tab->ask('flush', []);
-            $tab->close();
-            $this->tab = null;
+            $this->end();
         }
     }
 
@@ -211,9 +209,7 @@ final class Recorder
         }
 
         $this->connection()->removeListener(Connection::EVENT_TARGET_CREATED, $this->targetCreated);
-        $this->tab?->ask('flush', []);
-        $this->tab?->close();
-        $this->tab = null;
+        $this->end();
     }
 
     /** The context has a new page. */
@@ -346,6 +342,18 @@ final class Recorder
         $this->numbers[$event] = $number + 1;
 
         return $number === 0 ? '' : (string) $number;
+    }
+
+    /** The last action comes, and the tab goes, also one that does not answer. */
+    private function end(): void
+    {
+        [$tab, $this->tab] = [$this->tab, null];
+
+        try {
+            $tab?->ask('flush', []);
+        } finally {
+            $tab?->close();
+        }
     }
 
     /** @param  array<string, mixed>  $options  of the generators */

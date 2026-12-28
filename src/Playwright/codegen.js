@@ -1090,6 +1090,7 @@ with sync_playwright() as playwright:
             }
         }
         function formatObject(value, indent = '    ', name = '') {
+            if (value === null) return 'null';
             if (typeof value === 'string') {
                 if (['colorScheme', 'modifiers', 'button', 'recordHarContent', 'recordHarMode', 'serviceWorkers'].includes(name)) return `${getEnumName(name)}.${toPascal(value)}`;
                 return quote(value);

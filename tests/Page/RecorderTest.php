@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use HeadlessChromium\Communication\Message;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Context;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
+use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
+use SorgeIt\PestPluginBrowserCdp\Playwright\RecorderTab;
 
 /**
  * What a recording told, in order.
@@ -113,6 +117,18 @@ function recorderWindow(string $expression): mixed
     $chrome->send('Target.detachFromTarget', ['sessionId' => $id]);
 
     return $value;
+}
+
+/**
+ * The ids of the targets of the browser.
+ *
+ * @return list<string>
+ */
+function targetIds(): array
+{
+    $targets = data_get(workerChrome()->send('Target.getTargets'), 'targetInfos');
+
+    return array_map(static fn (mixed $target): string => traceText(data_get($target, 'targetId')), array_values(is_array($targets) ? $targets : []));
 }
 
 /**
@@ -372,6 +388,47 @@ it('records only once, and not while the window is open', function (): void {
         ->and($shown)->toBe('Recording is in progress, stop it before showing the recorder.')
         ->and($open)->toBe('Recorder is shown, close it before starting a recording.')
         ->and($recording->has($page, 'click'))->toHaveCount(1);
+});
+
+it('ends a recording whose tab does not answer, and closes the context', function (string $method): void {
+    $page = opened(site().'/index.html')->page();
+    $context = $page->context();
+    $chrome = workerChrome();
+    $before = targetIds();
+    execute($context, 'startRecording');
+    [$tab] = array_values(array_diff(targetIds(), $before));
+    $session = $chrome->connection()->createSession($tab, Call::string($chrome->send('Target.attachToTarget', ['targetId' => $tab, 'flatten' => true]), 'sessionId'));
+    $session->sendMessage(new Message('Page.crash'));
+    Playwright::setTimeout(500);
+
+    try {
+        $message = failure(static fn (): mixed => execute($context, $method));
+    } finally {
+        Playwright::setTimeout(5_000);
+    }
+
+    // After the end of the recording, the context records again.
+    if ($method === 'stopRecording') {
+        execute($context, 'startRecording');
+        execute($context, 'close');
+    }
+
+    expect($message)->toContain('did not respond to Runtime.evaluate')
+        ->and($context->isClosed())->toBeTrue()
+        ->and(within(5, static fn (): bool => array_diff([$tab, substr($page->guid(), 5)], targetIds()) === [$tab, substr($page->guid(), 5)]))->toBeTrue();
+})->with(['stopRecording', 'close']);
+
+it('tells why the tab of the recorder does not start', function (): void {
+    new RecorderTab(workerChrome(), false, '__test', 'throw new Error("No code")', static fn (): null => null);
+})->throws(BrowserException::class, 'No code');
+
+it('writes the options of the browser and of the context, also null and an object', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $file = userDataDirectories().'/recorded-'.uniqid().'.cs';
+    execute($page->context(), 'showRecorder', ['language' => 'csharp', 'outputFile' => $file, 'launchOptions' => (object) ['channel' => 'chrome'], 'contextOptions' => ['viewport' => null]]);
+    messagesFor($page, 300);
+
+    expect((string) file_get_contents($file))->toContain('Channel = "chrome",')->toContain('ViewportSize = null,');
 });
 
 it('gives the selector of the element that the user picks', function (): void {

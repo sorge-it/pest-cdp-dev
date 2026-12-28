@@ -1037,24 +1037,10 @@ final class Context
             return;
         }
 
-        $this->recorder->close();
-        $this->closed = true;
-        $this->workers->remove($this->id);
-
         try {
-            $this->chrome->send('Target.disposeBrowserContext', ['browserContextId' => $this->id]);
-        } catch (Throwable $throwable) {
-            // The browser ends at the end of the run in any case. It still runs after a timeout that
-            // the test has set itself.
-            if ($throwable instanceof TimeoutException && $this->chrome->isRunning()) {
-                throw $throwable;
-            }
+            $this->recorder->close();
         } finally {
-            foreach (array_filter([$this->downloads, $this->uploads]) as $directory) {
-                UserDataDirectory::remove($directory);
-            }
-
-            $this->events->emit('close');
+            $this->dispose();
         }
     }
 
@@ -1169,6 +1155,29 @@ final class Context
         $loopback = array_intersect(self::LOOPBACK, array_map(trim(...), explode(',', $bypass))) === [];
 
         return ['proxyServer' => $proxy['server'], 'proxyBypassList' => $loopback ? '<-loopback>'.($bypass === '' ? '' : ','.$bypass) : $bypass];
+    }
+
+    /** Ends the context in the browser, with its files. */
+    private function dispose(): void
+    {
+        $this->closed = true;
+        $this->workers->remove($this->id);
+
+        try {
+            $this->chrome->send('Target.disposeBrowserContext', ['browserContextId' => $this->id]);
+        } catch (Throwable $throwable) {
+            // The browser ends at the end of the run in any case. It still runs after a timeout that
+            // the test has set itself.
+            if ($throwable instanceof TimeoutException && $this->chrome->isRunning()) {
+                throw $throwable;
+            }
+        } finally {
+            foreach (array_filter([$this->downloads, $this->uploads]) as $directory) {
+                UserDataDirectory::remove($directory);
+            }
+
+            $this->events->emit('close');
+        }
     }
 
     /** Before the calls to the open pages, so a frame of another site that attaches meanwhile gets the script too. */

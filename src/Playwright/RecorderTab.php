@@ -11,6 +11,7 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Chrome;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Json;
+use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 
 /**
  * The tab where the recorder writes its code: a hidden one, or the window of `showRecorder`. It is
@@ -47,11 +48,17 @@ final class RecorderTab
             assert(is_array($payload));
             $message(Call::string($payload, 'method'), is_array($payload['params'] ?? null) ? $payload['params'] : []);
         });
-        Call::sendAll($this->session, [
+        [, , $answer] = Call::sendAll($this->session, [
             ['Runtime.enable', []],
             ['Runtime.addBinding', ['name' => $binding]],
             ['Runtime.evaluate', ['expression' => $source]],
         ]);
+
+        if (is_array($answer['exceptionDetails'] ?? null)) {
+            $this->close();
+
+            throw new BrowserException(sprintf('The recorder could not start: %s', json_encode($answer['exceptionDetails'], JSON_INVALID_UTF8_SUBSTITUTE)));
+        }
     }
 
     /** Whether the user has not closed the window. */

@@ -63,7 +63,9 @@ function guidOf(mixed $event, string $key): string
 }
 
 it('gives each event of a call before its answer, as the protocol has it', function (): void {
-    $context = opened(site().'/index.html', ['viewport' => ['width' => 640, 'height' => 480]])->page()->context();
+    $opened = opened(site().'/index.html', ['viewport' => ['width' => 640, 'height' => 480]])->page();
+    [$first, $context] = [$opened->guid(), $opened->context()];
+    $closed = static fn (): array => array_column(array_filter(messages($context, 'close'), static fn (array $message): bool => ($message['method'] ?? null) === 'close'), 'guid');
     $messages = messages($context, 'newPage');
     $answer = $messages[count($messages) - 1];
     $page = guidIn($answer['result'] ?? null, 'page');
@@ -76,7 +78,8 @@ it('gives each event of a call before its answer, as the protocol has it', funct
     ])->and($answer['id'] ?? null)->toBeString()
         ->and(told(messages($page, 'setViewportSize', ['viewportSize' => ['width' => 300, 'height' => 200]]), 'viewportSizeChanged'))->toBe([['viewportSize' => ['width' => 300, 'height' => 200]]])
         ->and(told(messages($page, 'close'), 'close'))->toBe([[]])
-        ->and(told(messages($context, 'close'), 'close'))->toHaveCount(2);
+        // A Chromium with extensions also ends their workers.
+        ->and(array_values(array_filter($closed(), static fn (mixed $guid): bool => ! str_starts_with(traceText($guid), 'worker@'))))->toBe([$first, $context->guid()]);
 });
 
 it('tells the frames of a page and their load states', function (): void {
@@ -429,17 +432,51 @@ it('names a wrong parameter of a call that asks for events as the validator of P
     'an unknown position' => ['screencastShowActions', ['position' => 'left'], 'position: expected one of (top-left|top|top-right|bottom-left|bottom|bottom-right)'],
 ]);
 
-it('names what it leaves out of the calls that ask for events', function (string $method, array $params, string $message): void {
-    $page = opened(site().'/index.html')->page();
-
-    expect(static fn (): mixed => execute($page, $method, $params))->toThrow(NotImplementedException::class, $message);
-})->with([
-    'a pattern of `URLPattern`' => ['setNetworkInterceptionPatterns', ['patterns' => [['urlPattern' => ['pathname' => '/a']]]], '`patterns[0].urlPattern` of `Playwright\Client::execute()`'],
-    'a video' => ['screencastStart', ['record' => true], '`record` of `Page.screencastStart` of `Playwright\Client::execute()`'],
-]);
-
 it('leaves the methods of a page out of a context', function (string $method): void {
     $context = opened(site().'/index.html')->page()->context();
 
     expect(static fn (): mixed => execute($context, $method))->toThrow(NotImplementedException::class);
 })->with(['requests', 'registerLocatorHandler', 'screencastStart', 'screencastShowOverlay']);
+
+it('tells a worker, a WebSocket and a download of a page with their objects', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $guid = 'page@'.$page->frames()->main()->id();
+    $socket = str_replace('http://', 'ws://', site()).'/missing.php';
+    $messages = messagesOf($page, "window.started = new Worker('/dedicated.js'); 1");
+    $messages = messagesUntil($page, 'worker', $messages);
+    $messages = messagesUntil($page, 'webSocket', [...$messages, ...messagesOf($page, sprintf("new WebSocket('%s'); 1", $socket))]);
+    $messages = [...$messages, ...downloaded($page)];
+
+    $object = static fn (string $type): mixed => array_find(told($messages, '__create__'), static fn (mixed $params): bool => data_get($params, 'type') === $type);
+    $event = static fn (string $name): mixed => array_find($messages, static fn (array $message): bool => ($message['method'] ?? null) === $name);
+    [$worker, $webSocket, $artifact] = [toldGuid($messages, 'worker', 'worker'), toldGuid($messages, 'webSocket', 'webSocket'), toldGuid($messages, 'download', 'artifact')];
+
+    expect($object('Worker'))->toBe(['type' => 'Worker', 'initializer' => ['url' => site().'/dedicated.js'], 'guid' => $worker])
+        ->and($event('worker'))->toBe(['guid' => $guid, 'method' => 'worker', 'params' => ['worker' => ['guid' => $worker]]])
+        ->and($object('WebSocket'))->toBe(['type' => 'WebSocket', 'initializer' => ['url' => $socket], 'guid' => $webSocket])
+        ->and($event('webSocket'))->toBe(['guid' => $guid, 'method' => 'webSocket', 'params' => ['webSocket' => ['guid' => $webSocket]]])
+        ->and($object('Artifact'))->toMatchArray(['type' => 'Artifact', 'guid' => $artifact])
+        ->and(data_get($object('Artifact'), 'initializer.absolutePath'))->toBe(called($artifact, 'pathAfterFinished'))
+        ->and($event('download'))->toBe(['guid' => $guid, 'method' => 'download', 'params' => ['url' => site().'/download.php', 'suggestedFilename' => 'cv.txt', 'artifact' => ['guid' => $artifact]]]);
+});
+
+it('names a wrong parameter of a video, a URLPattern, a worker and a download as the validator of Playwright does', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $worker = startedWorker($page);
+    $value = handleOf($worker, '({ a: 1 })');
+    $artifact = artifactOf($page);
+    $stream = guidIn(execute($artifact, 'stream'), 'stream');
+
+    foreach ([
+        [$page, 'screencastStart', ['record' => 'yes'], 'record: expected boolean, got string'],
+        [$page, 'screencastStart', ['record' => true, 'size' => ['width' => 1]], 'size.height: expected integer, got undefined'],
+        [$page, 'setNetworkInterceptionPatterns', ['patterns' => [['urlPattern' => [...ANY_URL, 'search' => 1]]]], 'patterns[0].urlPattern.search: expected string, got number'],
+        [$worker, 'evaluateExpression', ['arg' => NO_ARGUMENT], 'expression: expected string, got undefined'],
+        [$worker, 'updateSubscription', ['event' => 'console'], 'enabled: expected boolean, got undefined'],
+        [$value, 'getProperty', ['name' => 1], 'name: expected string, got number'],
+        [$artifact, 'saveAs', [], 'path: expected string, got undefined'],
+        [$stream, 'read', ['size' => 'all'], 'size: expected integer, got string'],
+    ] as [$target, $method, $params, $message]) {
+        expect(failure(static fn (): mixed => execute($target, $method, $params)))->toBe($message);
+    }
+});

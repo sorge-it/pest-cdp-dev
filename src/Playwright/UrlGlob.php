@@ -40,6 +40,12 @@ final readonly class UrlGlob
         return str_starts_with($url, 'localhost') || str_starts_with($url, '127.0.0.1') ? 'http://'.$url : $url;
     }
 
+    /** As `new URL()`, each character outside of ASCII and each space by its code. */
+    public static function encode(string $text): string
+    {
+        return (string) preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $match): string => rawurlencode($match[0]), $text);
+    }
+
     public function matches(string $url): bool
     {
         return preg_match($this->regex, $url) === 1;
@@ -86,7 +92,7 @@ final readonly class UrlGlob
             return $glob;
         }
 
-        $glob = (string) preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $match): string => rawurlencode($match[0]), $glob);
+        $glob = self::encode($glob);
 
         if (preg_match('~^[^/?#]+://~', $glob) !== 1) {
             $glob = self::join($glob, $base);

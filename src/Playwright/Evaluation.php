@@ -52,7 +52,7 @@ final class Evaluation
     }
 
     /** The value of the handle, a `SerializedValue`, as `jsonValue()` of Playwright. */
-    public static function json(Handle $handle): mixed
+    public static function json(Element|JSHandle $handle): mixed
     {
         $page = $handle->page();
 
@@ -67,7 +67,7 @@ final class Evaluation
      * @param  bool  $byValue  false for an object of the page as the answer
      * @return array<array-key, mixed> the `RemoteObject` of the answer
      */
-    public static function callOn(Handle $handle, string $function, array $arguments, bool $byValue = true): array
+    public static function callOn(Element|JSHandle $handle, string $function, array $arguments, bool $byValue = true): array
     {
         $frame = $handle->page()->frame();
         $handle->assertAlive();
@@ -83,21 +83,33 @@ final class Evaluation
     }
 
     /** The value of the code, a `SerializedValue`, once a promise has it. */
-    public function value(Page $page, ?Handle $subject = null): mixed
+    public function value(Page $page, Element|JSHandle|null $subject = null): mixed
     {
         return Script::decode($this->call($page, $subject, ['asJson' => true])['value'] ?? null, $page->frame()->url());
     }
 
     /** The value of the code, once a promise has it, which stays in the page. */
-    public function handle(Page $page, ?Handle $subject = null): Handle
+    public function handle(Page $page, Element|JSHandle|null $subject = null): Handle
     {
         return $page->handle($this->remote($page, $subject));
     }
 
     /** @return array<array-key, mixed> the `RemoteObject` of the value */
-    public function remote(Page $page, ?Handle $subject = null): array
+    public function remote(Page $page, Element|JSHandle|null $subject = null): array
     {
         return $this->call($page, $subject, [], false);
+    }
+
+    /** The value of the code in the worker, as `value()`. */
+    public function valueIn(WorkerThread $worker, ?WorkerHandle $subject = null): mixed
+    {
+        return Script::decode($this->callIn($worker, $subject, ['asJson' => true], true)['value'] ?? null, $worker->url());
+    }
+
+    /** @return array<array-key, mixed> the `RemoteObject` of the value of the code in the worker */
+    public function remoteIn(WorkerThread $worker, ?WorkerHandle $subject = null): array
+    {
+        return $this->callIn($worker, $subject, [], false);
     }
 
     /**
@@ -153,15 +165,28 @@ final class Evaluation
      * @param  array<string, mixed>  $options  of `evaluation.js`, beside the code
      * @return array<array-key, mixed>
      */
-    private function call(Page $page, ?Handle $subject, array $options, bool $byValue = true): array
+    private function call(Page $page, Element|JSHandle|null $subject, array $options, bool $byValue = true): array
     {
         $frame = $page->frame();
-        $code = ['value' => [...$this->options(), 'hasSubject' => $subject instanceof Handle, ...$options]];
+        $code = ['value' => [...$this->options(), 'hasSubject' => $subject !== null, ...$options]];
         $handles = array_map(static fn (Handle $handle): array => $handle->argument($frame, false), $this->handles());
 
-        return $subject instanceof Handle
+        return $subject !== null
             ? self::callOn($subject, sprintf('(subject, options, ...objects) => (%s)(options, subject, ...objects)', $this->script()), [$code, ...$handles], $byValue)
             : $frame->callWithObjects($this->script(), [$code, [], ...$handles], $byValue);
+    }
+
+    /**
+     * @param  array<string, mixed>  $options  of `evaluation.js`, beside the code
+     * @return array<array-key, mixed>
+     */
+    private function callIn(WorkerThread $worker, ?WorkerHandle $subject, array $options, bool $byValue): array
+    {
+        return $worker->callWithObjects($this->script(), [
+            ['value' => [...$this->options(), 'hasSubject' => $subject instanceof WorkerHandle, ...$options]],
+            $subject instanceof WorkerHandle ? $subject->argument($worker, false) : [],
+            ...array_map(static fn (Handle $handle): array => $handle->argument($worker, false), $this->handles()),
+        ], $byValue);
     }
 
     /** @return array<string, mixed> */

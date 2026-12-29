@@ -252,7 +252,7 @@ final class Page
             }
 
             return $handle;
-        });
+        }, fn (string $session): ?WorkerThread => $this->context->events()->worker($this, $session));
         /** @var ArrayObject<string, Handle> $handles */
         $handles = new ArrayObject;
         $this->handles = $handles;
@@ -310,11 +310,15 @@ final class Page
         }
 
         $this->trace('Page', 'close', [], function (): void {
+            $this->context->videos()->settle($this);
+
             try {
                 $this->page->close();
             } catch (OperationTimedOut $operationTimedOut) {
                 throw TimeoutException::waiting('The end of the page', $this->tab()->frame->url(), Defaults::callTimeout(), $operationTimedOut);
             }
+
+            $this->context->videos()->finishAll($this);
         });
     }
 

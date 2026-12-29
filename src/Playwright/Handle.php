@@ -17,19 +17,13 @@ interface Handle
     /** The text of the value, as `JSHandle.toString()` of Playwright. */
     public function preview(): string;
 
-    /** The page with the frame of the value. */
-    public function page(): Page;
-
     /**
-     * The value for a call in a world of the frame.
+     * The value for a call in a world of the frame, or in a worker.
      *
      * @param  bool  $isolated  false for the world where the page runs
      * @return array<string, mixed> a `CallArgument` of CDP
      */
-    public function argument(Frame $frame, bool $isolated): array;
-
-    /** Fails as Playwright once the document of the value is gone. */
-    public function assertAlive(): void;
+    public function argument(Frame|WorkerThread $world, bool $isolated): array;
 
     /** Lets the browser drop the value. The guid names nothing any more. */
     public function dispose(): void;

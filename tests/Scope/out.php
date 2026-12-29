@@ -198,10 +198,6 @@ return [
         'finds' => static fn (): array => $refusedOption('clientCertificates', [['origin' => 'https://example.test', 'cert' => 'Y2VydA==', 'key' => 'a2V5']]),
     ],
     [
-        'row' => 'The option `recordVideo` of `visit()`',
-        'finds' => static fn (): array => $refusedOption('recordVideo', ['dir' => '/videos']),
-    ],
-    [
         'row' => 'The engine `aria-template=`',
         'none' => 'The engine would live in the JavaScript of the locator; EngineTest checks in a page that a selector with it throws.',
     ],

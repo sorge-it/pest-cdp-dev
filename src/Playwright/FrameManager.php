@@ -34,6 +34,11 @@ final class FrameManager
      */
     public const array AUTO_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'iframe', 'exclude' => false], ['type' => 'worker', 'exclude' => false]]];
 
+    /** The events of this class itself: a dedicated worker with its `session` and its `url`, and its end with the `sessionId`. */
+    public const string WORKER_STARTED = 'worker';
+
+    public const string WORKER_ENDED = 'workerEnded';
+
     /** The same for a dedicated worker, which can start workers of its own. */
     private const array WORKER_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'worker', 'exclude' => false]]];
 
@@ -524,6 +529,7 @@ final class FrameManager
             $session->on('method:'.$method, function (array $params) use ($session, $method): void {
                 if ($method === 'Runtime.consoleAPICalled') {
                     $params['frameId'] = $this->frameOfWorld($session->getSessionId(), $params['executionContextId'] ?? null);
+                    $params['sessionId'] = $session->getSessionId();
                 }
 
                 $this->tell($method, $params);
@@ -588,7 +594,7 @@ final class FrameManager
         $this->parentSessions[$session->getSessionId()] = $parent->getSessionId();
 
         if (($info['type'] ?? null) === 'worker') {
-            $this->worker($connection, $session);
+            $this->worker($connection, $session, Call::string($info, 'url'));
 
             return;
         }
@@ -617,9 +623,11 @@ final class FrameManager
      * A dedicated worker that waits after its attach, as `_initializeWorker()`: it tells its console
      * and its errors, gets the network of the page, runs, and attaches its own workers.
      */
-    private function worker(Connection $connection, Session $session): void
+    private function worker(Connection $connection, Session $session, string $url): void
     {
         $this->workers[$session->getSessionId()] = $session;
+        // Before its first call, so no event of the worker comes too early.
+        $this->tell(self::WORKER_STARTED, ['session' => $session, 'url' => $url]);
         $session->on('method:Target.attachedToTarget', function (array $params) use ($session): void {
             $this->attached($session, $params);
         });
@@ -650,6 +658,7 @@ final class FrameManager
         if (isset($this->workers[$sessionId])) {
             $this->workers[$sessionId]->destroy();
             unset($this->workers[$sessionId]);
+            $this->tell(self::WORKER_ENDED, ['sessionId' => $sessionId]);
 
             return;
         }

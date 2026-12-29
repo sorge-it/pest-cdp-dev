@@ -24,7 +24,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 
 /**
  * The recorder of a context and the picker of its pages, as `Recorder` of Playwright 1.65.1.
- * `recorder.js` runs in each document, `recorderApp.js` with the code in a `RecorderTab`.
+ * `recorder.js` runs in each document, `recorderApp.js` with the code in a `HelperTab`.
  *
  * @internal
  *
@@ -60,7 +60,7 @@ final class Recorder
     /** Whether the code starts again with the URLs of the pages after the user cleared it. */
     private bool $startsWithUrls = false;
 
-    private ?RecorderTab $tab = null;
+    private ?HelperTab $tab = null;
 
     /** The file that gets the code of the window. */
     private ?string $output = null;
@@ -128,7 +128,7 @@ final class Recorder
     {
         $tab = $this->tab;
 
-        if ($tab instanceof RecorderTab && ! $tab->isWindow) {
+        if ($tab instanceof HelperTab && ! $tab->isWindow) {
             $this->setMode('none');
             $this->end();
         }
@@ -355,7 +355,7 @@ final class Recorder
     }
 
     /** @param  array<string, mixed>  $options  of the generators */
-    private function open(bool $isWindow, ?string $language, array $options): RecorderTab
+    private function open(bool $isWindow, ?string $language, array $options): HelperTab
     {
         $device = $options['deviceName'] ?? null;
         $source = sprintf(
@@ -366,7 +366,7 @@ final class Recorder
             json_encode(['binding' => self::BINDING_NAME, 'shows' => $isWindow, 'language' => $language, 'options' => $options], JSON_THROW_ON_ERROR),
         );
 
-        $tab = new RecorderTab($this->chrome, $isWindow, self::BINDING_NAME, $source, $this->receive(...));
+        $tab = new HelperTab($this->chrome, $source, $isWindow, binding: self::BINDING_NAME, message: $this->receive(...));
         // The mode stays when the user closes the window.
         $tab->tell('setMode', $this->described());
 

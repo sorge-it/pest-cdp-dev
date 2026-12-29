@@ -9,10 +9,6 @@ declare(strict_types=1);
 
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
-use SorgeIt\PestPluginBrowserCdp\Cdp\Quietly;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
-
 /**
  * A pattern of `setNetworkInterceptionPatterns` or `setWebSocketInterceptionPatterns`, as
  * `deserializeURLMatch()` and `urlMatches()` of Playwright 1.65.1.
@@ -21,7 +17,7 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
  */
 final readonly class UrlMatch
 {
-    private function __construct(private string|UrlGlob|null $pattern) {}
+    private function __construct(private string|UrlGlob|UrlPattern|null $pattern) {}
 
     /**
      * @param  string  $base  the option `baseURL` of the context, or empty
@@ -33,10 +29,11 @@ final readonly class UrlMatch
         $glob = Validator::optional($match, 'glob', $path, Validator::string(...)) ?? '';
         $source = Validator::optional($match, 'regexSource', $path, Validator::string(...)) ?? '';
         $flags = Validator::optional($match, 'regexFlags', $path, Validator::string(...)) ?? '';
+        $urlPattern = Validator::optional($match, 'urlPattern', $path, self::urlPattern(...));
 
         return match (true) {
-            $source !== '' => new self(self::regex($source, $flags)),
-            isset($match['urlPattern']) => throw NotImplementedException::outOfScope(sprintf('`%s.urlPattern` of `Playwright\Client::execute()`', $path)),
+            $source !== '' => new self(JavaScriptRegex::from($source, $flags)),
+            $urlPattern instanceof UrlPattern => new self($urlPattern),
             $glob === '' => new self(null),
             default => new self(new UrlGlob($glob, $ofWebSocket ? (string) preg_replace_callback('~^http(s?)(?=://)~i', static fn (array $scheme): string => 'ws'.strtolower($scheme[1]), $base) : $base)),
         };
@@ -51,18 +48,15 @@ final readonly class UrlMatch
         };
     }
 
-    /** The regular expression of JavaScript for PCRE. The flags `g` and `d` do not change a test. */
-    private static function regex(string $source, string $flags): string
+    private static function urlPattern(mixed $value, string $path): UrlPattern
     {
-        $pattern = (string) preg_replace_callback('~\\\\u\{([0-9a-f]+)\}|\\\\u([0-9a-f]{4})|\\\\.|\[\^\]|\~~is', static fn (array $match): string => match (true) {
-            ($match[2] ?? '') !== '' => '\x{'.$match[2].'}',
-            ($match[1] ?? '') !== '' => '\x{'.$match[1].'}',
-            $match[0] === '[^]' => '[\s\S]',
-            $match[0] === '~' => '\~',
-            default => $match[0],
-        }, $source);
-        $regex = '~'.$pattern.'~Du'.implode('', array_intersect(['i', 'm', 's'], str_split($flags))).(str_contains($flags, 'y') ? 'A' : '');
+        $components = Validator::object($value, $path);
+        $checked = [];
 
-        return Quietly::run(static fn (): int|false => preg_match($regex, '')) === false ? throw new BrowserException(sprintf('Invalid regular expression: /%s/%s', $source, $flags)) : $regex;
+        foreach (UrlPattern::COMPONENTS as $name) {
+            $checked[$name] = Validator::required($components, $name, $path, 'string', Validator::string(...));
+        }
+
+        return new UrlPattern($checked);
     }
 }

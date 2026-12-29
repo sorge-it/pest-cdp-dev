@@ -81,4 +81,61 @@ final readonly class Script
             throw new BrowserException(sprintf('The value of the script on %s is not valid JSON: %s', $url, $jsonException->getMessage()), previous: $jsonException);
         }
     }
+
+    /**
+     * The `RemoteObject` of the answer to a script; its error fails.
+     *
+     * @param  array<array-key, mixed>  $answer  of `Runtime.evaluate` or `Runtime.callFunctionOn`
+     * @param  string  $url  where the script ran, for the message
+     * @return array<array-key, mixed>
+     */
+    public static function remote(array $answer, string $url): array
+    {
+        $exception = $answer['exceptionDetails'] ?? null;
+
+        if (is_array($exception)) {
+            throw new BrowserException(sprintf('The script failed on %s: %s', $url, self::thrown($exception)));
+        }
+
+        return is_array($answer['result'] ?? null) ? $answer['result'] : [];
+    }
+
+    /**
+     * The own properties of an object that have a value, so none with a getter.
+     *
+     * @param  array<array-key, mixed>  $answer  of `Runtime.getProperties`
+     * @param  bool  $all  false for those that are enumerable
+     * @return array<array-key, array<array-key, mixed>> the `RemoteObject` of each value by the name of its property
+     */
+    public static function properties(array $answer, bool $all): array
+    {
+        $properties = [];
+
+        foreach (is_array($answer['result'] ?? null) ? $answer['result'] : [] as $property) {
+            $name = is_array($property) ? $property['name'] ?? null : null;
+            $value = is_array($property) ? $property['value'] ?? null : null;
+
+            if (is_string($name) && is_array($value) && ($all || ($property['enumerable'] ?? null) === true)) {
+                $properties[$name] = $value;
+            }
+        }
+
+        return $properties;
+    }
+
+    /** @param  array<array-key, mixed>  $details  `exceptionDetails` of CDP */
+    private static function thrown(array $details): string
+    {
+        $exception = $details['exception'] ?? null;
+
+        if (is_array($exception) && is_string($exception['description'] ?? null)) {
+            return $exception['description'];
+        }
+
+        if (is_array($exception) && array_key_exists('value', $exception)) {
+            return 'Uncaught '.json_encode($exception['value'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        return is_string($details['text'] ?? null) ? $details['text'] : 'Uncaught';
+    }
 }

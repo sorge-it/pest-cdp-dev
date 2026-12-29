@@ -8,7 +8,7 @@
 // `Evaluation`: once, or with `polling` until it gives a value that is true.
 (serialize, revive) => {
     // A test can replace the timers of the page later.
-    const requestFrame = globalThis.requestAnimationFrame.bind(globalThis);
+    const requestFrame = globalThis.requestAnimationFrame?.bind(globalThis);
     const setTimer = globalThis.setTimeout.bind(globalThis);
 
     // As `normalizeEvaluationExpression()`: a method such as `read() {}` becomes a function.

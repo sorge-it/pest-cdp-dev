@@ -16,6 +16,8 @@ use Closure;
  * as the dispatchers of Playwright 1.65.1 keep them.
  *
  * @internal
+ *
+ * @phpstan-import-type Message from PageLog
  */
 final class ContextEvents
 {
@@ -140,6 +142,27 @@ final class ContextEvents
         return array_find($this->objects, static fn (array $objects): bool => isset($objects[$guid]))[$guid] ?? null;
     }
 
+    /** The object that stays after the end of the context: a video, or what reads a file. */
+    public function lasting(string $guid): ?ProtocolObject
+    {
+        $object = $this->object($guid);
+
+        return $object instanceof Stream || ($object instanceof FileArtifact && $object->isOfBrowser) ? $object : null;
+    }
+
+    /**
+     * Tells the message of the console if the context, the page or the worker asks for it.
+     *
+     * @param  Message  $message
+     * @param  Page|null  $page  null for that of a service worker
+     */
+    public function log(array $message, ?Page $page): void
+    {
+        if ($this->isSubscribed($page, 'console') || $message['worker']?->isSubscribed() === true) {
+            $this->emit('console', [...($page instanceof Page ? ['page' => ['guid' => $page->guid()]] : []), ...PageLog::serialize($message)]);
+        }
+    }
+
     /**
      * Keeps the object for the calls of the test, and tells it.
      *
@@ -189,6 +212,18 @@ final class ContextEvents
     public function screencast(Page $page): ?Screencast
     {
         return ($this->pages[$page->guid()] ?? null)?->screencast();
+    }
+
+    /** The WebSockets of the page; null for the one that sets the storage state. */
+    public function webSockets(Page $page): ?WebSockets
+    {
+        return ($this->pages[$page->guid()] ?? null)?->webSockets();
+    }
+
+    /** The dedicated worker of the page in the session. */
+    public function worker(Page $page, string $session): ?WorkerThread
+    {
+        return ($this->pages[$page->guid()] ?? null)?->worker($session);
     }
 
     /** @param  array<string, bool>  $routed  by the guid of each page where that changed, whether the test answers some of its requests */

@@ -96,8 +96,12 @@ final class Element implements Handle
         return $isolated === $this->isolated ? $this->object : $this->other ??= $frame->adopt($this->object, $frame, $isolated);
     }
 
-    public function argument(Frame $frame, bool $isolated): array
+    public function argument(Frame|WorkerThread $world, bool $isolated): array
     {
+        if ($world instanceof WorkerThread) {
+            throw new BrowserException(Frame::OTHER_WORLD);
+        }
+
         $own = $this->page->frame();
 
         if ($own->document() !== $this->document) {
@@ -105,9 +109,10 @@ final class Element implements Handle
         }
 
         // As `adoptIfNeeded()` of Playwright: an element goes to each world of its document.
-        return ['objectId' => $frame === $own ? $this->object($isolated) : $frame->adopt($this->object, $own, $isolated)];
+        return ['objectId' => $world === $own ? $this->object($isolated) : $world->adopt($this->object, $own, $isolated)];
     }
 
+    /** Fails as Playwright once the document of the element is gone. */
     public function assertAlive(): void
     {
         $this->page->frame()->assertDocument($this->document);

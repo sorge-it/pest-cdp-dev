@@ -569,7 +569,7 @@ final class Frame
         ];
 
         try {
-            return $this->remote($this->send('Runtime.callFunctionOn', $params()));
+            return Script::remote($this->send('Runtime.callFunctionOn', $params()), $this->url);
         } catch (BrowserException $browserException) {
             // A new document came since the handle was made: its world holds nothing yet.
             if (! str_contains($browserException->getMessage(), 'Cannot find context with specified id')) {
@@ -578,7 +578,7 @@ final class Frame
 
             unset($this->handles[$name]);
 
-            return $this->remote($this->send('Runtime.callFunctionOn', $params()));
+            return Script::remote($this->send('Runtime.callFunctionOn', $params()), $this->url);
         }
     }
 
@@ -681,7 +681,7 @@ final class Frame
      */
     public function read(string $object): array
     {
-        return $this->remote($this->sendFor($object, 'Runtime.callFunctionOn', ['functionDeclaration' => 'function () { return this.value; }']));
+        return Script::remote($this->sendFor($object, 'Runtime.callFunctionOn', ['functionDeclaration' => 'function () { return this.value; }']), $this->url);
     }
 
     /**
@@ -712,18 +712,7 @@ final class Frame
      */
     public function properties(string $object, bool $all = true): array
     {
-        $answer = $this->sendFor($object, 'Runtime.getProperties', ['ownProperties' => true]);
-        $properties = [];
-
-        foreach (is_array($answer['result'] ?? null) ? $answer['result'] : [] as $property) {
-            [$name, $value] = [self::at($property, 'name'), self::at($property, 'value')];
-
-            if (is_string($name) && is_array($value) && ($all || self::at($property, 'enumerable') === true)) {
-                $properties[$name] = $value;
-            }
-        }
-
-        return $properties;
+        return Script::properties($this->sendFor($object, 'Runtime.getProperties', ['ownProperties' => true]), $all);
     }
 
     /**
@@ -1569,24 +1558,7 @@ final class Frame
      */
     private function value(array $result): mixed
     {
-        return $this->remote($result)['value'] ?? null;
-    }
-
-    /**
-     * The `RemoteObject` of the answer, as `value()`.
-     *
-     * @param  array<array-key, mixed>  $result
-     * @return array<array-key, mixed>
-     */
-    private function remote(array $result): array
-    {
-        $exception = $result['exceptionDetails'] ?? null;
-
-        if (is_array($exception)) {
-            throw new BrowserException(sprintf('The script failed on %s: %s', $this->url, $this->thrown($exception)));
-        }
-
-        return is_array($result['result'] ?? null) ? $result['result'] : [];
+        return Script::remote($result, $this->url)['value'] ?? null;
     }
 
     /**
@@ -1620,22 +1592,6 @@ final class Frame
     {
         $this->evaluateRaw(sprintf('globalThis.%s = (%s); undefined', $name, trim($function)), isolated: true);
         $this->defined[$name] = true;
-    }
-
-    /** @param  array<array-key, mixed>  $details  `exceptionDetails` of CDP */
-    private function thrown(array $details): string
-    {
-        $exception = $details['exception'] ?? null;
-
-        if (is_array($exception) && is_string($exception['description'] ?? null)) {
-            return $exception['description'];
-        }
-
-        if (is_array($exception) && array_key_exists('value', $exception)) {
-            return 'Uncaught '.json_encode($exception['value'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        }
-
-        return is_string($details['text'] ?? null) ? $details['text'] : 'Uncaught';
     }
 
     /**

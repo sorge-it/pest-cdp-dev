@@ -46,12 +46,18 @@ final class PageEvents
 
     private readonly Screencast $screencast;
 
+    private readonly WebSockets $webSockets;
+
+    /** @var array<string, WorkerThread> the dedicated workers, by the id of their session */
+    private array $workers = [];
+
     public function __construct(private readonly Page $page, private readonly ContextEvents $events)
     {
         $this->requests = new Requests($page, $events);
         $this->handlers = new LocatorHandlers($page);
         $this->overlay = new Overlay($page);
         $this->screencast = new Screencast($page);
+        $this->webSockets = new WebSockets($page, $events);
         $page->listen('Page.javascriptDialogOpening', $this->dialog(...));
         $page->listen('Page.javascriptDialogClosed', function (): void {
             foreach ($this->dialogs as $dialog) {
@@ -62,16 +68,16 @@ final class PageEvents
             $this->end('crash');
         });
         $page->onClose(function (): void {
+            // As Playwright: the workers end before the page. Their sessions tell no end.
+            array_map($this->endWorker(...), array_keys($this->workers));
+            $this->page->context()->videos()->end($this->page);
             $this->end('close');
             $this->events->forget($this->page);
             $this->page->context()->functions()->forget($this->page);
         });
 
         $page->pageLog()->listen(function (array $message): void {
-            if ($this->events->isSubscribed($this->page, 'console')) {
-                $message = PageLog::serialize($message);
-                $this->events->emit('console', ['page' => $this->reference(), ...$message]);
-            }
+            $this->events->log($message, $this->page);
         }, function (array $error): void {
             $this->events->emit('pageError', ['error' => ['error' => $error['error']], 'page' => $this->reference(), 'location' => $error['location']]);
         });
@@ -83,6 +89,10 @@ final class PageEvents
             'Page.navigatedWithinDocument' => $this->navigatedWithin(...),
             'Page.lifecycleEvent' => $this->lifecycle(...),
             'Page.fileChooserOpened' => $this->fileChooser(...),
+            FrameManager::WORKER_STARTED => $this->startWorker(...),
+            FrameManager::WORKER_ENDED => function (array $params): void {
+                $this->endWorker(Call::string($params, 'sessionId'));
+            },
         ] as $method => $listener) {
             $page->frames()->on($method, $listener);
         }
@@ -108,6 +118,17 @@ final class PageEvents
         return $this->screencast;
     }
 
+    public function webSockets(): WebSockets
+    {
+        return $this->webSockets;
+    }
+
+    /** The dedicated worker of the session. */
+    public function worker(string $session): ?WorkerThread
+    {
+        return $this->workers[$session] ?? null;
+    }
+
     /** The page has opened: it is told with its main frame, then its event. */
     public function opened(): void
     {
@@ -115,11 +136,13 @@ final class PageEvents
         // Its empty document came before the listeners.
         $this->loadStates[$main->id()] ??= ['commit' => true, 'domcontentloaded' => true, 'load' => true];
         $viewport = $this->page->emulatedViewport();
+        $video = $this->page->context()->videos()->automatic($this->page);
         $this->createFrame($this->page->context()->guid(), $main->id());
         Events::create($this->page->context()->guid(), 'Page', $this->page->guid(), [
             'mainFrame' => ['guid' => 'frame@'.$main->id()],
             ...($viewport === null ? [] : ['viewportSize' => $viewport]),
             'isClosed' => false,
+            ...($video instanceof FileArtifact ? ['video' => ['guid' => $video->guid()]] : []),
         ]);
         $this->events->emit('page', ['page' => $this->reference()]);
     }
@@ -144,6 +167,23 @@ final class PageEvents
         }
 
         $this->emit($event);
+    }
+
+    /** @param  array<array-key, mixed>  $params  of `FrameManager::WORKER_STARTED` */
+    private function startWorker(array $params): void
+    {
+        $session = $params['session'] ?? null;
+        assert($session instanceof Session);
+        $worker = new WorkerThread($session, Call::string($params, 'url'), $this->page->context(), $this->page);
+        $this->workers[$session->getSessionId()] = $worker;
+        $this->events->add($worker, $this->page->guid(), $worker->initializer());
+        $this->emit('worker', ['worker' => ['guid' => $worker->guid()]]);
+    }
+
+    private function endWorker(string $session): void
+    {
+        ($this->workers[$session] ?? null)?->close();
+        unset($this->workers[$session]);
     }
 
     /** @param  array<array-key, mixed>  $params  of `Page.javascriptDialogOpening` */
@@ -215,6 +255,7 @@ final class PageEvents
         $this->reach($id, 'commit');
 
         if ($id === $this->page->frames()->main()->id()) {
+            $this->webSockets->clear();
             $this->overlay->restore();
         }
     }

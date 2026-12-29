@@ -41,6 +41,9 @@ final class ServiceWorkers
      */
     private array $sessions = [];
 
+    /** @var array<string, WorkerThread> those of an open context, by the id of their session */
+    private array $workers = [];
+
     private function __construct(private readonly Connection $connection) {}
 
     /** The service workers of the browser; the first call lets each attach. */
@@ -53,6 +56,7 @@ final class ServiceWorkers
             // listeners; a failed call leaves none behind.
             $chrome->send('Target.setAutoAttach', self::AUTO_ATTACH);
             $workers = new self($chrome->connection());
+            $chrome->connection()->on(Connection::EVENT_TARGET_CREATED, $workers->created(...));
             $chrome->connection()->on('method:Target.attachedToTarget', $workers->attached(...));
             $chrome->connection()->on('method:Target.detachedFromTarget', $workers->detached(...));
             self::$browsers[$chrome] = $workers;
@@ -66,8 +70,15 @@ final class ServiceWorkers
         $this->contexts[$id] = $context;
     }
 
+    /** The context closes, and its workers before it. */
     public function remove(string $id): void
     {
+        foreach ($this->sessions as $session => [, $context]) {
+            if ($context === $id) {
+                $this->end($session);
+            }
+        }
+
         unset($this->contexts[$id]);
     }
 
@@ -81,10 +92,46 @@ final class ServiceWorkers
         return array_values(array_map(static fn (array $worker): Session => $worker[0], array_filter($this->sessions, static fn (array $worker): bool => $worker[1] === $id)));
     }
 
+    /**
+     * While service workers attach on their own, Chrome holds each window that a page opens, and the
+     * page with it, until a session lets the window run.
+     *
+     * @param  array<array-key, mixed>  $params  of `Target.targetCreated`
+     */
+    private function created(array $params): void
+    {
+        $target = is_array($params['targetInfo'] ?? null) ? $params['targetInfo'] : [];
+
+        if ($this->isWindow($target)) {
+            $this->connection->sendWithoutAnswer(null, new Message('Target.attachToTarget', ['targetId' => Call::string($target, 'targetId'), 'flatten' => true]));
+        }
+    }
+
+    /** @param  array<array-key, mixed>  $target  a `TargetInfo` */
+    private function isWindow(array $target): bool
+    {
+        return ($target['type'] ?? null) === 'page' && is_string($target['openerId'] ?? null);
+    }
+
+    private function release(string $target, string $id): void
+    {
+        $session = $this->connection->createSession($target, $id);
+        $this->connection->sendWithoutAnswer($session, new Message('Runtime.runIfWaitingForDebugger', []));
+        $this->connection->sendWithoutAnswer(null, new Message('Target.detachFromTarget', ['sessionId' => $id]));
+
+        $session->destroy();
+    }
+
     /** @param  array<array-key, mixed>  $params  of `Target.attachedToTarget` */
     private function attached(array $params): void
     {
         $target = is_array($params['targetInfo'] ?? null) ? $params['targetInfo'] : [];
+
+        if ($this->isWindow($target)) {
+            $this->release(Call::string($target, 'targetId'), Call::string($params, 'sessionId'));
+
+            return;
+        }
 
         if (($target['type'] ?? null) !== 'service_worker') {
             return;
@@ -94,9 +141,9 @@ final class ServiceWorkers
         $context = is_string($target['browserContextId'] ?? null) ? $target['browserContextId'] : '';
         $session = $this->connection->createSession(Call::string($target, 'targetId'), $id);
         $this->sessions[$id] = [$session, $context];
-        $calls = [...(isset($this->contexts[$context]) ? $this->contexts[$context]->serviceWorkerSetup($session) : []), ['Runtime.runIfWaitingForDebugger', []]];
+        $calls = isset($this->contexts[$context]) ? $this->start($session, Call::string($target, 'url'), $this->contexts[$context]) : [];
 
-        foreach ($calls as [$method, $arguments]) {
+        foreach ([...$calls, ['Runtime.runIfWaitingForDebugger', []]] as [$method, $arguments]) {
             $this->connection->sendWithoutAnswer($session, new Message($method, $arguments));
         }
 
@@ -106,6 +153,30 @@ final class ServiceWorkers
         });
     }
 
+    /**
+     * The context has the worker, with the messages of its console.
+     *
+     * @return list<array{string, array<string, mixed>}> its calls
+     */
+    private function start(Session $session, string $url, Context $context): array
+    {
+        $worker = new WorkerThread($session, $url, $context, null);
+        $this->workers[$session->getSessionId()] = $worker;
+        $session->on('method:Runtime.consoleAPICalled', static function (array $params) use ($context, $worker): void {
+            $context->events()->log(PageLog::ofConsole($params, $worker), null);
+        });
+        $context->events()->add($worker, $context->guid(), $worker->initializer());
+        $context->events()->emit('serviceWorker', ['worker' => ['guid' => $worker->guid()]]);
+
+        return [...$context->serviceWorkerSetup($session), ['Runtime.enable', []]];
+    }
+
+    private function end(string $session): void
+    {
+        ($this->workers[$session] ?? null)?->close();
+        unset($this->workers[$session]);
+    }
+
     /** @param  array<array-key, mixed>  $params  of `Target.detachedFromTarget` */
     private function detached(array $params): void
     {
@@ -113,6 +184,7 @@ final class ServiceWorkers
 
         if (is_string($id) && isset($this->sessions[$id])) {
             $this->sessions[$id][0]->destroy();
+            $this->end($id);
             unset($this->sessions[$id]);
         }
     }

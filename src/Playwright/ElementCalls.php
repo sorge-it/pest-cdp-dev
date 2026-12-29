@@ -34,7 +34,7 @@ abstract readonly class ElementCalls extends Calls
     abstract protected function search(bool $all = false): Locator;
 
     /** The value that the code of the call gets before its argument. */
-    abstract protected function subject(): ?Handle;
+    abstract protected function subject(): Element|JSHandle|null;
 
     /** @return array{guid: string} the handle as the protocol names it */
     protected static function handle(Handle $handle): array
@@ -46,8 +46,8 @@ abstract readonly class ElementCalls extends Calls
     protected function evaluation(): ?array
     {
         return match ($this->method) {
-            'evaluateExpression' => $this->evaluate(static fn (Evaluation $code, Page $page, ?Handle $subject): array => ['value' => SerializedValue::fromPage($code->value($page, $subject))]),
-            'evaluateExpressionHandle' => $this->evaluate(static fn (Evaluation $code, Page $page, ?Handle $subject): array => ['handle' => self::handle($code->handle($page, $subject))]),
+            'evaluateExpression' => $this->evaluate(static fn (Evaluation $code, Page $page, Element|JSHandle|null $subject): array => ['value' => SerializedValue::fromPage($code->value($page, $subject))]),
+            'evaluateExpressionHandle' => $this->evaluate(static fn (Evaluation $code, Page $page, Element|JSHandle|null $subject): array => ['handle' => self::handle($code->handle($page, $subject))]),
             default => null,
         };
     }
@@ -142,7 +142,7 @@ abstract readonly class ElementCalls extends Calls
     /**
      * Runs the code of the parameters with the page and the subject of the call.
      *
-     * @param  Closure(Evaluation, Page, ?Handle): array<string, mixed>  $run
+     * @param  Closure(Evaluation, Page, Element|JSHandle|null): array<string, mixed>  $run
      * @return array<string, mixed>
      */
     private function evaluate(Closure $run): array

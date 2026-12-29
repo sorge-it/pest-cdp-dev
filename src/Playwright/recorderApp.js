@@ -252,7 +252,7 @@
         }
     };
 
-    globalThis.recorder = {
+    globalThis.helper = {
         addAction,
         addSignal: (signal) => {
             if (pending?.action.action.name === 'navigate' && signal.signal.name === 'navigation' && pending.action.pageGuid === signal.pageGuid) {

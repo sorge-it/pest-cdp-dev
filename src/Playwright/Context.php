@@ -120,9 +120,6 @@ final class Context
      */
     private array $answered = [InitScript::BINDING_NAME];
 
-    /** The directory of the downloads, in the profile of the browser; null while they are denied. */
-    private ?string $downloads = null;
-
     /** The directory of the files that the test writes for an upload; null before the first. */
     private ?string $uploads = null;
 
@@ -153,6 +150,10 @@ final class Context
 
     private readonly Recorder $recorder;
 
+    private readonly Videos $videos;
+
+    private readonly Downloads $downloads;
+
     /** @param  array<string, mixed>  $options  as `ContextOptions::context()` gives them */
     private function __construct(
         private readonly Chrome $chrome,
@@ -165,6 +166,8 @@ final class Context
         $this->functions = new Bindings($this);
         $this->webSocketRoutes = new WebSocketRoutes($this);
         $this->recorder = new Recorder($this, $chrome);
+        $this->videos = new Videos($this, $chrome);
+        $this->downloads = new Downloads($this, $chrome, $id);
         $this->credentials = new Credentials($this);
         /** @var array{username: ?string, password: ?string}|null $proxy */
         $proxy = $options['proxy'] ?? null;
@@ -213,6 +216,7 @@ final class Context
 
         $this->network->listen($session, $forStorageState, $requests);
         $requests?->listen($session);
+        $this->events->webSockets($page)?->listen($session);
         $this->tracing->listenNetwork($session, $page);
 
         foreach ($this->network->setup(blank: $forStorageState, routed: $this->events->isRouting($page)) as [$method, $params]) {
@@ -252,6 +256,8 @@ final class Context
         // As `crPage.ts`: a frame of another site and a dedicated worker run in a process or a
         // thread of their own, each a target, which `FrameManager` sets up and lets run.
         $page->send('Target.setAutoAttach', FrameManager::AUTO_ATTACH);
+        // As Playwright, the video before the trace: the first one sets the size of the pictures.
+        $this->videos->open($page);
         $this->tracing->onPageOpen($page);
         // Last, so no later call reaches a page whose set-up failed and that closes.
         $this->pages[] = $page;
@@ -289,14 +295,12 @@ final class Context
      */
     public function initialize(): void
     {
-        $downloads = $this->options['acceptDownloads'] ?? 'accept';
-
-        if ($downloads !== 'internal-browser-default') {
-            $this->downloads = $downloads === 'accept' ? $this->chrome->profile().'/downloads/'.$this->id : null;
+        if (($this->options['acceptDownloads'] ?? null) !== 'internal-browser-default') {
+            $directory = $this->downloads();
             $this->chrome->send('Browser.setDownloadBehavior', [
-                'behavior' => $downloads === 'accept' ? 'allowAndName' : 'deny',
+                'behavior' => $directory === null ? 'deny' : 'allowAndName',
                 'browserContextId' => $this->id,
-                ...($this->downloads === null ? [] : ['downloadPath' => $this->downloads]),
+                ...($directory === null ? [] : ['downloadPath' => $directory]),
                 'eventsEnabled' => true,
             ]);
         }
@@ -323,7 +327,7 @@ final class Context
      */
     public function downloads(): ?string
     {
-        return $this->downloads;
+        return ($this->options['acceptDownloads'] ?? 'accept') === 'accept' ? $this->downloads->directory() : null;
     }
 
     /** A new directory for files of an upload, which goes with the context. */
@@ -848,6 +852,22 @@ final class Context
         return $this->recorder;
     }
 
+    /** The videos of the pages. */
+    public function videos(): Videos
+    {
+        return $this->videos;
+    }
+
+    /** The test calls `Client::execute()`: the events of the WebSockets come from now on, also for a page that waits for an answer. */
+    public function observe(): void
+    {
+        $calls = $this->network->observe();
+
+        foreach ($calls === [] ? [] : $this->openPages() as $page) {
+            $this->notifyPage($page, $calls);
+        }
+    }
+
     /** Whether `exposeBinding()` gave the documents a function of the name. */
     public function hasBinding(string $name): bool
     {
@@ -1040,7 +1060,11 @@ final class Context
         try {
             $this->recorder->close();
         } finally {
-            $this->dispose();
+            try {
+                $this->videos->close();
+            } finally {
+                $this->dispose();
+            }
         }
     }
 
@@ -1063,6 +1087,7 @@ final class Context
         $requests = $this->events->requests($page);
         $this->network->listen($session, requests: $requests);
         $requests?->listen($session);
+        $this->events->webSockets($page)?->listen($session);
         $this->tracing->listenNetwork($session, $page);
 
         return [
@@ -1085,6 +1110,7 @@ final class Context
         // Its requests pause in the session of the page.
         $this->network->listen($session);
         $this->events->requests($page)?->listen($session, $page->frames()->main()->id());
+        $this->events->webSockets($page)?->listen($session);
         $this->tracing->listenNetwork($session, $page, $page->frames()->main()->id());
 
         return [...(isset($this->options['userAgent']) || isset($this->options['locale']) ? [$this->userAgent()] : []), ...$this->network->setup(headers: $page->extraHttpHeaders(), routed: $this->events->isRouting($page))];
@@ -1162,6 +1188,7 @@ final class Context
     {
         $this->closed = true;
         $this->workers->remove($this->id);
+        $this->downloads->close();
 
         try {
             $this->chrome->send('Target.disposeBrowserContext', ['browserContextId' => $this->id]);
@@ -1172,7 +1199,7 @@ final class Context
                 throw $throwable;
             }
         } finally {
-            foreach (array_filter([$this->downloads, $this->uploads]) as $directory) {
+            foreach (array_filter([$this->downloads(), $this->uploads]) as $directory) {
                 UserDataDirectory::remove($directory);
             }
 
@@ -1356,16 +1383,28 @@ final class Context
     private function untrace(): void
     {
         $network = $this->network->untrace();
-        $sessions = $this->workers->sessions($this->id);
 
         foreach ($this->openPages() as $page) {
-            $this->notify($page->notify(...), $network);
+            $this->notifyPage($page, $network);
             $this->events->screencast($page)?->stopTrace();
-            $sessions = [...$sessions, ...$page->frames()->sessions(), ...$page->frames()->workers()];
         }
 
-        foreach ($sessions as $session) {
+        foreach ($this->workers->sessions($this->id) as $session) {
             $this->notifySession($session, $network);
+        }
+    }
+
+    /**
+     * Sends the calls to each session of the page without a wait for their answers.
+     *
+     * @param  list<array{string, array<string, mixed>}>  $calls
+     */
+    private function notifyPage(Page $page, array $calls): void
+    {
+        $this->notify($page->notify(...), $calls);
+
+        foreach ([...$page->frames()->sessions(), ...$page->frames()->workers()] as $session) {
+            $this->notifySession($session, $calls);
         }
     }
 

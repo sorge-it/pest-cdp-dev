@@ -19,8 +19,14 @@
     `setNetworkInterceptionPatterns`, `exposeBinding`, `registerLocatorHandler` and
     `screencastStart`; the events come before the answer of the call that runs, and the test answers
     a dialog, a request, a call of its function or a WebSocket by the id in the event
+  - on the objects of the events `download`, `worker`, `serviceWorker` and `webSocket`: the methods
+    that the README names under Scope, such as `saveAs` and `evaluateExpression`
   - on a page and on a context: `pickLocator`, `startRecording` and `showRecorder`, which give the
     selector of an element that the user picks, and the code of what the user does
+
+- The option `recordVideo` of `visit()`, and `record` of `screencastStart`: a video of the page.
+- An `urlPattern` in the patterns of `setNetworkInterceptionPatterns` and of
+  `setWebSocketInterceptionPatterns`: the components of a `URLPattern`.
 
 ### Changed
 
@@ -32,6 +38,7 @@
 
 ### Fixed
 
+- A page that opens a window, such as with `window.open()`, goes on, and the window loads its URL.
 - A script of `Context::addInitScript()` runs in a function of its own, as in Playwright, so a
   variable that it declares is no global of the page.
 - A trace shows an array in the console with its items, such as `[1, 2]`, a number as JavaScript

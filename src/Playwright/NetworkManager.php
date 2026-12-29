@@ -55,6 +55,9 @@ final class NetworkManager
     /** Whether the test reads the requests of the pages. */
     private bool $listening = false;
 
+    /** Whether the test calls `Client::execute()`, which tells the WebSockets of the pages. */
+    private bool $isObserved = false;
+
     /** Whether a page has got headers of its own, which end with the domain `Network`. */
     private bool $pageHeaders = false;
 
@@ -82,7 +85,7 @@ final class NetworkManager
     public function setup(bool $merged = true, bool $blank = false, array $headers = [], bool $routed = false): array
     {
         // The test does not get the requests of a service worker.
-        $isRead = $this->traced || ($this->listening && $merged);
+        $isRead = $this->traced || (($this->listening || $this->isObserved) && $merged);
         $calls = $this->offline || $this->headers !== [] || $headers !== [] || ($isRead && ! $blank) ? [$this->domain()] : [];
 
         if ($blank || $routed || $this->isAuthenticating()) {
@@ -126,7 +129,7 @@ final class NetworkManager
     {
         $this->traced = true;
 
-        return $this->offline || $this->headers !== [] || $this->listening ? [] : [$this->domain()];
+        return $this->offline || $this->headers !== [] || $this->listening || $this->isObserved ? [] : [$this->domain()];
     }
 
     /**
@@ -140,6 +143,19 @@ final class NetworkManager
         $this->traced = false;
 
         return $this->needsDomain() ? [] : [['Network.disable', []]];
+    }
+
+    /**
+     * The test calls `Client::execute()`: the first time, the calls for each session of a page.
+     *
+     * @return list<array{string, array<string, mixed>}>
+     */
+    public function observe(): array
+    {
+        $calls = $this->isObserved || $this->needsDomain() ? [] : [$this->domain()];
+        $this->isObserved = true;
+
+        return $calls;
     }
 
     /**
@@ -269,7 +285,7 @@ final class NetworkManager
     public function setOffline(bool $offline): array
     {
         $this->offline = $offline;
-        $domain = $this->headers === [] && ! $this->traced && ! $this->listening;
+        $domain = $this->headers === [] && ! $this->traced && ! $this->listening && ! $this->isObserved;
 
         return match (true) {
             $offline && $domain => [$this->domain(), $this->conditions()],
@@ -347,7 +363,7 @@ final class NetworkManager
     /** Whether something other than a wait needs the domain `Network` in each session of a page. */
     private function needsDomain(): bool
     {
-        return $this->offline || $this->headers !== [] || $this->pageHeaders || $this->traced || $this->listening;
+        return $this->offline || $this->headers !== [] || $this->pageHeaders || $this->traced || $this->listening || $this->isObserved;
     }
 
     /** @return array{string, array<string, mixed>} the call that turns the domain `Network` on */

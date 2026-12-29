@@ -45,11 +45,11 @@ final class Worker
     {
         $had = self::$contexts !== [];
 
-        foreach (self::$contexts as $context) {
-            $context->close();
+        try {
+            Each::run(self::$contexts, static fn (Context $context) => $context->close());
+        } finally {
+            self::$contexts = [];
         }
-
-        self::$contexts = [];
 
         return $had;
     }
@@ -80,9 +80,12 @@ final class Worker
 
     public static function close(): void
     {
-        self::reset();
-        self::$chrome?->close();
-        self::$chrome = null;
+        try {
+            self::reset();
+        } finally {
+            self::$chrome?->close();
+            self::$chrome = null;
+        }
     }
 
     public static function binary(): string

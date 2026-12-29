@@ -121,16 +121,17 @@ final class JSHandle implements Handle
         };
     }
 
-    public function argument(Frame $frame, bool $isolated): array
+    public function argument(Frame|WorkerThread $world, bool $isolated): array
     {
         // As Playwright, a primitive value goes to each world, an object only to its own.
         if ($this->object === null) {
             return $this->isBigInt() ? [] : array_intersect_key($this->remote, ['value' => true, 'unserializableValue' => true]);
         }
 
-        return $isolated || $frame !== $this->page->frame() || $frame->document() !== $this->document ? throw new BrowserException(Frame::OTHER_WORLD) : ['objectId' => $this->object];
+        return $isolated || $world !== $this->page->frame() || $this->page->frame()->document() !== $this->document ? throw new BrowserException(Frame::OTHER_WORLD) : ['objectId' => $this->object];
     }
 
+    /** Fails as Playwright once the document of the value is gone. */
     public function assertAlive(): void
     {
         $this->page->frame()->assertDocument($this->document);

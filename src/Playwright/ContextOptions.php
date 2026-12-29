@@ -109,11 +109,6 @@ final class ContextOptions
             $names[] = $name;
         }
 
-        // Playwright records each page with ffmpeg.
-        if ($video !== null) {
-            throw NotImplementedException::outOfScope('The option `recordVideo` of `visit()`');
-        }
-
         return $checked;
     }
 

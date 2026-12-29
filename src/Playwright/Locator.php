@@ -1297,7 +1297,7 @@ final class Locator
      * and gives the answer. An error of the operation ends the wait with a `BrowserException`,
      * which `AwaitableWebpage` repeats as pest-plugin-browser repeats each error of Playwright.
      *
-     * @param  mixed  $argument  of the operation, or a closure that takes the number of attempts so far that got to the element
+     * @param  mixed  $argument  of the operation, or a closure that takes the number of attempts so far that passed the checks of the operation
      * @param  (Closure(Answer): bool)|null  $then  the step after an answer that can act, false to wait on
      * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
      * @param  bool  $log  false after a wait for the element of the same action, which logged it

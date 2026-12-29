@@ -2594,8 +2594,8 @@
         };
 
         // As `_retryPointerAction()` of Playwright: each new attempt scrolls the element to another
-        // edge, which moves it from under a fixed bar. Only one that `scrolled` counts: Playwright
-        // waits longer between its attempts, so few of them see an element that still moves.
+        // edge, which moves it from under a fixed bar. Only one that passed the checks and `scrolled`
+        // counts: Playwright waits up to 500 ms between its attempts, so few of them fail a check.
         const edge = [null, 'end', 'center', 'start'][attempt % 4];
         const bring = () => {
             if (scroll && edge !== null) {
@@ -2612,9 +2612,10 @@
         };
 
         // As `_performPointerAction()` of Playwright: only a stable element scrolls, as a page can
-        // react to a scroll. In an iframe it scrolls before too: one out of view draws no frames.
-        if (window.parent !== window) {
-            bring();
+        // react to a scroll. In an iframe it gets into view before too: one out of view draws no
+        // frames. Not to the edge, or each check of an element that moves would scroll again.
+        if (scroll && window.parent !== window) {
+            scrollIfNeeded();
         }
 
         if (!force && !(await stable())) {

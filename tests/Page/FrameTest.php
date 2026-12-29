@@ -284,6 +284,19 @@ it('clicks an element whose iframe is out of view or transformed, and keeps a cl
         ->and($page->script("document.getElementById('same')"))->toBeNull();
 });
 
+it('clicks at a position in an iframe of another site that is out of view', function (): void {
+    $page = framesPage();
+    $events = [];
+    $page->script("document.getElementById('cross').style.marginTop = '3000px'");
+
+    $page->withinFrame('#cross', function (AwaitableWebpage $frame) use (&$events): void {
+        $events = frameEvents($frame->click('#button', ['position' => ['x' => 5, 'y' => 5]]));
+    });
+
+    expect($events)->toBe(['click false'])
+        ->and($page->script('scrollY'))->toBeGreaterThan(0);
+});
+
 it('drags in a frame while another frame fails the listeners of the drag, as Playwright skips it', function (): void {
     $page = framesPage();
     $sessions = array_map(static fn (Session $session): string => $session->getSessionId(), $page->page()->frames()->sessions());

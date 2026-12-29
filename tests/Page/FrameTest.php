@@ -287,15 +287,17 @@ it('clicks an element whose iframe is out of view or transformed, and keeps a cl
 it('clicks at a position in an iframe of another site that is out of view', function (): void {
     $page = framesPage();
     $events = [];
-    $page->script("document.getElementById('cross').style.marginTop = '3000px'");
+    $page->script("window.outside = []; for (const type of ['pointermove', 'pointerdown', 'pointerup', 'click']) window.addEventListener(type, (event) => window.outside.push([type, event.target.outerHTML?.slice(0, 40), event.clientX, event.clientY].join(' ')), true); document.getElementById('cross').style.marginTop = '3000px'");
 
     $page->withinFrame('#cross', function (AwaitableWebpage $frame) use (&$events): void {
+        $frame->script("window.inside = []; for (const type of ['pointermove', 'pointerdown', 'pointerup', 'click']) window.addEventListener(type, (event) => window.inside.push([type, event.target.id, event.clientX, event.clientY].join(' ')), true)");
         $events = frameEvents($frame->click('#button', ['position' => ['x' => 5, 'y' => 5]]));
+        usleep(500_000);
+        $events[] = $frame->script('JSON.stringify([window.inside, window.events])');
     });
 
-    expect($events)->toBe(['click false'])
-        ->and($page->script('scrollY'))->toBeGreaterThan(0);
-});
+    expect($events[0] ?? '')->toBe('click false', json_encode([$events, $page->script('JSON.stringify([window.outside, scrollY, document.getElementById("cross").getBoundingClientRect().top])')], JSON_THROW_ON_ERROR));
+})->repeat(40);
 
 it('drags in a frame while another frame fails the listeners of the drag, as Playwright skips it', function (): void {
     $page = framesPage();

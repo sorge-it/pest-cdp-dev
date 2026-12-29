@@ -197,7 +197,8 @@ it('gives an iframe of another site and a service worker the state of the contex
         foreach ($received as $raw) {
             $messages[] = $raw;
             $message = json_decode($raw, true);
-            $params = is_array($message) && ($message['method'] ?? null) === 'Target.attachedToTarget' && is_array($message['params'] ?? null) ? $message['params'] : [];
+            // The page attaches in a session of its own, and detaches at once.
+            $params = is_array($message) && ! isset($message['sessionId']) && ($message['method'] ?? null) === 'Target.attachedToTarget' && is_array($message['params'] ?? null) ? $message['params'] : [];
 
             if (is_array($params['targetInfo'] ?? null) && ($params['targetInfo']['type'] ?? null) === 'service_worker') {
                 $session = $params['sessionId'];

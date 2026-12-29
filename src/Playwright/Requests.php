@@ -16,8 +16,9 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 
 /**
- * The requests of a page, or of a service worker, since the test asked for some, as `CRNetworkManager` and `FrameManager` of
- * Playwright 1.65.1: tells them, and gives those of a pattern to the test.
+ * The requests of a page, or of a service worker, since the test asked for some, as
+ * `CRNetworkManager` and `FrameManager` of Playwright 1.65.1: tells them, and gives those of a
+ * pattern to the test.
  *
  * @internal
  *

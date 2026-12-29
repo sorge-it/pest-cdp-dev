@@ -12,7 +12,8 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 use Closure;
 
 /**
- * A request that a page or a service worker has sent, or one step of its redirects, as `Request` of Playwright 1.65.1.
+ * A request that a page or a service worker has sent, or one step of its redirects, as `Request` of
+ * Playwright 1.65.1.
  *
  * @internal
  *

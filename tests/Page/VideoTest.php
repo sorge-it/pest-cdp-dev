@@ -33,17 +33,25 @@ function videoIn(string $file): array
                 video.src = URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }));
             });
             const context = new OffscreenCanvas(video.videoWidth, video.videoHeight).getContext('2d');
-            const colorAt = async (time, x = 20, y = 20) => {
-                await new Promise((resolve) => { video.onseeked = resolve; video.currentTime = time; });
+            // `seeked` can come before Chrome shows the picture. That of a time near the end is not one of the start.
+            const show = async (time) => {
+                video.currentTime = time;
+
+                while (await new Promise((resolve) => { video.requestVideoFrameCallback((now, { mediaTime }) => resolve(mediaTime)); }) < time - 0.5) {}
+
                 context.drawImage(video, 0, 0);
+            };
+            const colorAt = (x, y) => {
                 const [red, green, blue] = context.getImageData(x, y, 1, 1).data;
 
                 return Math.max(red, green, blue) - Math.min(red, green, blue) < 50 ? (green > 200 ? 'white' : 'gray') : green > 200 ? 'green' : red > blue ? 'red' : 'blue';
             };
 
-            const end = video.duration - 0.05;
+            await show(0.01);
+            const first = colorAt(20, 20);
+            await show(video.duration - 0.05);
 
-            return [video.videoWidth, video.videoHeight, video.duration, await colorAt(0.01), await colorAt(end), await colorAt(end, video.videoWidth - 20, video.videoHeight - 20)];
+            return [video.videoWidth, video.videoHeight, video.duration, first, colorAt(20, 20), colorAt(video.videoWidth - 20, video.videoHeight - 20)];
         }
         JS, base64_encode((string) file_get_contents($file)));
 

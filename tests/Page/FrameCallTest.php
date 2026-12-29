@@ -669,6 +669,7 @@ it('matches a page with an ARIA template', function (string $template, array $pa
     'a quoted text and a comment' => ["# The page\n- heading # the first\n- paragraph: \"First: \\x312\""],
     'a text in a block' => ["- paragraph: >-\n    First:\n    12"],
     'an element' => ["- listitem: One\n- listitem: Two", ['selector' => 'ul']],
+    'an empty one, which matches nothing' => ['', ['isNot' => true]],
     'an element without the role' => ['- heading', ['selector' => 'ul', 'isNot' => true]],
 ]);
 

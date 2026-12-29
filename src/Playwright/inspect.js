@@ -1312,8 +1312,11 @@
         case 'console':
             // For `console.js`, whose functions give their result at once.
             return argument.use({ ...tools, ariaSnapshot, takeSnapshot, toYaml, generateSelector, autoexpectTree, findNewElement, elementsOfTemplate });
-        default:
+        case 'selector':
             // The match, or the `iframe` that PHP kept.
             return { value: generateSelector(argument.owner ? world.__cdpOwner : element) };
+        default:
+            // One of `locator.js` that adds nothing to its answer, for a selector with `aria-template=`.
+            return {};
     }
 })

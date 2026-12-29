@@ -281,9 +281,15 @@ final readonly class FrameCalls extends ElementCalls
      */
     private function ariaTemplate(array $value): array
     {
-        $text = is_string($value['s'] ?? null) ? $value['s'] : '';
+        $text = is_string($value['s'] ?? null) ? $value['s'] : null;
+
+        // As Playwright: an empty template matches nothing.
+        if ($text === '') {
+            return [];
+        }
+
         $read = rtrim((string) file_get_contents(__DIR__.'/ariaTemplate.js'));
-        $answer = $this->page->frame()->evaluateRaw(sprintf('%s(%s)', $read, json_encode($text, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)), isolated: true);
+        $answer = $this->page->frame()->evaluateRaw(sprintf('%s(%s)', $read, json_encode($text ?? '', JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)), isolated: true);
         assert(is_array($answer));
         /** @var array<string, mixed>|null $template */
         $template = $answer['template'] ?? null;

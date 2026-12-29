@@ -26,8 +26,8 @@ use SorgeIt\PestPluginBrowserCdp\Support\ImageComparator;
 final readonly class ScreenshotExpectation
 {
     /**
-     * @param  Closure(int, int): string  $capture  waits the milliseconds until the deadline of `hrtime(true)` at most, and gives the PNG
-     * @param  string|null  $expected  the PNG; null for the first picture that is stable
+     * @param  Closure(int, int): string  $capture  waits the milliseconds until the deadline of `hrtime(true)` at most, and gives the picture
+     * @param  string|null  $expected  the picture; null for the first picture that is stable
      * @param  bool  $isNot  whether the picture should differ from the expected one
      */
     public function __construct(

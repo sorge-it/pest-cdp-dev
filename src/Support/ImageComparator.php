@@ -97,7 +97,7 @@ final class ImageComparator
             ? [array_slice(Png::size($actual), 0, 2), array_slice(Png::size($expected), 0, 2), ($this->count)($actual, $expected), '']
             : $this->pixelmatch($actual, $expected);
         $sizes = $actualSize === $expectedSize ? '' : sprintf('Expected an image %dpx by %dpx, received %dpx by %dpx. ', ...$expectedSize, ...$actualSize);
-        [$width, $height] = array_map(max(...), $actualSize, $expectedSize);
+        [$width, $height] = [max($actualSize[0], $expectedSize[0]), max($actualSize[1], $expectedSize[1])];
         // As Playwright: the size of the padded snapshot counts.
         $pixels = $width * $height;
         $ratio = ceil(fdiv($count, $pixels) * 100) / 100;

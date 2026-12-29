@@ -2174,14 +2174,15 @@
         ['aria-template', (root, part) => {
             const template = JSON.parse(part.body);
             const start = root.nodeType === Node.DOCUMENT_NODE ? root.documentElement : root;
-            let found = [];
+            let search;
+            // Not in `use`: `inspect` is async, so an error there does not come here.
             engine.inspect(treeTools, 'console', {
                 use: ({ elementsOfTemplate }) => {
-                    found = start === null ? [] : elementsOfTemplate(start, template);
+                    search = elementsOfTemplate;
                 },
             });
 
-            return found;
+            return start === null ? [] : search(start, template);
         }],
     ]);
 

@@ -436,6 +436,23 @@ it('lets a context answer the requests of a service worker, not a page', functio
     expect($fetch('/network.php?text', 'abort'))->toBe(['s' => 'Failed to fetch']);
 });
 
+it('lets a context answer the script of a service worker, with the scripts that it imports', function (): void {
+    $page = opened(site().'/index.html')->page();
+    ran($page->context()->guid(), 'setNetworkInterceptionPatterns', ['patterns' => [['glob' => '**/mine-*.js']]]);
+    $answer = answerRoutes(static fn (array $request): array => ['fulfill', [
+        'headers' => [['name' => 'content-type', 'value' => 'text/javascript']],
+        'body' => $request['url'] === site().'/mine-worker.js'
+            ? "importScripts('/mine-text.js'); addEventListener('message', (event) => event.source.postMessage(self.text))"
+            : "self.text = 'Mine'",
+    ]]);
+    $messages = messagesOf($page, "navigator.serviceWorker.register('/mine-worker.js').then(() => navigator.serviceWorker.ready).then(() => 1)", $answer);
+    $requests = createdIn($messages, 'Request');
+
+    expect(array_column($requests, 'url'))->toBe([site().'/mine-worker.js', site().'/mine-text.js'])
+        ->and(array_column($requests, 'serviceWorker'))->toHaveCount(2)
+        ->and(valueOf(messagesOf($page, fetchInWorker('text'))))->toBe(['s' => 'Mine']);
+});
+
 it('takes what Chrome tells of a request in a rare order', function (): void {
     $page = opened(site().'/index.html')->page();
     subscribe($page, NETWORK_EVENTS);

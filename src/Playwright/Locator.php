@@ -53,7 +53,7 @@ final class Locator
         })()
         JS;
 
-    /** The operations of `inspect.js`, which the engine gets for them and for `aria-template=` only. */
+    /** The operations of `inspect.js`, which the engine gets for them and for `aria-template` only. */
     private const array INSPECT = ['aria snapshot', 'aria yaml', 'dispatch event', 'expect', 'selector', 'webmcp call', 'webmcp tools'];
 
     /** The operations that need the world where the page runs. */
@@ -2029,7 +2029,7 @@ final class Locator
         $engines = $this->page->context()->options()['selectorEngines'] ?? [];
         $chain = json_encode([$arguments[0] ?? null, $engines], JSON_THROW_ON_ERROR);
         $isolated ??= ! isset(self::$mainWorld[$chain]);
-        $this->source = self::source($isolated, in_array($arguments[1] ?? null, self::INSPECT, true) || str_contains($chain, 'aria-template='));
+        $this->source = self::source($isolated, in_array($arguments[1] ?? null, self::INSPECT, true) || str_contains($chain, 'aria-template'));
         $answer = $this->answer($frame, [...$arguments, $engines, $isolated], $isolated, $objects ?? $this->objects);
 
         if (is_array($answer) && ($answer['main'] ?? null) === true) {

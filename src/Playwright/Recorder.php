@@ -21,6 +21,8 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
+use SorgeIt\PestPluginBrowserCdp\Support\Selector;
+use SorgeIt\PestPluginBrowserCdp\Support\Url;
 
 /**
  * The recorder of a context and the picker of its pages, as `Recorder` of Playwright 1.65.1.
@@ -359,11 +361,12 @@ final class Recorder
     {
         $device = $options['deviceName'] ?? null;
         $source = sprintf(
-            '{ const asLocator = %s; (%s)((%s)(asLocator, %s), asLocator, %s); }',
+            '{ const asLocator = %s; (%s)((%s)(asLocator, %s), (%s)(%s), asLocator, %s); }',
             ConsoleApi::asLocator(), $this->read('recorderApp'), $this->read('codegen'),
             // The options of a device that the generators do not know stay in the code.
             json_encode(is_string($device) ? [$device => (object) []] : (object) [], JSON_THROW_ON_ERROR),
-            json_encode(['binding' => self::BINDING_NAME, 'shows' => $isWindow, 'language' => $language, 'options' => $options], JSON_THROW_ON_ERROR),
+            $this->read('pest'), json_encode($this->server(), JSON_THROW_ON_ERROR),
+            json_encode(['binding' => self::BINDING_NAME, 'shows' => $isWindow, 'language' => $language, 'options' => $options, 'urls' => (object) $this->urls()], JSON_THROW_ON_ERROR),
         );
 
         $tab = new HelperTab($this->chrome, $source, $isWindow, binding: self::BINDING_NAME, message: $this->receive(...));
@@ -371,6 +374,35 @@ final class Recorder
         $tab->tell('setMode', $this->described());
 
         return $tab;
+    }
+
+    /**
+     * The URL of the app and the host of the page, for the paths in a test for Pest.
+     *
+     * @return array{base: ?string, host: ?string}
+     */
+    private function server(): array
+    {
+        $host = ($this->context->pages()[0] ?? null)?->host();
+
+        try {
+            return ['base' => Url::from('/'), 'host' => $host];
+        } catch (BrowserException) {
+            // No app serves the test.
+            return ['base' => null, 'host' => null];
+        }
+    }
+
+    /** @return array<string, string> the URL of each page by its guid */
+    private function urls(): array
+    {
+        $urls = [];
+
+        foreach ($this->context->pages() as $page) {
+            $urls[$page->guid()] = $page->frames()->main()->url();
+        }
+
+        return $urls;
     }
 
     /**
@@ -576,7 +608,26 @@ final class Recorder
             $action['selector'] = $this->selector($page, $frame, $action['selector']);
         }
 
-        $this->tab?->tell('addAction', ['pageGuid' => $page->guid(), 'action' => $action]);
+        $this->tab?->tell('addAction', ['pageGuid' => $page->guid(), 'action' => $action, 'element' => $this->named($params['names'] ?? null)]);
+    }
+
+    /**
+     * The first name that a method of Pest does not read as a selector.
+     *
+     * @return array{name: string, value: ?string, isRadio: bool}|null
+     */
+    private function named(mixed $names): ?array
+    {
+        foreach (is_array($names) ? $names : [] as $each) {
+            [$name, $value, $isRadio] = is_array($each) ? [$each['name'] ?? null, $each['value'] ?? null, $each['isRadio'] ?? null] : [null, null, null];
+
+            // `GuessLocator` puts the name into a selector as it is.
+            if (is_string($name) && ! Selector::isExplicit($name) && strpbrk($name, '"\\') === false) {
+                return ['name' => $name, 'value' => is_string($value) ? $value : null, 'isRadio' => $isRadio === true];
+            }
+        }
+
+        return null;
     }
 
     /** @param  array<array-key, mixed>  $params  with a click that the user chose in the menu of the recorder */

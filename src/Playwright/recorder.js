@@ -2009,6 +2009,47 @@ x-pw-action-item:last-child { border-bottom-left-radius: 6px; border-bottom-righ
         return action.name.startsWith('assert');
     }
 
+    // What a test for Pest can call the element of an action, the best first. As `GuessLocator` of PHP
+    // does, each name is read as a test id, an `id`, a `name` and then a text, and its first match
+    // must be the element.
+    const namesOf = ({ name: action, selector }) =>
+        using(({ parseSelector, querySelectorAll, textOf, isRandom }) => {
+            const first = (text) => querySelectorAll(parseSelector(text), document)[0];
+            const quoted = (text) => `"${text.replace(/["\\]/g, '\\$&')}"`;
+            const element = selector === undefined ? undefined : first(selector);
+
+            if (element === undefined) {
+                return [];
+            }
+
+            const [testId, id, name, value] = ['data-testid', 'id', 'name', 'value'].map((attribute) => element.getAttribute(attribute));
+            const isRadio = element.nodeName === 'INPUT' && element.type === 'radio';
+            const isChoice = isRadio || (element.nodeName === 'INPUT' && element.type === 'checkbox');
+            const isField = ['INPUT', 'SELECT', 'TEXTAREA'].includes(element.nodeName) && !['submit', 'button', 'reset'].includes(element.type);
+            // The text of an editor is the one that the user has typed.
+            const text = isField || element.isContentEditable || action === 'assertText' ? '' : textOf(element).normalized;
+            const isUsable = (each) => each && !each.startsWith('@') && !/\p{Cc}/u.test(each);
+            const attributes = [name, id !== null && isRandom(id) ? null : id];
+            const alone = [...(isField ? attributes : [text.length > 80 ? null : text, ...attributes])].filter(isUsable);
+            // Only these methods take a value.
+            const chosen = isChoice && value !== null && isUsable(`=${value}`) && ['check', 'uncheck', 'assertChecked'].includes(action) ? alone.map((each) => ({ name: each, value, isRadio })) : [];
+            const plain = alone.map((each) => ({ name: each, value: null, isRadio: false }));
+            const read = ({ name: each, value: chosenValue }) => {
+                const end = chosenValue === null ? '' : `[value=${quoted(chosenValue)}]`;
+
+                return first(`[id=${quoted(each)}]${end}`) ?? first(`[name=${quoted(each)}]${end}`) ?? (chosenValue === null ? first(`internal:text=${JSON.stringify(each)}s`) : undefined);
+            };
+            // A click on the text in a button is one on the button. In another element, the match can be
+            // a button of its own.
+            const isButton = ['click', 'hover'].includes(action) && element.matches('a, button, [role=button], [role=link], [role=menuitem], [role=option], [role=tab]');
+            const isElement = (match) => match === element || (isButton && element.contains(match ?? null) && match.checkVisibility());
+
+            return [
+                ...(testId && isUsable(testId) && !testId.includes('@') && first(`[data-testid=${quoted(testId)}], [data-test=${quoted(testId)}]`) === element ? [{ name: `@${testId}`, value: null, isRadio: false }] : []),
+                ...(isRadio ? [...chosen, ...plain] : [...plain, ...chosen]).filter((each) => isElement(read(each))),
+            ];
+        });
+
     const send = globalThis[binding];
     const { stringify } = JSON;
     const waiting = new Map();
@@ -2041,7 +2082,7 @@ x-pw-action-item:last-child { border-bottom-left-radius: 6px; border-bottom-righ
                 waiting.set(id, resolve);
                 tell('performAction', { id, action });
             }),
-        recordAction: async (action, preconditionSelector) => tell('recordAction', { action, preconditionSelector }),
+        recordAction: async (action, preconditionSelector) => tell('recordAction', { action, preconditionSelector, names: namesOf(action) }),
         elementPicked: (element) => tell('elementPicked', { element }),
         setMode: (mode) => tell('setMode', { mode }),
         setOverlayState: (overlay) => tell('setOverlayState', { overlay }),

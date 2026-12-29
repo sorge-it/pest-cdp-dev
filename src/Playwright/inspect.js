@@ -1311,7 +1311,7 @@
             return expectAnswer();
         case 'console':
             // For `console.js`, whose functions give their result at once.
-            return argument.use({ ...tools, ariaSnapshot, takeSnapshot, toYaml, generateSelector, autoexpectTree, findNewElement, elementsOfTemplate });
+            return argument.use({ ...tools, ariaSnapshot, takeSnapshot, toYaml, generateSelector, isRandom, autoexpectTree, findNewElement, elementsOfTemplate });
         case 'selector':
             // The match, or the `iframe` that PHP kept.
             return { value: generateSelector(argument.owner ? world.__cdpOwner : element) };

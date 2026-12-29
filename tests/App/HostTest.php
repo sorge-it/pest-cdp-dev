@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use SorgeIt\HttpServer\Server;
+use SorgeIt\PestPluginBrowserCdp\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Configuration;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Playwright;
 use SorgeIt\PestPluginBrowserCdp\ServerManager;
@@ -71,6 +72,26 @@ it('keeps the host of withHost() for a path of navigate()', function (): void {
     expect($page->url())->toBe('http://app.localhost'.serverPort().'/second?b=2')
         ->and($page->script('document.title'))->toBe('app.localhost')
         ->and($page->text('#cookie'))->toBe('of the host');
+});
+
+it('writes the URLs of the app as paths into the code of the recorder', function (): void {
+    hostRoute('/first');
+    hostRoute('/second');
+    $code = static function (PendingAwaitablePage $visited): array {
+        $visited->url();
+        $page = $visited->page();
+        $file = recordedFile($page);
+        execute(mainFrame($page), 'goto', ['url' => str_replace('/first', '/second?b=2#rows', $page->url())]);
+        // The recorder tells only the last one of two navigations in short time.
+        recordedLines($page, $file, '/second');
+        execute(mainFrame($page), 'goto', ['url' => 'http://127.0.0.1'.serverPort().'/first']);
+
+        return recordedLines($page, $file, '->navigate(');
+    };
+
+    expect($code(visit('/first')))->toBe(["\$page = visit('/second?b=2');", "\$page->script('location.hash = \"#rows\"');", '$page->refresh();', "\$page->navigate('/first');"])
+        ->and($code(visit('/first')->withHost('app.localhost')))
+        ->toBe(["\$page = visit('/second?b=2', ['host' => 'app.localhost']);", "\$page->script('location.hash = \"#rows\"');", '$page->refresh();', sprintf("\$page->navigate('http://127.0.0.1%s/first');", serverPort())]);
 });
 
 it('answers the host of withHost() of the test, and each other host still with 421', function (): void {

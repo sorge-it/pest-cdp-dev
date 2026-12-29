@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<title>Record</title>
+<style>body { padding-top: 80px; }</style>
+<form>
+    <input name="email">
+    <input id="city">
+    <input name="user[zip]" aria-label="Zip">
+    <input type="radio" name="plan" value="free" aria-label="Free">
+    <input type="radio" name="plan" value="pro" aria-label="Pro">
+    <input type="checkbox" name="terms" aria-label="Terms">
+    <input type="checkbox" name="tags[]" value="a" aria-label="A">
+    <input type="checkbox" name="tags[]" value="b" aria-label="B">
+    <select name="country" aria-label="Country"><option value="de">Germany<option value="fr">France</select>
+    <textarea name="note"></textarea>
+    <button type="button"><b>Save</b> <span>all</span></button>
+    <button type="button">Copy</button>
+    <button type="button">Copy</button>
+    <a data-testid="more" href="#more">More</a>
+    <input type="file" name="photos" aria-label="PHP ?> file" multiple>
+    <canvas width="20" height="20"></canvas>
+</form>
+<iframe name="pay" srcdoc="<input name=card><button>Pay</button>"></iframe>
+<iframe name="shop" srcdoc="<iframe name=cart srcdoc='<button>Order</button>'></iframe>"></iframe>
+<script>
+    // Each click, also in the frames, as a trusted event of the user.
+    const clicks = [];
+    const listen = (frame) => {
+        frame.addEventListener('click', ({ isTrusted, target, detail }) => isTrusted && clicks.push(`${target.localName} ${target.textContent.trim()} ${detail}`));
+        Array.from(frame.frames).forEach(listen);
+    };
+    addEventListener('load', () => listen(window));
+
+    const state = () => JSON.stringify([
+        [...new FormData(document.querySelector('form'))], document.querySelector('#city').value, frames.pay.document.querySelector('input').value, clicks,
+    ]);
+</script>
+</html>

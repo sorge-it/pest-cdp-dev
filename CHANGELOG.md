@@ -1,36 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-29
 
 ### Added
 
-- `Playwright\Client::instance()->execute()` runs more of the methods that a test calls for what the
-  API of pest-plugin-browser does not have, and gives their results:
-  - on a page: the methods that the README names under Scope, such as `mouseClick`, `screenshot`,
-    `pdf`, `addInitScript` and `startJSCoverage`
-  - on a context: the methods that the README names under Scope, such as `cookies`, `storageState`,
-    `setExtraHTTPHeaders`, `clockPauseAt`, `createTempFiles` and `newCDPSession`
-  - on the session of `newCDPSession`: `send` and `detach`
-  - on a frame: the methods that the README names under Scope, such as `click`, `goto`, `expect` and
-    `ariaSnapshot`
-  - on an element and on any other value in the page, by the id in a result: the methods that the
-    README names under Scope, such as `click`, `evaluateExpression` and `dispose`
-  - on a page and on a context: the methods that ask for events, such as `updateSubscription`,
-    `setNetworkInterceptionPatterns`, `exposeBinding`, `registerLocatorHandler` and
-    `screencastStart`; the events come before the answer of the call that runs, and the test answers
-    a dialog, a request, a call of its function or a WebSocket by the id in the event; a context also
-    has the requests of its service workers
-  - on the objects of the events `download`, `worker`, `serviceWorker` and `webSocket`: the methods
-    that the README names under Scope, such as `saveAs` and `evaluateExpression`
-  - on a frame: `expect` with the matcher `to.match.aria`, and each selector with the engine
-    `aria-template=`, which compare the ARIA tree with a template
-  - on a page: `expectScreenshot` with the type `webp` and with the comparator `ssim-cie94`
-  - on a page and on a context: `pickLocator`, `startRecording` and `showRecorder`, which give the
-    selector of an element that the user picks, and the code of what the user does, also as a test
-    for Pest with the language `pest`
-
-- The option `recordVideo` of `visit()`, and `record` of `screencastStart`: a video of the page.
-- An `urlPattern` in the patterns of `setNetworkInterceptionPatterns` and of
+- A recorder that writes what you do in the page as a Pest test; see
+  [record a test](https://github.com/sorge-it/pest-plugin-browser-cdp#record-a-test).
+- `Playwright\Client::instance()->execute()` runs each method that the protocol of Playwright has for
+  `Page`, `Frame`, `ElementHandle` and `BrowserContext`, such as `pdf`, `startJSCoverage`,
+  `ariaSnapshot`, `cookies` and `newCDPSession`; the
+  [README](https://github.com/sorge-it/pest-plugin-browser-cdp#methods-of-playwrightclient) lists
+  them. With them come:
+  - the events that a test asks for with a method such as `updateSubscription`,
+    `setNetworkInterceptionPatterns` or `exposeBinding`, so that it can answer a dialog, a request, a
+    WebSocket or a call of its own function
+  - the methods of the objects in the events and the results, such as `saveAs` of a download and
+    `evaluateExpression` of a worker
+  - the matcher `to.match.aria` of `expect`, and the type `webp` and the comparator `ssim-cie94` of
+    `expectScreenshot`
+- The selector engine `aria-template=`, in each method that takes a selector.
+- The option `recordVideo` of `visit()`, such as `['recordVideo' => ['dir' => 'videos']]`, and `record`
+  of `screencastStart`: a video of the page.
+- A `urlPattern` in the patterns of `setNetworkInterceptionPatterns` and of
   `setWebSocketInterceptionPatterns`: the components of a `URLPattern`.
 
 ### Changed
@@ -43,9 +34,10 @@
 
 ### Fixed
 
-- A page that opens a window, such as with `window.open()`, goes on, and the window loads its URL.
+- A page that opens a window, such as with `window.open()`, and that window no longer hang until the
+  timeout.
 - A script of `Context::addInitScript()` runs in a function of its own, as in Playwright, so a
-  variable that it declares is no global of the page.
+  variable that it declares is not a global of the page. If the page reads one, set it on `window`.
 - A trace shows an array in the console with its items, such as `[1, 2]`, a number as JavaScript
   writes it, such as `1e+21`, and the error of a class with a `name` of its own under that name.
 - A `setOffline()` that fails puts the network of each page back as it was.

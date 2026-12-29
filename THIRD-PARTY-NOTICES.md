@@ -1,9 +1,9 @@
 # Third-party notices
 
-This package is MIT ([`LICENSE`](LICENSE)). Parts of it come from six other projects. A file with
+This package is MIT ([`LICENSE`](LICENSE)). Parts of it come from seven other projects. A file with
 code from Playwright starts with SPDX tags: its copyright holders, `MIT AND Apache-2.0`, and what
-changed. A file with code from pixelmatch, the fake timers or pngjs starts with the same tags and the
-license of its source. The file of axe-core is unchanged, with its own notice at the top. The texts of the
+changed. A file with code from pixelmatch, the fake timers, pngjs or mime starts with the same tags
+and the license of its source. The file of axe-core is unchanged, with its own notice at the top. The texts of the
 licenses are in [`LICENSES/`](LICENSES).
 
 ## pest-plugin-browser

@@ -473,8 +473,7 @@ The table below decides each behavior it names. This question decides any other:
 | `Configuration::httpServer()` with a server of your own, in a process of its own or in the test process on `sorge-it/http-server`, as [app server](#app-server) says | in |
 | Each method of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()`, as the API locks list them, except those in the row of `prelaunch()` below | in |
 | Each problem of the original in the rule tables of [how it works](#how-it-works) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
-| `Playwright\Client::instance()->execute()`, which a test calls for what the API of the original does not have. With the private `$guid` of a `Page`: `addInitScript`, `bringToFront`, `cancelPickLocator`, `clearConsoleMessages`, `clearPageErrors`, `close`, `consoleMessages`, `emulateMedia`, `expectScreenshot`, `goBack`, `goForward`, `hideHighlight`, `keyboardDown`, `keyboardInsertText`, `keyboardPress`, `keyboardType`, `keyboardUp`, `mouseClick`, `mouseDown`, `mouseMove`, `mouseUp`, `mouseWheel`, `pageErrors`, `pdf`, `pickLocator`, `reload`, `requestGC`, `runBeforeUnload`, `screenshot`, `setDockTile`, `setExtraHTTPHeaders`, `setViewportSize`, `startCSSCoverage`, `startJSCoverage`, `stopCSSCoverage`, `stopJSCoverage`, `touchscreenTap`, `webStorageClear`, `webStorageGetItem`, `webStorageItems`, `webStorageRemoveItem` and `webStorageSetItem`. With the `guid` that `addInitScript` gives: `dispose`. With the private `$frameGuid` of a `Page`, or the `guid` that `contentFrame()` and `ownerFrame()` give: `addScriptTag`, `addStyleTag`, `ariaSnapshot`, `ariaSnapshotJSON`, `blur`, `content`, `dragAndDrop`, `drop`, `expect`, `frameElement`, `goto`, `hideHighlight`, `highlight`, `queryCount`, `resolveSelector`, `setContent`, `title`, `waitForFunction`, `waitForTimeout`, `webmcpCallTool` and `webmcpTools`. With the private `$guid` of an `Element`, or the `guid` of an element in a result: `boundingBox`, `contentFrame`, `ownerFrame`, `screenshot`, `scrollIntoViewIfNeeded`, `selectText` and `waitForElementState`. With the id of a frame or of an element: `check`, `click`, `dblclick`, `dispatchEvent`, `evalOnSelector`, `evalOnSelectorAll`, `fill`, `focus`, `getAttribute`, `hover`, `innerHTML`, `innerText`, `inputValue`, `isChecked`, `isDisabled`, `isEditable`, `isEnabled`, `isHidden`, `isVisible`, `press`, `querySelector`, `querySelectorAll`, `selectOption`, `setInputFiles`, `tap`, `textContent`, `type`, `uncheck` and `waitForSelector`. With the id of a frame, of an element, or of any other value in the page, such as the private `$guid` of a `JSHandle`: `evaluateExpression` and `evaluateExpressionHandle`; with that of an element or a value also `dispose`, `getProperty`, `getPropertyList` and `jsonValue`. With the `$guid` of a `Context`: `addCookies`, `addInitScript`, `clearCookies`, `clearPermissions`, `clockFastForward`, `clockInstall`, `clockPauseAt`, `clockResume`, `clockRunFor`, `clockSetFixedTime`, `clockSetSystemTime`, `close`, `cookies`, `createTempFiles`, `credentialsCreate`, `credentialsDelete`, `credentialsGet`, `credentialsInstall`, `exposeConsoleApi`, `grantPermissions`, `newCDPSession`, `newPage`, `pause`, `registerSelectorEngine`, `setExtraHTTPHeaders`, `setGeolocation`, `setHTTPCredentials`, `setOffline`, `setStorageState`, `setTestIdAttributeName`, `showRecorder`, `startRecording`, `stopRecording` and `storageState`. With the `guid` that `newCDPSession` gives: `send` and `detach`. With the `guid` of a stream that `createTempFiles` gives: `write` and `close`, which sets `lastModifiedMs` in whole seconds; `setInputFiles` and `drop` take the streams. `pause` returns at once, as in Playwright without its debugger. `pickLocator` waits until the user clicks an element, or until its `timeout`. `startRecording` gives a `recorderEvent` with its code for each action, but not for those in a page that another page opens. `showRecorder` opens a small window of this package with the modes and the code in each language; without the debugger, it has no call log and no steps. Also `Execution::instance()->waitForExpectation()` | in |
-| The methods of `Playwright\Client::instance()->execute()` that ask for events, with the private `$guid` of a `Page`: `exposeBinding`, `registerLocatorHandler`, `requests`, `resolveLocatorHandlerNoReply`, `screencastChapter`, `screencastFrameAck`, `screencastHideActions`, `screencastRemoveOverlay`, `screencastSetOverlayVisible`, `screencastShowActions`, `screencastShowOverlay`, `screencastStart`, `screencastStop`, `setNetworkInterceptionPatterns`, `setWebSocketInterceptionPatterns`, `unregisterLocatorHandler` and `updateSubscription`. With the `$guid` of a `Context`: `exposeBinding`, `setNetworkInterceptionPatterns`, `setWebSocketInterceptionPatterns` and `updateSubscription`. `execute()` gives each event before the answer of the call that runs. The test answers with the `guid` of the object in the event: `Dialog` with `accept` and `dismiss`; `Route` with `abort`, `continue`, `fulfill` and `redirectNavigationRequest`; `BindingCall` with `resolve` and `reject`; `WebSocketRoute` with `connect`, `ensureOpened`, `sendToPage`, `sendToServer`, `closePage` and `closeServer`. The events `download`, `worker`, `serviceWorker` and `webSocket` give an object too: `Artifact`, also in the answer of `screencastStart` with `record`, with `cancel`, `delete`, `failure`, `pathAfterFinished`, `saveAs`, `saveAsStream` and `stream`, and its `Stream` with `read` and `close`; `Worker` with `disconnect`, `evaluateExpression`, `evaluateExpressionHandle` and `updateSubscription`, and its `JSHandle` with `dispose`, `evaluateExpression`, `evaluateExpressionHandle`, `getProperty`, `getPropertyList` and `jsonValue`; `WebSocket`, which has events only, for each that opens after the first call of `execute()`. With the `guid` that `exposeBinding` gives: `dispose`. `requests` gives the last requests since the first call of it, of `updateSubscription` for an event of a request, or of `setNetworkInterceptionPatterns` on a page of the context or on the context | in |
+| `Playwright\Client::instance()->execute()`, which a test calls for what the API of the original does not have: each method of `Page`, `Frame`, `ElementHandle` and `BrowserContext` in the protocol of Playwright, and those of the objects that they give, as [the list](#methods-of-playwrightclient) below names them. Also `Execution::instance()->waitForExpectation()` | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
 | The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`, with its own environment variables, such as `CDP_BROWSER_PATH` and `CDP_BROWSER_LOCK_TIMEOUT`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
@@ -483,14 +482,94 @@ The table below decides each behavior it names. This question decides any other:
 | A driver in the package for an app other than Laravel, such as Symfony; `httpServer()` takes a server of your own | out |
 | A server of your own in the test process on amphp, such as one built like the `LaravelHttpServer` of 5.3.0: the package runs no Revolt event loop, so such a server answers no request | out |
 | `BrowserFactory::prelaunch()` and `Artifact::contents()`: both need the id of an object in the Node server. Also `keyDown()` and `keyUp()` of an object other than a page, which fail in the original too. A call fails with PHP's `Call to undefined method`, or for `Artifact` with `Class … not found`, because that class does not exist here. | out |
-| Any other call of `Playwright\Client`: this package has no Node server and no client for its protocol. `execute()` with another method, with the matcher `to.match.aria` of `expect`, with the `type` `webp` or the `comparator` `ssim-cie94` of `expectScreenshot`, or with `fetchResponseUid` of `fulfill` throws a `NotImplementedException` that names this section. No event tells the requests of a service worker. | out |
+| Any other class of the protocol of `Playwright\Client`, such as `Browser`, `Tracing` and `APIRequestContext`: this package has no Node server. `execute()` with a method that [the list](#methods-of-playwrightclient) below does not name for the object throws a `NotImplementedException` that names this section. | out |
 | The other methods of `Execution`, and `PlaywrightNotInstalledException`, `PlaywrightOutdatedException`, `PortNotFoundException` and `ServerNotFoundException` of the original: they serve its Node server and its pause loop, which this package does not have. A test that calls one of the methods fails with `Call to undefined method`, a test that loads one of the exceptions with `Class … not found`, and a `catch` of one catches nothing. | out |
 | The option `clientCertificates` of `visit()`: Playwright sends the requests through a TLS proxy of its own in Node. A list with a certificate throws a `NotImplementedException` that names this section; an empty list sends nothing, as in Playwright. | out |
-| The engine `aria-template=`, which Playwright uses for `toMatchAriaSnapshot()`, a method that pest-plugin-browser does not have. A selector with it throws a `NotImplementedException` that names it. | out |
 | A pin file other than `.chrome-version` in the working directory. Run `vendor/bin/cdp-browser pin` and `install` there, without `--pin-file`. | out |
 | `Configuration::inFirefox()` and `Configuration::inSafari()` throw a `NotImplementedException` that names this section: the package drives Chrome and Chromium only. `--browser` takes `chrome` only, and `Playwright::setDefaultBrowserType()` and `Playwright::browser()` take `BrowserType::CHROME` only; these three throw the `BrowserNotSupportedException` of the original for `firefox` and `safari`, or for `BrowserType::FIREFOX` and `BrowserType::SAFARI`. Its message names `chrome` as the only supported type. | out |
 | Windows: the package needs `ext-posix`, which PHP does not have there | out |
 | PHP below 8.4 | out |
+
+#### Methods of `Playwright\Client`
+
+`Playwright\Client::instance()->execute()` runs each method that the protocol of Playwright has for
+the four classes below, 191 in all, with the parameters, the results and the messages of Playwright.
+The first parameter is the id of the object.
+
+- `Page`, with the private `$guid` of a `Page`: `addInitScript`, `bringToFront`,
+  `cancelPickLocator`, `clearConsoleMessages`, `clearPageErrors`, `close`, `consoleMessages`,
+  `emulateMedia`, `expectScreenshot`, `exposeBinding`, `goBack`, `goForward`, `hideHighlight`,
+  `keyboardDown`, `keyboardInsertText`, `keyboardPress`, `keyboardType`, `keyboardUp`, `mouseClick`,
+  `mouseDown`, `mouseMove`, `mouseUp`, `mouseWheel`, `pageErrors`, `pdf`, `pickLocator`,
+  `registerLocatorHandler`, `reload`, `requestGC`, `requests`, `resolveLocatorHandlerNoReply`,
+  `runBeforeUnload`, `screencastChapter`, `screencastFrameAck`, `screencastHideActions`,
+  `screencastRemoveOverlay`, `screencastSetOverlayVisible`, `screencastShowActions`,
+  `screencastShowOverlay`, `screencastStart`, `screencastStop`, `screenshot`, `setDockTile`,
+  `setExtraHTTPHeaders`, `setNetworkInterceptionPatterns`, `setViewportSize`,
+  `setWebSocketInterceptionPatterns`, `startCSSCoverage`, `startJSCoverage`, `stopCSSCoverage`,
+  `stopJSCoverage`, `touchscreenTap`, `unregisterLocatorHandler`, `updateSubscription`,
+  `webStorageClear`, `webStorageGetItem`, `webStorageItems`, `webStorageRemoveItem` and
+  `webStorageSetItem`.
+- `Frame`, with the private `$frameGuid` of a `Page`, or the `guid` that `contentFrame` and
+  `ownerFrame` give: `addScriptTag`, `addStyleTag`, `ariaSnapshot`, `ariaSnapshotJSON`, `blur`,
+  `check`, `click`, `content`, `dblclick`, `dispatchEvent`, `dragAndDrop`, `drop`, `evalOnSelector`,
+  `evalOnSelectorAll`, `evaluateExpression`, `evaluateExpressionHandle`, `expect`, `fill`, `focus`,
+  `frameElement`, `getAttribute`, `goto`, `hideHighlight`, `highlight`, `hover`, `innerHTML`,
+  `innerText`, `inputValue`, `isChecked`, `isDisabled`, `isEditable`, `isEnabled`, `isHidden`,
+  `isVisible`, `press`, `queryCount`, `querySelector`, `querySelectorAll`, `resolveSelector`,
+  `selectOption`, `setContent`, `setInputFiles`, `tap`, `textContent`, `title`, `type`, `uncheck`,
+  `waitForFunction`, `waitForSelector`, `waitForTimeout`, `webmcpCallTool` and `webmcpTools`.
+- `ElementHandle`, with the private `$guid` of an `Element`, or the `guid` of an element in a
+  result: `boundingBox`, `check`, `click`, `contentFrame`, `dblclick`, `dispatchEvent`, `dispose`,
+  `evalOnSelector`, `evalOnSelectorAll`, `evaluateExpression`, `evaluateExpressionHandle`, `fill`,
+  `focus`, `getAttribute`, `getProperty`, `getPropertyList`, `hover`, `innerHTML`, `innerText`,
+  `inputValue`, `isChecked`, `isDisabled`, `isEditable`, `isEnabled`, `isHidden`, `isVisible`,
+  `jsonValue`, `ownerFrame`, `press`, `querySelector`, `querySelectorAll`, `screenshot`,
+  `scrollIntoViewIfNeeded`, `selectOption`, `selectText`, `setInputFiles`, `tap`, `textContent`,
+  `type`, `uncheck`, `waitForElementState` and `waitForSelector`. Of these, any other value in the
+  page, such as a `JSHandle`, takes `dispose`, `evaluateExpression`, `evaluateExpressionHandle`,
+  `getProperty`, `getPropertyList` and `jsonValue`.
+- `BrowserContext`, with the `$guid` of a `Context`: `addCookies`, `addInitScript`, `clearCookies`,
+  `clearPermissions`, `clockFastForward`, `clockInstall`, `clockPauseAt`, `clockResume`,
+  `clockRunFor`, `clockSetFixedTime`, `clockSetSystemTime`, `close`, `cookies`, `createTempFiles`,
+  `credentialsCreate`, `credentialsDelete`, `credentialsGet`, `credentialsInstall`, `exposeBinding`,
+  `exposeConsoleApi`, `grantPermissions`, `newCDPSession`, `newPage`, `pause`,
+  `registerSelectorEngine`, `setExtraHTTPHeaders`, `setGeolocation`, `setHTTPCredentials`,
+  `setNetworkInterceptionPatterns`, `setOffline`, `setStorageState`, `setTestIdAttributeName`,
+  `setWebSocketInterceptionPatterns`, `showRecorder`, `startRecording`, `stopRecording`,
+  `storageState` and `updateSubscription`.
+
+The results and the events of these methods give more objects, each with a `guid` of its own:
+
+- `addInitScript` and `exposeBinding` give one with `dispose`, `newCDPSession` one with `send` and
+  `detach`, and `createTempFiles` streams with `write` and `close`, which sets `lastModifiedMs` in
+  whole seconds.
+- In an event, the test answers a `Dialog` with `accept` and `dismiss`, a `Route` with `abort`,
+  `continue`, `fulfill` and `redirectNavigationRequest`, a `BindingCall` with `resolve` and
+  `reject`, and a `WebSocketRoute` with `connect`, `ensureOpened`, `sendToPage`, `sendToServer`,
+  `closePage` and `closeServer`.
+- An `Artifact`, of a download or of `screencastStart` with `record`, has `cancel`, `delete`,
+  `failure`, `pathAfterFinished`, `saveAs`, `saveAsStream` and `stream`, and its `Stream` has `read`
+  and `close`.
+- A `Worker` has `disconnect`, `evaluateExpression`, `evaluateExpressionHandle` and
+  `updateSubscription`, and its values the methods of a `JSHandle`. A `Request`, a `Response` and a
+  `WebSocket` have events only.
+
+How it works:
+
+- `execute()` gives each event before the answer of the call that runs, also those of the requests
+  of a service worker. A `WebSocket` tells its events if it opens after the first call of
+  `execute()`.
+- `requests` gives the last requests since the first call of it, of `updateSubscription` for an
+  event of a request, or of `setNetworkInterceptionPatterns` on a page of the context or on the
+  context.
+- `pause` returns at once, as in Playwright without its debugger. `pickLocator` waits until the user
+  clicks an element, or until its `timeout`.
+- `startRecording` gives a `recorderEvent` with its code for each action, but not for those in a
+  page that another page opens. `showRecorder` opens a small window of this package with the modes
+  and the code in each language; without the debugger, it has no call log and no steps.
+- The matcher `to.match.aria` of `expect` and the engine `aria-template=` compare the ARIA tree with
+  a template in YAML. Anchors, aliases, tags and `? ` keys of YAML are no part of a template.
 
 ## Comparison with pest-plugin-browser and Laravel Dusk
 
@@ -1307,11 +1386,10 @@ selector is strict: two matches fail it. These methods of `Webpage` take several
   original does.
 - `assertRadioNotSelected()` without a value reads each radio of the group.
 
-Each selector engine of Playwright behaves here as in Playwright, except `aria-template=`, which
-is out of [scope](#scope). CSS that Playwright's CSS parser does not take, such as a combinator at
-the end or a pseudo-element, fails with a `SyntaxError` in the browser's wording, such as
-`'a >' is not a valid selector.` `Support\Selector` has each public method of the releases in the
-API locks and gives the same strings.
+Each selector engine of Playwright behaves here as in Playwright. CSS that Playwright's CSS parser
+does not take, such as a combinator at the end or a pseudo-element, fails with a `SyntaxError` in the
+browser's wording, such as `'a >' is not a valid selector.` `Support\Selector` has each public method
+of the releases in the API locks and gives the same strings.
 
 `chrome-headless-shell` runs a cross-site frame in the process of the page. Under site isolation,
 as in Chrome by default or with `--site-per-process`, the device scale factor goes to the page

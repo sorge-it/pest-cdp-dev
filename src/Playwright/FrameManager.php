@@ -29,10 +29,10 @@ use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 final class FrameManager
 {
     /**
-     * As `Target.setAutoAttach` of Playwright, for frames and dedicated workers: Chrome holds a new
-     * worker of the page until it may run, also outside the filter.
+     * As `Target.setAutoAttach` of Playwright: Chrome holds a new worker of the page until it may
+     * run, also outside the filter, and the script of a service worker until the page detaches.
      */
-    public const array AUTO_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'iframe', 'exclude' => false], ['type' => 'worker', 'exclude' => false]]];
+    public const array AUTO_ATTACH = ['autoAttach' => true, 'waitForDebuggerOnStart' => true, 'flatten' => true, 'filter' => [['type' => 'iframe', 'exclude' => false], ['type' => 'worker', 'exclude' => false], ['type' => 'service_worker', 'exclude' => false]]];
 
     /** The events of this class itself: a dedicated worker with its `session` and its `url`, and its end with the `sessionId`. */
     public const string WORKER_STARTED = 'worker';
@@ -590,6 +590,14 @@ final class FrameManager
         assert($connection instanceof Connection);
         $info = is_array($params['targetInfo'] ?? null) ? $params['targetInfo'] : [];
         $target = Call::string($info, 'targetId');
+
+        if (($info['type'] ?? null) === 'service_worker') {
+            // `ServiceWorkers` reads its network before it lets the worker run.
+            $connection->sendWithoutAnswer($parent, new Message('Target.detachFromTarget', ['sessionId' => Call::string($params, 'sessionId')]));
+
+            return;
+        }
+
         $session = $connection->createSession($target, Call::string($params, 'sessionId'));
         $this->parentSessions[$session->getSessionId()] = $parent->getSessionId();
 

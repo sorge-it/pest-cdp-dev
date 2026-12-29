@@ -16,7 +16,6 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\ScreenshotMismatchException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Support\ImageComparator;
@@ -372,14 +371,7 @@ final readonly class PageCalls extends Calls
         Validator::optional($this->params, 'clip', '', Validator::rect(...));
         $type = Validator::optional($this->params, 'type', '', static fn (mixed $value, string $path): string => Validator::enum($value, $path, ['png', 'webp'])) ?? 'png';
 
-        // Before the options of a picture, whose `type` has no `webp`.
-        foreach (['type' => [$type, 'png'], 'comparator' => [$comparator, 'pixelmatch']] as $key => [$value, $only]) {
-            if ($value !== $only) {
-                throw NotImplementedException::outOfScope(sprintf('`%s: %s` of `expectScreenshot` of `Playwright\Client::execute()`', $key, $value));
-            }
-        }
-
-        $options = $this->screenshotOptions(true, ['type', 'quality']);
+        $options = $this->screenshotOptions(true, ['quality']);
         $capture = function (int $milliseconds, int $deadline) use ($locator, $options): string {
             $picture = $options->validated();
 
@@ -391,13 +383,21 @@ final readonly class PageCalls extends Calls
 
             return (string) base64_decode($locator instanceof Locator ? $this->page->elementPicture($locator, $picture) : $this->page->capture($picture), true);
         };
-        $expectation = new ScreenshotExpectation($capture, new ImageComparator($threshold, $maxDiffPixels, $maxDiffPixelRatio), $expected === null ? null : (string) base64_decode($expected, true), $isNot);
+        $tab = $this->page->context()->pictureTab();
+        $images = new ImageComparator($threshold, $maxDiffPixels, $maxDiffPixelRatio, $type === 'webp' ? $tab->png(...) : null, $comparator === 'pixelmatch' ? null : $tab->count(...));
+        $expectation = new ScreenshotExpectation($capture, $images, $expected === null ? null : (string) base64_decode($expected, true), $isNot);
 
-        return $this->run(function () use ($expectation): array {
+        return $this->run(function () use ($comparator, $expectation, $tab): array {
             try {
+                if (! in_array($comparator, ['pixelmatch', 'ssim-cie94'], true)) {
+                    throw new UnexpectedValueException(sprintf('Configuration specifies unknown comparator "%s"', $comparator));
+                }
+
                 $actual = $expectation->settle(Defaults::callTimeout(), $this->page->url());
             } catch (BrowserException|GoneException|LimitException|ScreenshotMismatchException|TimeoutException|UnexpectedValueException $exception) {
                 throw new BrowserException('Expect failed: '.$exception->getMessage(), previous: $exception);
+            } finally {
+                $tab->close();
             }
 
             return $actual === null ? [] : ['actual' => base64_encode($actual)];

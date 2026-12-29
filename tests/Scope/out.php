@@ -179,7 +179,7 @@ return [
         },
     ],
     [
-        'row' => 'Any other call of `Playwright\Client`',
+        'row' => 'Any other class of the protocol of `Playwright\Client`',
         // A method of the protocol needs a page to call: `ClientTest` calls one of each object.
         'finds' => static fn (): array => array_values(array_diff(get_class_methods(Client::class), ['instance', 'execute'])),
     ],
@@ -196,10 +196,6 @@ return [
     [
         'row' => 'The option `clientCertificates` of `visit()`',
         'finds' => static fn (): array => $refusedOption('clientCertificates', [['origin' => 'https://example.test', 'cert' => 'Y2VydA==', 'key' => 'a2V5']]),
-    ],
-    [
-        'row' => 'The engine `aria-template=`',
-        'none' => 'The engine would live in the JavaScript of the locator; EngineTest checks in a page that a selector with it throws.',
     ],
     [
         'row' => 'A pin file other than `.chrome-version`',

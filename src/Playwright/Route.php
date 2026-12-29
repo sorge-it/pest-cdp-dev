@@ -17,7 +17,6 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 
 /**
  * A request that waits for the answer of the test, as `Route` of Playwright 1.65.1.
@@ -69,10 +68,11 @@ final class Route implements ProtocolObject
     private bool $handled = false;
 
     /**
+     * @param  Page|null  $page  null for a service worker of the context
      * @param  Session  $session  that holds the request
      * @param  string  $id  of the request in the domain `Fetch`
      */
-    public function __construct(private readonly Page $page, private readonly Request $request, private readonly Session $session, private readonly string $id)
+    public function __construct(private readonly Context $context, private readonly ?Page $page, private readonly Request $request, private readonly Session $session, private readonly string $id)
     {
         $this->guid = 'route@'.++self::$last;
     }
@@ -144,7 +144,7 @@ final class Route implements ProtocolObject
             $answer();
         };
         // As Playwright, a redirect is no action of the trace.
-        $method === 'redirectNavigationRequest' ? $run() : $this->page->context()->tracing()->call(null, 'Route', $method, $params, $run);
+        $method === 'redirectNavigationRequest' ? $run() : $this->context->tracing()->call(null, 'Route', $method, $params, $run);
 
         return [];
     }
@@ -247,19 +247,23 @@ final class Route implements ProtocolObject
         $status = $status === 0 ? 200 : $status;
 
         $headers = $this->headersOf($params) ?? [];
-        $body = Validator::optional($params, 'body', '', Validator::string(...)) ?? '';
+        $body = Validator::optional($params, 'body', '', Validator::string(...));
         $isBase64 = Validator::optional($params, 'isBase64', '', Validator::boolean(...)) ?? false;
+        $uid = Validator::optional($params, 'fetchResponseUid', '', Validator::string(...)) ?? '';
 
-        if (Validator::optional($params, 'fetchResponseUid', '', Validator::string(...)) !== null) {
-            throw NotImplementedException::outOfScope('`fetchResponseUid` of `Route.fulfill` of `Playwright\Client::execute()`');
-        }
+        return function () use ($status, $headers, $body, $isBase64, $uid): void {
+            // No context has an `APIRequestContext`, so none keeps the response of an uid.
+            if ($body === null && $uid !== '') {
+                throw new BrowserException('Fetch response has been disposed');
+            }
 
-        return fn () => $this->answer('Fetch.fulfillRequest', [
-            'responseCode' => $status,
-            'responsePhrase' => self::statusText($status),
-            'responseHeaders' => $this->responseHeaders($headers),
-            'body' => $isBase64 ? $body : base64_encode($body),
-        ]);
+            $this->answer('Fetch.fulfillRequest', [
+                'responseCode' => $status,
+                'responsePhrase' => self::statusText($status),
+                'responseHeaders' => $this->responseHeaders($headers),
+                'body' => $isBase64 ? $body ?? '' : base64_encode($body ?? ''),
+            ]);
+        };
     }
 
     /**
@@ -290,7 +294,7 @@ final class Route implements ProtocolObject
     {
         $url = Validator::required($params, 'url', '', 'string', Validator::string(...));
 
-        return fn () => $this->request->isNavigation
+        return fn () => $this->page instanceof Page && $this->request->isNavigation && $this->request->frame !== null
             ? $this->page->frames()->redirect($this->request->frame, $this->request->id, $url, $this->request->header('referer'))
             : throw new BrowserException('Assertion error');
     }

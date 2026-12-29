@@ -158,10 +158,10 @@ it('refuses a wrong answer to a request', function (): void {
             'fallback' => ['continue', []],
         ]);
 
-        expect(static fn (): mixed => execute($route, 'fulfill', ['fetchResponseUid' => '1']))->toThrow(NotImplementedException::class, '`fetchResponseUid` of `Route.fulfill`')
-            ->and(static fn (): mixed => execute($route, 'request'))->toThrow(NotImplementedException::class);
+        expect(static fn (): mixed => execute($route, 'request'))->toThrow(NotImplementedException::class);
 
-        execute($route, 'fulfill', ['status' => 200]);
+        // With a body, the uid of a response counts for nothing.
+        execute($route, 'fulfill', ['status' => 200, 'body' => '', 'fetchResponseUid' => '1']);
         $failures['again'] = failure(static fn (): mixed => execute($route, 'abort'));
 
         return ['fulfill', []];
@@ -172,6 +172,7 @@ it('refuses a wrong answer to a request', function (): void {
         ->and($failures['code'] ?? '')->toContain('errorCode: expected string, got number')
         ->and($failures['fallback'] ?? '')->toContain('isFallback: expected boolean, got undefined')
         ->and($failures['again'] ?? '')->toContain('Route is already handled!')
+        ->and($wrong('fulfill', ['fetchResponseUid' => '1']))->toContain('Fetch response has been disposed')
         ->and($wrong('abort', ['errorCode' => 'tired']))->toContain('Unknown error code: tired')
         ->and($wrong('continue', ['url' => 'no url', 'isFallback' => false]))->toContain('Invalid URL')
         ->and($wrong('continue', ['url' => 'https://example.com', 'isFallback' => false]))->toContain('New URL must have same protocol as overridden URL')
@@ -363,6 +364,93 @@ it('takes the requests of a worker, of a service worker and of a frame that is g
 
     expect(createdIn(messagesOf($page, "fetch('/network.js?after').then(() => 1)"), 'Route'))->toBe([])
         ->and($page->evaluate("fetch('/network.js').then((response) => response.status)"))->toBe(200);
+});
+
+/**
+ * The code for the text that the service worker of the page fetches.
+ */
+function fetchInWorker(string $url): string
+{
+    return sprintf("navigator.serviceWorker.ready.then((registration) => new Promise((resolve) => { navigator.serviceWorker.addEventListener('message', (event) => resolve(event.data), { once: true }); registration.active.postMessage('%s'); }))", $url);
+}
+
+it('tells the requests of a service worker to its context', function (bool $isFirst): void {
+    $page = opened(site().'/index.html')->page();
+    $context = $page->context();
+    $register = static fn (): mixed => $page->evaluate("navigator.serviceWorker.register('/worker.js').then(() => navigator.serviceWorker.ready).then(() => true)");
+
+    if ($isFirst) {
+        $register();
+    }
+
+    subscribe($context, NETWORK_EVENTS);
+
+    if (! $isFirst) {
+        $register();
+    }
+
+    $answered = messagesOf($page, fetchInWorker('/network.php?text'));
+    $messages = messagesUntil($page, 'requestFinished', $answered);
+    $request = array_find(createdIn($messages, 'Request'), static fn (array $request): bool => $request['url'] === site().'/network.php?text');
+    $worker = guidIn($request, 'serviceWorker');
+    $failed = messagesUntil($page, 'requestFailed', messagesOf($page, fetchInWorker('http://127.0.0.1:1/')));
+    $events = array_filter([...$messages, ...$failed], static fn (array $message): bool => in_array($message['method'] ?? null, NETWORK_EVENTS, true));
+
+    expect(valueOf($answered))->toBe(['s' => 'Hello network'])
+        ->and($request)->toMatchArray(['resourceType' => 'fetch', 'method' => 'GET'])->not->toHaveKey('frame')
+        ->and(evaluated($worker, '() => self.constructor.name'))->toBe(['s' => 'ServiceWorkerGlobalScope'])
+        ->and(array_column(createdIn($messages, 'Response'), 'status', 'url'))->toHaveKey(site().'/network.php?text', 200)
+        ->and(told($failed, 'requestFailed'))->toHaveCount(1)
+        ->and(array_column($events, 'guid'))->each->toBe($context->guid())
+        ->and(array_filter(array_column($events, 'params'), static fn (mixed $params): bool => is_array($params) && isset($params['page'])))->toBe([]);
+})->with([
+    'that starts after the subscription' => [false],
+    'that runs before it' => [true],
+]);
+
+it('lets a context answer the requests of a service worker, not a page', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $context = $page->context()->guid();
+    $fetch = static fn (string $url, string $method, array $params = []): mixed => valueOf(messagesOf($page, fetchInWorker($url), answerRoutes(static fn (): array => [$method, $params])));
+    ran($context, 'setNetworkInterceptionPatterns', ['patterns' => [['glob' => '**/network.php*']]]);
+    // The worker starts with the patterns.
+    $page->evaluate("navigator.serviceWorker.register('/worker.js').then(() => navigator.serviceWorker.ready).then(() => true)");
+    $first = $fetch('/network.php?text', 'fulfill', ['body' => 'Mine']);
+    $other = $fetch('/headers.php?auth', 'abort');
+    ran($context, 'setHTTPCredentials', ['httpCredentials' => [['username' => 'ada', 'password' => 'secret']]]);
+    $second = $fetch('/network.php?text', 'fulfill', ['body' => 'Again']);
+    $redirect = failure(static fn (): mixed => $fetch('/network.php?text', 'redirectNavigationRequest', ['url' => site().'/second.html']));
+    ran($context, 'setNetworkInterceptionPatterns', ['patterns' => []]);
+    intercept($page, [['glob' => '**/*']]);
+
+    expect($first)->toBe(['s' => 'Mine'])
+        ->and($other)->not->toBe(['s' => 'Failed to fetch'])
+        ->and($second)->toBe(['s' => 'Again'])
+        ->and($redirect)->toContain('Assertion error')
+        ->and($fetch('/network.php?text', 'abort'))->toBe(['s' => 'Hello network'])
+        ->and(data_get($fetch('/headers.php?auth', 'abort'), 's'))->toContain(base64_encode('ada:secret'));
+
+    // The worker gets the patterns while it runs.
+    ran($context, 'setNetworkInterceptionPatterns', ['patterns' => [['glob' => '**/network.php*']]]);
+
+    expect($fetch('/network.php?text', 'abort'))->toBe(['s' => 'Failed to fetch']);
+});
+
+it('lets a context answer the script of a service worker, with the scripts that it imports', function (): void {
+    $page = opened(site().'/index.html')->page();
+    ran($page->context()->guid(), 'setNetworkInterceptionPatterns', ['patterns' => [['glob' => '**/mine-*.js']]]);
+    $answer = answerRoutes(static fn (array $request): array => ['fulfill', [
+        'headers' => [['name' => 'content-type', 'value' => 'text/javascript']],
+        'body' => $request['url'] === site().'/mine-worker.js'
+            ? "importScripts('/mine-text.js'); addEventListener('message', (event) => event.source.postMessage(self.text))"
+            : "self.text = 'Mine'",
+    ]]);
+    $messages = messagesOf($page, "navigator.serviceWorker.register('/mine-worker.js').then(() => navigator.serviceWorker.ready).then(() => 1)", $answer);
+    $requests = createdIn($messages, 'Request');
+
+    expect(array_column($requests, 'url'))->toBe([site().'/mine-worker.js', site().'/mine-text.js'])
+        ->and(array_column($requests, 'serviceWorker'))->toHaveCount(2)
+        ->and(valueOf(messagesOf($page, fetchInWorker('text'))))->toBe(['s' => 'Mine']);
 });
 
 it('takes what Chrome tells of a request in a rare order', function (): void {

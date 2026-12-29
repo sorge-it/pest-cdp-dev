@@ -18,9 +18,13 @@
   - on a page and on a context: the methods that ask for events, such as `updateSubscription`,
     `setNetworkInterceptionPatterns`, `exposeBinding`, `registerLocatorHandler` and
     `screencastStart`; the events come before the answer of the call that runs, and the test answers
-    a dialog, a request, a call of its function or a WebSocket by the id in the event
+    a dialog, a request, a call of its function or a WebSocket by the id in the event; a context also
+    has the requests of its service workers
   - on the objects of the events `download`, `worker`, `serviceWorker` and `webSocket`: the methods
     that the README names under Scope, such as `saveAs` and `evaluateExpression`
+  - on a frame: `expect` with the matcher `to.match.aria`, and each selector with the engine
+    `aria-template=`, which compare the ARIA tree with a template
+  - on a page: `expectScreenshot` with the type `webp` and with the comparator `ssim-cie94`
   - on a page and on a context: `pickLocator`, `startRecording` and `showRecorder`, which give the
     selector of an element that the user picks, and the code of what the user does
 

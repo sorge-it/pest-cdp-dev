@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Pest\Browser\Api\PendingAwaitablePage;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Locator;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
@@ -464,8 +463,23 @@ it('fails at once for a selector that Playwright does not parse, and names it', 
     'an attribute without a value' => ['internal:attr=[title]', BrowserException::class, "The script failed on {url}: TypeError: Cannot read properties of null (reading 'toLowerCase')"],
     'an unknown control' => ['#go >> internal:control=foo', BrowserException::class, 'The selector `{selector}` on {url} is not valid: Error: Internal error, unknown internal:control selector foo'],
     'an engine of the main world' => ['_react=App', BrowserException::class, "The script failed on {url}: TypeError: Cannot read properties of undefined (reading 'queryAll')"],
-    // An ARIA template, which no method of pest-plugin-browser takes.
-    'an ARIA template' => ['aria-template=- button', NotImplementedException::class, '`aria-template=` in the selector `{selector}` is out of scope for pest-plugin-browser-cdp.'],
+    'an ARIA template with a wrong pattern' => ['aria-template={"kind":"role","role":"button","name":{"pattern":"("}}', BrowserException::class, 'The selector `{selector}` on {url} is not valid: SyntaxError: Invalid regular expression: /(/'],
+    'an ARIA template that is no JSON' => ['aria-template=- button', BrowserException::class, 'The selector `{selector}` on {url} is not valid: SyntaxError: '],
+]);
+
+it('finds the elements of an ARIA template', function (string $selector, string $texts): void {
+    $frame = mainFrame(opened(site().'/matchers.html')->page());
+
+    expect(data_get(execute($frame, 'evalOnSelectorAll', ['selector' => $selector, 'expression' => '(elements) => elements.map((element) => element.textContent || element.id).join()', 'isFunction' => true, 'arg' => NO_ARGUMENT]), 'value.s'))->toBe($texts)
+        ->and(execute($frame, 'queryCount', ['selector' => $selector]))->toBe(['value' => count(array_filter(explode(',', $texts)))])
+        ->and(execute($frame, 'isVisible', ['selector' => $selector]))->toBe(['value' => $texts !== '']);
+})->with([
+    'a role' => ['aria-template={"kind":"role","role":"listitem"}', 'One,Two'],
+    'a name' => ['aria-template={"kind":"role","role":"button","name":"Off","disabled":true}', 'Off'],
+    'a text' => ['aria-template={"kind":"text","text":{"raw":"Two","normalized":"Two"}}', 'Two'],
+    'after another selector' => ['ul >> aria-template={"kind":"role","role":"listitem"} >> nth=1', 'Two'],
+    'none' => ['aria-template={"kind":"role","role":"table"}', ''],
+    'a space before the template' => ['aria-template ={"kind":"role","role":"button","disabled":true}', 'Off'],
 ]);
 
 it('enters a frame with internal:control=enter-frame and searches each frame with any-frame', function (): void {

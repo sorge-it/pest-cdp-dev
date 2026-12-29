@@ -53,7 +53,7 @@ final class PageEvents
 
     public function __construct(private readonly Page $page, private readonly ContextEvents $events)
     {
-        $this->requests = new Requests($page, $events);
+        $this->requests = new Requests($events, $page->context(), $page);
         $this->handlers = new LocatorHandlers($page);
         $this->overlay = new Overlay($page);
         $this->screencast = new Screencast($page);

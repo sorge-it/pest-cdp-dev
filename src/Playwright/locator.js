@@ -2101,6 +2101,12 @@
         'internal:has-not-text', 'internal:and', 'internal:or', 'internal:chain', 'role', 'internal:attr', 'internal:label', 'internal:text', 'internal:role',
         'internal:testid', 'internal:describe', 'aria-ref', 'aria-template'];
 
+    // What the ARIA tree of `inspect.js` needs.
+    const treeTools = {
+        world, visible, normalize, roleOf, disabled, checkedRoles, disabledRoles, expandedRoles, levelRoles, pressedRoles, selectedRoles,
+        ariaChecked, ariaPressed, ariaSelected, ariaExpanded, ariaLevel, hiddenForAria, notRendered, contentOf, prohibitsName, textAlternative, flat,
+    };
+
     // As the engines of `injectedScript.ts` of Playwright.
     const isElement = (root) => root.nodeType === Node.ELEMENT_NODE;
     const byAttribute = (attribute, pierce) => (root, part) => queryCSS(root, `[${attribute}=${JSON.stringify(part.body)}]`, pierce);
@@ -2165,6 +2171,19 @@
         ['internal:describe', (root) => (isElement(root) ? [root] : [])],
         // As Playwright, only in the last ARIA snapshot of the document.
         ['aria-ref', (root, part) => (world.__cdpAriaRefs?.get(part.body)?.isConnected ? [world.__cdpAriaRefs.get(part.body)] : [])],
+        ['aria-template', (root, part) => {
+            const template = JSON.parse(part.body);
+            const start = root.nodeType === Node.DOCUMENT_NODE ? root.documentElement : root;
+            let search;
+            // Not in `use`: `inspect` is async, so an error there does not come here.
+            engine.inspect(treeTools, 'console', {
+                use: ({ elementsOfTemplate }) => {
+                    search = elementsOfTemplate;
+                },
+            });
+
+            return start === null ? [] : search(start, template);
+        }],
     ]);
 
     // Each source of `selectorEngines` gives an object with `queryAll()`, evaluated once in the world
@@ -2347,19 +2366,6 @@
         // where the page runs, so PHP calls again there.
         if (main && isolated) {
             return { count: 0, main: true };
-        }
-
-        let out = null;
-
-        levels.flat().forEach(({ chunks }) => chunks.forEach((chunk) => eachPart(chunk, (part) => {
-            if (part.name === 'aria-template') {
-                out ??= 'aria-template=';
-            }
-        })));
-
-        // The ARIA template of `toMatchAriaSnapshot()` is out of scope.
-        if (out !== null) {
-            return { count: 0, out };
         }
 
         // In each level, the first selector with a match under the matches of the level before. A
@@ -3181,9 +3187,8 @@
 
     // What the operations of `inspect.js` need.
     const tools = () => ({
-        SelectorError, world, element, elements, shown, visible, normalize, textOf, parentOf, roleOf, retarget, disabled, isReadonly, notEditable, checked,
-        checkedRoles, disabledRoles, expandedRoles, levelRoles, pressedRoles, selectedRoles, ariaChecked, ariaPressed, ariaSelected, ariaExpanded, ariaLevel,
-        hiddenForAria, notRendered, contentOf, prohibitsName, textAlternative, flat, accessibleName, accessibleDescription, idRefs, labelledByElements, labelsOf,
+        ...treeTools, SelectorError, element, elements, shown, textOf, parentOf, retarget, isReadonly, notEditable, checked,
+        accessibleName, accessibleDescription, idRefs, labelledByElements, labelsOf,
         closestCrossShadow, parseSelector, parseAttributeSelector, stringify, eachPart, engines, querySelectorAll, serialize: engine.serialize, revive: engine.revive,
     });
 

@@ -79,13 +79,12 @@ final class NetworkManager
      * @param  bool  $merged  for a page: one header per name in any case, the last wins; a service worker takes them as they are
      * @param  bool  $blank  for the page of the storage state: each request gets an empty page
      * @param  list<array{name: string, value: string}>  $headers  those of the page
-     * @param  bool  $routed  whether the test answers requests of the page
+     * @param  bool  $routed  whether the test answers requests of the page or of the service worker
      * @return list<array{string, array<string, mixed>}>
      */
     public function setup(bool $merged = true, bool $blank = false, array $headers = [], bool $routed = false): array
     {
-        // The test does not get the requests of a service worker.
-        $isRead = $this->traced || (($this->listening || $this->isObserved) && $merged);
+        $isRead = $this->traced || $this->listening || $this->isObserved;
         $calls = $this->offline || $this->headers !== [] || $headers !== [] || ($isRead && ! $blank) ? [$this->domain()] : [];
 
         if ($blank || $routed || $this->isAuthenticating()) {
@@ -146,7 +145,7 @@ final class NetworkManager
     }
 
     /**
-     * The test calls `Client::execute()`: the first time, the calls for each session of a page.
+     * The test calls `Client::execute()`: the first time, the calls for each session.
      *
      * @return list<array{string, array<string, mixed>}>
      */
@@ -159,7 +158,7 @@ final class NetworkManager
     }
 
     /**
-     * The test reads the requests of the pages from now on: the calls for each session of a page.
+     * The test reads the requests from now on: the calls for each session.
      *
      * @return list<array{string, array<string, mixed>}>
      */
@@ -176,8 +175,8 @@ final class NetworkManager
     }
 
     /**
-     * The calls for each session of a page, whose requests the test answers from now on, or not any
-     * more: none while they pause for the credentials.
+     * The calls for each session whose requests the test answers from now on, or not any more: none
+     * while they pause for the credentials.
      *
      * @return list<array{string, array<string, mixed>}>
      */
@@ -299,7 +298,7 @@ final class NetworkManager
      * credentials gets those of its origin or of the proxy, once, as `_onAuthRequired()`; without
      * them, it ends at the answer of the server or the proxy.
      *
-     * @param  Requests|null  $requests  those of the page, which take the paused ones that the test answers
+     * @param  Requests|null  $requests  those of the page or of the service worker, which take the paused ones that the test answers
      */
     public function listen(Session $session, bool $blank = false, ?Requests $requests = null): void
     {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\ExpectationFailedException;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Frame;
 use SorgeIt\PestPluginBrowserCdp\Playwright\Page;
 
@@ -628,8 +627,73 @@ it('waits until a matcher of expect() holds, and fails one that cannot hold at o
         ->and(failure(static fn (): mixed => $expect(['selector' => 'li', 'expression' => 'to.have.nothing.array', ...$text])))->toContain('Unknown expect matcher: to.have.nothing.array')
         ->and(failure(static fn (): mixed => $expect(['expression' => 'to.be.nothing'])))->toContain('Unknown expect matcher: to.be.nothing')
         // An object without a prototype has no text of its own.
-        ->and(failure(static fn (): mixed => $expect(['expression' => 'to.have.property', 'expressionArg' => 'data.bare', 'expectedValue' => ['value' => ['n' => 1], ...HANDLES], 'timeout' => 100])))->toContain('received "[object Object]"')
-        ->and(static fn (): mixed => $expect(['expression' => 'to.match.aria']))->toThrow(NotImplementedException::class, '`to.match.aria` of `expect`');
+        ->and(failure(static fn (): mixed => $expect(['expression' => 'to.have.property', 'expressionArg' => 'data.bare', 'expectedValue' => ['value' => ['n' => 1], ...HANDLES], 'timeout' => 100])))->toContain('received "[object Object]"');
+});
+
+/**
+ * Compares a page with the ARIA template.
+ *
+ * @param  array<string, mixed>  $params
+ */
+function matchesAria(string $template, array $params = []): mixed
+{
+    $frame = mainFrame(opened(site().'/index.html')->page());
+    execute($frame, 'setContent', ['html' => <<<'HTML'
+        <h1>Tea &amp; "Cake"</h1>
+        <ul><li>One</li><li>Two</li><li>Three</li></ul>
+        <a href="/shop?page=2">Shop</a>
+        <label><input type="checkbox" checked>News</label>
+        <button disabled aria-expanded="true">Send</button>
+        <input placeholder="Name" value="Ada">
+        <p>First: 12</p>
+        HTML]);
+
+    return execute($frame, 'expect', ['expression' => 'to.match.aria', 'isNot' => false, 'expectedValue' => ['value' => ['s' => $template], ...HANDLES], 'timeout' => 300, ...$params]);
+}
+
+it('matches a page with an ARIA template', function (string $template, array $params = []): void {
+    /** @var array<string, mixed> $params */
+    expect(matchesAria($template, $params))->toBe([]);
+})->with([
+    'a role' => ['- heading'],
+    'a name and a level' => ['- heading "Tea & \"Cake\"" [level=1]'],
+    'a pattern as the name' => ['- heading /^tea/ [level=1]', ['isNot' => true]],
+    'a part of the children' => ["- list:\n  - listitem: One\n  - listitem: Three"],
+    'all children' => ["- list:\n  - /children: equal\n  - listitem: One\n  - listitem\n  - listitem: /T.*e/"],
+    'other children' => ["- list:\n  - /children: equal\n  - listitem: One", ['isNot' => true]],
+    'another order' => ["- list:\n  - listitem: Two\n  - listitem: One", ['isNot' => true]],
+    'a property' => ["- link \"Shop\":\n  - /url: /page=\\d/"],
+    'states' => ["- checkbox \"News\" [checked]\n- button \"Send\" [disabled] [expanded]\n- textbox \"Name\": Ada"],
+    'another state' => ['- checkbox [checked=false]', ['isNot' => true]],
+    'a list in brackets' => ['- list: [listitem: One, "listitem", {listitem: Three}]'],
+    'a quoted text and a comment' => ["# The page\n- heading # the first\n- paragraph: \"First: \\x312\""],
+    'a text in a block' => ["- paragraph: >-\n    First:\n    12"],
+    'an element' => ["- listitem: One\n- listitem: Two", ['selector' => 'ul']],
+    'an element without the role' => ['- heading', ['selector' => 'ul', 'isNot' => true]],
+]);
+
+it('tells the difference from an ARIA template, or what is wrong in it', function (string $template, string $message, array $params = []): void {
+    /** @var array<string, mixed> $params */
+    expect(failure(static fn (): mixed => matchesAria($template, $params)))->toStartWith('Expect failed: ')->toContain($message);
+})->with([
+    'another text' => ['- listitem: Four', '- list:\\n  - listitem: One\\n'],
+    'no element' => ['- listitem', '`.none` did not happen within 300 ms', ['selector' => '.none']],
+    'no list' => ['heading', 'Aria snapshot must be a YAML sequence, elements starting with " -"'],
+    'no text' => ['', 'Aria snapshot must be a YAML sequence, elements starting with " -"', ['expectedValue' => ['value' => ['v' => 'undefined'], ...HANDLES]]],
+    'a pair in a pair' => ['- heading: a: b', "Nested mappings are not allowed in compact mappings at line 1, column 12:\n\n- heading: a: b\n           ^\n"],
+    'an open quote' => ['- heading: "a', 'Missing closing "quote at line 1, column 14:'],
+    'an unknown attribute' => ['- heading [size=1]', "Unsupported attribute [size]:\n\nheading [size=1]\n              ^\n"],
+    'a level that is no number' => ['- heading [level=a]', 'Value of "level" attribute must be a number:'],
+    'an open pattern' => ['- heading /Tea', "Unterminated regex:\n\nheading /Tea\n"],
+    'an unknown mode' => ["- list:\n  - /children: some", 'Strict value should be "contain", "equal" or "deep-equal"'],
+    'an alias' => ['- *heading', 'Anchors, aliases, tags and complex keys are not supported in an ARIA template'],
+]);
+
+it('waits until a page matches an ARIA template', function (): void {
+    $page = opened(site().'/index.html')->page();
+    $page->evaluate("setTimeout(() => { document.querySelector('h1').textContent = 'Later'; }, 300)");
+
+    expect(execute(mainFrame($page), 'expect', ['expression' => 'to.match.aria', 'isNot' => false, 'expectedValue' => ['value' => ['s' => '- heading "Later"'], ...HANDLES]]))->toBe([]);
 });
 
 it('gives the tools of WebMCP that a page registers, and runs one', function (): void {

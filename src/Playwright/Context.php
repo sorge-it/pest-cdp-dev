@@ -184,6 +184,12 @@ final class Context
                 $isRouted = $routed[$page->guid()] ?? null;
                 $this->emulateNetwork($page, [...$calls, ...($isRouted === null ? [] : $this->network->route($isRouted))]);
             }
+
+            $isRouted = $routed[$this->guid] ?? null;
+
+            foreach ($this->workers->sessions($this->id) as $session) {
+                $this->sendAll($session, [...$calls, ...($isRouted === null ? [] : $this->network->route($isRouted))]);
+            }
         });
         $this->tracing = new Tracing($options, $this->trace(...), $this->untrace(...));
         $workers->add($id, $this);
@@ -532,13 +538,14 @@ final class Context
         $calls = $this->network->setCredentials($credentials);
         // The requests of the others pause for the test.
         $pages = array_filter($this->openPages(), fn (Page $page): bool => ! $this->events->isRouting($page));
+        $workers = $this->events->isRouting(null) ? [] : $this->workers->sessions($this->id);
 
         try {
             foreach ($pages as $page) {
                 $this->emulateNetwork($page, $calls);
             }
 
-            foreach ($this->workers->sessions($this->id) as $session) {
+            foreach ($workers as $session) {
                 $this->sendAll($session, $calls);
             }
         } catch (Throwable $throwable) {
@@ -548,7 +555,7 @@ final class Context
                 $this->notifyAll([...$this->sessions($page), ...$page->frames()->workers()], $back);
             }
 
-            $this->notifyAll($this->workers->sessions($this->id), $back);
+            $this->notifyAll($workers, $back);
 
             throw $throwable;
         }
@@ -858,6 +865,12 @@ final class Context
         return $this->videos;
     }
 
+    /** A tab of its own for a comparison of pictures, which closes it. */
+    public function pictureTab(): PictureTab
+    {
+        return new PictureTab($this->chrome);
+    }
+
     /** The test calls `Client::execute()`: the events of the WebSockets come from now on, also for a page that waits for an answer. */
     public function observe(): void
     {
@@ -866,6 +879,8 @@ final class Context
         foreach ($calls === [] ? [] : $this->openPages() as $page) {
             $this->notifyPage($page, $calls);
         }
+
+        $this->notifyAll($calls === [] ? [] : $this->workers->sessions($this->id), $calls);
     }
 
     /** Whether `exposeBinding()` gave the documents a function of the name. */
@@ -1124,10 +1139,13 @@ final class Context
      */
     public function serviceWorkerSetup(Session $session): array
     {
-        $this->network->listen($session);
-        $this->tracing->listenNetwork($session, null, serviceWorker: 'worker@'.$session->getTargetId());
+        $guid = 'worker@'.$session->getTargetId();
+        $requests = new Requests($this->events, $this, null, $guid);
+        $this->network->listen($session, requests: $requests);
+        $requests->listen($session);
+        $this->tracing->listenNetwork($session, null, serviceWorker: $guid);
 
-        return [$this->userAgent(), ...$this->network->setup(merged: false)];
+        return [$this->userAgent(), ...$this->network->setup(merged: false, routed: $this->events->isRouting(null))];
     }
 
     /**

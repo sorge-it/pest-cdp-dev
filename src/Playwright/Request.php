@@ -12,7 +12,7 @@ namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 use Closure;
 
 /**
- * A request that a page has sent, or one step of its redirects, as `Request` of Playwright 1.65.1.
+ * A request that a page or a service worker has sent, or one step of its redirects, as `Request` of Playwright 1.65.1.
  *
  * @internal
  *
@@ -51,17 +51,18 @@ final class Request implements ProtocolObject
     private readonly string $guid;
 
     /**
-     * @param  string  $frame  the id of the frame
+     * @param  string|null  $frame  the id of the frame; null for a service worker
      * @param  string  $url  without its fragment
      * @param  string  $type  the resource type of Playwright
      * @param  string|null  $body  in base64
      * @param  Headers  $headers
      * @param  float  $timestamp  the seconds of the browser at the start
      * @param  float  $wallTime  the seconds from the epoch at the start
+     * @param  string|null  $serviceWorker  the guid of the service worker; null for a frame
      */
     public function __construct(
         public readonly string $id,
-        public readonly string $frame,
+        public readonly ?string $frame,
         public private(set) string $url,
         private readonly string $type,
         private string $method,
@@ -71,6 +72,7 @@ final class Request implements ProtocolObject
         public readonly ?self $from,
         public readonly float $timestamp,
         public readonly float $wallTime,
+        private readonly ?string $serviceWorker = null,
     ) {
         $this->guid = 'request@'.++self::$last;
         $this->continued = $from?->continued;
@@ -91,10 +93,10 @@ final class Request implements ProtocolObject
         return null;
     }
 
-    /** Whether it asks for the icon of the site, which Playwright does not tell. */
+    /** Whether a frame asks for the icon of the site, which Playwright does not tell. */
     public function isFavicon(): bool
     {
-        return str_ends_with($this->url, '/favicon.ico') || $this->from?->isFavicon() === true;
+        return ($this->frame !== null && str_ends_with($this->url, '/favicon.ico')) || $this->from?->isFavicon() === true;
     }
 
     /**
@@ -121,7 +123,7 @@ final class Request implements ProtocolObject
     public function initializer(): array
     {
         return [
-            'frame' => ['guid' => 'frame@'.$this->frame],
+            ...($this->frame === null ? ['serviceWorker' => ['guid' => $this->serviceWorker]] : ['frame' => ['guid' => 'frame@'.$this->frame]]),
             'url' => $this->url,
             'resourceType' => $this->type,
             'method' => $this->method,

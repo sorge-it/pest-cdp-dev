@@ -52,7 +52,7 @@ final class ContextEvents
 
     /**
      * @param  string  $guid  of the context
-     * @param  Closure(array<string, bool>): void  $read  the test reads the requests of the pages: gets by the guid of each page where that changed, whether it answers some
+     * @param  Closure(array<string, bool>): void  $read  the test reads the requests: gets by the guid of each page, and of the context for its service workers, where that changed, whether it answers some
      */
     public function __construct(private readonly string $guid, private readonly Closure $read) {}
 
@@ -77,7 +77,7 @@ final class ContextEvents
      */
     public function route(string $guid, array $patterns): void
     {
-        $routed = $this->routedPages();
+        $routed = $this->routed();
         $this->routes[$guid] = $patterns;
 
         foreach ($patterns === [] ? $this->objects['Route'] ?? [] : [] as $route) {
@@ -85,14 +85,14 @@ final class ContextEvents
         }
 
         if ($patterns !== [] || $this->isListening) {
-            $this->read(array_diff_assoc($this->routedPages(), $routed));
+            $this->read(array_diff_assoc($this->routed(), $routed));
         }
     }
 
-    /** The guid of the page, or else of the context, that has a pattern for the URL; null for none. */
-    public function routeOwner(Page $page, string $url): ?string
+    /** The guid of the page, if there is one, or else of the context, that has a pattern for the URL; null for none. */
+    public function routeOwner(?Page $page, string $url): ?string
     {
-        return array_find([$page->guid(), $this->guid], fn (string $guid): bool => array_any($this->routes[$guid] ?? [], static fn (UrlMatch $pattern): bool => $pattern->matches($url)));
+        return array_find([$page?->guid() ?? $this->guid, $this->guid], fn (string $guid): bool => array_any($this->routes[$guid] ?? [], static fn (UrlMatch $pattern): bool => $pattern->matches($url)));
     }
 
     /** Whether the test reads the requests of the pages. */
@@ -101,10 +101,10 @@ final class ContextEvents
         return $this->isListening;
     }
 
-    /** Whether the requests of the page wait for an answer. */
-    public function isRouting(Page $page): bool
+    /** Whether the requests of the page, or of the service workers without one, wait for an answer. */
+    public function isRouting(?Page $page): bool
     {
-        return $this->isRouted($page->guid());
+        return $this->isRouted($page?->guid() ?? $this->guid);
     }
 
     /** Tells the events of the page from now on, but its requests only once their reader listens. */
@@ -226,21 +226,23 @@ final class ContextEvents
         return ($this->pages[$page->guid()] ?? null)?->worker($session);
     }
 
-    /** @param  array<string, bool>  $routed  by the guid of each page where that changed, whether the test answers some of its requests */
+    /** @param  array<string, bool>  $routed  by the guid of each page or of the context where that changed, whether the test answers some of its requests */
     private function read(array $routed): void
     {
         $this->isListening = true;
         ($this->read)($routed);
     }
 
-    private function isRouted(string $page): bool
+    private function isRouted(string $guid): bool
     {
-        return ($this->routes[$page] ?? []) !== [] || ($this->routes[$this->guid] ?? []) !== [];
+        return ($this->routes[$guid] ?? []) !== [] || ($this->routes[$this->guid] ?? []) !== [];
     }
 
-    /** @return array<string, bool> by the guid of each page */
-    private function routedPages(): array
+    /** @return array<string, bool> by the guid of the context and of each page */
+    private function routed(): array
     {
-        return array_map($this->isRouted(...), array_combine(array_keys($this->pages), array_keys($this->pages)));
+        $guids = [$this->guid, ...array_keys($this->pages)];
+
+        return array_map($this->isRouted(...), array_combine($guids, $guids));
     }
 }

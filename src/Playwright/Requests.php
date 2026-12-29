@@ -16,7 +16,7 @@ use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Cdp\Connection;
 
 /**
- * The requests of a page since the test asked for some, as `CRNetworkManager` and `FrameManager` of
+ * The requests of a page, or of a service worker, since the test asked for some, as `CRNetworkManager` and `FrameManager` of
  * Playwright 1.65.1: tells them, and gives those of a pattern to the test.
  *
  * @internal
@@ -62,7 +62,11 @@ final class Requests
     /** @var list<Request> */
     private array $last = [];
 
-    public function __construct(private readonly Page $page, private readonly ContextEvents $events) {}
+    /**
+     * @param  Page|null  $page  null for a service worker of the context
+     * @param  string|null  $serviceWorker  its guid
+     */
+    public function __construct(private readonly ContextEvents $events, private readonly Context $context, private readonly ?Page $page, private readonly ?string $serviceWorker = null) {}
 
     /** @param  string|null  $workerFrame  for a dedicated worker, the frame that its requests belong to */
     public function listen(Session $session, ?string $workerFrame = null): void
@@ -234,10 +238,10 @@ final class Requests
         }
 
         $ids = array_filter([$event['frameId'] ?? $workerFrame, $paused[1]['frameId'] ?? null], is_string(...));
-        $frame = array_find($ids, fn (string $frame): bool => $this->page->frames()->frame($frame) instanceof Frame);
+        $frame = array_find($ids, fn (string $frame): bool => $this->page?->frames()->frame($frame) instanceof Frame);
 
         // As Playwright: a request of a frame that is gone is not told.
-        if ($frame === null) {
+        if ($frame === null && $this->page instanceof Page) {
             if ($paused !== null) {
                 $this->continue($paused[0], $paused[1], []);
             }
@@ -270,6 +274,7 @@ final class Requests
             $from,
             $this->number($event, 'timestamp'),
             $this->number($event, 'wallTime'),
+            $this->serviceWorker,
         );
         $this->running[$id] = $request;
         $route = null;
@@ -278,7 +283,7 @@ final class Requests
             // As Playwright: only the first request of a chain has a route.
             $this->continue($paused[0], $paused[1], $continued);
         } elseif ($paused !== null) {
-            $route = new Route($this->page, $request, $paused[0], Call::string($paused[1], 'requestId'));
+            $route = new Route($this->context, $this->page, $request, $paused[0], Call::string($paused[1], 'requestId'));
         }
 
         // As Playwright: the icon of the site is not told, and does not go out behind a route.
@@ -397,7 +402,7 @@ final class Requests
             $this->tell($request->from);
         }
 
-        $this->events->add($request, $this->page->guid(), $request->initializer());
+        $this->events->add($request, $this->page?->guid() ?? $this->context->guid(), $request->initializer());
         $this->tellResponse($request);
     }
 
@@ -412,7 +417,7 @@ final class Requests
     /** @param  array<string, mixed>  $params */
     private function emit(string $event, array $params): void
     {
-        $this->events->emit($event, [...$params, 'page' => ['guid' => $this->page->guid()]]);
+        $this->events->emit($event, [...$params, ...($this->page instanceof Page ? ['page' => ['guid' => $this->page->guid()]] : [])]);
     }
 
     /**

@@ -264,13 +264,94 @@ it('expects a picture of a page or of an element, or another one', function (): 
         ->and(failure(static fn (): mixed => $expect(['clip' => ['x' => 0, 'y' => 0, 'width' => 0, 'height' => 1]])))->toContain('Expect failed: Expected options.clip.width to be greater than 0.')
         ->and(failure(static fn (): mixed => $expect([], true)))->toContain('Expect failed: "not" matcher requires expected result')
         ->and(failure(static fn (): mixed => $expect(['clip' => ['x' => 0, 'y' => 0, 'width' => 0, 'height' => 1]], true)))->toContain('Expect failed: "not" matcher requires expected result')
-        ->and(static fn (): mixed => $expect(['type' => 'webp']))->toThrow(NotImplementedException::class, '`type: webp` of `expectScreenshot`')
-        ->and(static fn (): mixed => $expect(['comparator' => 'ssim-cie94']))->toThrow(NotImplementedException::class, '`comparator: ssim-cie94` of `expectScreenshot`');
+        ->and(failure(static fn (): mixed => $expect(['comparator' => 'other'])))->toContain('Expect failed: Configuration specifies unknown comparator "other"');
 
     // The box grows for 10 s, so no two pictures are equal.
     $page->evaluate("(() => { let width = 0; setInterval(() => { document.querySelector('#box').style.width = (width += 2) + 'px'; }, 50); })()");
 
     expect(failure(static fn (): mixed => $expect(['timeout' => 1_500])))->toContain('Expect failed: Failed to take two consecutive stable screenshots.');
+});
+
+it('compares pictures of each type with each comparator', function (string $type, string $mime): void {
+    $page = smallPage('plain')->page();
+    $tabs = targetIds();
+    $expect = static fn (array $params, bool $isNot = false): mixed => execute($page, 'expectScreenshot', ['isNot' => $isNot, 'scale' => 'css', 'type' => $type, ...$params]);
+    $page->evaluate("document.querySelector('#box').style.background = '#00aa00'");
+    $picture = data_get($expect([]), 'actual');
+    assert(is_string($picture));
+    $perceived = ['expected' => $picture, 'comparator' => 'ssim-cie94'];
+    $same = [$expect(['expected' => $picture]), $expect($perceived)];
+    // A green that is near enough for pixelmatch only.
+    $page->evaluate("document.querySelector('#box').style.background = '#00cc00'");
+
+    expect(pictureOf($picture))->toBe([400, 300, $mime])
+        ->and($same)->toBe([[], []])
+        ->and($expect(['expected' => $picture]))->toBe([])
+        ->and($expect($perceived, true))->toBe([])
+        ->and($expect([...$perceived, 'maxDiffPixelRatio' => 0.5]))->toBe([])
+        ->and(failure(static fn (): mixed => $expect($perceived)))->toMatch('/^Expect failed: \d{5} pixels \(ratio 0\.1\d of all image pixels\) are different\./')
+        ->and(failure(static fn (): mixed => $expect([...$perceived, 'clip' => ['x' => 0, 'y' => 0, 'width' => 100, 'height' => 100]])))->toContain('Expected an image 400px by 300px, received 100px by 100px. ')
+        // The tab of the comparison closes with the call.
+        ->and(within(5, static fn (): bool => array_diff(targetIds(), $tabs) === []))->toBeTrue();
+})->with([
+    'png' => ['png', 'image/png'],
+    'webp' => ['webp', 'image/webp'],
+]);
+
+it('refuses an expected picture that is no WebP', function (): void {
+    $page = smallPage('plain')->page();
+    $expect = static fn (string $picture): string => failure(static fn (): mixed => execute($page, 'expectScreenshot', ['isNot' => false, 'type' => 'webp', 'expected' => base64_encode($picture)]));
+
+    expect($expect('text'))->toContain('Expect failed: Could not decode expected image as WEBP.')
+        ->and($expect('RIFF____WEBPtext'))->toContain('The source image could not be decoded.');
+});
+
+/**
+ * A colour for each point, with noise.
+ *
+ * @return array{int, int, int}
+ */
+function noise(int $x, int $y): array
+{
+    return [($x * 37 + $y * 11) % 256, ($x * 5 + $y * 23) % 256, ($x * $y) % 256];
+}
+
+/**
+ * A PNG file of 48 × 40 pixels.
+ *
+ * @param  Closure(int, int): array{int, int, int}  $colour  of a point
+ */
+function painted(Closure $colour): string
+{
+    $data = '';
+
+    foreach (range(0, 39) as $y) {
+        foreach (range(0, 47) as $x) {
+            $data .= pack('C4', ...[...$colour($x, $y), 255]);
+        }
+    }
+
+    return Png::write(['width' => 48, 'height' => 40, 'data' => $data]);
+}
+
+it('counts the different pixels as ssim-cie94 of Playwright, until its tab closes', function (): void {
+    $base = painted(noise(...));
+    $tab = smallPage('plain')->page()->context()->pictureTab();
+    $before = targetIds();
+    $isIn = static fn (int $value, int $from, int $to): bool => $value > $from && $value < $to;
+    // The counts are those of the comparator of Playwright for the same pictures.
+    $counts = array_map(static fn (string $actual): int => $tab->count($actual, $base), [
+        'shade' => painted(static fn (int $x, int $y): array => [noise($x, $y)[0], noise($x, $y)[1], max(0, noise($x, $y)[2] - 9)]),
+        'darker' => painted(static fn (int $x, int $y): array => $isIn($x, 10, 20) && $isIn($y, 8, 18) ? [noise($x, $y)[0] >> 1, noise($x, $y)[1] >> 1, noise($x, $y)[2] >> 1] : noise($x, $y)),
+        'square' => painted(static fn (int $x, int $y): array => $isIn($x, 20, 27) && $isIn($y, 20, 29) ? [200, 0, 0] : noise($x, $y)),
+    ]);
+    $target = array_values(array_diff(targetIds(), $before))[0] ?? '';
+    workerChrome()->send('Target.closeTarget', ['targetId' => $target]);
+
+    expect($counts)->toBe(['shade' => 0, 'darker' => 81, 'square' => 48])
+        ->and(within(5, static fn (): bool => ! in_array($target, targetIds(), true)))->toBeTrue()
+        ->and(static fn (): int => $tab->count($base, $base))->toThrow(UnexpectedValueException::class, 'The tab that compares the pictures has closed.')
+        ->and(static fn (): string => $tab->png('text'))->toThrow(UnexpectedValueException::class, 'The tab that compares the pictures has closed.');
 });
 
 it('takes a picture that changes to the expected one', function (): void {

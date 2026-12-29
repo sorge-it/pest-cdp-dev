@@ -395,6 +395,61 @@
 
         return { value, frames: snapshot.iframes.filter((ref) => ref in depths).map((ref) => [ref, depths[ref]]), refs: snapshot.refs };
     };
+
+    // As `matchesNode()` of Playwright: whether a node of the tree, or its text, is as the template
+    // of `ariaTemplate.js` says. A text of the template can be a regular expression.
+    const matchesText = (text, template) => {
+        if (!template?.normalized || [template.normalized, template.raw].includes(text)) {
+            return true;
+        }
+
+        const [, pattern] = /^\/([^]*)\/$/.exec(template.raw) ?? [];
+
+        try {
+            return Boolean(text) && pattern !== undefined && new RegExp(pattern).test(text);
+        } catch {
+            return false;
+        }
+    };
+    const matchesName = (name, template) => !template || (typeof template === 'string' ? name === template : name !== '' && new RegExp(template.pattern).test(name));
+    const matchesNode = (node, template, isDeep = false) => {
+        if (typeof node === 'string' || template.kind === 'text') {
+            return typeof node === 'string' && template.kind === 'text' && matchesText(node, template.text);
+        }
+
+        if (!['fragment', node.role].includes(template.role)
+            || ['checked', 'disabled', 'expanded', 'invalid', 'level', 'pressed', 'selected'].some((state) => template[state] !== undefined && template[state] !== node[state])
+            || !matchesName(node.name, template.name) || !matchesText(node.props.url, template.props?.url)) {
+            return false;
+        }
+
+        const mode = template.containerMode ?? (isDeep ? 'deep-equal' : 'contain');
+        const children = template.children ?? [];
+
+        if (mode !== 'contain') {
+            return children.length === node.children.length && children.every((child, index) => matchesNode(node.children[index], child, mode === 'deep-equal'));
+        }
+
+        // The children of the template in their order, with others between them.
+        let next = 0;
+
+        return children.every((child) => {
+            const found = node.children.findIndex((each, index) => index >= next && matchesNode(each, child));
+            next = found + 1;
+
+            return found !== -1;
+        });
+    };
+    // The nodes in the tree that match, the outermost ones; the parent stands for a text.
+    const nodesOfTemplate = (node, template, parent = null) => {
+        if (matchesNode(node, template)) {
+            return [typeof node === 'string' ? parent : node];
+        }
+
+        return typeof node === 'string' ? [] : node.children.flatMap((child) => nodesOfTemplate(child, template, node));
+    };
+    const elementsOfTemplate = (root, template) => nodesOfTemplate(ariaTree(root, { ai: false, prefix: '' }).root, template).map((node) => node.element);
+
     // Only the snapshot of a test changes what `aria-ref=` finds, not that of the recorder.
     const ariaSnapshot = (root, options) => {
         const { refs, ...answer } = takeSnapshot(root, options);
@@ -764,6 +819,11 @@
             const received = target[last];
 
             return { received: printed(received), matches: equals(received, revive(expectedValue, handles)) };
+        },
+        'to.match.aria': ({ expectedValue }) => {
+            const snapshot = ariaTree(element, { ai: false, prefix: '' });
+
+            return { received: toYaml(toJson(snapshot, { ai: false }).value), matches: nodesOfTemplate(snapshot.root, expectedValue).length > 0 };
         },
         'to.be.in.viewport': async ({ expectedNumber }) => {
             const ratio = await new Promise((resolve) => {
@@ -1251,7 +1311,7 @@
             return expectAnswer();
         case 'console':
             // For `console.js`, whose functions give their result at once.
-            return argument.use({ ...tools, ariaSnapshot, takeSnapshot, toYaml, generateSelector, autoexpectTree, findNewElement });
+            return argument.use({ ...tools, ariaSnapshot, takeSnapshot, toYaml, generateSelector, autoexpectTree, findNewElement, elementsOfTemplate });
         default:
             // The match, or the `iframe` that PHP kept.
             return { value: generateSelector(argument.owner ? world.__cdpOwner : element) };

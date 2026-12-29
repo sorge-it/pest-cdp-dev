@@ -11,11 +11,11 @@ declare(strict_types=1);
 namespace SorgeIt\PestPluginBrowserCdp\Playwright;
 
 use Closure;
+use SorgeIt\PestPluginBrowserCdp\Cdp\Call;
 use SorgeIt\PestPluginBrowserCdp\Chromium;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\BrowserException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\GoneException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\LimitException;
-use SorgeIt\PestPluginBrowserCdp\Exceptions\NotImplementedException;
 use SorgeIt\PestPluginBrowserCdp\Exceptions\TimeoutException;
 
 /**
@@ -257,19 +257,38 @@ final readonly class FrameCalls extends ElementCalls
         $isNot = Validator::required($this->params, 'isNot', '', 'boolean', Validator::boolean(...));
         [$matcher['expectedValue'], $handles] = $matcher['expectedValue'];
 
-        if ($matcher['expression'] === 'to.match.aria') {
-            throw NotImplementedException::outOfScope('`to.match.aria` of `expect` of `Playwright\Client::execute()`');
-        }
-
+        $isTemplate = $matcher['expression'] === 'to.match.aria';
         $list = $matcher['expression'] === 'to.have.count' || str_ends_with($matcher['expression'], '.array');
 
-        return $this->done(function () use ($selector, $matcher, $handles, $isNot, $list): void {
+        return $this->done(function () use ($selector, $matcher, $handles, $isNot, $isTemplate, $list): void {
             try {
-                new Locator($this->page, $selector ?? ':root', ! $list)->withObjects($handles)->expect($matcher, $isNot);
+                if ($isTemplate) {
+                    $matcher['expectedValue'] = $this->ariaTemplate($matcher['expectedValue']);
+                }
+
+                new Locator($this->page, $selector ?? ($isTemplate ? 'body' : ':root'), ! $list)->withObjects($handles)->expect($matcher, $isNot);
             } catch (BrowserException|GoneException|LimitException|TimeoutException $exception) {
                 throw new BrowserException('Expect failed: '.$exception->getMessage(), previous: $exception);
             }
         });
+    }
+
+    /**
+     * The nodes of an ARIA template, which the document reads.
+     *
+     * @param  array<string, mixed>  $value  the YAML as a `SerializedValue`
+     * @return array<string, mixed>
+     */
+    private function ariaTemplate(array $value): array
+    {
+        $text = is_string($value['s'] ?? null) ? $value['s'] : '';
+        $read = rtrim((string) file_get_contents(__DIR__.'/ariaTemplate.js'));
+        $answer = $this->page->frame()->evaluateRaw(sprintf('%s(%s)', $read, json_encode($text, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)), isolated: true);
+        assert(is_array($answer));
+        /** @var array<string, mixed>|null $template */
+        $template = $answer['template'] ?? null;
+
+        return $template ?? throw new BrowserException(Call::string($answer, 'error'));
     }
 
     /** @return array<string, mixed> */

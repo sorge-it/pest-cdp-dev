@@ -146,7 +146,7 @@ it('clicks with the options of Playwright, and names an option with a wrong valu
 });
 
 it('scrolls to an element only once it is stable, as Playwright', function (): void {
-    $page = opened(site().'/elements.html');
+    $page = opened(site().'/pointer.html');
     // The box moves in each frame for 400 ms; the page notes each scroll and whether it still moved.
     $page->script(<<<'JS'
         (() => {
@@ -173,6 +173,7 @@ it('scrolls to an element only once it is stable, as Playwright', function (): v
     $page->click('#sliding');
 
     expect($page->script('window.slid ?? false'))->toBeTrue()
+        ->and($page->script('window.moving'))->toBeFalse()
         ->and($page->script('window.scrolls'))->not->toContain(true);
 });
 
@@ -194,8 +195,9 @@ it('scrolls an element from under a fixed bar, as Playwright', function (string 
     pointerEvents($page, []);
     $page->click('#under');
 
+    // The browser gives the event of the last scroll in the next frame, so after the click.
     expect(pointerEvents($page, ['click']))->toBe(['click under 0 1'])
-        ->and($page->script("window.tops.join(', ')"))->toBe($tops);
+        ->and($page->script("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.tops.join(', ')))))"))->toBe($tops);
 })->with([
     'in view and free, so without a scroll' => ['0 0 620px 0', 300, '300'],
     'free at the bottom' => ['0 0 100px 0', 300, '300, 680'],

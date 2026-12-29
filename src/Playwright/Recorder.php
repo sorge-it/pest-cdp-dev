@@ -43,7 +43,6 @@ final class Recorder
 
     private const array MODES = ['none', 'standby', 'inspecting', 'recording-inspecting', ...self::RECORDING];
 
-    /** The modifiers of a recorded click by their bit, as `toKeyboardModifiers()`. */
     /** The milliseconds that a page has for an answer, as in `buildFullSelectorForFrame()`. */
     private const int PAGE_TIMEOUT = 2_000;
 

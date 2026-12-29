@@ -284,6 +284,88 @@ it('clicks an element whose iframe is out of view or transformed, and keeps a cl
         ->and($page->script("document.getElementById('same')"))->toBeNull();
 });
 
+it('clicks at a position in an iframe of another site that is out of view', function (): void {
+    $page = framesPage();
+    $events = [];
+    $page->script("document.getElementById('cross').style.marginTop = '3000px'");
+
+    $page->withinFrame('#cross', function (AwaitableWebpage $frame) use (&$events): void {
+        $events = frameEvents($frame->click('#button', ['position' => ['x' => 5, 'y' => 5]]));
+    });
+
+    expect($events)->toBe(['click false'])
+        ->and($page->script('scrollY'))->toBeGreaterThan(0);
+});
+
+it('sends the events in an iframe of another site again when only the page around it got them', function (): void {
+    $page = framesPage();
+    /** @var int $missed how many of the next checks find the events on the page around the frame */
+    $missed = 0;
+    $events = [];
+    // The frame gets the events, and its answer says that it did not.
+    $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$missed): array {
+        $sent = json_encode($call['params'] ?? [], JSON_THROW_ON_ERROR);
+
+        if ($missed > 0 && str_contains(json_encode($message, JSON_THROW_ON_ERROR), '"decided":true')) {
+            return array_replace_recursive($message, ['result' => ['result' => ['value' => ['decided' => false]]]]);
+        }
+
+        if ($missed > 0 && str_contains($sent, '__cdpGuard?.missed')) {
+            $missed--;
+
+            return array_replace_recursive($message, ['result' => ['result' => ['value' => true]]]);
+        }
+
+        return $message;
+    });
+
+    try {
+        $page->withinFrame('#cross', function (AwaitableWebpage $frame) use (&$missed, &$events): void {
+            // The first click can really miss the frame, as the page has just shown it.
+            $events[] = frameEvents($frame->click('#button'));
+            $missed = 1;
+            $events[] = frameEvents($frame->click('#button'));
+            $missed = 1;
+            $events[] = frameEvents($frame->drag('#source', '#target'));
+            $missed = PHP_INT_MAX;
+            Playwright::usingTimeout(500, static function () use ($frame, &$events): void {
+                $events[] = withoutPicture(failure(static fn (): mixed => $frame->click('#button')));
+            });
+        });
+    } finally {
+        $restore();
+    }
+
+    expect(array_slice($events, 0, 3))->toBe([['click false'], ['click false', 'click false'], ['drop drag']])
+        ->and($events[3])->toContain('The click on `#button` did not happen within 500 ms', 'the page does not show the frame yet');
+});
+
+it('keeps the events for an iframe of another site from the page around it until they are over', function (): void {
+    $page = framesPage();
+    $page->script("window.seen = []; for (const type of ['mousemove', 'mousedown', 'mouseup', 'click']) document.addEventListener(type, (event) => window.seen.push(type + ' ' + event.target.id))");
+
+    $button = $page->page()->locator('#cross >> internal:control=enter-frame >> #button');
+    $button->textContent();
+
+    $frame = $button->frame();
+    $seen = [];
+
+    foreach (['click', 'hover', 'none'] as $action) {
+        $point = $frame->pointOnPage(0, 0, $action, check: true, guard: $action !== 'none');
+        assert(is_array($point));
+        // The border of the `iframe`, which is seven pixels wide around a padding of five.
+        $page->page()->mouse()->click($point[0] - 8, $point[1] - 8);
+        $seen[$action] = [$frame->missed(), $page->script('(() => { const seen = window.seen; window.seen = []; return seen; })()')];
+        $frame->unguard();
+    }
+
+    expect($seen)->toBe([
+        'click' => [true, ['mousemove cross']],
+        'hover' => [true, ['mousedown cross', 'mouseup cross', 'click cross']],
+        'none' => [false, ['mousemove cross', 'mousedown cross', 'mouseup cross', 'click cross']],
+    ]);
+});
+
 it('drags in a frame while another frame fails the listeners of the drag, as Playwright skips it', function (): void {
     $page = framesPage();
     $sessions = array_map(static fn (Session $session): string => $session->getSessionId(), $page->page()->frames()->sessions());

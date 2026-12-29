@@ -2338,7 +2338,7 @@
         delete world.__cdpHitTarget;
         state?.end();
 
-        return { count: 0, blocked: state?.blocked ?? null };
+        return { count: 0, blocked: state?.blocked ?? null, decided: state?.decided ?? null };
     }
 
     let elements;
@@ -2594,29 +2594,40 @@
         };
 
         // As `_retryPointerAction()` of Playwright: each new attempt scrolls the element to another
-        // edge, which moves it from under a fixed bar.
+        // edge, which moves it from under a fixed bar. Only one that passed the checks and `scrolled`
+        // counts: Playwright waits up to 500 ms between its attempts, so few of them fail a check.
         const edge = [null, 'end', 'center', 'start'][attempt % 4];
+        const bring = () => {
+            if (scroll && edge !== null) {
+                element.scrollIntoView({ block: edge, inline: edge, behavior: 'instant' });
+            } else if (scroll && position === null) {
+                scrollIfNeeded();
+            } else if (scroll) {
+                reveal(() => {
+                    const rect = element.getBoundingClientRect();
 
-        if (scroll && edge !== null) {
-            element.scrollIntoView({ block: edge, inline: edge, behavior: 'instant' });
-        } else if (scroll && position === null) {
+                    return { x: rect.left + position.x, y: rect.top + position.y };
+                });
+            }
+        };
+
+        // As `_performPointerAction()` of Playwright: only a stable element scrolls, as a page can
+        // react to a scroll. In an iframe it gets into view before too: one out of view draws no
+        // frames. Not to the edge, or each check of an element that moves would scroll again.
+        if (scroll && window.parent !== window) {
             scrollIfNeeded();
-        } else if (scroll) {
-            reveal(() => {
-                const rect = element.getBoundingClientRect();
-
-                return { x: rect.left + position.x, y: rect.top + position.y };
-            });
         }
 
         if (!force && !(await stable())) {
             return { wait: 'the element is not stable' };
         }
 
+        bring();
+
         const rects = [...element.getClientRects()];
 
         if (rects.length === 0) {
-            return force ? { error: 'Element is not visible' } : { wait: 'the element is not visible' };
+            return force ? { error: 'Element is not visible' } : { wait: 'the element is not visible', scrolled: true };
         }
 
         let x;
@@ -2633,7 +2644,7 @@
                 .find((rect) => (rect.right - rect.left) * (rect.bottom - rect.top) > 0.99);
 
             if (area === undefined) {
-                return force ? { error: 'Element is outside of the viewport' } : { wait: 'the element is outside of the viewport' };
+                return force ? { error: 'Element is outside of the viewport' } : { wait: 'the element is outside of the viewport', scrolled: true };
             }
 
             x = (area.left + area.right) / 2;
@@ -2679,7 +2690,7 @@
             }
         }
 
-        return { wait: `${describe(hit)} receives the ${action} instead` };
+        return { wait: `${describe(hit)} receives the ${action} instead`, scrolled: true };
     };
 
     // As `retarget()` of Playwright: the element, or the button around it, and with `followLabel`

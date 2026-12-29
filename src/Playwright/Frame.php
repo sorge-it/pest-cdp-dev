@@ -72,7 +72,7 @@ final class Frame
      * size of the content box.
      */
     private const string OWNER_POINT = <<<'JS'
-        function (x, y, action, scroll) {
+        function (x, y, action, scroll, guarded) {
             const style = getComputedStyle(this);
             const at = () => {
                 const box = this.getBoundingClientRect();
@@ -97,6 +97,29 @@ final class Frame
             if (scroll) {
                 const { x: left, y: top } = at();
                 window.scrollBy({ left: centre(left, 0, innerWidth), top: centre(top, 0, innerHeight), behavior: 'instant' });
+            }
+
+            // Chrome finds the process for an event in the last picture of the page, so the page can
+            // get the events for an `iframe` that has just come into view. It must not see them.
+            globalThis.__cdpGuard?.end();
+            delete globalThis.__cdpGuard;
+
+            if (guarded) {
+                const types = action === 'hover'
+                    ? ['mousemove']
+                    : ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu', 'touchstart', 'touchend', 'touchcancel'];
+                const guard = { missed: false };
+                const listener = (event) => {
+                    if (event.isTrusted && event.composedPath()[0] === this) {
+                        guard.missed = true;
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                    }
+                };
+
+                types.forEach((type) => window.addEventListener(type, listener, { capture: true, passive: false }));
+                guard.end = () => types.forEach((type) => window.removeEventListener(type, listener, { capture: true }));
+                globalThis.__cdpGuard = guard;
             }
 
             for (let element = this; element; element = element.parentElement ?? element.getRootNode().host) {
@@ -969,14 +992,15 @@ final class Frame
      * transform skips the check, and the content box on the page moves the point.
      *
      * @param  bool  $scroll  whether each parent scrolls the point into view
+     * @param  bool  $guard  whether the parents look for events that `missed()` tells of
      * @return array{float, float}|string
      */
-    public function pointOnPage(float $x, float $y, string $action, bool $check, bool $scroll = true): array|string
+    public function pointOnPage(float $x, float $y, string $action, bool $check, bool $scroll = true, bool $guard = false): array|string
     {
         $blocked = null;
 
         for ($frame = $this; $frame->parent instanceof self;) {
-            $point = $frame->ownerCall($frame->parent, self::OWNER_POINT, [$x, $y, $action, $scroll]);
+            $point = $frame->ownerCall($frame->parent, self::OWNER_POINT, [$x, $y, $action, $scroll, $guard && $this->frames->ownsSession((string) $frame->id)]);
 
             if (self::at($point, 'transformed') === true) {
                 [$x, $y, $frame] = $frame->throughTransform($x, $y, $point);
@@ -992,6 +1016,25 @@ final class Frame
         }
 
         return $blocked ?? [$x, $y];
+    }
+
+    /** Whether a document around this frame got the events at the last point of `pointOnPage()`. */
+    public function missed(): bool
+    {
+        return array_any($this->aroundSessions(), static fn (self $frame): bool => $frame->evaluateRaw('globalThis.__cdpGuard?.missed ?? false', true) === true);
+    }
+
+    /** Ends the look for events of `pointOnPage()`, without a wait for a page that may not answer. */
+    public function unguard(): void
+    {
+        foreach ($this->aroundSessions() as $frame) {
+            if ($frame->isolatedWorld !== null) {
+                $session = $frame->session('A call');
+                $connection = $session->getConnection();
+                assert($connection instanceof Connection);
+                $connection->sendWithoutAnswer($session, new Message('Runtime.evaluate', ['expression' => 'globalThis.__cdpGuard?.end()', 'contextId' => $frame->isolatedWorld]));
+            }
+        }
     }
 
     /**
@@ -1478,6 +1521,24 @@ final class Frame
             $corner(1) + $across * ($corner(3) - $corner(1)) + $down * ($corner(7) - $corner(1)),
             $parent->root(),
         ];
+    }
+
+    /**
+     * The parent of each frame with a session of its own, from this one up.
+     *
+     * @return list<self>
+     */
+    private function aroundSessions(): array
+    {
+        $around = [];
+
+        for ($frame = $this; $frame->parent instanceof self; $frame = $frame->parent) {
+            if ($this->frames->ownsSession((string) $frame->id)) {
+                $around[] = $frame->parent;
+            }
+        }
+
+        return $around;
     }
 
     /** The frame that runs the session of this one: the main frame, or one of another site. */

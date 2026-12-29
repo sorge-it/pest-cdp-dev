@@ -145,6 +145,38 @@ it('clicks with the options of Playwright, and names an option with a wrong valu
     expect(pointerEvents($page, $mouse))->toBe([]);
 });
 
+it('waits for an element that moves in the viewport without a scroll', function (int $moves): void {
+    $page = opened(site().'/pointer.html');
+    // The box moves in each frame, near no edge and not in the centre; the page notes each scroll.
+    $page->script(sprintf(<<<'JS'
+        (() => {
+            document.body.innerHTML = '<div style="height: 1500px"></div><button id="sliding" onclick="window.slid = true">Sliding</button><div style="height: 3000px"></div>';
+            window.scrolls = [];
+            const button = document.getElementById('sliding');
+            button.style.position = 'relative';
+            window.scrollTo(0, 1300);
+            const end = performance.now() + %d;
+            const move = (left) => {
+                window.moving = performance.now() < end;
+                button.style.left = `${left %% 100}px`;
+
+                if (window.moving) {
+                    requestAnimationFrame(() => move(left + 1));
+                }
+            };
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                document.addEventListener('scroll', () => window.scrolls.push(scrollY));
+                move(1);
+            }));
+        })()
+        JS, $moves));
+    $page->click('#sliding');
+
+    expect($page->script('window.slid ?? false'))->toBeTrue()
+        ->and($page->script('window.moving'))->toBeFalse()
+        ->and($page->script('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.scrolls))))'))->toBe([]);
+})->with([300, 400, 500]);
+
 it('scrolls an element from under a fixed bar, as Playwright', function (string $bars, int $from, string $tops): void {
     $page = opened(site().'/pointer.html');
     $page->resize(1280, 720);
@@ -163,8 +195,9 @@ it('scrolls an element from under a fixed bar, as Playwright', function (string 
     pointerEvents($page, []);
     $page->click('#under');
 
+    // The browser gives the event of the last scroll in the next frame, so after the click.
     expect(pointerEvents($page, ['click']))->toBe(['click under 0 1'])
-        ->and($page->script("window.tops.join(', ')"))->toBe($tops);
+        ->and($page->script("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.tops.join(', ')))))"))->toBe($tops);
 })->with([
     'in view and free, so without a scroll' => ['0 0 620px 0', 300, '300'],
     'free at the bottom' => ['0 0 100px 0', 300, '300, 680'],

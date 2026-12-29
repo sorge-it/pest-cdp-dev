@@ -179,7 +179,44 @@ it('names an element as a Pest test does, or with its selector', function (strin
     'its selector, when its id is random' => ['<p>Go</p><button data-it id="a1b2c3d4">Go</button>', "click('internal:role=button[name=\"Go\"i]')"],
     'its selector, when its text has a quote' => ['<button data-it>Say "Go"</button>', "click('internal:role=button[name=\"Say \\\\\"Go\\\\\"\"i]')"],
     'its selector, when its name has a bracket' => ['<input data-it name="user[zip]" aria-label="Zip">', "click('internal:role=textbox[name=\"Zip\"i]')"],
+    'its selector, when its name has a line break' => ["<input data-it name=\"a\nb\" aria-label=\"Zip\">", "click('internal:role=textbox[name=\"Zip\"i]')"],
+    'its selector, when its text is that of a button in it' => ['<div data-it style="width: 300px"><button>Go</button></div>', "click('css=div')"],
     'its selector, when it is a tag' => ['<canvas data-it></canvas>', "click('css=canvas', ['position' => ['x' => 150, 'y' => 75]])"],
+]);
+
+it('gives a value only to a method that takes one, and no text that the user has typed', function (): void {
+    [$page, $recording] = recordedPage('<input type="radio" name="plan" value="free"><input type="radio" name="plan" value="pro" aria-label="Pro">', 'pest');
+    $recording->run(mainFrame($page), 'press', ['selector' => '[value=pro]', 'key' => 'Enter', 'strict' => true]);
+
+    expect($recording->has($page, 'press')[0]['code'])->toEndWith(" \$page->keys('internal:role=radio[name=\"Pro\"i]', 'Enter');");
+
+    $page = opened(site().'/index.html')->page();
+    execute(mainFrame($page), 'setContent', ['html' => '<style>body { padding-top: 80px; }</style><div contenteditable role="textbox" aria-label="Note"></div>']);
+    $file = recordedFile($page);
+    act($page, [['type', 'div', ['text' => 'Hello']]]);
+
+    expect(recordedLines($page, $file, "'Hello'")[1])->toBe("\$page->fill('internal:role=textbox[name=\"Note\"i]', 'Hello');");
+});
+
+it('opens the page where it was before the first fill', function (): void {
+    $page = opened(site().'/index.html')->page();
+    execute(mainFrame($page), 'setContent', ['html' => '<input name="q" oninput="history.replaceState({}, 0, `?q=${this.value}`)">']);
+    $recording = new Recording($page->context());
+    $recording->run($page->context(), 'startRecording', ['language' => 'pest']);
+    $recording->run(mainFrame($page), 'type', ['selector' => 'input', 'text' => 'abc', 'strict' => true]);
+
+    expect($recording->has($page, 'fill')[0]['code'])->toBe(sprintf("\$page = visit('%s/index.html'); \$page->fill('q', 'abc');", site()));
+});
+
+it('tells an action also when a name of its element has a line break', function (string $html, string $code): void {
+    [$page, $recording] = recordedPage($html);
+    $recording->run(mainFrame($page), 'click', ['selector' => '[data-it]', 'strict' => true]);
+    messagesFor($page, 700, $recording->hear(...));
+
+    expect(array_column($recording->events, 'code'))->toBe([$code]);
+})->with([
+    'a value' => ["<input data-it type=\"checkbox\" name=\"t\" value=\"a\nb\">", "await page.getByRole('checkbox').check();"],
+    'a test id' => ["<button data-it data-testid=\"a\nb\">Go</button>", "await page.getByTestId('a\\nb').click();"],
 ]);
 
 it('says what a Pest test cannot do', function (): void {
@@ -204,12 +241,13 @@ it('says what a Pest test cannot do', function (): void {
     $file = recordedFile($shown);
     $files = array_map(static fn (string $name): array => ['name' => $name, 'mimeType' => 'text/plain', 'buffer' => base64_encode('1')], ['a.txt', 'b.txt']);
     act($shown, [
-        ['setInputFiles', '[type=file]', ['payloads' => $files]],
+        ['setInputFiles', '[aria-label="PHP ?> file"]', ['payloads' => $files]],
         ['setInputFiles', '[type=file]', ['payloads' => [$files[0]]]],
     ]);
 
+    // A closing tag of PHP ends also a comment.
     expect(array_slice(recordedLines($shown, $file, 'a.txt'), 1))->toBe([
-        "// attach() takes one file, not 2: 'internal:role=button[name=\"Photos\"i]'",
+        "// attach() takes one file, not 2: 'internal:role=button[name=\"PHP ? > file\"i]'",
         "\$page->attach('photos', 'a.txt');",
     ]);
 

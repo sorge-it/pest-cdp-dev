@@ -81,17 +81,17 @@ it('writes the URLs of the app as paths into the code of the recorder', function
         $visited->url();
         $page = $visited->page();
         $file = recordedFile($page);
-        execute(mainFrame($page), 'goto', ['url' => str_replace('/first', '/second?b=2', $page->url())]);
+        execute(mainFrame($page), 'goto', ['url' => str_replace('/first', '/second?b=2#rows', $page->url())]);
         // The recorder tells only the last one of two navigations in short time.
         recordedLines($page, $file, '/second');
-        execute(mainFrame($page), 'goto', ['url' => 'http://127.0.0.1'.serverPort()]);
+        execute(mainFrame($page), 'goto', ['url' => 'http://127.0.0.1'.serverPort().'/first']);
 
         return recordedLines($page, $file, '->navigate(');
     };
 
-    expect($code(visit('/first')))->toBe(["\$page = visit('/second?b=2');", "\$page->navigate('/');"])
+    expect($code(visit('/first')))->toBe(["\$page = visit('/second?b=2');", "\$page->script('location.hash = \"#rows\"');", "\$page->navigate('/first');"])
         ->and($code(visit('/first')->withHost('app.localhost')))
-        ->toBe(["\$page = visit('/second?b=2', ['host' => 'app.localhost']);", sprintf("\$page->navigate('http://127.0.0.1%s/');", serverPort())]);
+        ->toBe(["\$page = visit('/second?b=2', ['host' => 'app.localhost']);", "\$page->script('location.hash = \"#rows\"');", sprintf("\$page->navigate('http://127.0.0.1%s/first');", serverPort())]);
 });
 
 it('answers the host of withHost() of the test, and each other host still with 421', function (): void {

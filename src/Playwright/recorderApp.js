@@ -35,7 +35,7 @@
                 }
 
                 const isUpdate = shouldMerge(context, last);
-                last = isUpdate ? Object.assign(last, context) : { ...context, signals: [] };
+                last = isUpdate ? Object.assign(last, context, { url: last.url }) : { ...context, signals: [] };
                 tell('event', { event: isUpdate ? 'actionUpdated' : 'actionAdded', data: action, page: pageGuid, code: codeOf(last) });
             },
             // The signal belongs to the last action, whose code then waits for it.
@@ -62,7 +62,7 @@
             const collapsed = actions.reduce((all, action) => {
                 const last = all.at(-1);
 
-                return shouldMerge(action, last) ? [...all.slice(0, -1), { ...action, signals: [...last.signals, ...action.signals] }] : [...all, action];
+                return shouldMerge(action, last) ? [...all.slice(0, -1), { ...action, url: last.url, signals: [...last.signals, ...action.signals] }] : [...all, action];
             }, []);
             const texts = new Map(languages.map((generator) => [generator.id, generateCode(collapsed, generator, options).text]));
 
@@ -123,10 +123,12 @@
         const snapshot = make('pre', { id: 'snapshot' });
         const select = make('select', { id: 'language', ariaLabel: 'Language' }, ...languages.map(({ id, name, groupName }) => make('option', { value: id, textContent: `${groupName} ${name}` })));
         select.value = languages.some(({ id }) => id === language) ? language : 'playwright-test';
-        const highlighter = () => languages.find(({ id }) => id === select.value).highlighter;
+        const chosen = () => languages.find(({ id }) => id === select.value);
+        const highlighter = () => chosen().highlighter;
+        const locate = (selector) => chosen().locate?.(selector) ?? asLocator(highlighter(), selector);
         const refresh = () => {
             code.textContent = texts.get(select.value) ?? '';
-            locator.textContent = picked === null ? '' : asLocator(highlighter(), picked.selector);
+            locator.textContent = picked === null ? '' : locate(picked.selector);
             snapshot.textContent = picked?.ariaSnapshot ?? '';
         };
         select.onchange = () => {

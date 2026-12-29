@@ -2026,21 +2026,26 @@ x-pw-action-item:last-child { border-bottom-left-radius: 6px; border-bottom-righ
             const isRadio = element.nodeName === 'INPUT' && element.type === 'radio';
             const isChoice = isRadio || (element.nodeName === 'INPUT' && element.type === 'checkbox');
             const isField = ['INPUT', 'SELECT', 'TEXTAREA'].includes(element.nodeName) && !['submit', 'button', 'reset'].includes(element.type);
-            const text = isField || action === 'assertText' ? '' : textOf(element).normalized;
+            // The text of an editor is the one that the user has typed.
+            const text = isField || element.isContentEditable || action === 'assertText' ? '' : textOf(element).normalized;
+            const isUsable = (each) => each && !each.startsWith('@') && !/\p{Cc}/u.test(each);
             const attributes = [name, id !== null && isRandom(id) ? null : id];
-            const alone = [...(isField ? attributes : [text.length > 80 ? null : text, ...attributes])].filter((each) => each && !each.startsWith('@'));
-            const chosen = isChoice && value !== null ? alone.map((each) => ({ name: each, value, isRadio })) : [];
+            const alone = [...(isField ? attributes : [text.length > 80 ? null : text, ...attributes])].filter(isUsable);
+            // Only these methods take a value.
+            const chosen = isChoice && value !== null && isUsable(`=${value}`) && ['check', 'uncheck', 'assertChecked'].includes(action) ? alone.map((each) => ({ name: each, value, isRadio })) : [];
             const plain = alone.map((each) => ({ name: each, value: null, isRadio: false }));
             const read = ({ name: each, value: chosenValue }) => {
                 const end = chosenValue === null ? '' : `[value=${quoted(chosenValue)}]`;
 
                 return first(`[id=${quoted(each)}]${end}`) ?? first(`[name=${quoted(each)}]${end}`) ?? (chosenValue === null ? first(`internal:text=${JSON.stringify(each)}s`) : undefined);
             };
-            // A click on the text in a button is one on the button.
-            const isElement = (match) => match === element || (['click', 'hover'].includes(action) && element.contains(match ?? null) && match.checkVisibility());
+            // A click on the text in a button is one on the button. In another element, the match can be
+            // a button of its own.
+            const isButton = ['click', 'hover'].includes(action) && element.matches('a, button, [role=button], [role=link], [role=menuitem], [role=option], [role=tab]');
+            const isElement = (match) => match === element || (isButton && element.contains(match ?? null) && match.checkVisibility());
 
             return [
-                ...(testId && !testId.includes('@') && first(`[data-testid=${quoted(testId)}], [data-test=${quoted(testId)}]`) === element ? [{ name: `@${testId}`, value: null, isRadio: false }] : []),
+                ...(testId && isUsable(testId) && !testId.includes('@') && first(`[data-testid=${quoted(testId)}], [data-test=${quoted(testId)}]`) === element ? [{ name: `@${testId}`, value: null, isRadio: false }] : []),
                 ...(isRadio ? [...chosen, ...plain] : [...plain, ...chosen]).filter((each) => isElement(read(each))),
             ];
         });

@@ -361,7 +361,7 @@ final class Recorder
     {
         $device = $options['deviceName'] ?? null;
         $source = sprintf(
-            '{ const asLocator = %s; (%s)((%s)(asLocator, %s), (%s)(asLocator, %s), asLocator, %s); }',
+            '{ const asLocator = %s; (%s)((%s)(asLocator, %s), (%s)(%s), asLocator, %s); }',
             ConsoleApi::asLocator(), $this->read('recorderApp'), $this->read('codegen'),
             // The options of a device that the generators do not know stay in the code.
             json_encode(is_string($device) ? [$device => (object) []] : (object) [], JSON_THROW_ON_ERROR),
@@ -377,7 +377,7 @@ final class Recorder
     }
 
     /**
-     * The server of the app, whose URLs a test for Pest gives as a path, and the host of the page.
+     * The URL of the app and the host of the page, for the paths in a test for Pest.
      *
      * @return array{base: ?string, host: ?string}
      */
@@ -386,7 +386,7 @@ final class Recorder
         $host = ($this->context->pages()[0] ?? null)?->host();
 
         try {
-            return ['base' => rtrim(Url::from('/', $host), '/'), 'host' => $host];
+            return ['base' => Url::from('/'), 'host' => $host];
         } catch (BrowserException) {
             // No app serves the test.
             return ['base' => null, 'host' => null];

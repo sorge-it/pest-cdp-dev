@@ -266,10 +266,6 @@
     globalThis.helper = {
         addAction,
         addSignal: (signal) => {
-            if (signal.signal.name === 'navigation') {
-                urls[signal.pageGuid] = signal.signal.url;
-            }
-
             if (pending?.action.action.name === 'navigate' && signal.signal.name === 'navigation' && pending.action.pageGuid === signal.pageGuid) {
                 pending.action.action.url = signal.signal.url;
                 wait();
@@ -277,6 +273,10 @@
                 pending.signals.push([signal, performance.now()]);
             } else {
                 handle(signal, performance.now());
+            }
+
+            if (signal.signal.name === 'navigation') {
+                urls[signal.pageGuid] = signal.signal.url;
             }
         },
         flush,

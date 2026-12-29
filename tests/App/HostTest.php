@@ -89,9 +89,9 @@ it('writes the URLs of the app as paths into the code of the recorder', function
         return recordedLines($page, $file, '->navigate(');
     };
 
-    expect($code(visit('/first')))->toBe(["\$page = visit('/second?b=2');", "\$page->script('location.hash = \"#rows\"');", "\$page->navigate('/first');"])
+    expect($code(visit('/first')))->toBe(["\$page = visit('/second?b=2');", "\$page->script('location.hash = \"#rows\"');", '$page->refresh();', "\$page->navigate('/first');"])
         ->and($code(visit('/first')->withHost('app.localhost')))
-        ->toBe(["\$page = visit('/second?b=2', ['host' => 'app.localhost']);", "\$page->script('location.hash = \"#rows\"');", sprintf("\$page->navigate('http://127.0.0.1%s/first');", serverPort())]);
+        ->toBe(["\$page = visit('/second?b=2', ['host' => 'app.localhost']);", "\$page->script('location.hash = \"#rows\"');", '$page->refresh();', sprintf("\$page->navigate('http://127.0.0.1%s/first');", serverPort())]);
 });
 
 it('answers the host of withHost() of the test, and each other host still with 421', function (): void {

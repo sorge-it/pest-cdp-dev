@@ -571,7 +571,9 @@ How it works:
 - With the `language` `pest`, `startRecording` and `showRecorder` write a test for Pest. It names an
   element by its test id, text, `name` or `id` if that finds the element, else with a Playwright
   selector. A comment stands for what the API does not have, such as an assertion of an ARIA
-  snapshot. This records a test into a file until you press Enter:
+  snapshot. As in Playwright, `startRecording` can name an editor without a role by the text in it,
+  which a new page does not have; `showRecorder` does not. This records a test into a file until you
+  press Enter:
 
   ```php
   use SorgeIt\PestPluginBrowserCdp\Playwright\Client;

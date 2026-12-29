@@ -208,6 +208,13 @@ it('opens the page where it was before the first fill', function (): void {
     expect($recording->has($page, 'fill')[0]['code'])->toBe(sprintf("\$page = visit('%s/index.html'); \$page->fill('q', 'abc');", site()));
 });
 
+it('keeps the document when only its fragment changes', function (): void {
+    [$page, $recording] = recordedPage('<select name="tab" onchange="location.hash = this.value"><option>a<option>b</select>', 'pest');
+    $recording->run(mainFrame($page), 'selectOption', ['selector' => 'select', 'options' => [['valueOrLabel' => 'b']], 'strict' => true]);
+
+    expect($recording->has($page, 'navigate')[0]['code'])->toBe("\$page->script('location.hash = \"#b\"');");
+});
+
 it('tells an action also when a name of its element has a line break', function (string $html, string $code): void {
     [$page, $recording] = recordedPage($html);
     $recording->run(mainFrame($page), 'click', ['selector' => '[data-it]', 'strict' => true]);

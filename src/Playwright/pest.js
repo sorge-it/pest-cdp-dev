@@ -24,7 +24,6 @@
     const held = (modifiers) => MODIFIERS.filter(([bit]) => modifiers & bit).map(([, name]) => name);
 
     // A URL of the app is a path with a host, since the port of the app is another one in each run.
-    // `visit()` and `navigate()` drop the fragment of a path.
     const app = base === null ? null : new URL(base);
     const read = (url) => {
         const { origin, port, protocol, hostname, pathname, search, hash } = URL.parse(url) ?? {};
@@ -33,7 +32,11 @@
 
         return isOfApp ? { target: pathname.slice(app.pathname.length - 1) + search, host: hostname === app.hostname ? null : hostname, hash } : { target: url, host: undefined, hash: '' };
     };
-    const toHash = (page, hash) => (hash === '' ? [] : [`${page}->script(${quote(`location.hash = ${JSON.stringify(hash)}`)});`]);
+    const toHash = (page, hash) => `${page}->script(${quote(`location.hash = ${JSON.stringify(hash)}`)});`;
+    // `visit()` and `navigate()` drop the fragment of a path, and a page can read it as it loads.
+    const loadAt = (page, hash) => (hash === '' ? [] : [toHash(page, hash), `${page}->refresh();`]);
+    // The new fragment, if the page stays in its document.
+    const fragmentOf = (from, to) => (from !== to && to.includes('#') && from.split('#')[0] === to.split('#')[0] ? to.slice(to.indexOf('#')) : null);
 
     const click = ({ button, modifiers, clickCount, position }) => {
         const options = {
@@ -91,7 +94,7 @@
         return [
             ...(page === '$page' ? [] : ['// This page has a browser context of its own, without the cookies of the page before.']),
             `${page} = visit(${listed(at.target, Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined))).join(', ')});`,
-            ...toHash(page, at.hash),
+            ...loadAt(page, at.hash),
         ];
     };
 
@@ -123,8 +126,9 @@
             } else if (first !== context) {
                 const next = read(action.url);
                 // A path stays on the host of the page.
-                const isPath = next.host === at.host;
-                lines.push(`${page}->navigate(${quote(isPath ? next.target : action.url)});`, ...toHash(page, isPath ? next.hash : ''));
+                const isPath = next.host === (at.host ?? null);
+                const fragment = fragmentOf(context.url, action.url);
+                lines.push(...(fragment === null ? [`${page}->navigate(${quote(isPath ? next.target : action.url)});`, ...loadAt(page, isPath ? next.hash : '')] : [toHash(page, fragment)]));
             }
 
             const expected = generateExpectSignal ? signals.findLast(({ name }) => name === 'expect') : undefined;

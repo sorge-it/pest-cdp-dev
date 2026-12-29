@@ -2596,22 +2596,31 @@
         // As `_retryPointerAction()` of Playwright: each new attempt scrolls the element to another
         // edge, which moves it from under a fixed bar.
         const edge = [null, 'end', 'center', 'start'][attempt % 4];
+        const bring = () => {
+            if (scroll && edge !== null) {
+                element.scrollIntoView({ block: edge, inline: edge, behavior: 'instant' });
+            } else if (scroll && position === null) {
+                scrollIfNeeded();
+            } else if (scroll) {
+                reveal(() => {
+                    const rect = element.getBoundingClientRect();
 
-        if (scroll && edge !== null) {
-            element.scrollIntoView({ block: edge, inline: edge, behavior: 'instant' });
-        } else if (scroll && position === null) {
-            scrollIfNeeded();
-        } else if (scroll) {
-            reveal(() => {
-                const rect = element.getBoundingClientRect();
+                    return { x: rect.left + position.x, y: rect.top + position.y };
+                });
+            }
+        };
 
-                return { x: rect.left + position.x, y: rect.top + position.y };
-            });
+        // As `_performPointerAction()` of Playwright: only a stable element scrolls, as a page can
+        // react to a scroll. In an iframe it scrolls before too: one out of view draws no frames.
+        if (window.parent !== window) {
+            bring();
         }
 
         if (!force && !(await stable())) {
             return { wait: 'the element is not stable' };
         }
+
+        bring();
 
         const rects = [...element.getClientRects()];
 

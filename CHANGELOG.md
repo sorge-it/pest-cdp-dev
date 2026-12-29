@@ -42,6 +42,9 @@
 
 - A page that opens a window, such as with `window.open()`, and that window no longer hang until the
   timeout.
+- A click, a hover and a drag scroll to an element only once it has stopped moving, as in Playwright.
+  Before, they scrolled the page again and again during an animation, so a page that reacts to a
+  scroll could undo the action before.
 - A script of `Context::addInitScript()` runs in a function of its own, as in Playwright, so a
   variable that it declares is not a global of the page. If the page reads one, set it on `window`.
 - A trace shows an array in the console with its items, such as `[1, 2]`, a number as JavaScript

@@ -145,6 +145,37 @@ it('clicks with the options of Playwright, and names an option with a wrong valu
     expect(pointerEvents($page, $mouse))->toBe([]);
 });
 
+it('scrolls to an element only once it is stable, as Playwright', function (): void {
+    $page = opened(site().'/elements.html');
+    // The box moves in each frame for 400 ms; the page notes each scroll and whether it still moved.
+    $page->script(<<<'JS'
+        (() => {
+            document.body.innerHTML = '<div style="height: 1500px"></div><button id="sliding" onclick="window.slid = true">Sliding</button><div style="height: 3000px"></div>';
+            window.scrolls = [];
+            const button = document.getElementById('sliding');
+            button.style.position = 'relative';
+            button.scrollIntoView({ block: 'center' });
+            const end = performance.now() + 400;
+            const move = (left) => {
+                window.moving = performance.now() < end;
+                button.style.left = `${left % 100}px`;
+
+                if (window.moving) {
+                    requestAnimationFrame(() => move(left + 1));
+                }
+            };
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                document.addEventListener('scroll', () => window.scrolls.push(window.moving));
+                move(1);
+            }));
+        })()
+        JS);
+    $page->click('#sliding');
+
+    expect($page->script('window.slid ?? false'))->toBeTrue()
+        ->and($page->script('window.scrolls'))->not->toContain(true);
+});
+
 it('scrolls an element from under a fixed bar, as Playwright', function (string $bars, int $from, string $tops): void {
     $page = opened(site().'/pointer.html');
     $page->resize(1280, 720);

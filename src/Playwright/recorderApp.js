@@ -6,13 +6,13 @@
 // The code of a recording, as `RecorderSignalProcessor` and `RecorderApp` of Playwright, for
 // `Recorder` of PHP. It has a tab of its own: an open dialog stops the page of the test, but not
 // this, and PHP has no timers.
-(function startRecorderApp({ languageSet, generateCode }, asLocator, { binding, shows, language, options }) {
+(function startRecorderApp({ languageSet, generateCode }, pest, asLocator, { binding, shows, language, options, urls }) {
     // The milliseconds in which another action can take the place of a click or of a navigation.
     const BUFFER = 500;
     // The milliseconds after an action in which a navigation is its result.
     const CAUSE = 5_000;
 
-    const languages = [...languageSet()];
+    const languages = [...languageSet(), pest];
     const tell = (method, params) => globalThis[binding](JSON.stringify({ method, params }));
 
     const shouldMerge = (next, last) => last?.action.name === 'fill' && next.action.name === 'fill' && next.pageGuid === last.pageGuid && next.action.selector === last.action.selector;
@@ -27,13 +27,15 @@
         return {
             // As Playwright, a page that has closed has no more events, also not of a click that waits.
             close: (pageGuid) => closed.add(pageGuid),
-            addAction: ({ pageGuid, action }) => {
+            addAction: (context) => {
+                const { pageGuid, action } = context;
+
                 if (closed.has(pageGuid)) {
                     return;
                 }
 
-                const isUpdate = shouldMerge({ pageGuid, action }, last);
-                last = { pageGuid, action, signals: isUpdate ? [...last.signals] : [] };
+                const isUpdate = shouldMerge(context, last);
+                last = isUpdate ? Object.assign(last, context) : { ...context, signals: [] };
                 tell('event', { event: isUpdate ? 'actionUpdated' : 'actionAdded', data: action, page: pageGuid, code: codeOf(last) });
             },
             // The signal belongs to the last action, whose code then waits for it.
@@ -72,8 +74,8 @@
         };
 
         return {
-            addAction: ({ pageGuid, action }) => {
-                actions.push({ pageGuid, action, signals: [] });
+            addAction: (context) => {
+                actions.push({ ...context, signals: [] });
                 update();
             },
             addSignal: ({ pageGuid, signal }) => {
@@ -215,8 +217,15 @@
     const supersedes = ({ pageGuid, action }, other) => pageGuid === other.pageGuid && action.name === other.action.name
         && (action.name === 'navigate' || (action.name === 'click' && action.selector === other.action.selector && action.clickCount > other.action.clickCount));
 
-    const addAction = (action) => {
+    const addAction = (recorded) => {
         const at = performance.now();
+
+        if (recorded.action.name === 'openPage') {
+            urls[recorded.pageGuid] = recorded.action.url;
+        }
+
+        // Where the page was before the action: a test for Pest opens it there.
+        const action = { ...recorded, url: urls[recorded.pageGuid] };
 
         if (action.action.name === 'closePage') {
             target.close?.(action.pageGuid);
@@ -255,6 +264,10 @@
     globalThis.helper = {
         addAction,
         addSignal: (signal) => {
+            if (signal.signal.name === 'navigation') {
+                urls[signal.pageGuid] = signal.signal.url;
+            }
+
             if (pending?.action.action.name === 'navigate' && signal.signal.name === 'navigation' && pending.action.pageGuid === signal.pageGuid) {
                 pending.action.action.url = signal.signal.url;
                 wait();

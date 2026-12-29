@@ -568,6 +568,22 @@ How it works:
 - `startRecording` gives a `recorderEvent` with its code for each action, but not for those in a
   page that another page opens. `showRecorder` opens a small window of this package with the modes
   and the code in each language; without the debugger, it has no call log and no steps.
+- With the `language` `pest`, `startRecording` and `showRecorder` write a test for Pest. It names an
+  element by its test id, text, `name` or `id` if that finds the element, else with a Playwright
+  selector. A comment stands for what the API does not have, such as an assertion of an ARIA
+  snapshot. This records a test into a file until you press Enter:
+
+  ```php
+  use SorgeIt\PestPluginBrowserCdp\Playwright\Client;
+
+  it('records a test', function (): void {
+      $page = visit('/');
+      iterator_to_array(Client::instance()->execute($page->page()->context()->guid(), 'showRecorder', [
+          'language' => 'pest', 'mode' => 'recording', 'outputFile' => 'tests/Browser/RecordedTest.php',
+      ]));
+      $page->debug();
+  });
+  ```
 - The matcher `to.match.aria` of `expect` and the engine `aria-template=` compare the ARIA tree with
   a template in YAML. Anchors, aliases, tags and `? ` keys of YAML are no part of a template.
 

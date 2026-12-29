@@ -26,7 +26,8 @@
     `aria-template=`, which compare the ARIA tree with a template
   - on a page: `expectScreenshot` with the type `webp` and with the comparator `ssim-cie94`
   - on a page and on a context: `pickLocator`, `startRecording` and `showRecorder`, which give the
-    selector of an element that the user picks, and the code of what the user does
+    selector of an element that the user picks, and the code of what the user does, also as a test
+    for Pest with the language `pest`
 
 - The option `recordVideo` of `visit()`, and `record` of `screencastStart`: a video of the page.
 - An `urlPattern` in the patterns of `setNetworkInterceptionPatterns` and of

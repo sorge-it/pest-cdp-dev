@@ -224,6 +224,11 @@
     };
 
     return (name, selector) => {
+        if (name === 'php') {
+            // Pest reads a word as the text of an element, not as the name of a tag.
+            return `'${(/^[a-z][\w\s-]*$/i.test(selector) ? `css=${selector}` : selector).replace(/[\\']/g, '\\$&')}'`;
+        }
+
         try {
             return render(name === 'jsonl' ? inJson : inCode(languages[name]), parseSelector(selector));
         } catch {

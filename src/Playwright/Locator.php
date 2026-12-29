@@ -1369,7 +1369,7 @@ final class Locator
             // As `_checkFrameIsHitTarget()` of Playwright: each `iframe` on the way must get the
             // point in its parent.
             try {
-                $onPage = $this->frame()->pointOnPage((float) $x, (float) $y, $point['action'], ($point['force'] ?? false) !== true, ($point['scroll'] ?? true) !== false);
+                $onPage = $this->frame()->pointOnPage((float) $x, (float) $y, $point['action'], ($point['force'] ?? false) !== true, ($point['scroll'] ?? true) !== false, guard: $waitAfter !== false && $point['action'] !== 'drop' && ($point['force'] ?? false) !== true);
             } catch (BrowserException|GoneException) {
                 // The page removed a frame on the way: the wait goes on, and ends when the page is gone.
                 $this->reason = 'the frame is detached';
@@ -1379,6 +1379,7 @@ final class Locator
 
             if (is_string($onPage)) {
                 $this->hit();
+                $this->missed();
                 $this->reason = $onPage;
 
                 return false;
@@ -1387,7 +1388,7 @@ final class Locator
             $this->reach(['x' => $onPage[0], 'y' => $onPage[1]]);
 
             try {
-                $blocked = $this->page->frames()->waitForSignalsCreatedBy($waitAfter === true, $this->navigation($what), $deadline, $timeout, fn (): mixed => $this->sendAt($onPage[0], $onPage[1], $send, $waitAfter !== false));
+                $blocked = $this->page->frames()->waitForSignalsCreatedBy($waitAfter === true, $this->navigation($what), $deadline, $timeout, fn (): mixed => $this->sendAt($onPage[0], $onPage[1], $send, $waitAfter !== false, $point['action'] === 'drag', $deadline));
             } catch (TimeoutException $timeoutException) {
                 // The events got no answer, or their navigation no commit: the wait ends, and the
                 // call is named after it, without the reason of an earlier attempt.
@@ -1698,15 +1699,28 @@ final class Locator
      *
      * @param  callable(float, float): void  $send
      * @param  bool  $read  false for `noWaitAfter`, as in Playwright: the click ends the interceptor without a wait for its answer
+     * @param  bool  $holds  whether the events leave the button down
      * @return mixed what blocked the events, or null
      */
-    private function sendAt(float $x, float $y, callable $send, bool $read): mixed
+    private function sendAt(float $x, float $y, callable $send, bool $read, bool $holds, int $deadline): mixed
     {
         $blocked = null;
         $answered = $read;
 
         try {
             $send($x, $y);
+
+            while ($read && $this->missed()) {
+                if ($holds) {
+                    $this->page->mouse()->up();
+                }
+
+                if (hrtime(true) >= $deadline) {
+                    return 'the page does not show the frame yet';
+                }
+
+                $send($x, $y);
+            }
         } catch (GoneException|TimeoutException $exception) {
             // A page that did not answer the events, or is gone, would not answer the end of the
             // interceptor either: one wait, not two.
@@ -2008,6 +2022,17 @@ final class Locator
     private function hit(): mixed
     {
         return $this->engine($this->frame(), [[], 'hit', null, false, true], $this->isolated)['blocked'] ?? null;
+    }
+
+    /** As `missed()` of the frame of the element. */
+    private function missed(): bool
+    {
+        try {
+            return $this->frame()->missed();
+        } catch (BrowserException|GoneException|TargetDestroyed) {
+            // The events took the frame, or the page around it, so they got there.
+            return false;
+        }
     }
 
     /** Ends the interceptor of the last click as `hit()`, without a wait for the answer. */

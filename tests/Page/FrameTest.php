@@ -299,6 +299,40 @@ it('clicks at a position in an iframe of another site that is out of view', func
     expect($events[0] ?? '')->toBe('click false', json_encode([$events, $page->script('JSON.stringify([window.outside, scrollY, document.getElementById("cross").getBoundingClientRect().top])')], JSON_THROW_ON_ERROR));
 })->repeat(40);
 
+it('sends the events in an iframe of another site again while the page around it gets them', function (): void {
+    $page = framesPage();
+    $missed = 1;
+    $events = [];
+    $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$missed): array {
+        $params = $call['params'] ?? null;
+
+        if ($missed > 0 && is_array($params) && is_string($params['expression'] ?? null) && str_contains($params['expression'], 'guard?.missed')) {
+            $missed--;
+            $message['result'] = ['result' => ['type' => 'boolean', 'value' => true]];
+        }
+
+        return $message;
+    });
+
+    try {
+        $page->withinFrame('#cross', function (AwaitableWebpage $frame) use (&$missed, &$events): void {
+            $events[] = frameEvents($frame->click('#button'));
+            $missed = 1;
+            $events[] = frameEvents($frame->drag('#source', '#target'));
+            $missed = PHP_INT_MAX;
+            Playwright::usingTimeout(500, static function () use ($frame, &$events): void {
+                $events[] = withoutPicture(failure(static fn (): mixed => $frame->click('#button')));
+            });
+        });
+    } finally {
+        $restore();
+    }
+
+    expect($events[0])->toBe(['click false', 'click false'])
+        ->and($events[1])->toBe(['drop drag'])
+        ->and($events[2])->toContain('The click on `#button` did not happen within 500 ms', 'the page does not show the frame yet');
+});
+
 it('drags in a frame while another frame fails the listeners of the drag, as Playwright skips it', function (): void {
     $page = framesPage();
     $sessions = array_map(static fn (Session $session): string => $session->getSessionId(), $page->page()->frames()->sessions());

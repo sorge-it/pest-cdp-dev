@@ -66,13 +66,28 @@ final class Frame
         }
         JS;
 
+    private const string MISSED = <<<'JS'
+        (() => {
+            const guard = globalThis.__cdpGuard;
+            const missed = guard?.missed ?? false;
+
+            if (missed) {
+                guard.missed = false;
+            } else {
+                guard?.end();
+            }
+
+            return missed;
+        })()
+        JS;
+
     /**
      * As `describeIFrameStyle()` and `expectHitTarget()` of Playwright, on the `iframe` of a frame:
      * the point in the parent, scrolled into view, and what gets it instead. A transform gives the
      * size of the content box.
      */
     private const string OWNER_POINT = <<<'JS'
-        async function (x, y, action, scroll, paint) {
+        function (x, y, action, scroll, guarded) {
             const style = getComputedStyle(this);
             const at = () => {
                 const box = this.getBoundingClientRect();
@@ -99,10 +114,26 @@ final class Frame
                 window.scrollBy({ left: centre(left, 0, innerWidth), top: centre(top, 0, innerHeight), behavior: 'instant' });
             }
 
-            // Chrome finds the process for an event in the last picture of the page. Until a new one
-            // shows an `iframe` that has just come into view, the page gets the events for it.
-            for (let pictures = 0; paint && pictures < 2; pictures++) {
-                await new Promise((resolve) => requestAnimationFrame(resolve));
+            // Chrome finds the process for an event in the last picture of the page, so the page can
+            // get the events for an `iframe` that has just come into view: see `missed()`.
+            globalThis.__cdpGuard?.end();
+
+            if (guarded) {
+                const types = action === 'hover'
+                    ? ['mousemove']
+                    : ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu', 'touchstart', 'touchend', 'touchcancel'];
+                const guard = { missed: false };
+                const listener = (event) => {
+                    if (event.isTrusted && event.composedPath()[0] === this) {
+                        guard.missed = true;
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                    }
+                };
+
+                types.forEach((type) => window.addEventListener(type, listener, { capture: true, passive: false }));
+                guard.end = () => types.forEach((type) => window.removeEventListener(type, listener, { capture: true }));
+                globalThis.__cdpGuard = guard;
             }
 
             for (let element = this; element; element = element.parentElement ?? element.getRootNode().host) {
@@ -975,14 +1006,15 @@ final class Frame
      * transform skips the check, and the content box on the page moves the point.
      *
      * @param  bool  $scroll  whether each parent scrolls the point into view
+     * @param  bool  $guard  whether the parents look for events that `missed()` tells of
      * @return array{float, float}|string
      */
-    public function pointOnPage(float $x, float $y, string $action, bool $check, bool $scroll = true): array|string
+    public function pointOnPage(float $x, float $y, string $action, bool $check, bool $scroll = true, bool $guard = false): array|string
     {
         $blocked = null;
 
         for ($frame = $this; $frame->parent instanceof self;) {
-            $point = $frame->ownerCall($frame->parent, self::OWNER_POINT, [$x, $y, $action, $scroll, $scroll && $this->frames->ownsSession((string) $frame->id)]);
+            $point = $frame->ownerCall($frame->parent, self::OWNER_POINT, [$x, $y, $action, $scroll, $guard && $this->frames->ownsSession((string) $frame->id)]);
 
             if (self::at($point, 'transformed') === true) {
                 [$x, $y, $frame] = $frame->throughTransform($x, $y, $point);
@@ -998,6 +1030,23 @@ final class Frame
         }
 
         return $blocked ?? [$x, $y];
+    }
+
+    /**
+     * Whether a page around this frame got the events at the last point of `pointOnPage()`, so that
+     * they are to be sent again. Without any, the page no longer looks for them.
+     */
+    public function missed(): bool
+    {
+        $missed = false;
+
+        for ($frame = $this; $frame->parent instanceof self; $frame = $frame->parent) {
+            if ($this->frames->ownsSession((string) $frame->id)) {
+                $missed = $frame->parent->evaluateRaw(self::MISSED, true) === true || $missed;
+            }
+        }
+
+        return $missed;
     }
 
     /**
@@ -1548,7 +1597,6 @@ final class Frame
                 'functionDeclaration' => $function,
                 'arguments' => array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
                 'returnByValue' => true,
-                'awaitPromise' => true,
             ]);
         } finally {
             $parent->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);

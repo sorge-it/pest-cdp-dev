@@ -18,6 +18,9 @@
     `evaluateExpression` of a worker
   - the matcher `to.match.aria` of `expect`, and the type `webp` and the comparator `ssim-cie94` of
     `expectScreenshot`
+  - `guid()` of the objects of `page()` and `frameGuid()` of a `Page`, which give the ids for
+    `execute()`; `execute()`, both of them and `Execution::instance()->waitForExpectation()` are now
+    public API
 - The selector engine `aria-template=`, in each method that takes a selector.
 - The option `recordVideo` of `visit()`, such as `['recordVideo' => ['dir' => 'videos']]`, and `record`
   of `screencastStart`: a video of the page.
@@ -26,6 +29,9 @@
 
 ### Changed
 
+- `Playwright\Client::instance()->execute()` gives the events of the page before the answer, so the
+  answer is the last message. The first call turns on the network events of the browser until the
+  context closes, which costs CPU time.
 - The package requires `ext-openssl`. The WebAuthn credentials of `storageState` answer as in
   Playwright: PHP signs, so they also work in an iframe without
   `allow="publickey-credentials-get"` and with any `rpId`.
@@ -41,7 +47,8 @@
 - A trace shows an array in the console with its items, such as `[1, 2]`, a number as JavaScript
   writes it, such as `1e+21`, and the error of a class with a `name` of its own under that name.
 - A `setOffline()` that fails puts the network of each page back as it was.
-- `consoleLogs()` and `javaScriptErrors()` have the reports of a new page before its first navigation.
+- `consoleLogs()` and `javaScriptErrors()` also have what a new page reports before its first
+  navigation.
 
 ## 1.1.1 - 2026-12-27
 

@@ -8,8 +8,10 @@
     "rules": [
         "Install with composer require --dev sorge-it/pest-plugin-browser-cdp; it replaces pestphp/pest-plugin-browser, so remove that package first. No Node and no Playwright are needed.",
         "Before the first run: on Linux, run vendor/bin/cdp-browser deps as root. Then pin and install the browser with vendor/bin/cdp-browser pin <version>, a version of Chrome for Testing, and vendor/bin/cdp-browser install. Commit the file .chrome-version.",
+        "In a new Laravel app, add a test suite for tests/Browser to phpunit.xml and 'Browser' to the in() of tests/Pest.php. Without the suite, vendor/bin/pest passes and runs no browser test.",
         "Write tests with the API of pest-plugin-browser: visit(), click(), fill(), assertSee() and the other methods of Pest\\Browser; the namespaces stay the same.",
         "With Laravel, visit() takes a path and the page sees the test's RefreshDatabase transaction, actingAs() user and fakes. Without Laravel, give visit() a full URL, or give the package a server of your own with pest()->browser()->httpServer().",
-        "Configure the browser in tests/Pest.php with pest()->browser(), for example with timeout() or withHost()."
+        "Configure the browser in tests/Pest.php with pest()->browser(), for example with timeout() or withHost().",
+        "Do not use it on Windows, for Firefox or Safari, for Laravel Dusk tests, or with PHP below 8.4 or Pest below 4.4."
     ]
 }

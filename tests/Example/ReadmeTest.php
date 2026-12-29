@@ -22,12 +22,12 @@ it('shows each example of the README as the file that the suite runs, in the ord
     $packages = array_slice(explode(' | ', trim($head, '| ')), 0, -2);
     $unsourced = array_filter($comparison, static fn (array $row): bool => preg_match('/\]\((https:\/\/|#)/', (string) end($row)) !== 1);
     // Each PHP block of Quick start, Examples and Rules for tests, with the test file that holds the
-    // same code. The only other block there is the route of the Laravel example, which the next
-    // test checks.
+    // same code. The two other blocks there are the route of the Laravel example, which the next test
+    // checks, and the recorder, which waits for a person.
     preg_match('/^## Quick start\n(.*?)^## When to use it and when not to\n/ms', $readme, $examples);
     preg_match_all('/^```php\n(.*?)^```$/ms', $examples[1] ?? '', $blocks);
     $route = (string) file_get_contents(__DIR__.'/routes/web.php');
-    $blocks[1] = array_values(array_diff($blocks[1], [substr($route, (int) strpos($route, "\nuse ") + 1)]));
+    $blocks[1] = array_values(array_diff($blocks[1], [substr($route, (int) strpos($route, "\nuse ") + 1), readmeBlock('### Record a test')]));
     $files = [];
 
     foreach (phpFilesBelow(__DIR__) as $file) {

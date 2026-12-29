@@ -29,7 +29,7 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  *
  * Public API are the methods that `Locator` of pest-plugin-browser 5.3.0 has.
  *
- * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, editable?: mixed, focused?: mixed, done?: mixed, invalid?: mixed, failed?: mixed, enter?: mixed, any?: mixed, jump?: mixed, refused?: mixed, frames?: mixed, matches?: mixed, received?: mixed}
+ * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, editable?: mixed, focused?: mixed, done?: mixed, invalid?: mixed, failed?: mixed, enter?: mixed, any?: mixed, jump?: mixed, refused?: mixed, frames?: mixed, matches?: mixed, received?: mixed, scrolled?: mixed}
  * @phpstan-type Matcher array{expression: string, expressionArg?: mixed, pseudo?: ?string, expectedText?: ?list<array<string, mixed>>, expectedNumber?: ?float, expectedValue?: array<string, mixed>, useInnerText?: ?bool}
  */
 final class Locator
@@ -1297,7 +1297,7 @@ final class Locator
      * and gives the answer. An error of the operation ends the wait with a `BrowserException`,
      * which `AwaitableWebpage` repeats as pest-plugin-browser repeats each error of Playwright.
      *
-     * @param  mixed  $argument  of the operation, or a closure that takes the number of attempts on the element so far
+     * @param  mixed  $argument  of the operation, or a closure that takes the number of attempts so far that got to the element
      * @param  (Closure(Answer): bool)|null  $then  the step after an answer that can act, false to wait on
      * @param  int|null  $deadline  of `hrtime(true)`, for an action with one timeout over more steps
      * @param  bool  $log  false after a wait for the element of the same action, which logged it
@@ -1318,7 +1318,9 @@ final class Locator
 
             $answer = $found;
 
-            $attempt++;
+            if (! isset($answer['wait']) || ($answer['scrolled'] ?? false) === true) {
+                $attempt++;
+            }
 
             if (is_string($answer['wait'] ?? null)) {
                 $this->reason = $answer['wait'];

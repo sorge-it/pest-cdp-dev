@@ -2594,7 +2594,8 @@
         };
 
         // As `_retryPointerAction()` of Playwright: each new attempt scrolls the element to another
-        // edge, which moves it from under a fixed bar.
+        // edge, which moves it from under a fixed bar. Only one that `scrolled` counts: Playwright
+        // waits longer between its attempts, so few of them see an element that still moves.
         const edge = [null, 'end', 'center', 'start'][attempt % 4];
         const bring = () => {
             if (scroll && edge !== null) {
@@ -2625,7 +2626,7 @@
         const rects = [...element.getClientRects()];
 
         if (rects.length === 0) {
-            return force ? { error: 'Element is not visible' } : { wait: 'the element is not visible' };
+            return force ? { error: 'Element is not visible' } : { wait: 'the element is not visible', scrolled: true };
         }
 
         let x;
@@ -2642,7 +2643,7 @@
                 .find((rect) => (rect.right - rect.left) * (rect.bottom - rect.top) > 0.99);
 
             if (area === undefined) {
-                return force ? { error: 'Element is outside of the viewport' } : { wait: 'the element is outside of the viewport' };
+                return force ? { error: 'Element is outside of the viewport' } : { wait: 'the element is outside of the viewport', scrolled: true };
             }
 
             x = (area.left + area.right) / 2;
@@ -2688,7 +2689,7 @@
             }
         }
 
-        return { wait: `${describe(hit)} receives the ${action} instead` };
+        return { wait: `${describe(hit)} receives the ${action} instead`, scrolled: true };
     };
 
     // As `retarget()` of Playwright: the element, or the button around it, and with `followLabel`

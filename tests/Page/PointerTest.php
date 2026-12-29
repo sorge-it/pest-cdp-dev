@@ -145,9 +145,9 @@ it('clicks with the options of Playwright, and names an option with a wrong valu
     expect(pointerEvents($page, $mouse))->toBe([]);
 });
 
-it('scrolls to an element only once it is stable, as Playwright', function (): void {
+it('waits for an element that moves in the viewport without a scroll', function (): void {
     $page = opened(site().'/pointer.html');
-    // The box moves in each frame for 400 ms; the page notes each scroll and whether it still moved.
+    // The box moves in each frame for 400 ms; the page notes each scroll.
     $page->script(<<<'JS'
         (() => {
             document.body.innerHTML = '<div style="height: 1500px"></div><button id="sliding" onclick="window.slid = true">Sliding</button><div style="height: 3000px"></div>';
@@ -165,7 +165,7 @@ it('scrolls to an element only once it is stable, as Playwright', function (): v
                 }
             };
             requestAnimationFrame(() => requestAnimationFrame(() => {
-                document.addEventListener('scroll', () => window.scrolls.push(window.moving));
+                document.addEventListener('scroll', () => window.scrolls.push(scrollY));
                 move(1);
             }));
         })()
@@ -174,7 +174,7 @@ it('scrolls to an element only once it is stable, as Playwright', function (): v
 
     expect($page->script('window.slid ?? false'))->toBeTrue()
         ->and($page->script('window.moving'))->toBeFalse()
-        ->and($page->script('window.scrolls'))->not->toContain(true);
+        ->and($page->script('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.scrolls))))'))->toBe([]);
 });
 
 it('scrolls an element from under a fixed bar, as Playwright', function (string $bars, int $from, string $tops): void {

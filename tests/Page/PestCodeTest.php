@@ -244,12 +244,10 @@ it('says what a Pest test cannot do', function (): void {
     $dialog = $recording->has($page, 'dialog')[0]['code'];
     $other = $recording->context->newPage();
     $recording->run(mainFrame($other), 'goto', ['url' => site().'/second.html']);
-    $opened = $recording->has($other, 'navigate')[0]['code'];
-    $recording->run($other, 'close');
 
     expect($dialog)->toEndWith("// The package dismisses the dialog that this opens. \$page->click('Ask');")
-        ->and($recording->has($page, 'closePage')[0]['code'])->toBe('// Pest closes its pages at the end of the test, not here: $page1')
-        ->and($opened)->toBe(sprintf("// This page has a browser context of its own, without the cookies of the page before. \$page1 = visit('%s/second.html');", site()));
+        ->and($recording->has($other, 'navigate')[0]['code'])
+        ->toBe(sprintf("// This page has a browser context of its own, without the cookies of the page before. \$page1 = visit('%s/second.html');", site()));
 
     $shown = opened(site().'/record.html')->page();
     $file = recordedFile($shown);
@@ -269,4 +267,10 @@ it('says what a Pest test cannot do', function (): void {
     untilWindow($shown, isOn('Assert snapshot'));
     act($shown, [['hover', 'a'], ['click', 'a']]);
     recordedLines($shown, $file, "// Pest has no assertion for an ARIA snapshot: 'internal:testid=");
+
+    $closed = $shown->context()->newPage();
+    execute(mainFrame($closed), 'goto', ['url' => site().'/second.html']);
+    recordedLines($shown, $file, sprintf("\$page1 = visit('%s/second.html');", site()));
+    execute($closed, 'close');
+    recordedLines($shown, $file, '// Pest closes its pages at the end of the test, not here: $page1');
 });

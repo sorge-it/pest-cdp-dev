@@ -2338,7 +2338,7 @@
         delete world.__cdpHitTarget;
         state?.end();
 
-        return { count: 0, blocked: state?.blocked ?? null };
+        return { count: 0, blocked: state?.blocked ?? null, decided: state?.decided ?? null };
     }
 
     let elements;

@@ -66,21 +66,6 @@ final class Frame
         }
         JS;
 
-    private const string MISSED = <<<'JS'
-        (() => {
-            const guard = globalThis.__cdpGuard;
-            const missed = guard?.missed ?? false;
-
-            if (missed) {
-                guard.missed = false;
-            } else {
-                guard?.end();
-            }
-
-            return missed;
-        })()
-        JS;
-
     /**
      * As `describeIFrameStyle()` and `expectHitTarget()` of Playwright, on the `iframe` of a frame:
      * the point in the parent, scrolled into view, and what gets it instead. A transform gives the
@@ -115,8 +100,9 @@ final class Frame
             }
 
             // Chrome finds the process for an event in the last picture of the page, so the page can
-            // get the events for an `iframe` that has just come into view: see `missed()`.
+            // get the events for an `iframe` that has just come into view. It must not see them.
             globalThis.__cdpGuard?.end();
+            delete globalThis.__cdpGuard;
 
             if (guarded) {
                 const types = action === 'hover'
@@ -1032,21 +1018,23 @@ final class Frame
         return $blocked ?? [$x, $y];
     }
 
-    /**
-     * Whether a page around this frame got the events at the last point of `pointOnPage()`, so that
-     * they are to be sent again. Without any, the page no longer looks for them.
-     */
+    /** Whether a document around this frame got the events at the last point of `pointOnPage()`. */
     public function missed(): bool
     {
-        $missed = false;
+        return array_any($this->aroundSessions(), static fn (self $frame): bool => $frame->evaluateRaw('globalThis.__cdpGuard?.missed ?? false', true) === true);
+    }
 
-        for ($frame = $this; $frame->parent instanceof self; $frame = $frame->parent) {
-            if ($this->frames->ownsSession((string) $frame->id)) {
-                $missed = $frame->parent->evaluateRaw(self::MISSED, true) === true || $missed;
+    /** Ends the look for events of `pointOnPage()`, without a wait for a page that may not answer. */
+    public function unguard(): void
+    {
+        foreach ($this->aroundSessions() as $frame) {
+            if ($frame->isolatedWorld !== null) {
+                $session = $frame->session('A call');
+                $connection = $session->getConnection();
+                assert($connection instanceof Connection);
+                $connection->sendWithoutAnswer($session, new Message('Runtime.evaluate', ['expression' => 'globalThis.__cdpGuard?.end()', 'contextId' => $frame->isolatedWorld]));
             }
         }
-
-        return $missed;
     }
 
     /**
@@ -1533,6 +1521,24 @@ final class Frame
             $corner(1) + $across * ($corner(3) - $corner(1)) + $down * ($corner(7) - $corner(1)),
             $parent->root(),
         ];
+    }
+
+    /**
+     * The parent of each frame with a session of its own, from this one up.
+     *
+     * @return list<self>
+     */
+    private function aroundSessions(): array
+    {
+        $around = [];
+
+        for ($frame = $this; $frame->parent instanceof self; $frame = $frame->parent) {
+            if ($this->frames->ownsSession((string) $frame->id)) {
+                $around[] = $frame->parent;
+            }
+        }
+
+        return $around;
     }
 
     /** The frame that runs the session of this one: the main frame, or one of another site. */

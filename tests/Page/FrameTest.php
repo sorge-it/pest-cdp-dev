@@ -299,16 +299,22 @@ it('clicks at a position in an iframe of another site that is out of view', func
     expect($events[0] ?? '')->toBe('click false', json_encode([$events, $page->script('JSON.stringify([window.outside, scrollY, document.getElementById("cross").getBoundingClientRect().top])')], JSON_THROW_ON_ERROR));
 })->repeat(40);
 
-it('sends the events in an iframe of another site again while the page around it gets them', function (): void {
+it('sends the events in an iframe of another site again when only the page around it got them', function (): void {
     $page = framesPage();
     $missed = 1;
     $events = [];
+    // The frame gets the events, and its answer says that it did not.
     $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$missed): array {
-        $params = $call['params'] ?? null;
+        $sent = json_encode($call['params'] ?? [], JSON_THROW_ON_ERROR);
 
-        if ($missed > 0 && is_array($params) && is_string($params['expression'] ?? null) && str_contains($params['expression'], 'guard?.missed')) {
+        if ($missed > 0 && str_contains(json_encode($message, JSON_THROW_ON_ERROR), '"decided":true')) {
+            return array_replace_recursive($message, ['result' => ['result' => ['value' => ['decided' => false]]]]);
+        }
+
+        if ($missed > 0 && str_contains($sent, '__cdpGuard?.missed')) {
             $missed--;
-            $message['result'] = ['result' => ['type' => 'boolean', 'value' => true]];
+
+            return array_replace_recursive($message, ['result' => ['result' => ['value' => true]]]);
         }
 
         return $message;
@@ -331,6 +337,32 @@ it('sends the events in an iframe of another site again while the page around it
     expect($events[0])->toBe(['click false', 'click false'])
         ->and($events[1])->toBe(['drop drag'])
         ->and($events[2])->toContain('The click on `#button` did not happen within 500 ms', 'the page does not show the frame yet');
+});
+
+it('keeps the events for an iframe of another site from the page around it until they are over', function (): void {
+    $page = framesPage();
+    $page->script("window.seen = []; for (const type of ['mousemove', 'mousedown', 'mouseup', 'click']) document.addEventListener(type, (event) => window.seen.push(type + ' ' + event.target.id))");
+
+    $button = $page->page()->locator('#cross >> internal:control=enter-frame >> #button');
+    $button->textContent();
+
+    $frame = $button->frame();
+    $seen = [];
+
+    foreach (['click', 'hover', 'none'] as $action) {
+        $point = $frame->pointOnPage(0, 0, $action, check: true, guard: $action !== 'none');
+        assert(is_array($point));
+        // The border of the `iframe`, which is seven pixels wide around a padding of five.
+        $page->page()->mouse()->click($point[0] - 8, $point[1] - 8);
+        $seen[$action] = [$frame->missed(), $page->script('(() => { const seen = window.seen; window.seen = []; return seen; })()')];
+        $frame->unguard();
+    }
+
+    expect($seen)->toBe([
+        'click' => [true, ['mousemove cross']],
+        'hover' => [true, ['mousedown cross', 'mouseup cross', 'click cross']],
+        'none' => [false, ['mousemove cross', 'mousedown cross', 'mouseup cross', 'click cross']],
+    ]);
 });
 
 it('drags in a frame while another frame fails the listeners of the drag, as Playwright skips it', function (): void {

@@ -29,11 +29,14 @@ use SorgeIt\PestPluginBrowserCdp\Support\Selector;
  *
  * Public API are the methods that `Locator` of pest-plugin-browser 5.3.0 has.
  *
- * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, editable?: mixed, focused?: mixed, done?: mixed, invalid?: mixed, failed?: mixed, enter?: mixed, any?: mixed, jump?: mixed, refused?: mixed, frames?: mixed, matches?: mixed, received?: mixed, scrolled?: mixed}
+ * @phpstan-type Answer array{count: int, visible?: mixed, value?: mixed, wait?: mixed, x?: mixed, y?: mixed, blocked?: mixed, error?: mixed, input?: mixed, checked?: mixed, radio?: mixed, indeterminate?: mixed, disabled?: mixed, editable?: mixed, focused?: mixed, done?: mixed, invalid?: mixed, failed?: mixed, enter?: mixed, any?: mixed, jump?: mixed, refused?: mixed, frames?: mixed, matches?: mixed, received?: mixed, scrolled?: mixed, decided?: mixed}
  * @phpstan-type Matcher array{expression: string, expressionArg?: mixed, pseudo?: ?string, expectedText?: ?list<array<string, mixed>>, expectedNumber?: ?float, expectedValue?: array<string, mixed>, useInnerText?: ?bool}
  */
 final class Locator
 {
+    /** Why a click starts again when a page around the frame of the element got its events. */
+    private const string MISSED = 'the page does not show the frame yet';
+
     private const string ENTER = ' >> internal:control=enter-frame >> ';
 
     /**
@@ -1351,10 +1354,14 @@ final class Locator
     public function pointAt(string $what, array $point, callable $send, ?int $deadline = null, ?bool $waitAfter = null, bool $log = true, bool $checks = true): void
     {
         $unanswered = null;
+        $missed = 0;
         $timeout = Defaults::callTimeout();
         $deadline ??= hrtime(true) + $timeout * 1_000_000;
+        $guard = $waitAfter !== false && $point['action'] !== 'drop' && ($point['force'] ?? false) !== true;
 
-        $this->act($what, 'point', static fn (int $attempt): array => [...$point, 'attempt' => $attempt], function (array $answer) use ($what, $point, $send, $deadline, $timeout, $waitAfter, &$unanswered): bool {
+        $this->act($what, 'point', static function (int $attempt) use ($point, &$missed): array {
+            return [...$point, 'attempt' => $attempt - $missed];
+        }, function (array $answer) use ($what, $point, $send, $deadline, $timeout, $waitAfter, $guard, &$unanswered, &$missed): bool {
             if (($answer['done'] ?? null) === true) {
                 return true;
             }
@@ -1369,9 +1376,10 @@ final class Locator
             // As `_checkFrameIsHitTarget()` of Playwright: each `iframe` on the way must get the
             // point in its parent.
             try {
-                $onPage = $this->frame()->pointOnPage((float) $x, (float) $y, $point['action'], ($point['force'] ?? false) !== true, ($point['scroll'] ?? true) !== false, guard: $waitAfter !== false && $point['action'] !== 'drop' && ($point['force'] ?? false) !== true);
+                $onPage = $this->frame()->pointOnPage((float) $x, (float) $y, $point['action'], ($point['force'] ?? false) !== true, ($point['scroll'] ?? true) !== false, $guard);
             } catch (BrowserException|GoneException) {
                 // The page removed a frame on the way: the wait goes on, and ends when the page is gone.
+                $this->unguard();
                 $this->reason = 'the frame is detached';
 
                 return false;
@@ -1379,7 +1387,7 @@ final class Locator
 
             if (is_string($onPage)) {
                 $this->hit();
-                $this->missed();
+                $this->unguard();
                 $this->reason = $onPage;
 
                 return false;
@@ -1388,7 +1396,7 @@ final class Locator
             $this->reach(['x' => $onPage[0], 'y' => $onPage[1]]);
 
             try {
-                $blocked = $this->page->frames()->waitForSignalsCreatedBy($waitAfter === true, $this->navigation($what), $deadline, $timeout, fn (): mixed => $this->sendAt($onPage[0], $onPage[1], $send, $waitAfter !== false, $point['action'] === 'drag', $deadline));
+                $blocked = $this->page->frames()->waitForSignalsCreatedBy($waitAfter === true, $this->navigation($what), $deadline, $timeout, fn (): mixed => $this->sendAt($onPage[0], $onPage[1], $send, $waitAfter !== false, $guard, $point['action'] === 'drag'));
             } catch (TimeoutException $timeoutException) {
                 // The events got no answer, or their navigation no commit: the wait ends, and the
                 // call is named after it, without the reason of an earlier attempt.
@@ -1398,6 +1406,7 @@ final class Locator
             }
 
             if (is_string($blocked)) {
+                $missed += $blocked === self::MISSED ? 1 : 0;
                 $this->reason = $blocked;
 
                 return false;
@@ -1699,28 +1708,17 @@ final class Locator
      *
      * @param  callable(float, float): void  $send
      * @param  bool  $read  false for `noWaitAfter`, as in Playwright: the click ends the interceptor without a wait for its answer
+     * @param  bool  $guard  whether the documents around the frame look for the events
      * @param  bool  $holds  whether the events leave the button down
      * @return mixed what blocked the events, or null
      */
-    private function sendAt(float $x, float $y, callable $send, bool $read, bool $holds, int $deadline): mixed
+    private function sendAt(float $x, float $y, callable $send, bool $read, bool $guard, bool $holds): mixed
     {
         $blocked = null;
         $answered = $read;
 
         try {
             $send($x, $y);
-
-            while ($read && $this->missed()) {
-                if ($holds) {
-                    $this->page->mouse()->up();
-                }
-
-                if (hrtime(true) >= $deadline) {
-                    return 'the page does not show the frame yet';
-                }
-
-                $send($x, $y);
-            }
         } catch (GoneException|TimeoutException $exception) {
             // A page that did not answer the events, or is gone, would not answer the end of the
             // interceptor either: one wait, not two.
@@ -1732,13 +1730,24 @@ final class Locator
                 // As Playwright: the end of the interceptor always goes, and without a wait when the
                 // page may not answer it.
                 if ($answered) {
-                    $blocked = $this->hit();
+                    $hit = $this->hit();
+                    $blocked = $hit['blocked'] ?? null;
+
+                    if ($guard && ($hit['decided'] ?? null) === false && $this->frame()->missed()) {
+                        $blocked = self::MISSED;
+
+                        if ($holds) {
+                            $this->page->mouse()->up();
+                        }
+                    }
                 } else {
                     $this->endHit();
                 }
             } catch (BrowserException|GoneException|TargetDestroyed) {
                 // As Playwright: the events left the document, or its frame, so they happened.
             }
+
+            $this->unguard();
         }
 
         return $blocked;
@@ -2017,21 +2026,22 @@ final class Locator
 
     /**
      * Ends the interceptor of the last click or hover in the frame of the element, and gives what
-     * got its events instead, or null.
+     * got its events instead as `blocked`, and as `decided` whether the frame got any.
+     *
+     * @return Answer
      */
-    private function hit(): mixed
+    private function hit(): array
     {
-        return $this->engine($this->frame(), [[], 'hit', null, false, true], $this->isolated)['blocked'] ?? null;
+        return $this->engine($this->frame(), [[], 'hit', null, false, true], $this->isolated);
     }
 
-    /** As `missed()` of the frame of the element. */
-    private function missed(): bool
+    /** Ends the look for the events around the frame of the element. */
+    private function unguard(): void
     {
         try {
-            return $this->frame()->missed();
+            $this->frame()->unguard();
         } catch (BrowserException|GoneException|TargetDestroyed) {
-            // The events took the frame, or the page around it, so they got there.
-            return false;
+            // The page is gone, and its listeners with it.
         }
     }
 

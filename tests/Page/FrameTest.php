@@ -287,21 +287,20 @@ it('clicks an element whose iframe is out of view or transformed, and keeps a cl
 it('clicks at a position in an iframe of another site that is out of view', function (): void {
     $page = framesPage();
     $events = [];
-    $page->script("window.outside = []; for (const type of ['pointermove', 'pointerdown', 'pointerup', 'click']) window.addEventListener(type, (event) => window.outside.push([type, event.target.outerHTML?.slice(0, 40), event.clientX, event.clientY].join(' ')), true); document.getElementById('cross').style.marginTop = '3000px'");
+    $page->script("document.getElementById('cross').style.marginTop = '3000px'");
 
     $page->withinFrame('#cross', function (AwaitableWebpage $frame) use (&$events): void {
-        $frame->script("window.inside = []; for (const type of ['pointermove', 'pointerdown', 'pointerup', 'click']) window.addEventListener(type, (event) => window.inside.push([type, event.target.id, event.clientX, event.clientY].join(' ')), true)");
         $events = frameEvents($frame->click('#button', ['position' => ['x' => 5, 'y' => 5]]));
-        usleep(500_000);
-        $events[] = $frame->script('JSON.stringify([window.inside, window.events])');
     });
 
-    expect($events[0] ?? '')->toBe('click false', json_encode([$events, $page->script('JSON.stringify([window.outside, scrollY, document.getElementById("cross").getBoundingClientRect().top])')], JSON_THROW_ON_ERROR));
-})->repeat(40);
+    expect($events)->toBe(['click false'])
+        ->and($page->script('scrollY'))->toBeGreaterThan(0);
+});
 
 it('sends the events in an iframe of another site again when only the page around it got them', function (): void {
     $page = framesPage();
-    $missed = 1;
+    /** @var int $missed how many of the next checks find the events on the page around the frame */
+    $missed = 0;
     $events = [];
     // The frame gets the events, and its answer says that it did not.
     $restore = forgeMessages(workerChrome()->connection(), static function (array $message, ?array $call) use (&$missed): array {
@@ -322,6 +321,9 @@ it('sends the events in an iframe of another site again when only the page aroun
 
     try {
         $page->withinFrame('#cross', function (AwaitableWebpage $frame) use (&$missed, &$events): void {
+            // The first click can really miss the frame, as the page has just shown it.
+            $events[] = frameEvents($frame->click('#button'));
+            $missed = 1;
             $events[] = frameEvents($frame->click('#button'));
             $missed = 1;
             $events[] = frameEvents($frame->drag('#source', '#target'));
@@ -334,9 +336,8 @@ it('sends the events in an iframe of another site again when only the page aroun
         $restore();
     }
 
-    expect($events[0])->toBe(['click false', 'click false'])
-        ->and($events[1])->toBe(['drop drag'])
-        ->and($events[2])->toContain('The click on `#button` did not happen within 500 ms', 'the page does not show the frame yet');
+    expect(array_slice($events, 0, 3))->toBe([['click false'], ['click false', 'click false'], ['drop drag']])
+        ->and($events[3])->toContain('The click on `#button` did not happen within 500 ms', 'the page does not show the frame yet');
 });
 
 it('keeps the events for an iframe of another site from the page around it until they are over', function (): void {

@@ -45,6 +45,8 @@
 - A click, a hover and a drag scroll to an element only once it has stopped moving, as in Playwright.
   Before, they scrolled the page again and again during an animation, so a page that reacts to a
   scroll could undo the action before.
+- A click, a hover, a tap or a drag in an iframe of another site that has just come into view reaches
+  the iframe. Chrome sometimes gave its events to the page around it, so the click was lost.
 - A script of `Context::addInitScript()` runs in a function of its own, as in Playwright, so a
   variable that it declares is not a global of the page. If the page reads one, set it on `window`.
 - A trace shows an array in the console with its items, such as `[1, 2]`, a number as JavaScript

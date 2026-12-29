@@ -1379,7 +1379,6 @@ final class Locator
                 $onPage = $this->frame()->pointOnPage((float) $x, (float) $y, $point['action'], ($point['force'] ?? false) !== true, ($point['scroll'] ?? true) !== false, $guard);
             } catch (BrowserException|GoneException) {
                 // The page removed a frame on the way: the wait goes on, and ends when the page is gone.
-                $this->unguard();
                 $this->reason = 'the frame is detached';
 
                 return false;
@@ -1387,7 +1386,7 @@ final class Locator
 
             if (is_string($onPage)) {
                 $this->hit();
-                $this->unguard();
+                $this->frame()->unguard();
                 $this->reason = $onPage;
 
                 return false;
@@ -1727,6 +1726,8 @@ final class Locator
             throw $exception;
         } finally {
             try {
+                $this->frame()->unguard();
+
                 // As Playwright: the end of the interceptor always goes, and without a wait when the
                 // page may not answer it.
                 if ($answered) {
@@ -1746,8 +1747,6 @@ final class Locator
             } catch (BrowserException|GoneException|TargetDestroyed) {
                 // As Playwright: the events left the document, or its frame, so they happened.
             }
-
-            $this->unguard();
         }
 
         return $blocked;
@@ -2033,16 +2032,6 @@ final class Locator
     private function hit(): array
     {
         return $this->engine($this->frame(), [[], 'hit', null, false, true], $this->isolated);
-    }
-
-    /** Ends the look for the events around the frame of the element. */
-    private function unguard(): void
-    {
-        try {
-            $this->frame()->unguard();
-        } catch (BrowserException|GoneException|TargetDestroyed) {
-            // The page is gone, and its listeners with it.
-        }
     }
 
     /** Ends the interceptor of the last click as `hit()`, without a wait for the answer. */

@@ -376,9 +376,10 @@ it('records a test', function (): void {
 
 Without Laravel, give `visit()` the full URL of your running app.
 
-1. Run `vendor/bin/pest tests/Browser/RecorderTest.php` and use the page. For an assertion, press a
-   button of the recorder's window, such as `Assert text`, and click the element; for a text, also
-   press `Accept` in the page.
+1. Run `vendor/bin/pest tests/Browser/RecorderTest.php` with `CDP_BROWSER_CHROME` and
+   `CDP_BROWSER_CHROMEDRIVER` set, and use the page. For an assertion, press a button of the
+   recorder's window, such as `Assert text`, and click the element; for a text, also press the green
+   check mark in the page.
 2. Press Enter in the terminal. The test is in `tests/Browser/RecordedTest.php`; the next run of the
    recorder overwrites that file at its start.
 3. Give the test a name, and add what the recorder does not see, such as `RefreshDatabase`, factories
@@ -386,9 +387,9 @@ Without Laravel, give `visit()` the full URL of your running app.
 4. Delete `RecorderTest.php`: because of `debug()`, a run on your computer runs only this test, and a
    run with `--parallel` waits without end.
 
-The recorder does not follow a link into a new window or tab, and the package dismisses each dialog
-during a recording. [Methods of `Playwright\Client`](#methods-of-playwrightclient) names the other
-limits.
+The recorder does not follow a link into a new window or tab. During a recording, the package accepts
+a `beforeunload` and dismisses each other dialog.
+[Methods of `Playwright\Client`](#methods-of-playwrightclient) names the other limits.
 
 ## Rules for tests
 
@@ -520,7 +521,7 @@ The table below decides each behavior it names. This question decides any other:
 | `Configuration::httpServer()` with a server of your own, in a process of its own or in the test process on `sorge-it/http-server`, as [app server](#app-server) says | in |
 | Each method of the objects that `AwaitableWebpage::page()` and `Playwright::browser()` return, and of the objects that their methods return, such as `page()->locator()`, as the API locks list them, except those in the row of `prelaunch()` below | in |
 | Each problem of the original in the rule tables of [how it works](#how-it-works) or in [differences on purpose](#differences-on-purpose), solved with a test; `Limits`; the cleanup of processes and user data directories | in |
-| `Playwright\Client::instance()->execute()`, which a test calls for what the API of the original does not have: each method of `Page`, `Frame`, `ElementHandle` and `BrowserContext` in the protocol of Playwright, and those of the objects that they give, as [the list](#methods-of-playwrightclient) below names them. Also `guid()` and `frameGuid()`, which give the ids for it, `Execution::instance()->waitForExpectation()`, and the language `pest` of `showRecorder` and `startRecording`, which writes the recording as a Pest test | in |
+| `Playwright\Client::instance()->execute()`, which a test calls for what the API of the original does not have: each method of `Page`, `Frame`, `ElementHandle` and `BrowserContext` in the protocol of Playwright, and those of the objects that they give, as [the list](#methods-of-playwrightclient) below names them. Also `guid()` and `frameGuid()`, which give the ids for it, `Execution::instance()->waitForExpectation()`, which repeats a callable until it passes or the timeout ends, and the language `pest` of `showRecorder`, which writes the recording as a Pest test, and of `startRecording`, which gives the Pest code of each action | in |
 | The `Minimal` profile by default; your own profile and your own flags, set in `tests/Pest.php` or in a test before its first `visit()` | in |
 | The browser: the `chrome-headless-shell` that `.chrome-version` pins, or the Chrome or Chromium that `CDP_BROWSER_CHROME` names, with `CDP_BROWSER_CHROMEDRIVER` set. `sorge-it/cdp-browser-installer` installs the pinned one and checks either, also at the first call after `visit()`, with its own environment variables, such as `CDP_BROWSER_PATH` and `CDP_BROWSER_LOCK_TIMEOUT`. | in |
 | A second profile in the package, such as one with Playwright's flags | out |
@@ -542,8 +543,9 @@ The table below decides each behavior it names. This question decides any other:
 `Playwright\Client::instance()->execute()` runs each method that the protocol of Playwright has for
 the four classes below, 191 in all. The parameters and the results are those of Playwright 1.65.1, as
 [its protocol](https://github.com/microsoft/playwright/tree/v1.65.1/packages/protocol/spec) lists
-them; `timeout`, in milliseconds, goes into the parameters too. Only the results of `goto`, `reload`,
-`goBack` and `goForward` lack the `response`; the event `response` has it. The messages are those of
+them; `timeout`, in milliseconds, goes into the parameters too. A value of the type `binary`, such as
+the `pdf` of a result, is a base64 string. Only the results of `goto`, `reload`, `goBack` and
+`goForward` lack the `response`; the event `response` has it. The error messages are those of
 Playwright, except where [differences on purpose](#differences-on-purpose) names a difference.
 
 `execute()` takes the id of the object, the name of the method and an array with its parameters. The
@@ -608,25 +610,26 @@ The results and the events of these methods give more objects, each with a `guid
   and `close`.
 - A `Worker` has `disconnect`, `evaluateExpression`, `evaluateExpressionHandle` and
   `updateSubscription`, and its values the methods of a `JSHandle`.
-- A `Request`, a `Response` and a `WebSocket` have no methods here. The message `__create__` has the
-  URL, the method, the headers and the body of a request, and the status, the headers and the timing of
-  a response, but not its body; a `WebSocket` gives events.
+- A `Request`, a `Response` and a `WebSocket` have no methods here. The `initializer` in the
+  `params` of the message `__create__` has the URL, the method, the headers and the body of a request,
+  and the status, the headers and the timing of a response, but not its body; a `WebSocket` gives
+  events.
 
 Rules for these calls:
 
 - Before the action, a test asks a `Page` or a `BrowserContext` with `updateSubscription` for each
   of the events `console`, `dialog`, `dialogClosed`, `request`, `response`, `requestFinished`,
-  `requestFailed` and, on a page, `fileChooser`. The parameters are such as
-  `['event' => 'dialog', 'enabled' => true]`. It asks for a `Route` with
-  `setNetworkInterceptionPatterns`. While no test asks for `dialog`, the package dismisses each
-  dialog at once, and accepts a `beforeunload`.
+  `requestFailed` and, on a page, `fileChooser`. For example, the parameters for a dialog
+  are `['event' => 'dialog', 'enabled' => true]`. The test asks for a `Route` with
+  `setNetworkInterceptionPatterns`. While no test asks for `dialog`, the package accepts a
+  `beforeunload` and dismisses each other dialog at once.
 - `execute()` gives the events before the answer of the call that runs, also those of a service
   worker's requests. It gives the events of a `WebSocket` that opens after the first call of
   `execute()`.
 - An event that comes while no call of `execute()` runs is lost. So an action that opens a `Dialog`
   or sends a request that the test wants to answer must run with `execute()` too, such as `click` of
-  the frame, and the test answers in the loop over its messages. `click()` of the page waits until
-  its timeout.
+  the frame, and the test answers in the loop over its messages. If the test calls `click()` of the
+  page instead, nothing answers the dialog or the request, and `click()` waits until its timeout.
 - `requests` gives up to 100 of the last requests. The package keeps them from the first of these
   calls on: `requests`, `updateSubscription` for an event of a request, or
   `setNetworkInterceptionPatterns` on the context or on one of its pages.
@@ -911,8 +914,8 @@ and `Playwright` that the API locks list are public all the same. `Playwright\Cl
 public all the same. The enums and the exceptions are public as types where that API takes, returns
 or throws them; their methods are `@internal`. 5.3.0 marks the classes of the objects behind
 `page()` and `Playwright::browser()` `@internal` too; here, their methods that the API locks list
-are public, and their constructors and their other methods serve the package. Those, and everything
-else, can change in any release.
+are public, and so are `guid()` and `frameGuid()`; their constructors and their other methods serve
+the package. Those, and everything else, can change in any release.
 
 ### Page context
 
@@ -1035,9 +1038,9 @@ header that is neither the server's own address nor a host of the test, and the 
   as `['recordVideo' => ['dir' => 'videos']]`: without it, the package deletes the file when the
   browser ends. Playwright encodes the pictures with its build of ffmpeg. Reason: a simpler build,
   without a second program to install.
-- **Results of `execute()`.** `goto`, `reload`, `goBack` and `goForward` give no `response`, a `Request`
-  and a `Response` have no methods, and the recorder does not follow a page that another page opens.
-  Reason: a simpler build.
+- **Limits of `execute()`.** `goto`, `reload`, `goBack` and `goForward` give no `response`, and a
+  `Request` and a `Response` have no methods. A page that another page opens gives no event `page`,
+  and the recorder does not follow it. Reason: a simpler build.
 - **Frames without `screencastFrameAck`.** While a test has not acknowledged the frames of
   `screencastStart`, the package keeps the newest one and gives it later; Playwright drops it.
   Reason: no Node, so PHP answers late while the test does something else.

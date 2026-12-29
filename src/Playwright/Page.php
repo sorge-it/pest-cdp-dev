@@ -1234,7 +1234,7 @@ final class Page
         $this->context->tracing()->log($message);
     }
 
-    /** The id of the tab in a trace, as the guid of a page of Playwright. */
+    /** The id of the page for `Client::execute()` and in a trace. */
     public function guid(): string
     {
         return $this->guid;

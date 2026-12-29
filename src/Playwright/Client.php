@@ -38,10 +38,9 @@ final class Client
     }
 
     /**
-     * Runs the method on the page, the frame, the element, the value, the context or the CDP session
-     * of the id. As in 5.3.0, it runs once the generator is read.
+     * Runs the method on the object of the id. As in 5.3.0, it runs once the generator is read.
      *
-     * @param  string  $guid  `guid()` of a `Page`, a `Context`, an `Element` or a `JSHandle`, `frameGuid()` of a `Page`, or the id in a result
+     * @param  string  $guid  `guid()` of a `Page`, a `Context`, an `Element` or a `JSHandle`, `frameGuid()` of a `Page`, or the id in a result or an event
      * @param  array<string, mixed>  $params  as the validator of Playwright takes them; `timeout` holds for each message to the browser
      * @param  array<string, mixed>  $meta  `timeout`, which goes before that of `$params`; any other key has no effect
      * @return Generator<int, array<string, mixed>> each event until the answer, then the answer

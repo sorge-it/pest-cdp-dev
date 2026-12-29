@@ -18,9 +18,9 @@
     `evaluateExpression` of a worker
   - the matcher `to.match.aria` of `expect`, and the type `webp` and the comparator `ssim-cie94` of
     `expectScreenshot`
-  - `guid()` of the objects of `page()` and `frameGuid()` of a `Page`, which give the ids for
-    `execute()`; `execute()`, both of them and `Execution::instance()->waitForExpectation()` are now
-    public API
+  - `guid()` of an `Element` and `frameGuid()` of a `Page`, which give ids for `execute()`, as `guid()`
+    of a `Page`, a `Context` and a `JSHandle` does; these methods, `execute()` and
+    `Execution::instance()->waitForExpectation()` are now public API
 - The selector engine `aria-template=`, in each method that takes a selector.
 - The option `recordVideo` of `visit()`, such as `['recordVideo' => ['dir' => 'videos']]`, and `record`
   of `screencastStart`: a video of the page.

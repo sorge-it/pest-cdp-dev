@@ -110,8 +110,12 @@
         generateAction: (context, { contextOptions, generateExpectSignal }) => {
             const { pageGuid, action, element, signals } = context;
 
-            if (['openPage', 'closePage'].includes(action.name)) {
+            if (action.name === 'openPage' || (action.name === 'closePage' && !pages.has(pageGuid))) {
                 return '';
+            }
+
+            if (action.name === 'closePage') {
+                return `    // Pest closes its pages at the end of the test, not here: ${pages.get(pageGuid).page}`;
             }
 
             if (!pages.has(pageGuid)) {

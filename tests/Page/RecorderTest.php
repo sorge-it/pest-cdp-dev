@@ -182,22 +182,24 @@ function isOn(string $title): string
  * The centre of a part of the toolbar in the page. Its shadow root is closed, so only CDP finds it.
  *
  * @param  string  $part  the class or the name of its element
+ * @param  int  $nth  0 for the first one
  * @return array{x: float, y: float}
  */
-function toolbarPart(Page $page, string $part): array
+function toolbarPart(Page $page, string $part, int $nth = 0): array
 {
     $page->send('DOM.enable');
 
     for ($wait = 0; $wait < 100; $wait++) {
         $page->send('DOM.getDocument');
         $nodes = data_get($page->send('DOM.getFlattenedDocument', ['depth' => -1, 'pierce' => true]), 'nodes');
+        $before = $nth;
 
         foreach (is_array($nodes) ? $nodes : [] as $node) {
             $attributes = data_get($node, 'attributes');
             $at = is_array($attributes) ? array_search('class', $attributes, true) : false;
             $classes = is_int($at) ? explode(' ', traceText(data_get($attributes, $at + 1))) : [];
 
-            if (str_starts_with(traceText(data_get($node, 'localName')), 'x-pw-') && in_array($part, [data_get($node, 'localName'), ...$classes], true)) {
+            if (str_starts_with(traceText(data_get($node, 'localName')), 'x-pw-') && in_array($part, [data_get($node, 'localName'), ...$classes], true) && $before-- === 0) {
                 $box = data_get($page->send('DOM.getBoxModel', ['nodeId' => data_get($node, 'nodeId')]), 'model.border');
                 [$left, $top, , , $right, $bottom] = array_map(floatval(...), array_filter(is_array($box) ? $box : [], is_numeric(...)));
 

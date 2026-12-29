@@ -68,8 +68,12 @@ it('writes a Pest test for the actions of the user', function (): void {
         ['click', 'canvas', ['position' => ['x' => 5, 'y' => 6]]],
         ['fill', 'iframe[name=pay]'.ENTER_FRAME.'input', ['value' => '42']],
         ['selectOption', 'select', ['options' => [['valueOrLabel' => 'France']]]],
+        ['click', 'a', ['button' => 'right']],
     ]);
-    // The selection cannot open a document, so it does not hide this one.
+    // A right click opens a menu, with `Hover` as its fourth item.
+    execute($page, 'mouseClick', toolbarPart($page, 'x-pw-action-item', 3));
+    recordedLines($page, $file, '->hover(');
+    // The hover cannot open a document, so it does not hide this one.
     execute(mainFrame($page), 'goto', ['url' => site().'/second.html']);
 
     expect(recordedLines($page, $file, '->navigate('))->toBe([
@@ -86,6 +90,7 @@ it('writes a Pest test for the actions of the user', function (): void {
         "\$page->click('css=canvas', ['position' => ['x' => 5, 'y' => 6]]);",
         "\$page->withinFrame('iframe[name=\"pay\"]', fn (\$frame) => \$frame->fill('card', '42'));",
         "\$page->select('country', 'fr');",
+        "\$page->hover('@more');",
         sprintf("\$page->navigate('%s/second.html');", site()),
     ]);
 });
@@ -239,10 +244,12 @@ it('says what a Pest test cannot do', function (): void {
     $dialog = $recording->has($page, 'dialog')[0]['code'];
     $other = $recording->context->newPage();
     $recording->run(mainFrame($other), 'goto', ['url' => site().'/second.html']);
+    $opened = $recording->has($other, 'navigate')[0]['code'];
+    $recording->run($other, 'close');
 
     expect($dialog)->toEndWith("// The package dismisses the dialog that this opens. \$page->click('Ask');")
-        ->and($recording->has($other, 'navigate')[0]['code'])
-        ->toBe(sprintf("// This page has a browser context of its own, without the cookies of the page before. \$page1 = visit('%s/second.html');", site()));
+        ->and($recording->has($page, 'closePage')[0]['code'])->toBe('// Pest closes its pages at the end of the test, not here: $page1')
+        ->and($opened)->toBe(sprintf("// This page has a browser context of its own, without the cookies of the page before. \$page1 = visit('%s/second.html');", site()));
 
     $shown = opened(site().'/record.html')->page();
     $file = recordedFile($shown);

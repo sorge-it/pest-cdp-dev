@@ -72,7 +72,7 @@ final class Frame
      * size of the content box.
      */
     private const string OWNER_POINT = <<<'JS'
-        function (x, y, action, scroll) {
+        async function (x, y, action, scroll, paint) {
             const style = getComputedStyle(this);
             const at = () => {
                 const box = this.getBoundingClientRect();
@@ -97,6 +97,12 @@ final class Frame
             if (scroll) {
                 const { x: left, y: top } = at();
                 window.scrollBy({ left: centre(left, 0, innerWidth), top: centre(top, 0, innerHeight), behavior: 'instant' });
+            }
+
+            // Chrome finds the process for an event in the last picture of the page. Until a new one
+            // shows an `iframe` that has just come into view, the page gets the events for it.
+            for (let pictures = 0; paint && pictures < 2; pictures++) {
+                await new Promise((resolve) => requestAnimationFrame(resolve));
             }
 
             for (let element = this; element; element = element.parentElement ?? element.getRootNode().host) {
@@ -976,7 +982,7 @@ final class Frame
         $blocked = null;
 
         for ($frame = $this; $frame->parent instanceof self;) {
-            $point = $frame->ownerCall($frame->parent, self::OWNER_POINT, [$x, $y, $action, $scroll]);
+            $point = $frame->ownerCall($frame->parent, self::OWNER_POINT, [$x, $y, $action, $scroll, $scroll && $this->frames->ownsSession((string) $frame->id)]);
 
             if (self::at($point, 'transformed') === true) {
                 [$x, $y, $frame] = $frame->throughTransform($x, $y, $point);
@@ -1542,6 +1548,7 @@ final class Frame
                 'functionDeclaration' => $function,
                 'arguments' => array_map(static fn (mixed $argument): array => ['value' => $argument], $arguments),
                 'returnByValue' => true,
+                'awaitPromise' => true,
             ]);
         } finally {
             $parent->send('Runtime.releaseObjectGroup', ['objectGroup' => self::HANDLES]);

@@ -1,7 +1,7 @@
 # ESLint, which checks the JavaScript that the package sends to the browser. Only CI runs it, so the
 # package itself needs no Node. Dependabot updates the digest and the packages; `npm ci` installs
 # each package of the lock with its integrity hash.
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 
 WORKDIR /opt/eslint
 COPY package.json package-lock.json ./

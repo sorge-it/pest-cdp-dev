@@ -3,7 +3,7 @@
 # updates the digests.
 FROM composer:2.11.3@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f AS composer
 
-FROM php:8.5.13-cli-alpine@sha256:b9d7db51a2b83c41420ba04de0b90e6078d4b6440e5cc480fc4dc51b18e0b6db
+FROM php:8.5.13-cli-alpine@sha256:da21a23e16c35e400bdc9f2e5377fdf89a9c13d32c0dfea9cf65f19349f288d4
 
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 
